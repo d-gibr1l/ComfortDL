@@ -256,7 +256,7 @@
     <string name="even_out_volume">Igualar volume</string>
     <string name="makes_every_song_play_at_the">Faz todas as músicas tocarem no mesmo volume, para uma faixa baixinha não vir seguida de uma estrondosa. Recodifica o áudio.</string>
     <string name="lyrics">Letras</string>
-    <string name="looked_up_on_lrclib_by_the">Buscadas no LRCLIB pelo título, artista e duração da música, e salvas dentro do arquivo. Letras sincronizadas têm marcações de tempo, então players compatíveis rolam junto com a música; músicas sem letra sincronizada recebem a letra simples.</string>
+    <string name="looked_up_on_lrclib_by_the">Buscadas no lrc.red, BiniLyrics, BetterLyrics, LyricsPlus e LRCLIB (primeiro o provedor de letras padrão do player) pelo título, artista e duração da música, e salvas dentro do arquivo. Letras sincronizadas vêm palavra por palavra quando uma fonte tem, então players compatíveis rolam junto com a música; músicas sem letra sincronizada recebem letra simples.</string>
     <string name="synced">Sincronizada</string>
     <string name="plain">Simples</string>
     <string name="save_lrc_file">Salvar arquivo .lrc</string>
@@ -1393,4 +1393,6 @@
     <string name="clear_kept_lyrics">Limpar letras guardadas</string>
     <string name="kept_lyrics_count">Músicas: %1$d</string>
     <string name="kept_lyrics_cleared">Letras guardadas limpas</string>
+    <string name="music_tags">Dados da música do MusicBrainz</string>
+    <string name="music_tags_subtitle">Título, artista, álbum, ano, número da faixa, gênero e capa em tamanho real do MusicBrainz (ou Apple Music quando ele não tem nada), não só o que o site de vídeo dá.</string>
 </resources>

@@ -256,7 +256,7 @@
     <string name="even_out_volume">Égaliser le volume</string>
     <string name="makes_every_song_play_at_the">Fait jouer chaque morceau au même volume, pour qu\'un titre calme ne soit pas suivi d\'un titre assourdissant. Réencode l\'audio.</string>
     <string name="lyrics">Paroles</string>
-    <string name="looked_up_on_lrclib_by_the">Recherchées sur LRCLIB d\'après le titre, l\'artiste et la durée du morceau, puis enregistrées dans le fichier. Les paroles synchronisées ont des horodatages, donc les lecteurs compatibles les font défiler avec le morceau\u00A0; les morceaux sans paroles synchronisées reçoivent des paroles simples.</string>
+    <string name="looked_up_on_lrclib_by_the">Recherchées sur lrc.red, BiniLyrics, BetterLyrics, LyricsPlus et LRCLIB (la source de paroles par défaut du lecteur d\'abord) d\'après le titre, l\'artiste et la durée du morceau, et enregistrées dans le fichier. Les paroles synchronisées sont minutées mot à mot quand une source les a, pour que les lecteurs compatibles défilent avec le morceau ; les morceaux sans paroles synchronisées ont des paroles simples.</string>
     <string name="synced">Synchronisées</string>
     <string name="plain">Simples</string>
     <string name="save_lrc_file">Enregistrer un fichier .lrc</string>
@@ -1393,4 +1393,6 @@
     <string name="clear_kept_lyrics">Effacer les paroles gardées</string>
     <string name="kept_lyrics_count">Chansons : %1$d</string>
     <string name="kept_lyrics_cleared">Paroles gardées effacées</string>
+    <string name="music_tags">Infos du morceau depuis MusicBrainz</string>
+    <string name="music_tags_subtitle">Titre, artiste, album, année, numéro de piste, genre et pochette en grand depuis MusicBrainz (ou Apple Music s\'il n\'a rien), pas seulement ce que donne le site vidéo.</string>
 </resources>

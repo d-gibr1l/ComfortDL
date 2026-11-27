@@ -236,7 +236,7 @@
     <string name="even_out_volume">Ses seviyesini eşitle</string>
     <string name="makes_every_song_play_at_the">Her şarkının aynı yükseklikte çalmasını sağlar; sessiz bir parçanın ardından gürültülü biri gelmez. Sesi yeniden kodlar.</string>
     <string name="lyrics">Şarkı sözleri</string>
-    <string name="looked_up_on_lrclib_by_the">Şarkının adı, sanatçısı ve süresiyle LRCLIB\'de aranır ve dosyanın içine kaydedilir. Senkronize sözler zaman damgası taşır, böylece destekleyen oynatıcılar şarkıyla birlikte kaydırır; senkronize sözü olmayan şarkılar düz sözler alır.</string>
+    <string name="looked_up_on_lrclib_by_the">Şarkının adı, sanatçısı ve süresiyle lrc.red, BiniLyrics, BetterLyrics, LyricsPlus ve LRCLIB\'de aranır (önce oynatıcının varsayılan söz sağlayıcısı) ve dosyanın içine kaydedilir. Senkronize sözler, kaynakta varsa kelime kelime zamanlanır; destekleyen oynatıcılar şarkıyla birlikte kaydırır; senkronize sözü olmayan şarkılar düz söz alır.</string>
     <string name="synced">Senkronize</string>
     <string name="plain">Düz</string>
     <string name="save_lrc_file">.lrc dosyası kaydet</string>
@@ -1358,4 +1358,6 @@
     <string name="clear_kept_lyrics">Saklanan sözleri temizle</string>
     <string name="kept_lyrics_count">Şarkılar: %1$d</string>
     <string name="kept_lyrics_cleared">Saklanan sözler temizlendi</string>
+    <string name="music_tags">MusicBrainz\'den şarkı bilgileri</string>
+    <string name="music_tags_subtitle">Şarkının adı, sanatçısı, albümü, yılı, parça numarası, türü ve tam boyutlu kapağı MusicBrainz\'den (bir şey yoksa Apple Music\'ten), yalnızca video sitesinin verdiği değil.</string>
 </resources>

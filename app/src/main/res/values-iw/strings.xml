@@ -236,7 +236,7 @@
     <string name="even_out_volume">איזון עוצמת השמע</string>
     <string name="makes_every_song_play_at_the">גורם לכל שיר להתנגן באותה עוצמה, כך שאחרי רצועה שקטה לא תבוא רצועה רועשת. מקודד את השמע מחדש.</string>
     <string name="lyrics">מילים</string>
-    <string name="looked_up_on_lrclib_by_the">נמצאות ב-LRCLIB לפי שם השיר, האמן והאורך, ונשמרות בתוך הקובץ. מילים מסונכרנות כוללות חותמות זמן, כך שנגנים שתומכים בהן גוללים יחד עם השיר; שירים בלי מילים מסונכרנות מקבלים מילים רגילות.</string>
+    <string name="looked_up_on_lrclib_by_the">מחפשים ב-lrc.red, BiniLyrics, BetterLyrics, LyricsPlus ו-LRCLIB (קודם ספק המילים ברירת המחדל של הנגן) לפי שם השיר, האמן והאורך, ושומרים בתוך הקובץ. מילים מסונכרנות מתוזמנות מילה במילה כשלמקור יש אותן, כך שנגנים תומכים גוללים עם השיר; שירים בלי מילים מסונכרנות מקבלים מילים רגילות.</string>
     <string name="synced">מסונכרנות</string>
     <string name="plain">רגילות</string>
     <string name="save_lrc_file">שמירת קובץ ‎.lrc</string>
@@ -1393,4 +1393,6 @@
     <string name="clear_kept_lyrics">ניקוי המילים השמורות</string>
     <string name="kept_lyrics_count">שירים: %1$d</string>
     <string name="kept_lyrics_cleared">המילים השמורות נוקו</string>
+    <string name="music_tags">פרטי השיר מ-MusicBrainz</string>
+    <string name="music_tags_subtitle">שם השיר, אמן, אלבום, שנה, מספר רצועה, ז\'אנר ועטיפה בגודל מלא מ-MusicBrainz (או מ-Apple Music כשאין שם כלום), לא רק מה שאתר הווידאו נותן.</string>
 </resources>

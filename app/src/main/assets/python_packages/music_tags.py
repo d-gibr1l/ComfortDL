@@ -1,0 +1,319 @@
+"""Tags a downloaded song from a music catalogue rather than what the video site gave: looks the
+song up on MusicBrainz (musicbrainz.org, free and open, with covers from the Cover Art Archive)
+by its title, artist and length, and, when it has nothing that fits, on Apple Music's public
+search (the iTunes Search API). Writes what it finds into the file's tags: title, artist, album,
+album artist, year, track and disc number, genre and ISRC, and the album's cover in full size.
+
+    music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names 0|1]
+
+title/artist: what the app knows the song as (the preview sheet's edits, or the engine's); the
+fallbacks stand in for tags the file doesn't have. keep_names 1: the title and artist were set by
+hand, so only the rest is filled in.
+
+Prints one JSON line: {"source": "musicbrainz" | "itunes" | "none", "title", "artist", "album"}.
+Never fails the download: no network, no match or a file mutagen can't tag just prints "none"."""
+
+import json
+import os
+import re
+import ssl
+import sys
+import time
+import urllib.parse
+import urllib.request
+
+import net_resilience  # its urlopen: through the job's proxy, a SOCKS one included
+
+_CACERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")
+# MusicBrainz asks every client to name itself (no personal details).
+_UA = "Comfort/1.0 ( https://github.com/d-gibr1l/comfort )"
+# A match's length has to be within this of the file's.
+_LENGTH_SLACK_S = 5
+
+
+def _ctx():
+    return ssl.create_default_context(cafile=_CACERT) if os.path.exists(_CACERT) else None
+
+
+def _get_json(url):
+    # MusicBrainz takes one request a second and turns quicker ones away (503): an album's songs
+    # are tagged one after another, so a refusal waits and asks again.
+    for attempt in range(4):
+        req = urllib.request.Request(url, headers={"User-Agent": _UA, "Accept": "application/json"})
+        try:
+            with net_resilience.urlopen(req, timeout=10, context=_ctx()) as resp:
+                return json.loads(resp.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            if e.code == 503 and attempt < 3:
+                time.sleep(1.2 * (attempt + 1))
+                continue
+            if e.code in (404, 503):
+                return None
+            raise
+    return None
+
+
+def _get_bytes(url):
+    req = urllib.request.Request(url, headers={"User-Agent": _UA})
+    try:
+        with net_resilience.urlopen(req, timeout=15, context=_ctx()) as resp:
+            data = resp.read()
+            return data if len(data) > 1000 else None
+    except Exception:
+        return None
+
+
+def _tags(path):
+    """(title, artist, seconds) from the file's own tags; any may be None."""
+    import mutagen
+    try:
+        audio = mutagen.File(path, easy=True)
+    except Exception:
+        audio = None
+    if audio is None:
+        return None, None, None
+
+    def first(key):
+        v = audio.get(key) if audio.tags is not None else None
+        return (v[0] if isinstance(v, list) and v else v) or None
+
+    seconds = getattr(audio.info, "length", None)
+    return first("title"), first("artist"), (round(seconds) if seconds else None)
+
+
+# What video titles carry that a song's name doesn't.
+_NOISE = re.compile(
+    r"\s*[\(\[]([^\)\]]*\b(official|video|audio|lyrics?|visuali[sz]er|music video|mv|hd|hq|4k|"
+    r"remaster(ed)?|from the|soundtrack|explicit|clean)\b[^\)\]]*)[\)\]]",
+    re.IGNORECASE,
+)
+
+
+def _clean_title(title, artist):
+    t = _NOISE.sub("", title or "").strip()
+    # "Artist - Title" uploads.
+    if artist and t.lower().startswith(artist.lower() + " - "):
+        t = t[len(artist) + 3:]
+    return t.strip(" -") or (title or "").strip()
+
+
+def _norm(s):
+    return re.sub(r"[^\w]+", " ", (s or "").lower()).strip()
+
+
+def _same(a, b):
+    a, b = _norm(a), _norm(b)
+    return bool(a) and bool(b) and (a == b or a in b or b in a)
+
+
+def _musicbrainz(title, artist, seconds):
+    q = 'recording:"%s" AND artist:"%s"' % (title.replace('"', ""), artist.replace('"', ""))
+    found = _get_json("https://musicbrainz.org/ws/2/recording?" + urllib.parse.urlencode(
+        {"query": q, "fmt": "json", "limit": "15"}))
+    if not found:
+        return None
+    best, best_rank = None, None
+    for rec in found.get("recordings") or []:
+        if int(rec.get("score") or 0) < 85:
+            continue
+        if not _same(rec.get("title"), title):
+            continue
+        credit = "".join((c.get("name") or "") + (c.get("joinphrase") or "") for c in rec.get("artist-credit") or [])
+        if not _same(credit, artist) and not any(_same(c.get("name"), artist) for c in rec.get("artist-credit") or []):
+            continue
+        length = rec.get("length")
+        if seconds and length and abs(length / 1000 - seconds) > _LENGTH_SLACK_S:
+            continue
+        for rel in rec.get("releases") or []:
+            group = rel.get("release-group") or {}
+            kind = (group.get("primary-type") or "").lower()
+            secondary = [s.lower() for s in group.get("secondary-types") or []]
+            official = (rel.get("status") or "").lower() == "official"
+            # An official album first, then an EP or single; compilations and live ones last.
+            rank = (
+                0 if official else 1,
+                1 if ("compilation" in secondary or "live" in secondary) else 0,
+                {"album": 0, "ep": 1, "single": 2}.get(kind, 3),
+                rel.get("date") or "9999",
+            )
+            if best_rank is None or rank < best_rank:
+                best, best_rank = (rec, rel, credit), rank
+    if not best:
+        return None
+    rec, rel, credit = best
+    media = (rel.get("media") or [{}])[0]
+    track = (media.get("track") or [{}])[0]
+    group = rel.get("release-group") or {}
+    album_artist = "".join((c.get("name") or "") + (c.get("joinphrase") or "") for c in rel.get("artist-credit") or []) or credit
+    tags = sorted(rec.get("tags") or [], key=lambda t: -int(t.get("count") or 0))
+    out = {
+        "title": rec.get("title"),
+        "artist": credit,
+        "album": rel.get("title"),
+        "albumartist": album_artist,
+        "date": (rel.get("date") or "")[:4] or None,
+        "tracknumber": track.get("number") or track.get("position"),
+        "tracktotal": media.get("track-count") or rel.get("track-count"),
+        "discnumber": media.get("position"),
+        "genre": tags[0]["name"].title() if tags else None,
+        "isrc": (rec.get("isrcs") or [None])[0],
+        "covers": [
+            "https://coverartarchive.org/release/%s/front-1200" % rel.get("id"),
+            "https://coverartarchive.org/release-group/%s/front-1200" % group.get("id"),
+        ] if rel.get("id") else [],
+    }
+    return out
+
+
+def _itunes(title, artist, seconds):
+    found = _get_json("https://itunes.apple.com/search?" + urllib.parse.urlencode(
+        {"term": artist + " " + title, "media": "music", "entity": "song", "limit": "15"}))
+    if not found:
+        return None
+    for r in found.get("results") or []:
+        if not _same(r.get("trackName"), title) or not _same(r.get("artistName"), artist):
+            continue
+        length = r.get("trackTimeMillis")
+        if seconds and length and abs(length / 1000 - seconds) > _LENGTH_SLACK_S:
+            continue
+        art = r.get("artworkUrl100") or ""
+        return {
+            "title": r.get("trackName"),
+            "artist": r.get("artistName"),
+            "album": r.get("collectionName"),
+            "albumartist": r.get("collectionArtistName") or r.get("artistName"),
+            "date": (r.get("releaseDate") or "")[:4] or None,
+            "tracknumber": r.get("trackNumber"),
+            "tracktotal": r.get("trackCount"),
+            "discnumber": r.get("discNumber"),
+            "genre": r.get("primaryGenreName"),
+            "isrc": None,
+            "covers": [art.replace("100x100bb", "1200x1200bb")] if art else [],
+        }
+    return None
+
+
+def _write(path, found, title, artist):
+    import mutagen
+    audio = mutagen.File(path, easy=True)
+    if audio is None:
+        raise ValueError("unsupported")
+    if audio.tags is None:
+        audio.add_tags()
+
+    def put(key, value):
+        if value in (None, ""):
+            return
+        try:
+            audio[key] = [str(value)]
+        except Exception:
+            pass  # a key this format's easy tags don't have (isrc in MP4)
+
+    put("title", title)
+    put("artist", artist)
+    put("album", found.get("album"))
+    put("albumartist", found.get("albumartist"))
+    put("date", found.get("date"))
+    number, total = found.get("tracknumber"), found.get("tracktotal")
+    if number:
+        put("tracknumber", "%s/%s" % (number, total) if total else number)
+    put("discnumber", found.get("discnumber"))
+    put("genre", found.get("genre"))
+    put("isrc", found.get("isrc"))
+    audio.save()
+
+
+def _embed_cover(path, data):
+    ext = os.path.splitext(path)[1].lower()
+    if ext in (".m4a", ".mp4"):
+        from mutagen.mp4 import MP4, MP4Cover
+        audio = MP4(path)
+        fmt = MP4Cover.FORMAT_PNG if data[:4] == b"\x89PNG" else MP4Cover.FORMAT_JPEG
+        audio["covr"] = [MP4Cover(data, imageformat=fmt)]
+        audio.save()
+    elif ext == ".mp3":
+        from mutagen.id3 import ID3, APIC
+        audio = ID3(path)
+        audio.delall("APIC")
+        audio.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=data))
+        audio.save()
+    elif ext in (".flac", ".opus", ".ogg"):
+        import base64
+        from mutagen.flac import FLAC, Picture
+        picture = Picture()
+        picture.type, picture.mime, picture.desc, picture.data = 3, "image/jpeg", "Cover", data
+        if ext == ".flac":
+            audio = FLAC(path)
+            audio.clear_pictures()
+            audio.add_picture(picture)
+        else:
+            from mutagen.oggopus import OggOpus
+            from mutagen.oggvorbis import OggVorbis
+            audio = OggOpus(path) if ext == ".opus" else OggVorbis(path)
+            audio["metadata_block_picture"] = [base64.b64encode(picture.write()).decode("ascii")]
+        audio.save()
+
+
+def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None, fallback_seconds=None, keep_names=False):
+    result = {"source": "none"}
+    try:
+        t, a, seconds = _tags(path)
+        artist = (artist or a or fallback_artist or "").strip()
+        raw_title = (title or t or fallback_title or "").strip()
+        title = _clean_title(raw_title, artist)
+        # The preview sheet hands over its pre-filled title as if set by hand; one still carrying a
+        # video's extras ("(Official Video)", "(From the … Soundtrack)") wasn't tidied by anyone,
+        # so the catalogue's name replaces it. The artist given is kept.
+        keep_title = keep_names and title == raw_title
+        seconds = seconds or fallback_seconds
+        if not title or not artist:
+            return result
+        found, source = None, None
+        try:
+            found = _musicbrainz(title, artist, seconds)
+            source = "musicbrainz" if found else None
+        except Exception:
+            found = None
+        if not found:
+            try:
+                found = _itunes(title, artist, seconds)
+                source = "itunes" if found else None
+            except Exception:
+                found = None
+        if not found:
+            return result
+        # A name set by hand is written as given; otherwise the catalogue's.
+        _write(path, found, title if keep_title else found.get("title"), artist if keep_names else found.get("artist"))
+        for url in found.get("covers") or []:
+            data = _get_bytes(url)
+            if data:
+                try:
+                    _embed_cover(path, data)
+                except Exception:
+                    pass
+                break
+        result = {
+            "source": source,
+            "title": title if keep_title else found.get("title"),
+            "artist": artist if keep_names else found.get("artist"),
+            "album": found.get("album"),
+        }
+    except Exception:
+        pass
+    return result
+
+
+if __name__ == "__main__":
+    a = sys.argv[1:]
+    if not a:
+        print("Usage: music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names]", file=sys.stderr)
+        sys.exit(2)
+
+    def arg(i):
+        return (a[i] or None) if len(a) > i else None
+
+    print(json.dumps(tag(
+        a[0], arg(1), arg(2), arg(3), arg(4),
+        int(a[5]) if len(a) > 5 and a[5].isdigit() else None,
+        len(a) > 6 and a[6] == "1",
+    )), flush=True)

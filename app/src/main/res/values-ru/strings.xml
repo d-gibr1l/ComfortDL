@@ -260,7 +260,7 @@
     <string name="even_out_volume">Выравнивать громкость</string>
     <string name="makes_every_song_play_at_the">Все песни звучат с одинаковой громкостью, чтобы после тихого трека не грянул оглушительный. Перекодирует звук.</string>
     <string name="lyrics">Тексты песен</string>
-    <string name="looked_up_on_lrclib_by_the">Ищется в LRCLIB по названию, исполнителю и длительности песни и сохраняется внутри файла. Синхронизированные тексты содержат метки времени, поэтому плееры с их поддержкой прокручивают текст вместе с песней; для песен без синхронизированного текста сохраняется обычный.</string>
+    <string name="looked_up_on_lrclib_by_the">Ищутся на lrc.red, BiniLyrics, BetterLyrics, LyricsPlus и LRCLIB (сначала источник текстов плеера по умолчанию) по названию, исполнителю и длине песни и сохраняются в файле. Синхронизированные тексты размечены по словам, если они есть у источника, поэтому поддерживающие их плееры прокручивают текст вместе с песней; песни без синхронизированного текста получают обычный.</string>
     <string name="synced">Синхронный</string>
     <string name="plain">Обычный</string>
     <string name="save_lrc_file">Сохранять файл .lrc</string>
@@ -1428,4 +1428,6 @@
     <string name="clear_kept_lyrics">Очистить сохранённые тексты</string>
     <string name="kept_lyrics_count">Песен: %1$d</string>
     <string name="kept_lyrics_cleared">Сохранённые тексты очищены</string>
+    <string name="music_tags">Данные песни из MusicBrainz</string>
+    <string name="music_tags_subtitle">Название, исполнитель, альбом, год, номер трека, жанр и обложка в полном размере из MusicBrainz (или Apple Music, если там ничего нет), а не только то, что даёт видеосайт.</string>
 </resources>

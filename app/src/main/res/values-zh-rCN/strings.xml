@@ -236,7 +236,7 @@
     <string name="even_out_volume">统一音量</string>
     <string name="makes_every_song_play_at_the">让所有歌曲以相同响度播放，安静的曲目后不会突然响起吵闹的曲目。会重新编码音频。</string>
     <string name="lyrics">歌词</string>
-    <string name="looked_up_on_lrclib_by_the">按歌名、艺术家和时长在 LRCLIB 上查找，并保存在文件中。同步歌词带有时间戳，支持的播放器会随歌曲滚动；没有同步歌词的歌曲会得到普通歌词。</string>
+    <string name="looked_up_on_lrclib_by_the">按歌曲的标题、艺术家和时长在 lrc.red、BiniLyrics、BetterLyrics、LyricsPlus 和 LRCLIB 上查找（优先播放器的默认歌词来源），并保存在文件内。来源提供时，同步歌词逐字计时，支持的播放器会随歌曲滚动；没有同步歌词的歌曲会得到普通歌词。</string>
     <string name="synced">同步</string>
     <string name="plain">普通</string>
     <string name="save_lrc_file">保存 .lrc 文件</string>
@@ -1324,4 +1324,6 @@
     <string name="clear_kept_lyrics">清除保留的歌词</string>
     <string name="kept_lyrics_count">歌曲：%1$d</string>
     <string name="kept_lyrics_cleared">已清除保留的歌词</string>
+    <string name="music_tags">来自 MusicBrainz 的歌曲信息</string>
+    <string name="music_tags_subtitle">歌曲的标题、艺术家、专辑、年份、曲目号、流派和全尺寸封面来自 MusicBrainz（找不到时用 Apple Music），而不仅仅是视频网站提供的信息。</string>
 </resources>

@@ -201,6 +201,10 @@ interface DownloadDao {
     @Query("UPDATE downloads SET album = :album WHERE id = :id AND album IS NULL")
     suspend fun setAlbumIfAbsent(id: String, album: String)
 
+    // The song's catalogue album (music_tags.py's match), over what the video site called it.
+    @Query("UPDATE downloads SET album = :album WHERE id = :id")
+    suspend fun setAlbum(id: String, album: String)
+
     @Query("UPDATE downloads SET track = :track WHERE id = :id AND track IS NULL")
     suspend fun setTrackIfAbsent(id: String, track: String)
 

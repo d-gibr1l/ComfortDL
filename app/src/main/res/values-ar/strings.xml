@@ -236,7 +236,7 @@
     <string name="even_out_volume">موازنة مستوى الصوت</string>
     <string name="makes_every_song_play_at_the">يجعل كل الأغاني تُشغَّل بالعلو نفسه، فلا يليها مقطع صاخب بعد مقطع هادئ. يعيد ترميز الصوت.</string>
     <string name="lyrics">الكلمات</string>
-    <string name="looked_up_on_lrclib_by_the">يُبحث عنها في LRCLIB حسب عنوان الأغنية والفنان والمدة، وتُحفظ داخل الملف. الكلمات المتزامنة تحمل طوابع زمنية، فتتمرر مع الأغنية في المشغلات التي تدعمها؛ والأغاني التي لا تتوفر لها كلمات متزامنة تحصل على كلمات عادية.</string>
+    <string name="looked_up_on_lrclib_by_the">يُبحث عنها في lrc.red وBiniLyrics وBetterLyrics وLyricsPlus وLRCLIB (مزوّد الكلمات الافتراضي في المشغّل أولًا) بعنوان الأغنية والفنان والمدة، وتُحفظ داخل الملف. الكلمات المتزامنة مؤقتة كلمة بكلمة إن توفّرت في المصدر، فتتحرك مع الأغنية في المشغّلات التي تدعمها؛ والأغاني بلا كلمات متزامنة تحصل على كلمات عادية.</string>
     <string name="synced">متزامنة</string>
     <string name="plain">عادية</string>
     <string name="save_lrc_file">حفظ ملف ‎.lrc</string>
@@ -1498,4 +1498,6 @@
     <string name="clear_kept_lyrics">مسح الكلمات المحفوظة</string>
     <string name="kept_lyrics_count">الأغاني: %1$d</string>
     <string name="kept_lyrics_cleared">مُسحت الكلمات المحفوظة</string>
+    <string name="music_tags">تفاصيل الأغنية من MusicBrainz</string>
+    <string name="music_tags_subtitle">عنوان الأغنية والفنان والألبوم والسنة ورقم المقطع والنوع والغلاف بالحجم الكامل من MusicBrainz (أو Apple Music إن لم يجد شيئًا)، لا ما يقدّمه موقع الفيديو فقط.</string>
 </resources>

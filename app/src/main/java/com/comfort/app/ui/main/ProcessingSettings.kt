@@ -58,6 +58,7 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
     var lyricsLrc by remember { mutableStateOf(GalleryDlPreferences.isLyricsLrcFile(context)) }
     var audioFormat by remember { mutableStateOf(GalleryDlPreferences.getAudioFormat(context)) }
     var normalizeAudio by remember { mutableStateOf(GalleryDlPreferences.isNormalizeAudio(context)) }
+    var musicTags by remember { mutableStateOf(GalleryDlPreferences.isMusicTags(context)) }
     var webpToJpg by remember { mutableStateOf(GalleryDlPreferences.isWebpToJpg(context)) }
 
     SettingsSubScaffold(title = stringResource(R.string.processing), topicIcon = Icons.Outlined.Movie, onBack = onBack, highlightKey = highlightKey) {
@@ -627,6 +628,21 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                     onCheckedChange = {
                         normalizeAudio = it
                         GalleryDlPreferences.setNormalizeAudio(context, it)
+                    },
+                )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = androidx.compose.material.icons.Icons.Outlined.Album,
+                    title = stringResource(R.string.music_tags),
+                    subtitle = stringResource(R.string.music_tags_subtitle),
+                    checked = musicTags,
+                    onCheckedChange = {
+                        musicTags = it
+                        GalleryDlPreferences.setMusicTags(context, it)
                     },
                 )
 

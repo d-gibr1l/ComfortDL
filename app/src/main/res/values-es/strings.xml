@@ -253,7 +253,7 @@
     <string name="even_out_volume">Igualar volumen</string>
     <string name="makes_every_song_play_at_the">Hace que todas las canciones suenen al mismo volumen, para que a una pista suave no le siga una a todo volumen. Vuelve a codificar el audio.</string>
     <string name="lyrics">Letras</string>
-    <string name="looked_up_on_lrclib_by_the">Se buscan en LRCLIB por el título, el artista y la duración de la canción, y se guardan dentro del archivo. Las letras sincronizadas llevan marcas de tiempo, así que los reproductores compatibles las desplazan con la canción; las canciones sin letra sincronizada reciben una simple.</string>
+    <string name="looked_up_on_lrclib_by_the">Se busca en lrc.red, BiniLyrics, BetterLyrics, LyricsPlus y LRCLIB (primero el proveedor de letras predeterminado del reproductor) por el título, el artista y la duración de la canción, y se guarda dentro del archivo. Las letras sincronizadas van palabra por palabra cuando una fuente las tiene, así los reproductores compatibles avanzan con la canción; las canciones sin letra sincronizada reciben letra simple.</string>
     <string name="synced">Sincronizada</string>
     <string name="plain">Simple</string>
     <string name="save_lrc_file">Guardar archivo .lrc</string>
@@ -1393,4 +1393,6 @@
     <string name="clear_kept_lyrics">Borrar letras guardadas</string>
     <string name="kept_lyrics_count">Canciones: %1$d</string>
     <string name="kept_lyrics_cleared">Letras guardadas borradas</string>
+    <string name="music_tags">Datos de la canción de MusicBrainz</string>
+    <string name="music_tags_subtitle">Título, artista, álbum, año, número de pista, género y portada a tamaño completo de MusicBrainz (o Apple Music si no tiene nada), no solo lo que da el sitio de vídeo.</string>
 </resources>

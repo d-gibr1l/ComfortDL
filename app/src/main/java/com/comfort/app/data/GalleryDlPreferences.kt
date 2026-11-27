@@ -128,6 +128,8 @@ object GalleryDlPreferences {
     const val KEY_AUDIO_FORMAT = "audio_format"
     const val KEY_AUDIO_LANGUAGE = "audio_language"
     const val KEY_NORMALIZE_AUDIO = "normalize_audio"
+    /** A downloaded song tagged from MusicBrainz (or Apple Music): music_tags.py. */
+    const val KEY_MUSIC_TAGS = "music_tags"
     const val KEY_WEBP_TO_JPG = "webp_to_jpg"
     const val KEY_VIEWER_SOUND = "viewer_sound"
     const val KEY_NETWORK_RETRIES = "network_retries"
@@ -816,6 +818,12 @@ object GalleryDlPreferences {
 
     /** Levels audio downloads to the same loudness (EBU R128, -16 LUFS) — a re-encode, so off by default. */
     fun isNormalizeAudio(context: Context): Boolean = prefs(context).getBoolean(KEY_NORMALIZE_AUDIO, false)
+
+    fun isMusicTags(context: Context): Boolean = prefs(context).getBoolean(KEY_MUSIC_TAGS, true)
+
+    fun setMusicTags(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_MUSIC_TAGS, enabled).apply()
+    }
 
     fun setNormalizeAudio(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_NORMALIZE_AUDIO, enabled).apply()

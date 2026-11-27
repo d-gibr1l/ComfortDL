@@ -236,7 +236,7 @@
     <string name="even_out_volume">Uniforma il volume</string>
     <string name="makes_every_song_play_at_the">Fa suonare ogni brano allo stesso volume, così a una traccia tranquilla non segue una assordante. Ricodifica l\'audio.</string>
     <string name="lyrics">Testi</string>
-    <string name="looked_up_on_lrclib_by_the">Cercati su LRCLIB per titolo, artista e durata del brano, e salvati nel file. I testi sincronizzati hanno i tempi, così i lettori che li supportano scorrono insieme al brano; i brani senza testi sincronizzati ricevono quelli semplici.</string>
+    <string name="looked_up_on_lrclib_by_the">Cercati su lrc.red, BiniLyrics, BetterLyrics, LyricsPlus e LRCLIB (prima il fornitore di testi predefinito del lettore) in base a titolo, artista e durata del brano, e salvati nel file. I testi sincronizzati sono temporizzati parola per parola quando una fonte li ha, così i lettori compatibili scorrono con il brano; i brani senza testo sincronizzato ricevono testo semplice.</string>
     <string name="synced">Sincronizzati</string>
     <string name="plain">Semplici</string>
     <string name="save_lrc_file">Salva file .lrc</string>
@@ -1362,4 +1362,6 @@
     <string name="clear_kept_lyrics">Cancella i testi conservati</string>
     <string name="kept_lyrics_count">Brani: %1$d</string>
     <string name="kept_lyrics_cleared">Testi conservati cancellati</string>
+    <string name="music_tags">Dati del brano da MusicBrainz</string>
+    <string name="music_tags_subtitle">Titolo, artista, album, anno, numero di traccia, genere e copertina a grandezza piena da MusicBrainz (o Apple Music se non ha nulla), non solo ciò che dà il sito video.</string>
 </resources>

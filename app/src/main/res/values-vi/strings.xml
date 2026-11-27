@@ -236,7 +236,7 @@
     <string name="even_out_volume">Cân bằng âm lượng</string>
     <string name="makes_every_song_play_at_the">Cho mọi bài hát phát cùng độ to, để bài nhẹ không bị nối bằng một bài quá ồn. Mã hóa lại âm thanh.</string>
     <string name="lyrics">Lời bài hát</string>
-    <string name="looked_up_on_lrclib_by_the">Tìm trên LRCLIB theo tên bài, nghệ sĩ và độ dài, rồi lưu trong tệp. Lời đồng bộ có mốc thời gian, nên trình phát hỗ trợ sẽ cuộn theo bài hát; bài không có lời đồng bộ sẽ nhận lời thường.</string>
+    <string name="looked_up_on_lrclib_by_the">Được tìm trên lrc.red, BiniLyrics, BetterLyrics, LyricsPlus và LRCLIB (ưu tiên nhà cung cấp lời mặc định của trình phát) theo tên bài, nghệ sĩ và độ dài, rồi lưu trong tệp. Lời đồng bộ được canh thời gian từng từ khi nguồn có, nên trình phát hỗ trợ sẽ cuộn theo bài hát; bài không có lời đồng bộ sẽ nhận lời thường.</string>
     <string name="synced">Đồng bộ</string>
     <string name="plain">Thường</string>
     <string name="save_lrc_file">Lưu tệp .lrc</string>
@@ -1324,4 +1324,6 @@
     <string name="clear_kept_lyrics">Xóa lời bài hát đã giữ</string>
     <string name="kept_lyrics_count">Bài hát: %1$d</string>
     <string name="kept_lyrics_cleared">Đã xóa lời bài hát đã giữ</string>
+    <string name="music_tags">Thông tin bài hát từ MusicBrainz</string>
+    <string name="music_tags_subtitle">Tên bài, nghệ sĩ, album, năm, số track, thể loại và ảnh bìa cỡ đầy đủ từ MusicBrainz (hoặc Apple Music khi không có), không chỉ những gì trang video cung cấp.</string>
 </resources>

@@ -236,7 +236,7 @@
     <string name="even_out_volume">आवाज़ एक जैसी करें</string>
     <string name="makes_every_song_play_at_the">हर गाने को एक ही आवाज़ पर चलाता है, ताकि धीमे ट्रैक के बाद अचानक तेज़ ट्रैक न आए। ऑडियो दोबारा एनकोड करता है।</string>
     <string name="lyrics">बोल</string>
-    <string name="looked_up_on_lrclib_by_the">गाने के शीर्षक, कलाकार और लंबाई से LRCLIB पर खोजे जाते हैं और फ़ाइल के अंदर सहेजे जाते हैं। सिंक किए बोल में टाइमस्टैम्प होते हैं, इसलिए जो प्लेयर इन्हें सपोर्ट करते हैं वे गाने के साथ स्क्रॉल करते हैं; जिन गानों के सिंक बोल नहीं होते उन्हें सादे बोल मिलते हैं।</string>
+    <string name="looked_up_on_lrclib_by_the">गाने के शीर्षक, कलाकार और लंबाई से lrc.red, BiniLyrics, BetterLyrics, LyricsPlus और LRCLIB पर खोजे जाते हैं (पहले प्लेयर का डिफ़ॉल्ट बोल प्रदाता), और फ़ाइल के अंदर सहेजे जाते हैं। जहाँ स्रोत में हों, सिंक बोल शब्द-दर-शब्द समय वाले होते हैं, ताकि समर्थन करने वाले प्लेयर गाने के साथ चलें; बिना सिंक बोल वाले गानों को सादे बोल मिलते हैं।</string>
     <string name="synced">सिंक किए</string>
     <string name="plain">सादे</string>
     <string name="save_lrc_file">.lrc फ़ाइल सहेजें</string>
@@ -1358,4 +1358,6 @@
     <string name="clear_kept_lyrics">सहेजे गए बोल हटाएँ</string>
     <string name="kept_lyrics_count">गाने: %1$d</string>
     <string name="kept_lyrics_cleared">सहेजे गए बोल हटाए गए</string>
+    <string name="music_tags">MusicBrainz से गाने का विवरण</string>
+    <string name="music_tags_subtitle">गाने का शीर्षक, कलाकार, एल्बम, साल, ट्रैक नंबर, शैली और पूरे आकार का कवर MusicBrainz से (या उसके पास न हो तो Apple Music से), सिर्फ़ वीडियो साइट की जानकारी नहीं।</string>
 </resources>

@@ -236,7 +236,7 @@
     <string name="even_out_volume">یکنواخت کردن بلندی صدا</string>
     <string name="makes_every_song_play_at_the">باعث می‌شود همه آهنگ‌ها با یک بلندی پخش شوند، تا پس از یک تراک آرام تراکی پرصدا نیاید. صدا را دوباره رمزگذاری می‌کند.</string>
     <string name="lyrics">متن ترانه</string>
-    <string name="looked_up_on_lrclib_by_the">بر اساس عنوان، هنرمند و طول آهنگ در LRCLIB جستجو و داخل فایل ذخیره می‌شود. متن همگام‌شده مهر زمانی دارد، پس پخش‌کننده‌هایی که پشتیبانی می‌کنند همراه آهنگ پیمایش می‌کنند؛ آهنگ‌های بدون متن همگام، متن ساده می‌گیرند.</string>
+    <string name="looked_up_on_lrclib_by_the">در lrc.red، BiniLyrics، BetterLyrics، LyricsPlus و LRCLIB (اول ارائه‌دهندهٔ پیش‌فرض پخش‌کننده) با عنوان، هنرمند و مدت آهنگ جست‌وجو و داخل فایل ذخیره می‌شود. متن همگام هر جا منبع داشته باشد کلمه‌به‌کلمه زمان‌بندی می‌شود تا پخش‌کننده‌های سازگار همراه آهنگ پیش بروند؛ آهنگ‌های بدون متن همگام متن ساده می‌گیرند.</string>
     <string name="synced">همگام</string>
     <string name="plain">ساده</string>
     <string name="save_lrc_file">ذخیره فایل ‎.lrc</string>
@@ -1358,4 +1358,6 @@
     <string name="clear_kept_lyrics">پاک کردن متن‌های ذخیره‌شده</string>
     <string name="kept_lyrics_count">آهنگ‌ها: %1$d</string>
     <string name="kept_lyrics_cleared">متن‌های ذخیره‌شده پاک شد</string>
+    <string name="music_tags">جزئیات آهنگ از MusicBrainz</string>
+    <string name="music_tags_subtitle">عنوان، هنرمند، آلبوم، سال، شمارهٔ قطعه، سبک و کاور با اندازهٔ کامل از MusicBrainz (یا Apple Music وقتی چیزی ندارد)، نه فقط آنچه سایت ویدیو می‌دهد.</string>
 </resources>

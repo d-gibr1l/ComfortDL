@@ -236,7 +236,7 @@
     <string name="even_out_volume">音量を揃える</string>
     <string name="makes_every_song_play_at_the">すべての曲を同じ音量で再生し、静かな曲の後に大音量の曲が流れないようにします。音声を再エンコードします。</string>
     <string name="lyrics">歌詞</string>
-    <string name="looked_up_on_lrclib_by_the">曲名、アーティスト、長さで LRCLIB から検索し、ファイル内に保存します。同期歌詞にはタイムスタンプがあり、対応プレーヤーでは曲に合わせてスクロールします。同期歌詞がない曲には通常の歌詞が入ります。</string>
+    <string name="looked_up_on_lrclib_by_the">曲名・アーティスト・長さで lrc.red、BiniLyrics、BetterLyrics、LyricsPlus、LRCLIB を検索し（プレーヤーのデフォルトの歌詞プロバイダを優先）、ファイル内に保存します。同期歌詞はソースにあれば単語ごとにタイミングが付き、対応プレーヤーでは曲に合わせてスクロールします。同期歌詞のない曲には通常の歌詞が入ります。</string>
     <string name="synced">同期</string>
     <string name="plain">通常</string>
     <string name="save_lrc_file">.lrc ファイルを保存</string>
@@ -1324,4 +1324,6 @@
     <string name="clear_kept_lyrics">保存した歌詞を消去</string>
     <string name="kept_lyrics_count">曲数: %1$d</string>
     <string name="kept_lyrics_cleared">保存した歌詞を消去しました</string>
+    <string name="music_tags">MusicBrainz から曲情報</string>
+    <string name="music_tags_subtitle">曲名、アーティスト、アルバム、年、トラック番号、ジャンル、フルサイズのジャケットを MusicBrainz（見つからなければ Apple Music）から取得し、動画サイトの情報だけに頼りません。</string>
 </resources>

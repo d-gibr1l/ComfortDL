@@ -263,7 +263,7 @@
     <string name="even_out_volume">Even out volume</string>
     <string name="makes_every_song_play_at_the">Makes every song play at the same loudness, so a quiet track isn\'t followed by a blaring one. Re-encodes the audio.</string>
     <string name="lyrics">Lyrics</string>
-    <string name="looked_up_on_lrclib_by_the">Looked up on LRCLIB by the song\'s title, artist and length, and saved inside the file. Synced lyrics carry timestamps, so players that support them scroll along with the song; songs without synced lyrics get plain ones.</string>
+    <string name="looked_up_on_lrclib_by_the">Looked up on lrc.red, BiniLyrics, BetterLyrics, LyricsPlus and LRCLIB (the music player\'s default lyrics provider first) by the song\'s title, artist and length, and saved inside the file. Synced lyrics are timed word by word where a source has them, so players that support them scroll along with the song; songs without synced lyrics get plain ones.</string>
     <string name="synced">Synced</string>
     <string name="plain">Plain</string>
     <string name="save_lrc_file">Save .lrc file</string>
@@ -1408,4 +1408,6 @@
     <string name="clear_kept_lyrics">Clear kept lyrics</string>
     <string name="kept_lyrics_count">Songs: %1$d</string>
     <string name="kept_lyrics_cleared">Kept lyrics cleared</string>
+    <string name="music_tags">Song details from MusicBrainz</string>
+    <string name="music_tags_subtitle">A song\'s title, artist, album, year, track number, genre and full-size cover from MusicBrainz (or Apple Music when it has nothing), not only what the video site gives.</string>
 </resources>

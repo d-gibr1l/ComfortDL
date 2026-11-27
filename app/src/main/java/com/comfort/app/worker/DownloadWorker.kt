@@ -227,6 +227,36 @@ class DownloadWorker(
         }
     }
 
+    /** Tags a downloaded song from MusicBrainz, or Apple Music when it has nothing (Settings ›
+     * Processing › Song details from MusicBrainz; music_tags.py): title, artist, album, year,
+     * track number, genre, full-size cover. Names set by hand (the preview sheet's edits) and a
+     * Spotify download's own (already Spotify's) are kept; the rest is filled in. */
+    private suspend fun addMusicTags(song: File, title: String, artist: String, downloadId: String, fromSpotify: Boolean) {
+        if (!GalleryDlPreferences.isMusicTags(applicationContext)) return
+        val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
+        val entity = runCatching { dao.getById(downloadId) }.getOrNull()
+        val knownArtist = entity?.artist.orEmpty()
+        val knownTitle = entity?.track?.takeIf { it.isNotBlank() }
+            ?: entity?.title.orEmpty().removePrefix("$knownArtist - ").takeIf { knownArtist.isNotBlank() }.orEmpty()
+        val keepNames = title.isNotBlank() || artist.isNotBlank() || fromSpotify
+        var album: String? = null
+        com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.music_tags))
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
+                PythonRuntime.run(
+                    applicationContext, "music_tags.py",
+                    listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0"),
+                ) { line ->
+                    runCatching { org.json.JSONObject(line.trim()) }.getOrNull()
+                        ?.takeIf { it.optString("source") != "none" }
+                        ?.let { album = it.optString("album").takeIf { a -> a.isNotBlank() } }
+                }
+            }
+        }
+        com.comfort.app.data.DownloadNotes.clear(downloadId)
+        album?.let { runCatching { dao.setAlbum(downloadId, it) } }
+    }
+
     private suspend fun addLyrics(song: File, title: String, artist: String, downloadId: String): File? {
         val mode = GalleryDlPreferences.getLyricsMode(applicationContext)
         if (mode == GalleryDlPreferences.LYRICS_OFF) return null
@@ -791,6 +821,8 @@ class DownloadWorker(
                     val fileSize = candidate.length()
                     // Lyrics go into the staging file's tags before it's saved;
                     // a synced .lrc lands beside it and is saved after the song.
+                    // The song's details from a music catalogue, then its lyrics (looked up by those).
+                    if (isAudioFile) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY)
                     val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId) else null
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
                         applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = originalSavedAt,
@@ -1710,6 +1742,9 @@ private const val HOLD_MAX_BYTES = 300L * 1024 * 1024
 
 // lyrics.py makes at most two LRCLIB requests (10s timeout each); past this the song saves without.
 private const val LYRICS_CAP_MS = 25_000L
+
+/** The longest a song's catalogue lookup (music_tags.py) may hold up its save. */
+private const val MUSIC_TAGS_CAP_MS = 25_000L
 
 /** What the system prints when a program can't be started at all: the dynamic linker refusing it
  * or one of its libraries (the wrong architecture, a missing or broken file), or the kernel

@@ -248,7 +248,7 @@
     <string name="even_out_volume">Ratakan volume</string>
     <string name="makes_every_song_play_at_the">Membuat setiap lagu diputar dengan kenyaringan yang sama, jadi lagu yang pelan tak disusul lagu yang menggelegar. Meng-encode ulang audio.</string>
     <string name="lyrics">Lirik</string>
-    <string name="looked_up_on_lrclib_by_the">Dicari di LRCLIB berdasarkan judul, artis, dan durasi lagu, lalu disimpan di dalam file. Lirik tersinkron punya stempel waktu, jadi pemutar yang mendukungnya akan bergulir mengikuti lagu; lagu tanpa lirik tersinkron mendapat lirik biasa.</string>
+    <string name="looked_up_on_lrclib_by_the">Dicari di lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, dan LRCLIB (penyedia lirik bawaan pemutar lebih dulu) berdasarkan judul, artis, dan durasi lagu, lalu disimpan di dalam file. Lirik sinkron diberi waktu kata demi kata bila sumber memilikinya, jadi pemutar yang mendukungnya bergulir mengikuti lagu; lagu tanpa lirik sinkron mendapat lirik biasa.</string>
     <string name="synced">Tersinkron</string>
     <string name="plain">Biasa</string>
     <string name="save_lrc_file">Simpan file .lrc</string>
@@ -1355,4 +1355,6 @@
     <string name="clear_kept_lyrics">Hapus lirik tersimpan</string>
     <string name="kept_lyrics_count">Lagu: %1$d</string>
     <string name="kept_lyrics_cleared">Lirik tersimpan dihapus</string>
+    <string name="music_tags">Detail lagu dari MusicBrainz</string>
+    <string name="music_tags_subtitle">Judul, artis, album, tahun, nomor trek, genre, dan sampul ukuran penuh dari MusicBrainz (atau Apple Music jika tidak ada), bukan hanya dari situs video.</string>
 </resources>

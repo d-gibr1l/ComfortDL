@@ -249,7 +249,7 @@
     <string name="even_out_volume">Lautstärke angleichen</string>
     <string name="makes_every_song_play_at_the">Spielt jeden Song gleich laut ab, damit auf einen leisen Titel kein dröhnender folgt. Kodiert den Ton neu.</string>
     <string name="lyrics">Songtexte</string>
-    <string name="looked_up_on_lrclib_by_the">Wird auf LRCLIB anhand von Titel, Künstler und Länge des Songs gesucht und in der Datei gespeichert. Synchronisierte Texte haben Zeitstempel, sodass passende Player mit dem Song mitscrollen; Songs ohne synchronisierten Text bekommen einfachen Text.</string>
+    <string name="looked_up_on_lrclib_by_the">Wird auf lrc.red, BiniLyrics, BetterLyrics, LyricsPlus und LRCLIB gesucht (die Standard-Liedtextquelle des Players zuerst), anhand von Titel, Künstler und Länge des Songs, und in der Datei gespeichert. Synchronisierte Texte sind Wort für Wort getimt, wo eine Quelle das hat, sodass passende Player mit dem Song mitscrollen; Songs ohne synchronisierten Text bekommen einfachen Text.</string>
     <string name="synced">Synchron</string>
     <string name="plain">Einfach</string>
     <string name="save_lrc_file">.lrc-Datei speichern</string>
@@ -1358,4 +1358,6 @@
     <string name="clear_kept_lyrics">Gespeicherte Liedtexte löschen</string>
     <string name="kept_lyrics_count">Songs: %1$d</string>
     <string name="kept_lyrics_cleared">Gespeicherte Liedtexte gelöscht</string>
+    <string name="music_tags">Songdetails von MusicBrainz</string>
+    <string name="music_tags_subtitle">Titel, Künstler, Album, Jahr, Titelnummer, Genre und Cover in voller Größe von MusicBrainz (oder Apple Music, wenn es nichts hat), nicht nur das, was die Videoseite liefert.</string>
 </resources>
