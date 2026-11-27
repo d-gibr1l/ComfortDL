@@ -342,12 +342,12 @@ private fun keepScrollInList(listState: LazyListState) = object : NestedScrollCo
 }
 
 /** Softens the list where it meets what's above and below it. */
-private fun Modifier.fadingEdges(top: Boolean = true): Modifier = this
+private fun Modifier.fadingEdges(): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
         val fade = 28.dp.toPx()
-        if (top) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
         drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height), blendMode = BlendMode.DstIn)
     }
 
@@ -479,8 +479,7 @@ internal fun LyricsPanel(
         modifier = modifier
             .bleedHorizontally(GLOW_ROOM)
             .nestedScroll(keepScroll)
-            // Under the cover the sung line is at the very top: only the bottom fades.
-            .fadingEdges(top = onTap == null),
+            .fadingEdges(),
         // Each row carries GLOW_ROOM of its own inset for the halo; the list hands it back.
         contentPadding = PaddingValues(
             top = topPadding - GLOW_ROOM,

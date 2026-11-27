@@ -108,10 +108,20 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         isPlaying = playing,
         zoom = 1f,
         onSeekToLine = {},
-        modifier = modifier.height(height),
+        // Reaching a fade's height up over the gap below the cover, laid out at its own height: a
+        // line (or a break's dots) leaving the top slides up and fades there, as in the full
+        // lyrics, rather than being cut off at the edge.
+        modifier = modifier.height(height).layout { measurable, constraints ->
+            val up = PREVIEW_FADE_ROOM.roundToPx()
+            val placeable = measurable.measure(constraints.copy(minHeight = constraints.minHeight + up, maxHeight = constraints.maxHeight + up))
+            layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+        },
         textSize = size,
         lineHeight = leading,
-        topPadding = 10.dp,
+        topPadding = 10.dp + PREVIEW_FADE_ROOM,
         onTap = onClick,
     )
 }
+
+/** How far the lyrics under the cover reach up into the gap below it, for lines leaving the top. */
+private val PREVIEW_FADE_ROOM = 28.dp
