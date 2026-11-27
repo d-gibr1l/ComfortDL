@@ -21,7 +21,11 @@ import kotlinx.coroutines.withContext
  */
 internal suspend fun songsFor(context: Context, downloads: List<DownloadEntity>): List<Song> = withContext(Dispatchers.IO) {
     val dao = AppDatabase.getDatabase(context).downloadDao()
-    downloads.filter { it.isAudio }.flatMap { download ->
+    downloads.filter { it.isAudio }.flatMap { given ->
+        // As the Library has it now: what was handed over can be a stale copy (Home's Recently
+        // downloaded opens from a snapshot before the Library loads), which took an album for one
+        // song and played only its first, under the album's name.
+        val download = if (given.downloadedItems <= 1) dao.getById(given.id) ?: given else given
         if (download.downloadedItems <= 1) return@flatMap listOfNotNull(Song.from(download))
         val recorded = dao.savedFiles(download.id).map { Uri.parse(it.uri) }
         val files = recorded.takeIf { it.size > 1 } ?: filesByName(context, dao.downloadedFileNames(download.id))

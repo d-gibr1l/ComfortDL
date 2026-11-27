@@ -34,14 +34,18 @@ object RecentDownloadsCache {
                     thumbnailPath = obj.optString("thumbnailPath").takeIf { it.isNotEmpty() },
                     status = status,
                     progress = 1f,
-                    downloadedItems = 1,
-                    totalItems = 1,
+                    // Kept: an album saved as 1 played as one song (its first), under the album's name.
+                    downloadedItems = obj.optInt("downloadedItems", 1),
+                    totalItems = obj.optInt("totalItems", 1),
                     speedMbs = 0f,
                     etaSeconds = 0,
                     errorMessage = null,
                     dateAdded = obj.optLong("dateAdded", 0L),
                     mediaUri = obj.optString("mediaUri").takeIf { it.isNotEmpty() },
                     isAudio = obj.optBoolean("isAudio", false),
+                    artist = obj.optString("artist").takeIf { it.isNotEmpty() },
+                    album = obj.optString("album").takeIf { it.isNotEmpty() },
+                    track = obj.optString("track").takeIf { it.isNotEmpty() },
                 )
             }
             list
@@ -63,6 +67,11 @@ object RecentDownloadsCache {
             obj.put("status", item.status.name)
             obj.put("isAudio", item.isAudio)
             obj.put("dateAdded", item.dateAdded)
+            obj.put("downloadedItems", item.downloadedItems)
+            obj.put("totalItems", item.totalItems)
+            item.artist?.let { obj.put("artist", it) }
+            item.album?.let { obj.put("album", it) }
+            item.track?.let { obj.put("track", it) }
             array.put(obj)
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
