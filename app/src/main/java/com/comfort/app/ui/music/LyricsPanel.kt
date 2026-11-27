@@ -196,6 +196,57 @@ private const val GAP_DOTS = 3
 private val GAP_DOT_SIZE = 13.dp
 private val GAP_DOT_GAP = 5.dp
 private const val GAP_DOT_REST = 0.25f
+
+/** A dot at rest is this much of its full size (it swells to full as the wave reaches it). */
+private const val GAP_DOT_REST_SIZE = 0.8f
+
+/** About how long one pass of the wave across the three dots takes; a break holds a whole number
+ * of passes, so the last ends exactly as the singing comes back. */
+private const val GAP_WAVE_MS = 2_400f
+
+/** How long the dots take to contract and fade out, ending as the next line starts. */
+private const val GAP_EXIT_MS = 250f
+
+/** How far ahead of its peak a dot starts to swell, and how long it takes to ease back down to
+ * rest after it, as shares of one pass. */
+private const val GAP_RISE = 0.28f
+private const val GAP_FALL = 0.45f
+
+/**
+ * Apple Music's breathing dots: where dot [dot] (0, 1, 2) is [elapsedMs] into a break [spanMs]
+ * long, as its glow (0 at rest, 1 at its peak: full size and brightness) and how much of it is
+ * still there (1, then down to 0 over the last [GAP_EXIT_MS] as the dots clear for the singing).
+ *
+ * A wave runs across the dots left to right, again and again: each swells and brightens in turn,
+ * then eases back to a faint, slightly smaller rest rather than going out, so the three stay
+ * together and the next pass sweeps over them. The passes fit the break exactly, the third dot's
+ * last swell landing on the moment the dots clear.
+ */
+private fun breathingDot(dot: Int, elapsedMs: Long, spanMs: Long): Pair<Float, Float> {
+    val exitStart = (spanMs - GAP_EXIT_MS).coerceAtLeast(0f)
+    val out = if (elapsedMs <= exitStart) 1f else (1f - (elapsedMs - exitStart) / GAP_EXIT_MS).coerceIn(0f, 1f).let { it * it }
+    if (exitStart <= 0f) return 0f to out
+    val passes = (exitStart / GAP_WAVE_MS).roundToInt().coerceAtLeast(1)
+    val pass = exitStart / passes
+    val t = elapsedMs.coerceIn(0L, exitStart.toLong()) / pass
+    // Each dot peaks a third of the way further on, the last at the end of the pass.
+    val peak = (dot + 1) / GAP_DOTS.toFloat()
+    fun bump(d: Float): Float = when {
+        d < -GAP_RISE || d > GAP_FALL -> 0f
+        d < 0f -> smoothStep(1f + d / GAP_RISE)
+        else -> smoothStep(1f - d / GAP_FALL)
+    }
+    val cycle = kotlin.math.floor(t).toInt()
+    val inPass = t - cycle
+    // This pass's swell, and the tail of the last pass's still easing down (none before the first).
+    var glow = bump(inPass - peak)
+    if (cycle > 0) glow = maxOf(glow, bump(inPass + 1f - peak))
+    // The final swell holds at its peak through the exit rather than dropping first.
+    if (elapsedMs >= exitStart && dot == GAP_DOTS - 1) glow = 1f
+    return glow to out
+}
+
+private fun smoothStep(x: Float): Float { val t = x.coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
 private const val GAP_REST_SCALE = 0.76f
 
 /** How long the panel takes to settle on a new line, and how far ahead it starts. */
@@ -510,16 +561,22 @@ internal fun LyricsPanel(
                                 alpha = lineAlpha * swell
                             }
                             .drawBehind {
-                                val span = (until - line.timeMs).coerceAtLeast(1L)
-                                val through = gapFill.value.takeUnless { it == GAP_RUNNING }
-                                    ?: ((clock.longValue - line.timeMs).toFloat() / span).coerceIn(0f, 1f)
+                                // Read off the clock only while the break plays (gapFill), so a
+                                // paused song freezes the dots where they are, and a seek into the
+                                // break puts the wave where that moment of it is.
+                                val now = when (gapFill.value) {
+                                    GAP_RUNNING -> clock.longValue
+                                    0f -> line.timeMs
+                                    else -> until
+                                }
                                 val radius = GAP_DOT_SIZE.toPx() / 2f
                                 val stride = (GAP_DOT_SIZE + GAP_DOT_GAP).toPx()
                                 repeat(GAP_DOTS) { dot ->
-                                    val lit = (through * GAP_DOTS - dot).coerceIn(0f, 1f)
+                                    val (glow, out) = breathingDot(dot, now - line.timeMs, until - line.timeMs)
+                                    val scale = (GAP_DOT_REST_SIZE + (1f - GAP_DOT_REST_SIZE) * glow) * out
                                     drawCircle(
-                                        color = ink.copy(alpha = GAP_DOT_REST + (1f - GAP_DOT_REST) * lit),
-                                        radius = radius,
+                                        color = ink.copy(alpha = (GAP_DOT_REST + (1f - GAP_DOT_REST) * glow) * out),
+                                        radius = radius * scale,
                                         center = Offset(radius + dot * stride, size.height / 2f),
                                     )
                                 }
