@@ -76,7 +76,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
         androidx.compose.runtime.produceState(flow.value.isPlaying, flow) { flow.collect { value = it.isPlaying } }
     }
-    LyricsPanel(panelLines, lyrics, positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom))
+    LyricsPanel(panelLines, rememberSongKey(lyrics), positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom))
 }
 
 
@@ -103,7 +103,7 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
     val height = with(LocalDensity.current) { (leading * 3).toDp() } + 20.dp
     LyricsPanel(
         lines = panelLines,
-        trackKey = lyrics,
+        trackKey = rememberSongKey(lyrics),
         positionMs = positionMs,
         isPlaying = playing,
         zoom = 1f,
@@ -125,3 +125,17 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
 
 /** How far the lyrics under the cover reach up into the gap below it, for lines leaving the top. */
 private val PREVIEW_FADE_ROOM = 28.dp
+
+/**
+ * What the lyrics view keeps its place and clock by: the song playing, not its lyrics. A song's
+ * lyrics are often replaced while it plays (the online lookup finishing, a better source found),
+ * and keyed on them the view started over each time: it jumped straight to the line being sung
+ * instead of moving there (seen the first time a song played, not once its lyrics were found).
+ */
+@Composable
+private fun rememberSongKey(lyrics: Lyrics): Any {
+    val songId by com.comfort.app.music.MusicPlayer.state.let { flow ->
+        androidx.compose.runtime.produceState(flow.value.song?.id, flow) { flow.collect { value = it.song?.id } }
+    }
+    return songId ?: lyrics
+}
