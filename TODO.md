@@ -1,7 +1,10 @@
 # Comfort - To-Do List
 
 ## Next up (in order)
-Nothing queued. The right-to-left pass and the unverified items were done on 2026-11-27 (see Other open items); what is left of them needs hardware (a car or watch, Bluetooth) or two phones (backup and restore across them).
+1. **Mini lyrics like the full lyrics:** the two lyric lines under the cover (LyricsPreview) should behave as the full lyrics (Mixify's LyricsPanel): the same clock, the word sweep with its feathered edge, words lifting as they're sung, held words swelling with a glow, breaks counted out by dots, the answering vocal, the same line-to-line motion.
+2. **Default lyrics provider setting:** a setting to choose which lyrics provider is used first (in the song's own tags, lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, LRCLIB…), instead of the built-in order.
+
+The right-to-left pass and the unverified items were done on 2026-11-27 (see Other open items); what is left of them needs hardware (a car or watch, Bluetooth) or two phones (backup and restore across them).
 
 ## Features & Enhancements
 - [x] **Instagram File Sizes:** *(done in a914351 — sizes come from the media servers in parallel; shown on the picker/preview Download buttons, track rows and the single-item card, and Instaloader downloads report their total up front)* Add HTTP HEAD requests to instaloader_wrapper.py and gallery_dl_wrapper.py to fetch Content-Length of media files prior to downloading. This will allow the app to display file sizes for Instagram/Reddit links on the preview card and during the active download progress bar.
