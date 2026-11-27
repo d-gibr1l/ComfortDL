@@ -3,6 +3,7 @@
 ## Next up (in order)
 1. **Mini lyrics like the full lyrics:** the two lyric lines under the cover (LyricsPreview) should behave as the full lyrics (Mixify's LyricsPanel): the same clock, the word sweep with its feathered edge, words lifting as they're sung, held words swelling with a glow, breaks counted out by dots, the answering vocal, the same line-to-line motion.
 2. **Default lyrics provider setting:** a setting to choose which lyrics provider is used first (in the song's own tags, lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, LRCLIB…), instead of the built-in order.
+3. **Compare the Arabic layout with real Arabic apps:** the right-to-left pass was checked against Google's guidelines only. Switch a phone or the emulator to Arabic and compare Comfort with Google's own apps (YouTube, YouTube Music, Clock, Messages, Play Store) and a popular Arabic app: what's mirrored, where English titles sit, media controls and seek bars, digits.
 
 The right-to-left pass and the unverified items were done on 2026-11-27 (see Other open items); what is left of them needs hardware (a car or watch, Bluetooth) or two phones (backup and restore across them).
 
