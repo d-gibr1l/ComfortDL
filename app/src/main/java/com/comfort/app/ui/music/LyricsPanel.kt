@@ -306,12 +306,12 @@ private fun keepScrollInList(listState: LazyListState) = object : NestedScrollCo
 }
 
 /** Softens the list where it meets what's above and below it. */
-private fun Modifier.fadingEdges(): Modifier = this
+private fun Modifier.fadingEdges(top: Boolean = true): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
         val fade = 28.dp.toPx()
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
+        if (top) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
         drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height), blendMode = BlendMode.DstIn)
     }
 
@@ -349,6 +349,14 @@ internal fun LyricsPanel(
     zoom: Float,
     onSeekToLine: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** The lead line's type size and line height (the backing vocal's in proportion). */
+    textSize: androidx.compose.ui.unit.TextUnit = 34.sp,
+    lineHeight: androidx.compose.ui.unit.TextUnit = 41.sp,
+    /** Room above the line being sung. */
+    topPadding: Dp = 40.dp,
+    /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
+     * (opens the full lyrics) rather than playing from that line. */
+    onTap: (() -> Unit)? = null,
 ) {
     var seeks by remember(trackKey) { mutableIntStateOf(0) }
     val clock = rememberLyricClock(trackKey, positionMs, isPlaying, seeks)
@@ -431,13 +439,15 @@ internal fun LyricsPanel(
     val density = LocalDensity.current
     LazyColumn(
         state = listState,
+        userScrollEnabled = onTap == null,
         modifier = modifier
             .bleedHorizontally(GLOW_ROOM)
             .nestedScroll(keepScroll)
-            .fadingEdges(),
+            // Under the cover the sung line is at the very top: only the bottom fades.
+            .fadingEdges(top = onTap == null),
         // Each row carries GLOW_ROOM of its own inset for the halo; the list hands it back.
         contentPadding = PaddingValues(
-            top = 40.dp - GLOW_ROOM,
+            top = topPadding - GLOW_ROOM,
             bottom = with(density) { viewportHeight.toDp() } * 0.8f,
         ),
         verticalArrangement = Arrangement.spacedBy(0.dp),
@@ -489,7 +499,7 @@ internal fun LyricsPanel(
                         modifier = Modifier
                             .blur(blur, BlurredEdgeTreatment.Unbounded)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { seekTo(line.timeMs) }
+                            .clickable { onTap?.invoke() ?: seekTo(line.timeMs) }
                             .padding(GLOW_ROOM)
                             .size(width = GAP_DOT_SIZE * 3 + GAP_DOT_GAP * 2, height = GAP_DOT_SIZE)
                             .graphicsLayer {
@@ -521,8 +531,8 @@ internal fun LyricsPanel(
                 val alignEnd = duet && line.alignment == LyricAlignment.End
                 val style = TextStyle(
                     fontFamily = com.comfort.app.theme.HeaderFontFamily,
-                    fontSize = 34.sp * zoom,
-                    lineHeight = 41.sp * zoom,
+                    fontSize = textSize * zoom,
+                    lineHeight = lineHeight * zoom,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
                 )
@@ -568,7 +578,7 @@ internal fun LyricsPanel(
                     }
                     .blur(blur, BlurredEdgeTreatment.Unbounded)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(interactionSource = interaction, indication = LocalIndication.current) { seekTo(line.timeMs) }
+                    .clickable(interactionSource = interaction, indication = LocalIndication.current) { onTap?.invoke() ?: seekTo(line.timeMs) }
                 // The answering voice is on screen only while it is being sung.
                 val backingOpen = line.background?.let { backing ->
                     val due by remember(backing, clock) {
@@ -613,7 +623,7 @@ internal fun LyricsPanel(
                                 PanelVoice(
                                     line = backing.withoutBracketPunctuation(),
                                     clock = clock,
-                                    style = voiceStyle(style.copy(fontSize = BACKING_FONT_SIZE * zoom, lineHeight = BACKING_LINE_HEIGHT * zoom), backing.text, alignEnd, duet),
+                                    style = voiceStyle(style.copy(fontSize = textSize * (BACKING_FONT_SIZE.value / 34f) * zoom, lineHeight = lineHeight * (BACKING_LINE_HEIGHT.value / 41f) * zoom), backing.text, alignEnd, duet),
                                     isActive = isActive,
                                     sung = sung,
                                     browsing = browsing,
