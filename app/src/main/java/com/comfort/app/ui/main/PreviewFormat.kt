@@ -36,14 +36,16 @@ internal fun formatTimestamp(ms: Long): String {
     return "%02d:%02d.%03d".format(minutes, seconds, millis)
 }
 
-/** Bytes as the compact size the preview card shows ("10mb"). */
+/** Bytes as the compact size the preview card shows ("10 MB"), whole kB and MB, in the app's
+ * language: its digits and unit names, as the Library's sizes (formatFileSize). It was "10mb" in
+ * Latin digits and English units whatever the language. */
 internal fun formatFilesize(bytes: Long): String {
     val b = bytes.coerceAtLeast(0L)
     return when {
-        b >= 1024L * 1024L * 1024L -> "%.1fgb".format(b / (1024.0 * 1024.0 * 1024.0))
-        b >= 1024L * 1024L -> "${b / (1024L * 1024L)}mb"
-        b >= 1024L -> "${b / 1024L}kb"
-        else -> "${b}b"
+        b >= 1024L * 1024L * 1024L -> com.comfort.app.util.LocalFormat.measure(b / (1024.0 * 1024.0 * 1024.0), android.icu.util.MeasureUnit.GIGABYTE, decimals = 1)
+        b >= 1024L * 1024L -> com.comfort.app.util.LocalFormat.measure((b / (1024L * 1024L)).toDouble(), android.icu.util.MeasureUnit.MEGABYTE, decimals = 0)
+        b >= 1024L -> com.comfort.app.util.LocalFormat.measure((b / 1024L).toDouble(), android.icu.util.MeasureUnit.KILOBYTE, decimals = 0)
+        else -> com.comfort.app.util.LocalFormat.measure(b.toDouble(), android.icu.util.MeasureUnit.BYTE, decimals = 0)
     }
 }
 
