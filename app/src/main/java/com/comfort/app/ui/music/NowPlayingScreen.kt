@@ -137,13 +137,14 @@ private fun NowPlayingContent(
     // Its own (from its tags), unless a web source's are better or one is picked in the
     // Lyrics source sheet (OnlineLyrics): looked up once the song's length is known.
     var ownLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
-    LaunchedEffect(song?.uri) {
+    val lyricsProvider by com.comfort.app.music.MusicSettings.lyricsProvider.value.collectAsState()
+    LaunchedEffect(song?.uri, lyricsProvider) {
         ownLyrics = null
         val current = song ?: return@LaunchedEffect
         val own = com.comfort.app.music.Lyrics.load(context, current.uri)
         ownLyrics = own
         val length = MusicPlayer.state.first { it.duration > 0 }.duration
-        com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, com.comfort.app.music.MusicSettings.onlineLyrics.value.value)
+        com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, com.comfort.app.music.MusicSettings.onlineLyrics.value.value, lyricsProvider)
     }
     val pickedLyrics by com.comfort.app.music.lyrics.OnlineLyrics.shown.collectAsState()
     val lyrics = pickedLyrics?.takeIf { it.songId == song?.id }?.lyrics ?: ownLyrics

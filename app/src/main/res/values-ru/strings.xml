@@ -1420,4 +1420,7 @@
     <string name="lyrics_word_by_word">По словам</string>
     <string name="lyrics_by_line">По строкам</string>
     <string name="lyrics_unsynced">Без синхронизации</string>
+    <string name="default_lyrics_provider">Источник текстов по умолчанию</string>
+    <string name="default_lyrics_provider_automatic">Автоматически</string>
+    <string name="default_lyrics_provider_automatic_subtitle">Лучший найденный текст: сначала пословный, затем построчный, из любого источника.</string>
 </resources>

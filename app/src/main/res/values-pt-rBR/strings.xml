@@ -1385,4 +1385,7 @@
     <string name="lyrics_word_by_word">Palavra por palavra</string>
     <string name="lyrics_by_line">Por linha</string>
     <string name="lyrics_unsynced">Sem sincronia</string>
+    <string name="default_lyrics_provider">Provedor de letras padrão</string>
+    <string name="default_lyrics_provider_automatic">Automático</string>
+    <string name="default_lyrics_provider_automatic_subtitle">A melhor letra encontrada: primeiro palavra por palavra, depois sincronizada por linha, de qualquer fonte.</string>
 </resources>

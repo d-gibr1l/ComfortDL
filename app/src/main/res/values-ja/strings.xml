@@ -1316,4 +1316,7 @@
     <string name="lyrics_word_by_word">単語ごと</string>
     <string name="lyrics_by_line">行ごと</string>
     <string name="lyrics_unsynced">同期なし</string>
+    <string name="default_lyrics_provider">デフォルトの歌詞プロバイダ</string>
+    <string name="default_lyrics_provider_automatic">自動</string>
+    <string name="default_lyrics_provider_automatic_subtitle">見つかった最良の歌詞：まず単語ごと、次に行ごとの同期、どのソースからでも。</string>
 </resources>

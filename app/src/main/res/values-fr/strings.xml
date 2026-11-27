@@ -1385,4 +1385,7 @@
     <string name="lyrics_word_by_word">Mot à mot</string>
     <string name="lyrics_by_line">Par ligne</string>
     <string name="lyrics_unsynced">Non synchronisées</string>
+    <string name="default_lyrics_provider">Source de paroles par défaut</string>
+    <string name="default_lyrics_provider_automatic">Automatique</string>
+    <string name="default_lyrics_provider_automatic_subtitle">Les meilleures paroles trouvées : mot à mot d\'abord, puis synchronisées par ligne, de n\'importe quelle source.</string>
 </resources>

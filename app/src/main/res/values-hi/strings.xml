@@ -1350,4 +1350,7 @@
     <string name="lyrics_word_by_word">शब्द-दर-शब्द</string>
     <string name="lyrics_by_line">पंक्ति-दर-पंक्ति</string>
     <string name="lyrics_unsynced">समयबद्ध नहीं</string>
+    <string name="default_lyrics_provider">डिफ़ॉल्ट बोल प्रदाता</string>
+    <string name="default_lyrics_provider_automatic">स्वचालित</string>
+    <string name="default_lyrics_provider_automatic_subtitle">सबसे अच्छे मिले बोल: पहले शब्द-दर-शब्द, फिर पंक्ति के अनुसार समय वाले, किसी भी स्रोत से।</string>
 </resources>

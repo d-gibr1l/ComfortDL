@@ -1350,4 +1350,7 @@
     <string name="lyrics_word_by_word">کلمه‌به‌کلمه</string>
     <string name="lyrics_by_line">خط‌به‌خط</string>
     <string name="lyrics_unsynced">بدون زمان‌بندی</string>
+    <string name="default_lyrics_provider">ارائه‌دهندهٔ پیش‌فرض متن ترانه</string>
+    <string name="default_lyrics_provider_automatic">خودکار</string>
+    <string name="default_lyrics_provider_automatic_subtitle">بهترین متن پیدا‌شده: اول کلمه‌به‌کلمه، سپس زمان‌بندی‌شده با خط، از هر منبعی.</string>
 </resources>

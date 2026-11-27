@@ -19,6 +19,7 @@ object MusicSettings {
     private fun bool(key: String, default: Boolean) = Setting(key, default, { p, k, d -> p.getBoolean(k, d) }, { e, k, v -> e.putBoolean(k, v) })
     private fun int(key: String, default: Int) = Setting(key, default, { p, k, d -> p.getInt(k, d) }, { e, k, v -> e.putInt(k, v) })
     private fun float(key: String, default: Float) = Setting(key, default, { p, k, d -> p.getFloat(k, d) }, { e, k, v -> e.putFloat(k, v) })
+    private fun string(key: String, default: String) = Setting(key, default, { p, k, d -> p.getString(k, d) ?: d }, { e, k, v -> e.putString(k, v) })
 
     /** Jumps over silent stretches (ExoPlayer's skip silence). */
     val skipSilence = bool("skip_silence", false)
@@ -41,6 +42,11 @@ object MusicSettings {
     val coverBackground = bool("cover_background", true)
     /** Lyrics looked up on the web (Mixify's sources) when a song's own aren't timed word by word. */
     val onlineLyrics = bool("online_lyrics", true)
+    /** Which lyrics are shown first: "" the best found (automatic), [LYRICS_IN_SONG] the song's
+     * own, or a [com.comfort.app.music.lyrics.LyricsSource]'s name. Falls back to automatic when
+     * that one has none for a song. */
+    val lyricsProvider = string("lyrics_provider", "")
+    const val LYRICS_IN_SONG = "SONG"
     /** Playback speed and pitch, 1 being normal. */
     val speed = float("speed", 1f)
     val pitch = float("pitch", 1f)
@@ -81,7 +87,7 @@ object MusicSettings {
     }
 
     private val all: List<Setting<*>> by lazy {
-        listOf(coverBackground, onlineLyrics, skipSilence, fadeSeconds, resumeAfterInterruption, pauseOnDisconnect, volumeLevelling, previousRestarts, playTappedOnly, keepQueue, speed, pitch)
+        listOf(coverBackground, onlineLyrics, lyricsProvider, skipSilence, fadeSeconds, resumeAfterInterruption, pauseOnDisconnect, volumeLevelling, previousRestarts, playTappedOnly, keepQueue, speed, pitch)
     }
 
     /** One setting: its value as a flow, set (and kept) with [set]. */

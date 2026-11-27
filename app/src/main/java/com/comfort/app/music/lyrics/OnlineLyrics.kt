@@ -46,10 +46,26 @@ object OnlineLyrics {
     /** [song]'s lyrics to show: [own] (its own, from its tags) unless a source's are better (timed
      * where they aren't, or word by word), or the one picked in the sheet. [durationMs]: the
      * song's length, which the sources match on; [lookUp] off: its own only. */
-    suspend fun settle(song: Song, own: Lyrics?, durationMs: Long, lookUp: Boolean) {
+    suspend fun settle(song: Song, own: Lyrics?, durationMs: Long, lookUp: Boolean, preferred: String = "") {
         _own.value = song.id to own
         synchronized(picks) { picks[song.id] }?.let { _shown.value = it; _status.value = statusOf(song.id); return }
         _shown.value = Shown(song.id, own, null)
+        // The default provider (Settings): its lyrics first, whatever they are; none, the best.
+        if (preferred == com.comfort.app.music.MusicSettings.LYRICS_IN_SONG && own != null) {
+            _status.value = statusOf(song.id)
+            return
+        }
+        val first = LyricsSource.offered.firstOrNull { it.name == preferred }
+        if (first != null && lookUp) {
+            val have = statusOf(song.id).found[first] ?: run {
+                if (statusOf(song.id).sources[first] == State.NotFound) null
+                else { search(song, durationMs, first); statusOf(song.id).found[first] }
+            }
+            if (have != null) {
+                if (_shown.value?.songId == song.id) _shown.value = Shown(song.id, have, first)
+                return
+            }
+        }
         if (!lookUp || own?.wordSynced == true) { _status.value = statusOf(song.id); return }
         val cached = synchronized(statuses) { statuses[song.id] }
         val best = if (cached != null) { _status.value = cached; bestOf(cached) } else search(song, durationMs, null)

@@ -1316,4 +1316,7 @@
     <string name="lyrics_word_by_word">逐字</string>
     <string name="lyrics_by_line">逐行</string>
     <string name="lyrics_unsynced">未计时</string>
+    <string name="default_lyrics_provider">默认歌词来源</string>
+    <string name="default_lyrics_provider_automatic">自动</string>
+    <string name="default_lyrics_provider_automatic_subtitle">找到的最佳歌词：先逐字，其次逐行同步，来自任意来源。</string>
 </resources>

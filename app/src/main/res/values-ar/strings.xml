@@ -1490,4 +1490,7 @@
     <string name="lyrics_word_by_word">كلمة بكلمة</string>
     <string name="lyrics_by_line">سطرًا بسطر</string>
     <string name="lyrics_unsynced">غير مُوقّتة</string>
+    <string name="default_lyrics_provider">مزوّد الكلمات الافتراضي</string>
+    <string name="default_lyrics_provider_automatic">تلقائي</string>
+    <string name="default_lyrics_provider_automatic_subtitle">أفضل كلمات يُعثر عليها: كلمة بكلمة أولًا، ثم مؤقتة بالسطر، من أي مصدر.</string>
 </resources>

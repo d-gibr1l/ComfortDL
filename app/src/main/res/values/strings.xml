@@ -1400,4 +1400,7 @@
     <string name="lyrics_word_by_word">Word by word</string>
     <string name="lyrics_by_line">By line</string>
     <string name="lyrics_unsynced">Not timed</string>
+    <string name="default_lyrics_provider">Default lyrics provider</string>
+    <string name="default_lyrics_provider_automatic">Automatic</string>
+    <string name="default_lyrics_provider_automatic_subtitle">The best lyrics found: word by word first, then timed by line, from any source.</string>
 </resources>

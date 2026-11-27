@@ -1316,4 +1316,7 @@
     <string name="lyrics_word_by_word">Theo từng từ</string>
     <string name="lyrics_by_line">Theo từng dòng</string>
     <string name="lyrics_unsynced">Không đồng bộ</string>
+    <string name="default_lyrics_provider">Nhà cung cấp lời bài hát mặc định</string>
+    <string name="default_lyrics_provider_automatic">Tự động</string>
+    <string name="default_lyrics_provider_automatic_subtitle">Lời bài hát tốt nhất tìm được: theo từng từ trước, rồi theo từng dòng, từ bất kỳ nguồn nào.</string>
 </resources>

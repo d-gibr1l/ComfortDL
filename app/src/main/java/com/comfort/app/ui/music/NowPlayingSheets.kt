@@ -227,6 +227,57 @@ internal fun MusicSettingsSheet(lyricLine: Boolean, onLyricLineChange: (Boolean)
 
         SettingsGroup(stringResource(R.string.lyrics))
         SettingSwitch(stringResource(R.string.online_lyrics), stringResource(R.string.online_lyrics_subtitle), m.onlineLyrics)
+        // Which lyrics come first: the best found, the song's own, or one source's.
+        val provider by m.lyricsProvider.value.collectAsState()
+        val automatic = stringResource(R.string.default_lyrics_provider_automatic)
+        val inSong = stringResource(R.string.lyrics_source_in_song)
+        val providers = remember(automatic, inSong) {
+            listOf("" to automatic, com.comfort.app.music.MusicSettings.LYRICS_IN_SONG to inSong) +
+                com.comfort.app.music.lyrics.LyricsSource.offered.map { it.name to it.label }
+        }
+        var choosingProvider by remember { mutableStateOf(false) }
+        SettingRow(
+            stringResource(R.string.default_lyrics_provider),
+            providers.firstOrNull { it.first == provider }?.second ?: automatic,
+            onClick = { choosingProvider = true },
+        ) {}
+        if (choosingProvider) {
+            androidx.compose.material3.AlertDialog(
+                onDismissRequest = { choosingProvider = false },
+                title = { Text(stringResource(R.string.default_lyrics_provider)) },
+                text = {
+                    androidx.compose.foundation.layout.Column {
+                        providers.forEach { (key, label) ->
+                            androidx.compose.foundation.layout.Row(
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                    .clickable {
+                                        m.lyricsProvider.set(key)
+                                        choosingProvider = false
+                                    }
+                                    .padding(vertical = 4.dp),
+                            ) {
+                                androidx.compose.material3.RadioButton(selected = key == provider, onClick = null)
+                                androidx.compose.foundation.layout.Spacer(Modifier.width(12.dp))
+                                androidx.compose.foundation.layout.Column {
+                                    Text(label, style = MaterialTheme.typography.bodyLarge)
+                                    if (key.isEmpty()) {
+                                        Text(
+                                            stringResource(R.string.default_lyrics_provider_automatic_subtitle),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {},
+            )
+        }
         SettingRow(stringResource(R.string.lyric_lines), stringResource(R.string.lyric_lines_subtitle), onClick = {
             haptics.performHapticFeedback(if (lyricLine) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
             onLyricLineChange(!lyricLine)

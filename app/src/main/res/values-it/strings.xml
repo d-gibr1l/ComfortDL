@@ -1354,4 +1354,7 @@
     <string name="lyrics_word_by_word">Parola per parola</string>
     <string name="lyrics_by_line">Per riga</string>
     <string name="lyrics_unsynced">Non sincronizzato</string>
+    <string name="default_lyrics_provider">Fornitore di testi predefinito</string>
+    <string name="default_lyrics_provider_automatic">Automatico</string>
+    <string name="default_lyrics_provider_automatic_subtitle">Il miglior testo trovato: prima parola per parola, poi sincronizzato per riga, da qualsiasi fonte.</string>
 </resources>

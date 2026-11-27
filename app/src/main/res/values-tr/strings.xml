@@ -1350,4 +1350,7 @@
     <string name="lyrics_word_by_word">Kelime kelime</string>
     <string name="lyrics_by_line">Satır satır</string>
     <string name="lyrics_unsynced">Zamanlanmamış</string>
+    <string name="default_lyrics_provider">Varsayılan şarkı sözü sağlayıcısı</string>
+    <string name="default_lyrics_provider_automatic">Otomatik</string>
+    <string name="default_lyrics_provider_automatic_subtitle">Bulunan en iyi sözler: önce kelime kelime, sonra satır satır zamanlanmış, herhangi bir kaynaktan.</string>
 </resources>

@@ -1350,4 +1350,7 @@
     <string name="lyrics_word_by_word">Wort für Wort</string>
     <string name="lyrics_by_line">Zeilenweise</string>
     <string name="lyrics_unsynced">Ohne Timing</string>
+    <string name="default_lyrics_provider">Standard-Liedtextquelle</string>
+    <string name="default_lyrics_provider_automatic">Automatisch</string>
+    <string name="default_lyrics_provider_automatic_subtitle">Der beste gefundene Liedtext: zuerst Wort für Wort, dann zeilenweise getimt, aus jeder Quelle.</string>
 </resources>
