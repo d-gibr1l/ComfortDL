@@ -136,7 +136,12 @@ private const val UNSUNG_ALPHA = 0.45f
 private const val GLOW_ALPHA = 0.62f
 
 /** How far the bloom spreads off a letter. */
-private val GLOW_RADIUS = 6.dp
+private val GLOW_RADIUS = 9.dp
+
+// Every sung word swells as it lifts, and gives off a brief glow (a share of GLOW_ALPHA: 0.4 x 0.62 = 0.25).
+private const val WORD_SWELL = 0.03f
+private const val WORD_GLOW_PEAK = 0.4f
+private const val WORD_GLOW_MS = 240f
 
 /** Room inside each copy of a line for the halo to spread into (the list gives it back). */
 private val GLOW_ROOM = 10.dp
@@ -1010,9 +1015,36 @@ private fun ContentDrawScope.glowGrown(
     peak: Float,
     growth: CharGrowth,
 ) {
-    if (!line.isGrowing(positionMs)) return
     val em = layout.layoutInput.style.fontSize.toPx()
     val length = layout.layoutInput.text.length
+    // Every word gives off a brief glow as it is hit, fading faster than it lights.
+    line.words.forEachIndexed { index, w ->
+        if (line.growingAt(index)?.let { positionMs in it.startMs..it.restsAtMs } == true) return@forEachIndexed
+        val since = (positionMs - w.startMs).toFloat()
+        if (since < 0f || since > WORD_GLOW_MS) return@forEachIndexed
+        val strength = WORD_GLOW_PEAK * minOf(since / 60f, 1f) * (1f - since / WORD_GLOW_MS)
+        if (strength <= 0.01f) return@forEachIndexed
+        val span = line.wordSpans[index]
+        val first = span.first.coerceIn(0, length)
+        val last = (span.last + 1).coerceIn(first, length)
+        if (first >= last) return@forEachIndexed
+        val lift = line.wordLift(index, positionMs)
+        for (visualLine in layout.getLineForOffset(first)..layout.getLineForOffset(last - 1)) {
+            val a = maxOf(first, layout.getLineStart(visualLine))
+            val b = minOf(last, layout.getLineEnd(visualLine, visibleEnd = true))
+            if (a >= b) continue
+            val from = layout.xOn(a, visualLine, inset)
+            val to = layout.xOn(b, visualLine, inset)
+            if (to <= from) continue
+            val rowTop = layout.getLineTop(visualLine) + inset
+            val bottom = layout.getLineBottom(visualLine) + inset
+            clipRect(left = from, top = rowTop - peak, right = to, bottom = bottom) {
+                translate(top = -lift * peak) { this@glowGrown.drawContent() }
+                drawRect(color = Color.White.copy(alpha = strength), blendMode = BlendMode.DstIn)
+            }
+        }
+    }
+    if (!line.isGrowing(positionMs)) return
     for (word in line.growingWords) {
         if (positionMs < word.startMs || positionMs > word.restsAtMs) continue
         val span = line.wordSpans[word.index]
@@ -1126,7 +1158,7 @@ private fun ContentDrawScope.riseWith(
             } else {
                 // Only what is off the floor gets room above the row to be off
                 // it in; see [top].
-                sliceRisen(from, top - peak, to, bottom, -lift * peak)
+                sliceRisen(from, top - peak, to, bottom, -lift * peak, 1f + WORD_SWELL * lift)
             }
             at = end
             edge = to
@@ -1253,10 +1285,20 @@ private fun ContentDrawScope.sliceRisen(
     to: Float,
     bottom: Float,
     dy: Float,
+    scale: Float = 1f,
 ) {
     if (to <= from) return
-    clipShiftedDown(left = from, top = top, right = to, bottom = bottom, dy = dy) {
-        this@sliceRisen.drawContent()
+    if (scale <= 1.0005f) {
+        clipShiftedDown(left = from, top = top, right = to, bottom = bottom, dy = dy) {
+            this@sliceRisen.drawContent()
+        }
+        return
+    }
+    // A sung word swells a little about its own baseline (TransformOrigin 0.5, 0.8).
+    val overhang = (to - from) * (scale - 1f) / 2f
+    val pivot = Offset((from + to) / 2f, top + (bottom - top) * 0.8f)
+    clipShiftedDown(left = from - overhang, top = top - (bottom - top) * (scale - 1f), right = to + overhang, bottom = bottom, dy = dy) {
+        scale(scale, scale, pivot) { this@sliceRisen.drawContent() }
     }
 }
 

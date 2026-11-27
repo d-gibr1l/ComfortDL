@@ -244,11 +244,23 @@ data class LyricLine(
      * lift is also a quick one, and settles back over [RISE_MS] from its end.
      */
     fun wordLift(index: Int, positionMs: Long): Float {
+        // A quick hit (120 ms), a held word (500 ms or more) buoyed at half height through its
+        // sustain, settling over [RISE_MS] after it ends; quick syllables lift less and faster.
         val word = words.getOrNull(index) ?: return 0f
-        val riseMs = (word.endMs - word.startMs).toFloat().coerceIn(RISE_MIN_MS, RISE_MS)
-        val rising = ((positionMs - word.startMs) / riseMs).coerceIn(0f, 1f)
+        val held = (word.endMs - word.startMs).toFloat().coerceAtLeast(1f)
+        val quick = held < QUICK_WORD_MS
+        val attack = if (quick) QUICK_ATTACK_MS else ATTACK_MS
+        val since = (positionMs - word.startMs).toFloat()
+        if (since <= 0f) return 0f
+        val t = (since / attack).coerceIn(0f, 1f)
+        var lift = 1f - (1f - t) * (1f - t) * (1f - t)
+        if (held >= HELD_WORD_MS) {
+            val hit = minOf(120f, held * 0.25f)
+            val toBuoy = ((since - hit) / BUOY_MS).coerceIn(0f, 1f)
+            lift *= 1f - (1f - BUOY) * smooth(toBuoy)
+        }
         val falling = (1f - (positionMs - word.endMs) / RISE_MS).coerceIn(0f, 1f)
-        return liftHeight(word) * smooth(minOf(rising, falling))
+        return (if (quick) QUICK_PEAK else 1f) * lift * smooth(falling)
     }
 
     /**
@@ -506,6 +518,15 @@ class CharGrowth {
 /** How long a word takes to rise, and to settle back down once it is past. */
 private const val RISE_MS = 700f
 
+// The hit and the held-word buoy, see wordLift.
+private const val ATTACK_MS = 120f
+private const val QUICK_ATTACK_MS = 75f
+private const val QUICK_WORD_MS = 150f
+private const val QUICK_PEAK = 0.6f
+private const val HELD_WORD_MS = 500f
+private const val BUOY = 0.5f
+private const val BUOY_MS = 150f
+
 /** The quickest a word ever rises: a 90 ms syllable snapping up reads as a twitch. */
 private const val RISE_MIN_MS = 250f
 
@@ -591,12 +612,12 @@ private fun Char.isJoinedScript(): Boolean =
 private const val GROW_MAX_CHARS = 7
 
 /** How long a word of each length has to be held before it qualifies. */
-private const val GROW_MIN_SOLO_MS = 1_100L
-private const val GROW_MIN_SHORT_MS = 1_360L
-private const val GROW_SHORT_STEP_MS = 140L
-private const val GROW_MIN_FOUR_MS = 1_050L
-private const val GROW_MIN_LONG_MS = 900L
-private const val GROW_MS_PER_CHAR = 200L
+private const val GROW_MIN_SOLO_MS = 600L
+private const val GROW_MIN_SHORT_MS = 600L
+private const val GROW_SHORT_STEP_MS = 0L
+private const val GROW_MIN_FOUR_MS = 550L
+private const val GROW_MIN_LONG_MS = 500L
+private const val GROW_MS_PER_CHAR = 90L
 
 private const val GROW_DECAY_LONG_CHARS = 5
 private const val GROW_DECAY_QUICK_MS = 1_200f
@@ -613,7 +634,7 @@ private const val GROW_DECAY_MAX = 0.7f
 private const val GROW_STAGGER = 0.09f
 
 /** The whole move runs half again as long as the word is held. */
-private const val GROW_SPAN = 1.5f
+private const val GROW_SPAN = 1.15f
 
 /** Up by [GROW_IN], held to [GROW_HOLD], settled by [GROW_OUT]. */
 private const val GROW_IN = 0.25f
