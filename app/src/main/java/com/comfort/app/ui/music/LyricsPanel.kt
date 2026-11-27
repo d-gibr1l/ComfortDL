@@ -140,6 +140,9 @@ private val GLOW_RADIUS = 9.dp
 
 // Every sung word swells as it lifts, and gives off a brief glow (a share of GLOW_ALPHA: 0.4 x 0.62 = 0.25).
 private const val WORD_SWELL = 0.03f
+
+/** How much higher a swelling letter goes than its word, per unit of swell (0.1 swell: half a rise). */
+private const val LETTER_RISE = 5f
 private const val WORD_GLOW_PEAK = 0.4f
 private const val WORD_GLOW_MS = 240f
 
@@ -593,6 +596,9 @@ internal fun LyricsPanel(
                     lineHeight = lineHeight * zoom,
                     fontWeight = FontWeight.ExtraBold,
                     textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                    // Laid out for movement: glyphs placed at fractional pixels, so a word lifting
+                    // a couple of dp glides rather than stepping a whole pixel at a time.
+                    textMotion = androidx.compose.ui.text.style.TextMotion.Animated,
                 )
                 val sung = offset < 0
                 // Rows behind the one being scrolled to fan out; the ones it leaves arrive together.
@@ -1058,10 +1064,14 @@ private fun ContentDrawScope.glowGrown(
             val to = layout.xOn(char + 1, visualLine, inset)
             if (to <= from) continue
             val dx = growth.shift * em
-            val dy = -growth.rise * peak * fall
+            val wordUp = line.wordLift(word.index, positionMs)
+            // A held note keeps its own rise (letter by letter, at its own height); any other word
+            // rises as a whole and its letters only swell on top.
+            val dy = if (word.isHeld) -growth.rise * peak * fall else -peak * (wordUp + (growth.scale - 1f) * LETTER_RISE * fall)
+            val letterScale = if (word.isHeld) growth.scale else growth.scale * (1f + WORD_SWELL * wordUp)
             val rowTop = layout.getLineTop(visualLine) + inset
             val bottom = layout.getLineBottom(visualLine) + inset
-            val overhang = (to - from) * (growth.scale - 1f) / 2f
+            val overhang = (to - from) * (letterScale - 1f) / 2f
             clipRect(
                 left = from - overhang + dx,
                 top = rowTop - peak * GROW_HEADROOM,
@@ -1070,8 +1080,8 @@ private fun ContentDrawScope.glowGrown(
             ) {
                 translate(left = dx, top = dy) {
                     scale(
-                        growth.scale,
-                        growth.scale,
+                        letterScale,
+                        letterScale,
                         Offset((from + to) / 2f, (rowTop + bottom) / 2f),
                     ) {
                         this@glowGrown.drawContent()
@@ -1214,8 +1224,12 @@ private fun ContentDrawScope.growEach(
         val to = layout.xOn(char + 1, visualLine, inset)
         if (to <= from) continue
         val dx = growth.shift * em
-        val dy = -growth.rise * peak * fall
-        val overhang = (to - from) * (growth.scale - 1f) / 2f
+        val wordUp = line.wordLift(word.index, positionMs)
+        // A held note keeps its own rise (letter by letter, at its own height); any other word
+        // rises as a whole and its letters only swell on top.
+        val dy = if (word.isHeld) -growth.rise * peak * fall else -peak * (wordUp + (growth.scale - 1f) * LETTER_RISE * fall)
+        val letterScale = if (word.isHeld) growth.scale else growth.scale * (1f + WORD_SWELL * wordUp)
+        val overhang = (to - from) * (letterScale - 1f) / 2f
         clipShiftedDown(
             left = from - overhang + dx,
             top = ceiling,
@@ -1224,7 +1238,7 @@ private fun ContentDrawScope.growEach(
             dy = dy,
         ) {
             translate(left = dx) {
-                scale(growth.scale, growth.scale, Offset((from + to) / 2f, middle)) {
+                scale(letterScale, letterScale, Offset((from + to) / 2f, middle)) {
                     this@growEach.drawContent()
                 }
             }

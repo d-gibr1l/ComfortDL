@@ -253,7 +253,8 @@ data class LyricLine(
         val since = (positionMs - word.startMs).toFloat()
         if (since <= 0f) return 0f
         val t = (since / attack).coerceIn(0f, 1f)
-        var lift = 1f - (1f - t) * (1f - t) * (1f - t)
+        // Eased in and out: starting at full speed, the word hopped.
+        var lift = smooth(t)
         if (held >= HELD_WORD_MS) {
             val hit = minOf(120f, held * 0.25f)
             val toBuoy = ((since - hit) / BUOY_MS).coerceIn(0f, 1f)
@@ -402,6 +403,10 @@ class GrowingWord internal constructor(
     val startMs: Long = word.startMs
     val endMs: Long = word.endMs
 
+    /** A held note (isHeldNote): moves as held words always have. Any other word's swell runs
+     * over at least [GROW_MIN_SPAN_MS] and rises with the word as a whole (see LyricsPanel). */
+    val isHeld: Boolean = word.isHeldNote()
+
     private val chars: Int = word.text.length
     private val scalePeak = FloatArray(chars)
     private val shiftPeak = FloatArray(chars)
@@ -450,7 +455,7 @@ class GrowingWord internal constructor(
         }
 
         val last = (chars - 1).coerceAtLeast(0) * GROW_STAGGER + GROW_SPAN
-        restsAtMs = startMs + (held * last).toLong()
+        restsAtMs = startMs + ((if (isHeld) held else maxOf(held, GROW_MIN_SPAN_MS)) * last).toLong()
     }
 
     /**
@@ -465,7 +470,9 @@ class GrowingWord internal constructor(
      * size it is actually drawing at.
      */
     fun sampleInto(charIndex: Int, positionMs: Long, into: CharGrowth) {
-        val span = (endMs - startMs).coerceAtLeast(1L).toFloat()
+        // A quick word's letters still take a moment each: run on its own length alone, a
+        // 200 ms word's letters popped up and down (choppy once every word swelled).
+        val span = (endMs - startMs).toFloat().let { if (isHeld) it.coerceAtLeast(1f) else it.coerceAtLeast(GROW_MIN_SPAN_MS) }
         val elapsed = positionMs - startMs - charIndex * span * GROW_STAGGER
         val phase = (elapsed / (span * GROW_SPAN)).coerceIn(0f, 1f)
         val peakScale = scalePeak[charIndex]
@@ -519,8 +526,8 @@ class CharGrowth {
 private const val RISE_MS = 700f
 
 // The hit and the held-word buoy, see wordLift.
-private const val ATTACK_MS = 120f
-private const val QUICK_ATTACK_MS = 75f
+private const val ATTACK_MS = 180f
+private const val QUICK_ATTACK_MS = 110f
 private const val QUICK_WORD_MS = 150f
 private const val QUICK_PEAK = 0.6f
 private const val HELD_WORD_MS = 500f
@@ -565,10 +572,10 @@ private fun smooth(fraction: Float) = fraction * fraction * (3f - 2f * fraction)
  * up, so moving one letter of a word would come apart rather than swell. A
  * hyphenated word is really two words and would break at the hyphen.
  */
-private fun LyricWord.canGrow(): Boolean {
+/** Whether this word is held long enough (for its length) to count as a held note. */
+private fun LyricWord.isHeldNote(): Boolean {
     val length = text.length
-    if (length == 0 || length > GROW_MAX_CHARS) return false
-    if ('-' in text || text.any { it.isBlockScript() || it.isJoinedScript() }) return false
+    if (length == 0 || length > 7) return false
     val held = endMs - startMs
     return when {
         length == 1 -> held >= GROW_MIN_SOLO_MS
@@ -576,6 +583,14 @@ private fun LyricWord.canGrow(): Boolean {
         length == 4 -> held >= GROW_MIN_FOUR_MS
         else -> held >= GROW_MIN_LONG_MS && held >= length * GROW_MS_PER_CHAR
     }
+}
+
+private fun LyricWord.canGrow(): Boolean {
+    val length = text.length
+    if (length == 0 || length > GROW_MAX_CHARS) return false
+    // Every word swells letter by letter, however briefly it's held (how far it swells and
+    // glows still comes from how long: see GrowingWord). Not where letters can't move apart.
+    return '-' !in text && text.none { it.isBlockScript() || it.isJoinedScript() }
 }
 
 /**
@@ -609,7 +624,7 @@ private fun Char.isJoinedScript(): Boolean =
     this in '֐'..'ࣿ'
 
 /** Longest word worth running a wave through; past this it reads as a ripple. */
-private const val GROW_MAX_CHARS = 7
+private const val GROW_MAX_CHARS = 24
 
 /** How long a word of each length has to be held before it qualifies. */
 private const val GROW_MIN_SOLO_MS = 600L
@@ -635,6 +650,9 @@ private const val GROW_STAGGER = 0.09f
 
 /** The whole move runs half again as long as the word is held. */
 private const val GROW_SPAN = 1.15f
+
+/** The shortest time a word's swell is run over, however quickly the word is sung. */
+private const val GROW_MIN_SPAN_MS = 450f
 
 /** Up by [GROW_IN], held to [GROW_HOLD], settled by [GROW_OUT]. */
 private const val GROW_IN = 0.25f
