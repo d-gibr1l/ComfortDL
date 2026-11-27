@@ -1,7 +1,7 @@
 # Comfort - To-Do List
 
 ## Next up (in order)
-1. **Mini lyrics like the full lyrics:** the two lyric lines under the cover (LyricsPreview) should behave as the full lyrics (Mixify's LyricsPanel): the same clock, the word sweep with its feathered edge, words lifting as they're sung, held words swelling with a glow, breaks counted out by dots, the answering vocal, the same line-to-line motion.
+1. ~~**Mini lyrics like the full lyrics:** the two lyric lines under the cover (LyricsPreview) should behave as the full lyrics (Mixify's LyricsPanel): the same clock, the word sweep with its feathered edge, words lifting as they're sung, held words swelling with a glow, breaks counted out by dots, the answering vocal, the same line-to-line motion.~~ *(done in 31ae376 and after: the lines under the cover are the full lyrics' view, smaller)*
 2. **Default lyrics provider setting:** a setting to choose which lyrics provider is used first (in the song's own tags, lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, LRCLIB…), instead of the built-in order.
 3. **Compare the Arabic layout with real Arabic apps:** the right-to-left pass was checked against Google's guidelines only. Switch a phone or the emulator to Arabic and compare Comfort with Google's own apps (YouTube, YouTube Music, Clock, Messages, Play Store) and a popular Arabic app: what's mirrored, where English titles sit, media controls and seek bars, digits.
 4. **Cache lyrics (setting, on by default):** keep the lyrics found online for each song (which source, and the lines) on the phone, so a song played again, even after the app restarts, shows its lyrics at once without looking them up again. A setting to turn it off, and a way to clear the cache.
