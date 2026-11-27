@@ -359,11 +359,14 @@ internal fun LyricsPanel(
 
     // Only a song that actually names a second voice is laid out as one.
     val duet = remember(lines) { lines.any { it.alignment == LyricAlignment.End } }
-    val activeRows by remember(lines) { derivedStateOf { activeLyricRows(lines, clock.longValue) } }
+    // Keyed on the clock too: another provider's lyrics can be the very same lines (lrc.red,
+    // BiniLyrics and BetterLyrics share Apple's), and kept on [lines] alone these went on reading
+    // the clock of the lyrics before, stopped: the lit line stayed put while the words moved on.
+    val activeRows by remember(lines, clock) { derivedStateOf { activeLyricRows(lines, clock.longValue) } }
     // The uppermost unfinished vocal owns the scroll anchor until its end.
     val scrollLine = activeRows.firstOrNull() ?: -1
     // Where the panel is heading, a beat ahead of the singing, so the words land under the eye.
-    val leadLine by remember(lines) {
+    val leadLine by remember(lines, clock) {
         derivedStateOf {
             val now = clock.longValue
             activeLyricRows(lines, now + scrollLead(lines, now)).firstOrNull() ?: -1
