@@ -476,6 +476,17 @@ class GrowingWord internal constructor(
         val elapsed = positionMs - startMs - charIndex * span * GROW_STAGGER
         val phase = (elapsed / (span * GROW_SPAN)).coerceIn(0f, 1f)
         val peakScale = scalePeak[charIndex]
+        if (!isHeld) {
+            // One soft swell, in and out the same way (a raised cosine: no edge or plateau to it,
+            // easing from rest, through its peak half way, back to rest). The quick ramp in, short
+            // hold and longer ramp out a held note takes read as a pop on a short word.
+            val bell = (1f - kotlin.math.cos(phase * 2f * Math.PI.toFloat())) / 2f
+            into.scale = 1f + (peakScale - 1f) * bell
+            into.shift = shiftPeak[charIndex] * bell
+            into.rise = GROW_REST
+            into.bloom = bloomPeak[charIndex] * bell
+            return
+        }
         when {
             phase < GROW_IN -> {
                 val t = smooth(phase / GROW_IN)
