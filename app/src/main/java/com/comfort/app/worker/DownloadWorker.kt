@@ -202,6 +202,30 @@ class DownloadWorker(
     // The lyrics looked up while the song downloads (startLyricsPrefetch), and where they're left.
     private var lyricsPrefetch: kotlinx.coroutines.Deferred<Unit>? = null
     private var lyricsCache: File? = null
+    // The song's catalogue lookup (music_tags.py --fetch), started with the download.
+    private var musicTagsPrefetch: kotlinx.coroutines.Deferred<Unit>? = null
+    private var musicTagsCache: File? = null
+
+    /** Looks the song up in MusicBrainz (or Apple Music) while it downloads, from what's known of it
+     * already, so its tags are ready when the file is (addMusicTags applies them). */
+    private suspend fun startMusicTagsPrefetch(downloadId: String, overrideTitle: String, overrideArtist: String) {
+        if (!GalleryDlPreferences.isMusicTags(applicationContext)) return
+        val entity = runCatching { AppDatabase.getDatabase(applicationContext).downloadDao().getById(downloadId) }.getOrNull() ?: return
+        if (!entity.isAudio) return
+        val artist = overrideArtist.ifBlank { entity.artist.orEmpty() }
+        val title = overrideTitle.ifBlank { entity.track?.takeIf { it.isNotBlank() } ?: entity.title.removePrefix("$artist - ") }
+        if (title.isBlank() || artist.isBlank()) return
+        val cache = File(applicationContext.cacheDir, "music_tags/$downloadId.json").apply { parentFile?.mkdirs(); delete() }
+        musicTagsCache = cache
+        musicTagsPrefetch = prefetchScope.async {
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
+                    PythonRuntime.run(applicationContext, "music_tags.py", listOf("--fetch", cache.absolutePath, title, artist)) { }
+                }
+            }
+            Unit
+        }
+    }
     private val prefetchScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
 
     /** A song's lyrics, looked up as its download starts (from its title and artist, already known
@@ -240,12 +264,14 @@ class DownloadWorker(
             ?: entity?.title.orEmpty().removePrefix("$knownArtist - ").takeIf { knownArtist.isNotBlank() }.orEmpty()
         val keepNames = title.isNotBlank() || artist.isNotBlank() || fromSpotify
         var album: String? = null
+        // The lookup started with the download, if it's still going: waited for, then reused.
+        musicTagsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) { it.await() } } }
         com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.music_tags))
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
                 PythonRuntime.run(
                     applicationContext, "music_tags.py",
-                    listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0"),
+                    listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0", musicTagsCache?.absolutePath.orEmpty()),
                 ) { line ->
                     runCatching { org.json.JSONObject(line.trim()) }.getOrNull()
                         ?.takeIf { it.optString("source") != "none" }
@@ -927,6 +953,7 @@ class DownloadWorker(
                 val comicMode = engine == DownloadEngine.GALLERY_DL && com.comfort.app.data.ComicSites.packs(applicationContext, url)
                 // A song's lyrics: looked up now, while it downloads (see startLyricsPrefetch).
                 if (engine != DownloadEngine.GALLERY_DL && lyricsPrefetch == null) startLyricsPrefetch(downloadId, overrideTitle, overrideArtist)
+                if (engine != DownloadEngine.GALLERY_DL && musicTagsPrefetch == null) startMusicTagsPrefetch(downloadId, overrideTitle, overrideArtist)
 
                 // Last file first: galleries put the newest first, so a carousel's first picture ends
                 // up first in the gallery too. Saved last, the first file still sets the thumbnail.

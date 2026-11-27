@@ -4,7 +4,12 @@ by its title, artist and length, and, when it has nothing that fits, on Apple Mu
 search (the iTunes Search API). Writes what it finds into the file's tags: title, artist, album,
 album artist, year, track and disc number, genre and ISRC, and the album's cover in full size.
 
-    music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names 0|1]
+    music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names 0|1] [cache.json]
+    music_tags.py --fetch <cache.json> <title> <artist>
+
+--fetch looks the song up while it downloads (from what the app already knows of it) and leaves
+the match in cache.json; the run that tags the finished file uses it when it fits (same title,
+length within a few seconds), else looks again.
 
 title/artist: what the app knows the song as (the preview sheet's edits, or the engine's); the
 fallbacks stand in for tags the file doesn't have. keep_names 1: the title and artist were set by
@@ -157,6 +162,7 @@ def _musicbrainz(title, artist, seconds):
         "discnumber": media.get("position"),
         "genre": tags[0]["name"].title() if tags else None,
         "isrc": (rec.get("isrcs") or [None])[0],
+        "length_s": round(rec["length"] / 1000) if rec.get("length") else None,
         "covers": [
             "https://coverartarchive.org/release/%s/front-1200" % rel.get("id"),
             "https://coverartarchive.org/release-group/%s/front-1200" % group.get("id"),
@@ -188,6 +194,7 @@ def _itunes(title, artist, seconds):
             "discnumber": r.get("discNumber"),
             "genre": r.get("primaryGenreName"),
             "isrc": None,
+            "length_s": round(length / 1000) if length else None,
             "covers": [art.replace("100x100bb", "1200x1200bb")] if art else [],
         }
     return None
@@ -254,7 +261,67 @@ def _embed_cover(path, data):
         audio.save()
 
 
-def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None, fallback_seconds=None, keep_names=False):
+def _lookup(title, artist, seconds):
+    """(match, source) from MusicBrainz, else Apple Music; (None, None) when neither fits."""
+    try:
+        found = _musicbrainz(title, artist, seconds)
+        if found:
+            return found, "musicbrainz"
+    except Exception:
+        pass
+    try:
+        found = _itunes(title, artist, seconds)
+        if found:
+            return found, "itunes"
+    except Exception:
+        pass
+    return None, None
+
+
+def fetch(cache, title, artist):
+    """The early lookup, while the song downloads: from what the app already knows of it (its
+    length isn't known yet), into [cache] for the run that tags the finished file."""
+    found, source = None, None
+    try:
+        artist = (artist or "").strip()
+        title = _clean_title(title, artist)
+        if title and artist:
+            found, source = _lookup(title, artist, None)
+        # The cover too, so nothing is left to fetch once the song is in.
+        for url in (found or {}).get("covers") or []:
+            data = _get_bytes(url)
+            if data:
+                with open(cache + ".cover", "wb") as f:
+                    f.write(data)
+                break
+    except Exception:
+        pass
+    try:
+        with open(cache, "w", encoding="utf-8") as f:
+            json.dump({"found": found, "source": source, "title": title}, f)
+    except Exception:
+        pass
+
+
+def _cached(cache, title, seconds):
+    """The early lookup's match, if it's this song: the same title, and its length within
+    _LENGTH_SLACK_S of the file's (it was looked up before the length was known)."""
+    if not cache or not os.path.isfile(cache):
+        return None, None
+    try:
+        with open(cache, encoding="utf-8") as f:
+            hit = json.load(f)
+    except Exception:
+        return None, None
+    found = hit.get("found")
+    if not found or not _same(hit.get("title"), title):
+        return None, None
+    if seconds and found.get("length_s") and abs(found["length_s"] - seconds) > _LENGTH_SLACK_S:
+        return None, None
+    return found, hit.get("source")
+
+
+def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None, fallback_seconds=None, keep_names=False, cache=None):
     result = {"source": "none"}
     try:
         t, a, seconds = _tags(path)
@@ -268,24 +335,20 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
         seconds = seconds or fallback_seconds
         if not title or not artist:
             return result
-        found, source = None, None
-        try:
-            found = _musicbrainz(title, artist, seconds)
-            source = "musicbrainz" if found else None
-        except Exception:
-            found = None
+        # Looked up while the song downloaded, if that fits this file; else now.
+        found, source = _cached(cache, title, seconds)
+        cover = None
+        if found and os.path.isfile(cache + ".cover"):
+            with open(cache + ".cover", "rb") as f:
+                cover = f.read()
         if not found:
-            try:
-                found = _itunes(title, artist, seconds)
-                source = "itunes" if found else None
-            except Exception:
-                found = None
+            found, source = _lookup(title, artist, seconds)
         if not found:
             return result
         # A name set by hand is written as given; otherwise the catalogue's.
         _write(path, found, title if keep_title else found.get("title"), artist if keep_names else found.get("artist"))
-        for url in found.get("covers") or []:
-            data = _get_bytes(url)
+        for url in ([None] if cover else []) + (found.get("covers") or []):
+            data = cover if url is None else _get_bytes(url)
             if data:
                 try:
                     _embed_cover(path, data)
@@ -305,6 +368,10 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
 
 if __name__ == "__main__":
     a = sys.argv[1:]
+    if a and a[0] == "--fetch":
+        if len(a) >= 4:
+            fetch(a[1], a[2], a[3])
+        sys.exit(0)
     if not a:
         print("Usage: music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names]", file=sys.stderr)
         sys.exit(2)
@@ -316,4 +383,5 @@ if __name__ == "__main__":
         a[0], arg(1), arg(2), arg(3), arg(4),
         int(a[5]) if len(a) > 5 and a[5].isdigit() else None,
         len(a) > 6 and a[6] == "1",
+        (a[7] or None) if len(a) > 7 else None,
     )), flush=True)
