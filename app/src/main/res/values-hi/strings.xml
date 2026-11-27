@@ -1353,4 +1353,9 @@
     <string name="default_lyrics_provider">डिफ़ॉल्ट बोल प्रदाता</string>
     <string name="default_lyrics_provider_automatic">स्वचालित</string>
     <string name="default_lyrics_provider_automatic_subtitle">सबसे अच्छे मिले बोल: पहले शब्द-दर-शब्द, फिर पंक्ति के अनुसार समय वाले, किसी भी स्रोत से।</string>
+    <string name="keep_lyrics">ऑनलाइन मिले बोल सहेजें</string>
+    <string name="keep_lyrics_subtitle">फ़ोन पर सहेजे जाते हैं, ताकि दोबारा चलाया गया गाना तुरंत अपने बोल दिखाए, ऑफ़लाइन भी।</string>
+    <string name="clear_kept_lyrics">सहेजे गए बोल हटाएँ</string>
+    <string name="kept_lyrics_count">गाने: %1$d</string>
+    <string name="kept_lyrics_cleared">सहेजे गए बोल हटाए गए</string>
 </resources>

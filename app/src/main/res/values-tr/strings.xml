@@ -1353,4 +1353,9 @@
     <string name="default_lyrics_provider">Varsayılan şarkı sözü sağlayıcısı</string>
     <string name="default_lyrics_provider_automatic">Otomatik</string>
     <string name="default_lyrics_provider_automatic_subtitle">Bulunan en iyi sözler: önce kelime kelime, sonra satır satır zamanlanmış, herhangi bir kaynaktan.</string>
+    <string name="keep_lyrics">Çevrimiçi bulunan sözleri sakla</string>
+    <string name="keep_lyrics_subtitle">Telefonda saklanır; tekrar çalınan bir şarkının sözleri çevrimdışı bile hemen görünür.</string>
+    <string name="clear_kept_lyrics">Saklanan sözleri temizle</string>
+    <string name="kept_lyrics_count">Şarkılar: %1$d</string>
+    <string name="kept_lyrics_cleared">Saklanan sözler temizlendi</string>
 </resources>

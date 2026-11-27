@@ -1353,4 +1353,9 @@
     <string name="default_lyrics_provider">Standard-Liedtextquelle</string>
     <string name="default_lyrics_provider_automatic">Automatisch</string>
     <string name="default_lyrics_provider_automatic_subtitle">Der beste gefundene Liedtext: zuerst Wort für Wort, dann zeilenweise getimt, aus jeder Quelle.</string>
+    <string name="keep_lyrics">Online gefundene Liedtexte behalten</string>
+    <string name="keep_lyrics_subtitle">Auf dem Telefon gespeichert, damit ein erneut gespielter Song seinen Text sofort zeigt, auch offline.</string>
+    <string name="clear_kept_lyrics">Gespeicherte Liedtexte löschen</string>
+    <string name="kept_lyrics_count">Songs: %1$d</string>
+    <string name="kept_lyrics_cleared">Gespeicherte Liedtexte gelöscht</string>
 </resources>

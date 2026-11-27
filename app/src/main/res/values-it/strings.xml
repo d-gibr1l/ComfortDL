@@ -1357,4 +1357,9 @@
     <string name="default_lyrics_provider">Fornitore di testi predefinito</string>
     <string name="default_lyrics_provider_automatic">Automatico</string>
     <string name="default_lyrics_provider_automatic_subtitle">Il miglior testo trovato: prima parola per parola, poi sincronizzato per riga, da qualsiasi fonte.</string>
+    <string name="keep_lyrics">Conserva i testi trovati online</string>
+    <string name="keep_lyrics_subtitle">Salvati sul telefono, così un brano riascoltato mostra subito il testo, anche offline.</string>
+    <string name="clear_kept_lyrics">Cancella i testi conservati</string>
+    <string name="kept_lyrics_count">Brani: %1$d</string>
+    <string name="kept_lyrics_cleared">Testi conservati cancellati</string>
 </resources>

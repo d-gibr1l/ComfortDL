@@ -1319,4 +1319,9 @@
     <string name="default_lyrics_provider">默认歌词来源</string>
     <string name="default_lyrics_provider_automatic">自动</string>
     <string name="default_lyrics_provider_automatic_subtitle">找到的最佳歌词：先逐字，其次逐行同步，来自任意来源。</string>
+    <string name="keep_lyrics">保留在线找到的歌词</string>
+    <string name="keep_lyrics_subtitle">保存在手机上，再次播放的歌曲会立即显示歌词，离线也可以。</string>
+    <string name="clear_kept_lyrics">清除保留的歌词</string>
+    <string name="kept_lyrics_count">歌曲：%1$d</string>
+    <string name="kept_lyrics_cleared">已清除保留的歌词</string>
 </resources>

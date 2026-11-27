@@ -1388,4 +1388,9 @@
     <string name="default_lyrics_provider">ספק מילים ברירת מחדל</string>
     <string name="default_lyrics_provider_automatic">אוטומטי</string>
     <string name="default_lyrics_provider_automatic_subtitle">המילים הטובות ביותר שנמצאו: קודם מילה במילה, אחר כך מתוזמנות לפי שורה, מכל מקור.</string>
+    <string name="keep_lyrics">שמירת מילים שנמצאו ברשת</string>
+    <string name="keep_lyrics_subtitle">נשמרות בטלפון, כך ששיר שמנוגן שוב מציג את המילים מיד, גם בלי חיבור.</string>
+    <string name="clear_kept_lyrics">ניקוי המילים השמורות</string>
+    <string name="kept_lyrics_count">שירים: %1$d</string>
+    <string name="kept_lyrics_cleared">המילים השמורות נוקו</string>
 </resources>

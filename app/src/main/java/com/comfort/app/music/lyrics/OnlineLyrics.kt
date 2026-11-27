@@ -42,6 +42,31 @@ object OnlineLyrics {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Status>?) = size > 30
     }
     private val picks = HashMap<String, Shown>()
+    // Each source's own lines for a song, as found: what LyricsCache keeps.
+    private val rawLines = HashMap<String, MutableMap<LyricsSource, List<LyricLine>>>()
+
+    /** [songId]'s answers from the phone (LyricsCache), into the session's, once. */
+    private suspend fun loadKept(songId: String) {
+        if (!com.comfort.app.music.MusicSettings.cacheLyrics.current) return
+        if (synchronized(statuses) { statuses.containsKey(songId) }) return
+        val kept = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LyricsCache.read(songId) } ?: return
+        val (asked, lines) = kept
+        if (asked.isEmpty()) return
+        val found = lines.mapNotNull { (s, l) -> Lyrics.fromRich(l, s)?.let { s to it } }.toMap()
+        val status = Status(songId, asked.mapValues { (s, had) -> if (had && s in found) State.Found else State.NotFound }, found)
+        synchronized(statuses) { statuses.putIfAbsent(songId, status) }
+        synchronized(rawLines) { rawLines.getOrPut(songId) { HashMap() }.putAll(lines) }
+    }
+
+    /** Keeps [songId]'s answers on the phone (LyricsCache). */
+    private suspend fun keep(songId: String) {
+        if (!com.comfort.app.music.MusicSettings.cacheLyrics.current) return
+        val status = statusOf(songId)
+        val asked = status.sources.filterValues { it != State.Searching }.mapValues { it.value == State.Found }
+        if (asked.isEmpty()) return
+        val lines = synchronized(rawLines) { rawLines[songId]?.toMap() }.orEmpty()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LyricsCache.write(songId, asked, lines) }
+    }
 
     /** [song]'s lyrics to show: [own] (its own, from its tags) unless a source's are better (timed
      * where they aren't, or word by word), or the one picked in the sheet. [durationMs]: the
@@ -50,6 +75,7 @@ object OnlineLyrics {
         _own.value = song.id to own
         synchronized(picks) { picks[song.id] }?.let { _shown.value = it; _status.value = statusOf(song.id); return }
         _shown.value = Shown(song.id, own, null)
+        if (lookUp) loadKept(song.id)
         // The default provider (Settings): its lyrics first, whatever they are; none, the best.
         if (preferred == com.comfort.app.music.MusicSettings.LYRICS_IN_SONG && own != null) {
             _status.value = statusOf(song.id)
@@ -115,6 +141,7 @@ object OnlineLyrics {
                 onSourceStarted = { s -> change { it.copy(sources = it.sources + (s to State.Searching)) } },
                 onSourceResult = { s, found ->
                     val lyrics = found?.let { Lyrics.fromRich(it.lines, it.source) }
+                    if (found != null && lyrics != null) synchronized(rawLines) { rawLines.getOrPut(song.id) { HashMap() }[s] = found.lines }
                     change {
                         it.copy(
                             sources = it.sources + (s to if (lyrics != null) State.Found else State.NotFound),
@@ -127,6 +154,7 @@ object OnlineLyrics {
             )
         }.getOrNull()
         android.util.Log.i("OnlineLyrics", "${result?.source ?: "none"}: ${result?.lines?.size ?: 0} lines")
+        keep(song.id)
         return result?.let { r -> statusOf(song.id).found[r.source]?.let { r.source to it } }
     }
 }

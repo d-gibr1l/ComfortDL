@@ -1353,4 +1353,9 @@
     <string name="default_lyrics_provider">ارائه‌دهندهٔ پیش‌فرض متن ترانه</string>
     <string name="default_lyrics_provider_automatic">خودکار</string>
     <string name="default_lyrics_provider_automatic_subtitle">بهترین متن پیدا‌شده: اول کلمه‌به‌کلمه، سپس زمان‌بندی‌شده با خط، از هر منبعی.</string>
+    <string name="keep_lyrics">نگه‌داشتن متن ترانه‌های آنلاین</string>
+    <string name="keep_lyrics_subtitle">روی گوشی ذخیره می‌شود تا آهنگی که دوباره پخش می‌شود فوراً متنش را نشان دهد، حتی بدون اینترنت.</string>
+    <string name="clear_kept_lyrics">پاک کردن متن‌های ذخیره‌شده</string>
+    <string name="kept_lyrics_count">آهنگ‌ها: %1$d</string>
+    <string name="kept_lyrics_cleared">متن‌های ذخیره‌شده پاک شد</string>
 </resources>

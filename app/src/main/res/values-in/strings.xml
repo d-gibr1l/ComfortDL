@@ -1350,4 +1350,9 @@
     <string name="default_lyrics_provider">Penyedia lirik bawaan</string>
     <string name="default_lyrics_provider_automatic">Otomatis</string>
     <string name="default_lyrics_provider_automatic_subtitle">Lirik terbaik yang ditemukan: kata demi kata dulu, lalu per baris, dari sumber mana pun.</string>
+    <string name="keep_lyrics">Simpan lirik yang ditemukan online</string>
+    <string name="keep_lyrics_subtitle">Disimpan di ponsel, jadi lagu yang diputar lagi langsung menampilkan liriknya, bahkan offline.</string>
+    <string name="clear_kept_lyrics">Hapus lirik tersimpan</string>
+    <string name="kept_lyrics_count">Lagu: %1$d</string>
+    <string name="kept_lyrics_cleared">Lirik tersimpan dihapus</string>
 </resources>

@@ -46,6 +46,8 @@ object MusicSettings {
      * own, or a [com.comfort.app.music.lyrics.LyricsSource]'s name. Falls back to automatic when
      * that one has none for a song. */
     val lyricsProvider = string("lyrics_provider", "")
+    /** Lyrics found online are kept on the phone (LyricsCache), shown at once next time. */
+    val cacheLyrics = bool("cache_lyrics", true)
     const val LYRICS_IN_SONG = "SONG"
     /** Playback speed and pitch, 1 being normal. */
     val speed = float("speed", 1f)
@@ -84,10 +86,11 @@ object MusicSettings {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         all.forEach { it.load(p) }
+        com.comfort.app.music.lyrics.LyricsCache.init(context)
     }
 
     private val all: List<Setting<*>> by lazy {
-        listOf(coverBackground, onlineLyrics, lyricsProvider, skipSilence, fadeSeconds, resumeAfterInterruption, pauseOnDisconnect, volumeLevelling, previousRestarts, playTappedOnly, keepQueue, speed, pitch)
+        listOf(coverBackground, onlineLyrics, lyricsProvider, cacheLyrics, skipSilence, fadeSeconds, resumeAfterInterruption, pauseOnDisconnect, volumeLevelling, previousRestarts, playTappedOnly, keepQueue, speed, pitch)
     }
 
     /** One setting: its value as a flow, set (and kept) with [set]. */

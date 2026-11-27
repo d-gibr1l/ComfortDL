@@ -1388,4 +1388,9 @@
     <string name="default_lyrics_provider">Proveedor de letras predeterminado</string>
     <string name="default_lyrics_provider_automatic">Automático</string>
     <string name="default_lyrics_provider_automatic_subtitle">La mejor letra encontrada: primero palabra por palabra, luego sincronizada por línea, de cualquier fuente.</string>
+    <string name="keep_lyrics">Guardar letras encontradas en línea</string>
+    <string name="keep_lyrics_subtitle">Se guardan en el teléfono, así una canción que vuelves a poner muestra su letra al instante, incluso sin conexión.</string>
+    <string name="clear_kept_lyrics">Borrar letras guardadas</string>
+    <string name="kept_lyrics_count">Canciones: %1$d</string>
+    <string name="kept_lyrics_cleared">Letras guardadas borradas</string>
 </resources>

@@ -1319,4 +1319,9 @@
     <string name="default_lyrics_provider">デフォルトの歌詞プロバイダ</string>
     <string name="default_lyrics_provider_automatic">自動</string>
     <string name="default_lyrics_provider_automatic_subtitle">見つかった最良の歌詞：まず単語ごと、次に行ごとの同期、どのソースからでも。</string>
+    <string name="keep_lyrics">オンラインで見つけた歌詞を保存</string>
+    <string name="keep_lyrics_subtitle">端末に保存され、もう一度再生した曲はオフラインでもすぐに歌詞が表示されます。</string>
+    <string name="clear_kept_lyrics">保存した歌詞を消去</string>
+    <string name="kept_lyrics_count">曲数: %1$d</string>
+    <string name="kept_lyrics_cleared">保存した歌詞を消去しました</string>
 </resources>

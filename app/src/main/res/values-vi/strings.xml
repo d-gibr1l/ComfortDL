@@ -1319,4 +1319,9 @@
     <string name="default_lyrics_provider">Nhà cung cấp lời bài hát mặc định</string>
     <string name="default_lyrics_provider_automatic">Tự động</string>
     <string name="default_lyrics_provider_automatic_subtitle">Lời bài hát tốt nhất tìm được: theo từng từ trước, rồi theo từng dòng, từ bất kỳ nguồn nào.</string>
+    <string name="keep_lyrics">Giữ lời bài hát tìm thấy trên mạng</string>
+    <string name="keep_lyrics_subtitle">Lưu trên điện thoại, để bài hát phát lại hiện lời ngay, kể cả khi ngoại tuyến.</string>
+    <string name="clear_kept_lyrics">Xóa lời bài hát đã giữ</string>
+    <string name="kept_lyrics_count">Bài hát: %1$d</string>
+    <string name="kept_lyrics_cleared">Đã xóa lời bài hát đã giữ</string>
 </resources>

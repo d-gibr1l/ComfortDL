@@ -235,6 +235,25 @@ internal fun MusicSettingsSheet(lyricLine: Boolean, onLyricLineChange: (Boolean)
             listOf("" to automatic, com.comfort.app.music.MusicSettings.LYRICS_IN_SONG to inSong) +
                 com.comfort.app.music.lyrics.LyricsSource.offered.map { it.name to it.label }
         }
+        // Lyrics found online kept on the phone (LyricsCache), and a way to clear them.
+        SettingSwitch(stringResource(R.string.keep_lyrics), stringResource(R.string.keep_lyrics_subtitle), m.cacheLyrics)
+        var keptCount by remember { mutableStateOf<Int?>(null) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            keptCount = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.comfort.app.music.lyrics.LyricsCache.count() }
+        }
+        val keptScope = androidx.compose.runtime.rememberCoroutineScope()
+        val clearedText = stringResource(R.string.kept_lyrics_cleared)
+        SettingRow(
+            stringResource(R.string.clear_kept_lyrics),
+            keptCount?.let { stringResource(R.string.kept_lyrics_count, it) },
+            onClick = {
+                keptScope.launch {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.comfort.app.music.lyrics.LyricsCache.clear() }
+                    keptCount = 0
+                    android.widget.Toast.makeText(context, clearedText, android.widget.Toast.LENGTH_SHORT).show()
+                }
+            },
+        ) {}
         var choosingProvider by remember { mutableStateOf(false) }
         SettingRow(
             stringResource(R.string.default_lyrics_provider),

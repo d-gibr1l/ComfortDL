@@ -1403,4 +1403,9 @@
     <string name="default_lyrics_provider">Default lyrics provider</string>
     <string name="default_lyrics_provider_automatic">Automatic</string>
     <string name="default_lyrics_provider_automatic_subtitle">The best lyrics found: word by word first, then timed by line, from any source.</string>
+    <string name="keep_lyrics">Keep lyrics found online</string>
+    <string name="keep_lyrics_subtitle">Saved on the phone, so a song played again shows its lyrics at once, even offline.</string>
+    <string name="clear_kept_lyrics">Clear kept lyrics</string>
+    <string name="kept_lyrics_count">Songs: %1$d</string>
+    <string name="kept_lyrics_cleared">Kept lyrics cleared</string>
 </resources>

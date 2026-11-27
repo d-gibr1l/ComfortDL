@@ -1493,4 +1493,9 @@
     <string name="default_lyrics_provider">مزوّد الكلمات الافتراضي</string>
     <string name="default_lyrics_provider_automatic">تلقائي</string>
     <string name="default_lyrics_provider_automatic_subtitle">أفضل كلمات يُعثر عليها: كلمة بكلمة أولًا، ثم مؤقتة بالسطر، من أي مصدر.</string>
+    <string name="keep_lyrics">الاحتفاظ بالكلمات من الإنترنت</string>
+    <string name="keep_lyrics_subtitle">تُحفظ على الهاتف، فتظهر كلمات الأغنية فورًا عند تشغيلها مرة أخرى، حتى دون اتصال.</string>
+    <string name="clear_kept_lyrics">مسح الكلمات المحفوظة</string>
+    <string name="kept_lyrics_count">الأغاني: %1$d</string>
+    <string name="kept_lyrics_cleared">مُسحت الكلمات المحفوظة</string>
 </resources>
