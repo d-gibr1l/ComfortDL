@@ -1500,4 +1500,7 @@
     <string name="kept_lyrics_cleared">مُسحت الكلمات المحفوظة</string>
     <string name="music_tags">تفاصيل الأغنية من MusicBrainz</string>
     <string name="music_tags_subtitle">عنوان الأغنية والفنان والألبوم والسنة ورقم المقطع والنوع والغلاف بالحجم الكامل من MusicBrainz (أو Apple Music إن لم يجد شيئًا)، لا ما يقدّمه موقع الفيديو فقط.</string>
+    <string name="subtitle_timing">توقيت الترجمة</string>
+    <string name="subtitle_timing_hint">أخّرها إن ظهرت مبكرًا، وقدّمها إن ظهرت متأخرة.</string>
+    <string name="subtitle_timing_reset">إعادة الضبط</string>
 </resources>

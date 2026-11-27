@@ -1410,4 +1410,7 @@
     <string name="kept_lyrics_cleared">Kept lyrics cleared</string>
     <string name="music_tags">Song details from MusicBrainz</string>
     <string name="music_tags_subtitle">A song\'s title, artist, album, year, track number, genre and full-size cover from MusicBrainz (or Apple Music when it has nothing), not only what the video site gives.</string>
+    <string name="subtitle_timing">Subtitle timing</string>
+    <string name="subtitle_timing_hint">Later when they show too early, earlier when too late.</string>
+    <string name="subtitle_timing_reset">Reset</string>
 </resources>

@@ -82,6 +82,8 @@ fun VideoPlayerItem(
     /** Comfort: on the video itself, not its controls (the viewer's zoom). */
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
+    /** Comfort: subtitles shown this much later (negative: earlier); see rememberShiftedCues. */
+    subtitleOffsetMs: Long = 0L,
 ) {
     VideoPlayerItemWithResolvedUri(
         uri = uri,
@@ -95,7 +97,8 @@ fun VideoPlayerItem(
         controlsBottomPadding = controlsBottomPadding,
         modifier = modifier,
         videoModifier = videoModifier,
-        onTap = onTap
+        onTap = onTap,
+        subtitleOffsetMs = subtitleOffsetMs,
     )
 }
 
@@ -114,6 +117,7 @@ fun VideoPlayerItemWithResolvedUri(
     onTracksChange: (VideoTracks?) -> Unit = {},
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
+    subtitleOffsetMs: Long = 0L,
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(uri) {
@@ -135,6 +139,14 @@ fun VideoPlayerItemWithResolvedUri(
             prepare()
             playWhenReady = true
         }
+    }
+
+    // Comfort: subtitles shifted in time are drawn from a second, silent player (see
+    // rememberShiftedCues) over the video, in place of the player view's own.
+    var playerViewRef by remember { mutableStateOf<PlayerView?>(null) }
+    val shiftedCues = rememberShiftedCues(context, exoPlayer, uri, subtitleOffsetMs)
+    LaunchedEffect(playerViewRef, shiftedCues != null) {
+        playerViewRef?.subtitleView?.visibility = if (shiftedCues != null) android.view.View.INVISIBLE else android.view.View.VISIBLE
     }
 
     var isPlaying by remember { mutableStateOf(true) }
@@ -374,6 +386,7 @@ fun VideoPlayerItemWithResolvedUri(
                         useController = false
                         controllerAutoShow = false
                         player = exoPlayer
+                        playerViewRef = this
                         // Comfort: no black shutter over the thumbnail shown until the first frame.
                         setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
                         resizeMode = androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
@@ -391,6 +404,16 @@ fun VideoPlayerItemWithResolvedUri(
                     playerView.player = exoPlayer
                 },
                 modifier = playerModifier
+            )
+            if (shiftedCues != null) AndroidView(
+                factory = { ctx ->
+                    androidx.media3.ui.SubtitleView(ctx).apply {
+                        setUserDefaultStyle()
+                        setUserDefaultTextSize()
+                    }
+                },
+                update = { it.setCues(shiftedCues) },
+                modifier = playerModifier,
             )
         }
 
@@ -546,3 +569,60 @@ private fun formatTime(ms: Long): String {
 /** The memory-cache key of the picture MediaViewerHost shows while the viewer opens on [file]; the
  * page then uses it until its own is ready, so nothing blank shows in between. */
 internal fun viewerOpeningKey(file: String) = "viewer-opening:$file"
+
+/**
+ * Comfort: the subtitles of [main]'s video shown [offsetMs] later (negative: earlier), or null
+ * when there's no shift. Media3 can't move a subtitle track in time, so a second player, silent and
+ * with only the subtitles selected, plays the same file [offsetMs] behind (or ahead of) the video,
+ * kept there as it plays, pauses, seeks or changes speed, and its subtitles are shown instead. It
+ * works either way and changes as you go, without reloading the video; it only runs while the
+ * subtitles are shifted.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun rememberShiftedCues(context: android.content.Context, main: ExoPlayer, uri: Uri, offsetMs: Long): List<androidx.media3.common.text.Cue>? {
+    if (offsetMs == 0L) return null
+    var cues by remember(uri) { mutableStateOf<List<androidx.media3.common.text.Cue>>(emptyList()) }
+    val shadow = remember(uri) {
+        ExoPlayer.Builder(context).build().apply {
+            volume = 0f
+            // Exactly where asked: a seek to the nearest key point landed seconds off, and the
+            // loop below kept seeking.
+            setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+            setMediaItem(MediaItem.fromUri(uri))
+            prepare()
+        }
+    }
+    DisposableEffect(shadow) {
+        val listener = object : androidx.media3.common.Player.Listener {
+            override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues = cueGroup.cues }
+        }
+        shadow.addListener(listener)
+        onDispose {
+            shadow.removeListener(listener)
+            shadow.release()
+        }
+    }
+    LaunchedEffect(shadow, offsetMs) {
+        while (true) {
+            // The subtitle track the video has (on or off, which language), and nothing else.
+            val selectedText = main.currentTracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.isSelected }
+            val wanted = main.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+                .setPreferredTextLanguage(selectedText?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } })
+                .build()
+            if (shadow.trackSelectionParameters != wanted) shadow.trackSelectionParameters = wanted
+            val target = (main.currentPosition - offsetMs).coerceAtLeast(0L)
+            if (kotlin.math.abs(shadow.currentPosition - target) > SHIFT_TOLERANCE_MS) shadow.seekTo(target)
+            if (shadow.playWhenReady != main.isPlaying) shadow.playWhenReady = main.isPlaying
+            val speed = main.playbackParameters.speed
+            if (shadow.playbackParameters.speed != speed) shadow.setPlaybackSpeed(speed)
+            delay(200)
+        }
+    }
+    return cues
+}
+
+/** How far the shifted subtitles' player may drift from where it should be before it's moved. */
+private const val SHIFT_TOLERANCE_MS = 200L

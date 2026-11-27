@@ -1360,4 +1360,7 @@
     <string name="kept_lyrics_cleared">متن‌های ذخیره‌شده پاک شد</string>
     <string name="music_tags">جزئیات آهنگ از MusicBrainz</string>
     <string name="music_tags_subtitle">عنوان، هنرمند، آلبوم، سال، شمارهٔ قطعه، سبک و کاور با اندازهٔ کامل از MusicBrainz (یا Apple Music وقتی چیزی ندارد)، نه فقط آنچه سایت ویدیو می‌دهد.</string>
+    <string name="subtitle_timing">زمان‌بندی زیرنویس</string>
+    <string name="subtitle_timing_hint">اگر زود می‌آیند دیرتر، اگر دیر می‌آیند زودتر.</string>
+    <string name="subtitle_timing_reset">بازنشانی</string>
 </resources>

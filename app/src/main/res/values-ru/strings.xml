@@ -1430,4 +1430,7 @@
     <string name="kept_lyrics_cleared">Сохранённые тексты очищены</string>
     <string name="music_tags">Данные песни из MusicBrainz</string>
     <string name="music_tags_subtitle">Название, исполнитель, альбом, год, номер трека, жанр и обложка в полном размере из MusicBrainz (или Apple Music, если там ничего нет), а не только то, что даёт видеосайт.</string>
+    <string name="subtitle_timing">Синхронизация субтитров</string>
+    <string name="subtitle_timing_hint">Позже, если появляются слишком рано, раньше — если слишком поздно.</string>
+    <string name="subtitle_timing_reset">Сбросить</string>
 </resources>

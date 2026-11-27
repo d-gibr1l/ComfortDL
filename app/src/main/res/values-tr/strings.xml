@@ -1360,4 +1360,7 @@
     <string name="kept_lyrics_cleared">Saklanan sözler temizlendi</string>
     <string name="music_tags">MusicBrainz\'den şarkı bilgileri</string>
     <string name="music_tags_subtitle">Şarkının adı, sanatçısı, albümü, yılı, parça numarası, türü ve tam boyutlu kapağı MusicBrainz\'den (bir şey yoksa Apple Music\'ten), yalnızca video sitesinin verdiği değil.</string>
+    <string name="subtitle_timing">Altyazı zamanlaması</string>
+    <string name="subtitle_timing_hint">Erken görünüyorsa geciktir, geç görünüyorsa öne al.</string>
+    <string name="subtitle_timing_reset">Sıfırla</string>
 </resources>

@@ -1326,4 +1326,7 @@
     <string name="kept_lyrics_cleared">Đã xóa lời bài hát đã giữ</string>
     <string name="music_tags">Thông tin bài hát từ MusicBrainz</string>
     <string name="music_tags_subtitle">Tên bài, nghệ sĩ, album, năm, số track, thể loại và ảnh bìa cỡ đầy đủ từ MusicBrainz (hoặc Apple Music khi không có), không chỉ những gì trang video cung cấp.</string>
+    <string name="subtitle_timing">Thời gian phụ đề</string>
+    <string name="subtitle_timing_hint">Muộn hơn nếu hiện quá sớm, sớm hơn nếu hiện quá muộn.</string>
+    <string name="subtitle_timing_reset">Đặt lại</string>
 </resources>

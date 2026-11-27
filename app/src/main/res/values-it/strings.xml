@@ -1364,4 +1364,7 @@
     <string name="kept_lyrics_cleared">Testi conservati cancellati</string>
     <string name="music_tags">Dati del brano da MusicBrainz</string>
     <string name="music_tags_subtitle">Titolo, artista, album, anno, numero di traccia, genere e copertina a grandezza piena da MusicBrainz (o Apple Music se non ha nulla), non solo ciò che dà il sito video.</string>
+    <string name="subtitle_timing">Sincronia sottotitoli</string>
+    <string name="subtitle_timing_hint">Più tardi se compaiono troppo presto, prima se troppo tardi.</string>
+    <string name="subtitle_timing_reset">Reimposta</string>
 </resources>

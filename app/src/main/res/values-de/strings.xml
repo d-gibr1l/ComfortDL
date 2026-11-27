@@ -1360,4 +1360,7 @@
     <string name="kept_lyrics_cleared">Gespeicherte Liedtexte gelöscht</string>
     <string name="music_tags">Songdetails von MusicBrainz</string>
     <string name="music_tags_subtitle">Titel, Künstler, Album, Jahr, Titelnummer, Genre und Cover in voller Größe von MusicBrainz (oder Apple Music, wenn es nichts hat), nicht nur das, was die Videoseite liefert.</string>
+    <string name="subtitle_timing">Untertitel-Timing</string>
+    <string name="subtitle_timing_hint">Später, wenn sie zu früh erscheinen, früher, wenn zu spät.</string>
+    <string name="subtitle_timing_reset">Zurücksetzen</string>
 </resources>

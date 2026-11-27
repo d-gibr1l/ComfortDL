@@ -1326,4 +1326,7 @@
     <string name="kept_lyrics_cleared">已清除保留的歌词</string>
     <string name="music_tags">来自 MusicBrainz 的歌曲信息</string>
     <string name="music_tags_subtitle">歌曲的标题、艺术家、专辑、年份、曲目号、流派和全尺寸封面来自 MusicBrainz（找不到时用 Apple Music），而不仅仅是视频网站提供的信息。</string>
+    <string name="subtitle_timing">字幕时间</string>
+    <string name="subtitle_timing_hint">出现太早就延后，太晚就提前。</string>
+    <string name="subtitle_timing_reset">重置</string>
 </resources>

@@ -1360,4 +1360,7 @@
     <string name="kept_lyrics_cleared">सहेजे गए बोल हटाए गए</string>
     <string name="music_tags">MusicBrainz से गाने का विवरण</string>
     <string name="music_tags_subtitle">गाने का शीर्षक, कलाकार, एल्बम, साल, ट्रैक नंबर, शैली और पूरे आकार का कवर MusicBrainz से (या उसके पास न हो तो Apple Music से), सिर्फ़ वीडियो साइट की जानकारी नहीं।</string>
+    <string name="subtitle_timing">सबटाइटल का समय</string>
+    <string name="subtitle_timing_hint">जल्दी दिखें तो बाद में, देर से दिखें तो पहले।</string>
+    <string name="subtitle_timing_reset">रीसेट करें</string>
 </resources>

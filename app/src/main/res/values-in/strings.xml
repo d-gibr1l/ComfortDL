@@ -1357,4 +1357,7 @@
     <string name="kept_lyrics_cleared">Lirik tersimpan dihapus</string>
     <string name="music_tags">Detail lagu dari MusicBrainz</string>
     <string name="music_tags_subtitle">Judul, artis, album, tahun, nomor trek, genre, dan sampul ukuran penuh dari MusicBrainz (atau Apple Music jika tidak ada), bukan hanya dari situs video.</string>
+    <string name="subtitle_timing">Waktu subtitle</string>
+    <string name="subtitle_timing_hint">Lebih lambat jika muncul terlalu cepat, lebih cepat jika terlambat.</string>
+    <string name="subtitle_timing_reset">Atur ulang</string>
 </resources>

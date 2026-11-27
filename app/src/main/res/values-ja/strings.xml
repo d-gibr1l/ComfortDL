@@ -1326,4 +1326,7 @@
     <string name="kept_lyrics_cleared">保存した歌詞を消去しました</string>
     <string name="music_tags">MusicBrainz から曲情報</string>
     <string name="music_tags_subtitle">曲名、アーティスト、アルバム、年、トラック番号、ジャンル、フルサイズのジャケットを MusicBrainz（見つからなければ Apple Music）から取得し、動画サイトの情報だけに頼りません。</string>
+    <string name="subtitle_timing">字幕のタイミング</string>
+    <string name="subtitle_timing_hint">早すぎるときは遅く、遅すぎるときは早くします。</string>
+    <string name="subtitle_timing_reset">リセット</string>
 </resources>

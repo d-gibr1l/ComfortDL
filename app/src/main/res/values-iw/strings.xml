@@ -1395,4 +1395,7 @@
     <string name="kept_lyrics_cleared">המילים השמורות נוקו</string>
     <string name="music_tags">פרטי השיר מ-MusicBrainz</string>
     <string name="music_tags_subtitle">שם השיר, אמן, אלבום, שנה, מספר רצועה, ז\'אנר ועטיפה בגודל מלא מ-MusicBrainz (או מ-Apple Music כשאין שם כלום), לא רק מה שאתר הווידאו נותן.</string>
+    <string name="subtitle_timing">תזמון כתוביות</string>
+    <string name="subtitle_timing_hint">מאוחר יותר אם הן מופיעות מוקדם מדי, מוקדם יותר אם מאוחר מדי.</string>
+    <string name="subtitle_timing_reset">איפוס</string>
 </resources>

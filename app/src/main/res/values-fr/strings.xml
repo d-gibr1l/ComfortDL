@@ -1395,4 +1395,7 @@
     <string name="kept_lyrics_cleared">Paroles gardées effacées</string>
     <string name="music_tags">Infos du morceau depuis MusicBrainz</string>
     <string name="music_tags_subtitle">Titre, artiste, album, année, numéro de piste, genre et pochette en grand depuis MusicBrainz (ou Apple Music s\'il n\'a rien), pas seulement ce que donne le site vidéo.</string>
+    <string name="subtitle_timing">Décalage des sous-titres</string>
+    <string name="subtitle_timing_hint">Plus tard s\'ils arrivent trop tôt, plus tôt s\'ils arrivent trop tard.</string>
+    <string name="subtitle_timing_reset">Réinitialiser</string>
 </resources>

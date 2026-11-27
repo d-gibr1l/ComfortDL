@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusable
+import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Tune
@@ -269,6 +270,10 @@ fun MediaViewerScreen(
     // leave its tracks behind), and which picker of the ⋮ menu is open.
     var pageTracks by remember { mutableStateOf<Pair<Int, VideoTracks?>?>(null) }
     var trackPicker by remember { mutableStateOf<Int?>(null) }
+    // Comfort: how much later (or earlier) the video on screen shows its subtitles; back to 0 for
+    // each video swiped to.
+    var subtitleOffsetMs by remember(pagerState.currentPage) { mutableStateOf(0L) }
+    var subtitleTimingOpen by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(useFullScreenGlobal) {
         if (window != null && insetsController != null) {
@@ -306,6 +311,9 @@ fun MediaViewerScreen(
                 onDismiss = { trackPicker = null },
             )
         }
+    }
+    if (subtitleTimingOpen) {
+        SubtitleTimingDialog(subtitleOffsetMs, onChange = { subtitleOffsetMs = it }, onDismiss = { subtitleTimingOpen = false })
     }
     if (showRenameDialog && currentItem != null) {
         var renameValue by remember(currentItem) { mutableStateOf(renameText(currentItem)) }
@@ -559,6 +567,7 @@ fun MediaViewerScreen(
                             // after tapping them back; they hid 6 s after Play.
                             onPlayPausePressed = { autoHide = false },
                             onTracksChange = { tracks -> pageTracks = page to tracks },
+                            subtitleOffsetMs = if (page == pagerState.currentPage) subtitleOffsetMs else 0L,
                             // Comfort: above a carousel's filmstrip.
                             controlsBottomPadding = if (galleryItems.count { groupKey(it) == groupKey(item) } > 1) 64.dp + FILMSTRIP_SPACE else 64.dp,
                             // Comfort: zoomed like a photo (pinch, double-tap, pan); the zoom
@@ -1057,6 +1066,15 @@ fun MediaViewerScreen(
                                                             trackPicker = androidx.media3.common.C.TRACK_TYPE_TEXT
                                                         }
                                                     },
+                                                )
+                                            }
+                                            // Subtitles on: their timing, for ones out of sync.
+                                            if (!tracks.subtitlesOff) {
+                                                ViewerMenuOption(
+                                                    androidx.compose.material.icons.Icons.Outlined.AvTimer,
+                                                    stringResource(R.string.subtitle_timing),
+                                                    value = subtitleOffsetLabel(subtitleOffsetMs),
+                                                    onClick = { close(); subtitleTimingOpen = true },
                                                 )
                                             }
                                             if (tracks.audio.size > 1) {

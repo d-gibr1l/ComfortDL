@@ -1395,4 +1395,7 @@
     <string name="kept_lyrics_cleared">Letras guardadas limpas</string>
     <string name="music_tags">Dados da música do MusicBrainz</string>
     <string name="music_tags_subtitle">Título, artista, álbum, ano, número da faixa, gênero e capa em tamanho real do MusicBrainz (ou Apple Music quando ele não tem nada), não só o que o site de vídeo dá.</string>
+    <string name="subtitle_timing">Sincronia das legendas</string>
+    <string name="subtitle_timing_hint">Mais tarde se aparecem cedo demais, mais cedo se aparecem tarde.</string>
+    <string name="subtitle_timing_reset">Redefinir</string>
 </resources>
