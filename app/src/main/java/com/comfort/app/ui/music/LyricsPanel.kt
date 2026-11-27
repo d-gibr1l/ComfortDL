@@ -204,6 +204,26 @@ private const val GAP_DOT_REST_SIZE = 0.8f
  * of passes, so the last ends exactly as the singing comes back. */
 private const val GAP_WAVE_MS = 2_400f
 
+/** How far a dot rises at the top of its swell; the gentle float is about a third of it. */
+private val GAP_DOT_LIFT = 4.dp
+
+/** One slow float of the dots, up and down. */
+private const val GAP_FLOAT_MS = 2_000f
+
+/** The dots' colour as the singing is about to come back. */
+private val GAP_DOT_GREY = Color(0xFF8E8E93)
+
+/** How long before the dots clear they turn grey. */
+private const val GAP_GREY_MS = 600f
+
+/** How grey the dots are [elapsedMs] into a break [spanMs] long: 0, then up to 1 over the
+ * [GAP_GREY_MS] before they clear, as the next line takes over. */
+private fun breathingGrey(elapsedMs: Long, spanMs: Long): Float {
+    val exitStart = (spanMs - GAP_EXIT_MS).coerceAtLeast(0f)
+    val from = exitStart - GAP_GREY_MS
+    return smoothStep((elapsedMs - from) / GAP_GREY_MS)
+}
+
 /** How long the dots take to contract and fade out, ending as the next line starts. */
 private const val GAP_EXIT_MS = 250f
 
@@ -571,13 +591,21 @@ internal fun LyricsPanel(
                                 }
                                 val radius = GAP_DOT_SIZE.toPx() / 2f
                                 val stride = (GAP_DOT_SIZE + GAP_DOT_GAP).toPx()
+                                val elapsed = now - line.timeMs
+                                val span = until - line.timeMs
+                                // Grey just before the singing comes back, as the next line takes over.
+                                val color = androidx.compose.ui.graphics.lerp(ink, GAP_DOT_GREY, breathingGrey(elapsed, span))
+                                val lift = GAP_DOT_LIFT.toPx()
                                 repeat(GAP_DOTS) { dot ->
-                                    val (glow, out) = breathingDot(dot, now - line.timeMs, until - line.timeMs)
+                                    val (glow, out) = breathingDot(dot, elapsed, span)
                                     val scale = (GAP_DOT_REST_SIZE + (1f - GAP_DOT_REST_SIZE) * glow) * out
+                                    // Each rises as it swells, and all three float gently, a beat apart.
+                                    val float = kotlin.math.sin((elapsed / GAP_FLOAT_MS + dot / GAP_DOTS.toFloat()) * 2f * Math.PI.toFloat())
+                                    val dy = -lift * glow - lift * 0.35f * float
                                     drawCircle(
-                                        color = ink.copy(alpha = (GAP_DOT_REST + (1f - GAP_DOT_REST) * glow) * out),
+                                        color = color.copy(alpha = color.alpha * (GAP_DOT_REST + (1f - GAP_DOT_REST) * glow) * out),
                                         radius = radius * scale,
-                                        center = Offset(radius + dot * stride, size.height / 2f),
+                                        center = Offset(radius + dot * stride, size.height / 2f + dy),
                                     )
                                 }
                             }
