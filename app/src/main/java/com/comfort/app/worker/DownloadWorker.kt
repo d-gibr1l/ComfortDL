@@ -2,6 +2,8 @@ package com.comfort.app.worker
 
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
+import com.comfort.app.music.lyrics.toLrcText
+import com.comfort.app.music.lyrics.toPlainText
 import android.content.Context
 import android.content.pm.ServiceInfo
 import androidx.work.CoroutineWorker
@@ -248,6 +250,39 @@ class DownloadWorker(
         // On the card while it looks (up to LYRICS_CAP_MS a song): the download is otherwise done
         // and would sit there with nothing moving.
         com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.finding_lyrics))
+        // The player's sources first (word-timed where one has them), in the Default lyrics
+        // provider's order: their answer, as LRC, is what lyrics.py embeds. None of them having the
+        // song, lyrics.py looks it up on LRCLIB as before.
+        val lookTitle = title.ifBlank { knownTitle }
+        val lookArtist = artist.ifBlank { knownArtist }
+        if (lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
+            val cache = lyricsCache ?: File(applicationContext.cacheDir, "lyrics/$downloadId.json").also { it.parentFile?.mkdirs(); lyricsCache = it }
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
+                    com.comfort.app.music.MusicSettings.init(applicationContext)
+                    val preferred = com.comfort.app.music.lyrics.LyricsSource.offered
+                        .firstOrNull { it.name == com.comfort.app.music.MusicSettings.lyricsProvider.current }
+                    val order = listOfNotNull(preferred) + com.comfort.app.music.lyrics.LyricsSource.entries.filter { it != preferred }
+                    com.comfort.app.music.lyrics.LyricsRepository.lyrics(
+                        videoId = entity?.url.orEmpty(),
+                        title = lookTitle,
+                        artist = lookArtist,
+                        durationMs = seconds * 1000,
+                        album = entity?.album,
+                        order = order,
+                        prioritizeSyllableSync = preferred == null,
+                    )
+                }
+            }.getOrNull()?.lines?.takeIf { it.isNotEmpty() }?.let { lines ->
+                val synced = lines.any { it.timeMs > 0 }
+                val json = org.json.JSONObject()
+                    .put("trackName", lookTitle)
+                    .put("duration", seconds)
+                    .put("plainLyrics", lines.toPlainText())
+                if (synced) json.put("syncedLyrics", lines.toLrcText())
+                runCatching { cache.writeText(json.toString()) }
+            }
+        }
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
                 PythonRuntime.run(
