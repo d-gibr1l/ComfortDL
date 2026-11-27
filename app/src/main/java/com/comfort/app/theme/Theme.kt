@@ -76,7 +76,10 @@ fun GalleryDLTheme(
     ) {
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        // Lines sit on the app's own side (right in Arabic) whatever script they're in: the
+        // typography reads each line in its own direction (Type.kt), which alone put an English
+        // uploader in the Arabic app's preview card on the left, against the size beside it.
+        typography = Typography.alignedTo(androidx.compose.ui.platform.LocalLayoutDirection.current),
         // The expressive corners in every theme: the app looks the same whichever colours are
         // picked (they were only Expressive Purple's, every other theme squarer).
         shapes = ExpressiveShapes,

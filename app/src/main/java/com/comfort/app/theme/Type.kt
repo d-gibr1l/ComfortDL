@@ -14,11 +14,25 @@ private val Default = FontFamily.Default
 // the app-wide Typography above, which stays on the platform default for everything else.
 val HeaderFontFamily = FontFamily(Font(R.font.googlesans_bold_subset, FontWeight.Bold))
 
-// Every line reads in its own script's direction: an English song title in the Arabic app sits on
-// the left, an Arabic one in the English app on the right, and the app's own (translated) text
-// follows the app's language as before. Laid out as the app's direction instead, a long English
-// title in Arabic was cut off at its start, not its end (Android 9).
+// Every line reads in its own script's direction (an English song title in the Arabic app is laid
+// out left to right), but sits on the app's own side (alignedTo). Laid out as the app's direction
+// instead, a long English title in Arabic was cut off at its start, not its end (Android 9).
 private val ByContent = androidx.compose.ui.text.style.TextDirection.Content
+
+/** [this] with every style aligned to the app's side, left or right, whatever its line's script:
+ * a line's own start (TextAlign.Start, with [ByContent]) put an English uploader in the Arabic
+ * app on the left, against what sits beside it. A style or Text given its own alignment keeps it. */
+fun Typography.alignedTo(direction: androidx.compose.ui.unit.LayoutDirection): Typography {
+    val align = if (direction == androidx.compose.ui.unit.LayoutDirection.Rtl) androidx.compose.ui.text.style.TextAlign.Right else androidx.compose.ui.text.style.TextAlign.Left
+    fun TextStyle.aligned() = copy(textAlign = align)
+    return copy(
+        displayLarge = displayLarge.aligned(), displayMedium = displayMedium.aligned(), displaySmall = displaySmall.aligned(),
+        headlineLarge = headlineLarge.aligned(), headlineMedium = headlineMedium.aligned(), headlineSmall = headlineSmall.aligned(),
+        titleLarge = titleLarge.aligned(), titleMedium = titleMedium.aligned(), titleSmall = titleSmall.aligned(),
+        bodyLarge = bodyLarge.aligned(), bodyMedium = bodyMedium.aligned(), bodySmall = bodySmall.aligned(),
+        labelLarge = labelLarge.aligned(), labelMedium = labelMedium.aligned(), labelSmall = labelSmall.aligned(),
+    )
+}
 
 val Typography = Typography(
     displayLarge = TextStyle(textDirection = ByContent, fontFamily = Default, fontWeight = FontWeight.Bold, fontSize = 36.sp, lineHeight = 44.sp, letterSpacing = (-0.25).sp),
