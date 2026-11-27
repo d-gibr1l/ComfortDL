@@ -213,28 +213,22 @@ private val GAP_DOT_GREY = Color(0xFF8E8E93)
 private const val GAP_GREY_MS = 600f
 
 /** How grey the dots are [elapsedMs] into a break [spanMs] long: 0, then up to 1 over the
- * [GAP_GREY_MS] before they clear, as the next line takes over. */
+ * [GAP_GREY_MS] before the next line starts. */
 private fun breathingGrey(elapsedMs: Long, spanMs: Long): Float {
-    val exitStart = (spanMs - GAP_EXIT_MS).coerceAtLeast(0f)
-    val from = exitStart - GAP_GREY_MS
+    val from = spanMs - GAP_GREY_MS
     return smoothStep((elapsedMs - from) / GAP_GREY_MS)
 }
 
-/** How long the dots take to contract and fade out, ending as the next line starts. */
-private const val GAP_EXIT_MS = 250f
 
 /**
  * The breathing dots: how far dot [dot] (0, 1, 2) has filled [elapsedMs] into a break [spanMs]
- * long (each over its own third of it, left to right, staying lit), and how much of it is still
- * there (1, then down to 0 over the last [GAP_EXIT_MS] as the dots clear for the singing).
+ * long (each over its own third of it, left to right, staying lit), and 1: they don't fade out at
+ * the end, they move up and away with the list as the next line comes in (the row closing).
  */
 private fun breathingDot(dot: Int, elapsedMs: Long, spanMs: Long): Pair<Float, Float> {
-    val exitStart = (spanMs - GAP_EXIT_MS).coerceAtLeast(0f)
-    val out = if (elapsedMs <= exitStart) 1f else (1f - (elapsedMs - exitStart) / GAP_EXIT_MS).coerceIn(0f, 1f).let { it * it }
-    if (exitStart <= 0f) return 1f to out
-    // Each dot fills over its own third of the break, left to right, and stays lit.
-    val through = (elapsedMs / exitStart).coerceIn(0f, 1f)
-    return (through * GAP_DOTS - dot).coerceIn(0f, 1f) to out
+    if (spanMs <= 0L) return 1f to 1f
+    val through = (elapsedMs.toFloat() / spanMs).coerceIn(0f, 1f)
+    return (through * GAP_DOTS - dot).coerceIn(0f, 1f) to 1f
 }
 
 private fun smoothStep(x: Float): Float { val t = x.coerceIn(0f, 1f); return t * t * (3f - 2f * t) }
