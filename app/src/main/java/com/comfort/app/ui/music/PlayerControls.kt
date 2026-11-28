@@ -107,16 +107,15 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
             if (waveEnd > stroke / 2f) {
                 val wavelength = 40.dp.toPx()
                 val height = 3.5.dp.toPx() * amplitude
-                val straight = SEEK_FLAT_LEAD.toPx()
-                val ease = 10.dp.toPx()
+                val flatten = SEEK_FLAT_LEAD.toPx()
                 path.reset()
                 var px = stroke / 2f
                 val step = 1.5.dp.toPx()
                 while (true) {
                     val to = waveEnd - stroke / 2f
                     val cx = px.coerceAtMost(to)
-                    // Full height, easing down over [ease], then straight for the last [straight].
-                    val t = ((to - cx - straight) / ease).coerceIn(0f, 1f)
+                    // Full height until the last stretch, then easing to a straight line.
+                    val t = ((to - cx) / flatten).coerceIn(0f, 1f)
                     val envelope = t * t * (3f - 2f * t)
                     val y = mid + height * envelope * kotlin.math.sin(((cx / wavelength) - phase) * 2f * Math.PI.toFloat())
                     if (px == stroke / 2f) path.moveTo(cx, y) else path.lineTo(cx, y)
