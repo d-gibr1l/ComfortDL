@@ -211,52 +211,7 @@ internal fun TrackPickerDialog(tracks: VideoTracks, subtitles: Boolean, onDismis
     )
 }
 
-/** Comfort: [offsetMs] as the ⋮ menu and the timing dialog show it ("+0.5 s", "−1.2 s"). */
+/** Comfort: [offsetMs] as the ⋮ menus and the timing controls show it ("+0.5 s", "−1.2 s"). */
 internal fun subtitleOffsetLabel(offsetMs: Long): String =
     (if (offsetMs > 0) "+" else if (offsetMs < 0) "−" else "") +
         String.format(java.util.Locale.getDefault(), "%.1f s", kotlin.math.abs(offsetMs) / 1000f)
-
-/** Comfort: moves a video's subtitles later or earlier, in steps of a tenth of a second and a
- * second, as it plays (the dialog keeps the video in view, under it). */
-@Composable
-internal fun SubtitleTimingDialog(offsetMs: Long, onChange: (Long) -> Unit, onDismiss: () -> Unit) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.subtitle_timing)) },
-        text = {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    subtitleOffsetLabel(offsetMs),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    listOf(-1000L, -100L, 100L, 1000L).forEach { step ->
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = { onChange((offsetMs + step).coerceIn(-SUBTITLE_OFFSET_MAX_MS, SUBTITLE_OFFSET_MAX_MS)) },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp),
-                        ) { Text(subtitleOffsetLabel(step)) }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    stringResource(R.string.subtitle_timing_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.done)) }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = { onChange(0L) }, enabled = offsetMs != 0L) {
-                Text(stringResource(R.string.subtitle_timing_reset))
-            }
-        },
-    )
-}
-
-/** Comfort: the furthest subtitles can be moved either way. */
-private const val SUBTITLE_OFFSET_MAX_MS = 60_000L
