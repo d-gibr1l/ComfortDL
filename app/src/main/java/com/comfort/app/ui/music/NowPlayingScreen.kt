@@ -67,6 +67,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
@@ -128,7 +129,9 @@ private fun NowPlayingContent(
 ) {
     val state by MusicPlayer.state.collectAsState()
     val song = state.song
-    BackHandler(onBack = onClose)
+    // Back closes it as the chevron does (closeToMini, below).
+    val closeToMiniRef = remember { arrayOfNulls<() -> Unit>(1) }
+    BackHandler(onBack = { (closeToMiniRef[0] ?: onClose)() })
     // Declared after the player's own, so it runs first while the queue is open.
     LightSystemBars(dark = LocalPlayerLight.current)
 
@@ -181,7 +184,21 @@ private fun NowPlayingContent(
     // Shown again before its slide out had finished (a song tapped right after a swipe down): the
     // same screen comes back, still pushed down off the bottom by that swipe — open, but out of
     // sight, the mini player hidden under it. Back where it belongs as it reopens.
-    LaunchedEffect(showing) { if (showing && dragY.value != 0f) dragY.snapTo(0f) }
+    // As it closes, the cover's own way down (see closeToMini): it eases into the mini player's
+    // over the same time the player takes to go all the way down.
+    var coverClosing by remember { mutableStateOf<androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>?>(null) }
+    LaunchedEffect(showing) {
+        if (showing) coverClosing = null
+        if (showing && dragY.value != 0f) dragY.snapTo(0f)
+    }
+    // Dragged down, the cover comes away from the player towards the mini player (CoverFlight).
+    androidx.compose.runtime.SideEffect { CoverFlight.song = song }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { dragY.value > 0f && !showQueue }.collect { down ->
+            CoverFlight.drag = if (down) ({ coverClosing?.value ?: dragY.value }) else null
+        }
+    }
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { CoverFlight.drag = null } }
     val latestOnDragged by androidx.compose.runtime.rememberUpdatedState(onDragged)
     LaunchedEffect(Unit) { androidx.compose.runtime.snapshotFlow { dragY.value != 0f }.collect { latestOnDragged(it) } }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -189,6 +206,32 @@ private fun NowPlayingContent(
     val closeAfter = with(density) { 120.dp.toPx() }
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val queueAfter = with(density) { 60.dp.toPx() }
+    // Closed (chevron, Back, or let go far enough down): the player goes all the way down off the
+    // screen, its cover settling on the mini player's on the way (CoverFlight); without the mini
+    // player to go to, it just closes (sliding out).
+    val rootView = androidx.compose.ui.platform.LocalView.current.rootView
+    val screenHeight = rootView.height.toFloat().takeIf { it > 0f } ?: with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
+    val closeToMini: () -> Unit = {
+        val landing = CoverFlight.landingDrag()
+        if (landing == null || showQueue) onClose()
+        else scope.launch {
+            // The cover eases into the mini player's cover, slowing as it arrives; the player goes
+            // all the way down in the same time.
+            val start = dragY.value.coerceAtLeast(0f)
+            val left = ((landing - start) / landing).coerceIn(0f, 1f)
+            val spec = androidx.compose.animation.core.tween<Float>(
+                (450 * left).toInt().coerceAtLeast(240),
+                easing = if (start > 0f) androidx.compose.animation.core.LinearOutSlowInEasing else androidx.compose.animation.core.FastOutSlowInEasing,
+            )
+            val cover = androidx.compose.animation.core.Animatable(start.coerceAtMost(landing))
+            coverClosing = cover
+            val coverDone = launch { cover.animateTo(landing, spec) }
+            dragY.animateTo(screenHeight, spec)
+            coverDone.join()
+            onClose()
+        }
+    }
+    closeToMiniRef[0] = closeToMini
 
     // A swipe on the cover changes song with its own slide (see SwipeSkipState).
     val coverSkip = rememberSwipeSkipState()
@@ -201,7 +244,10 @@ private fun NowPlayingContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer { translationY = if (showQueue) 0f else dragY.value.coerceAtLeast(0f) }
+            .graphicsLayer {
+                val down = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
+                translationY = down
+            }
             .background(Paper)
             // Takes every touch: nothing under this screen reacts.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
@@ -222,8 +268,14 @@ private fun NowPlayingContent(
                             }
                             if (y > closeAfter || y < -queueAfter) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
                             if (y > closeAfter) {
-                                // On down from where the finger left it, then closed: snapping back
-                                // up first and sliding out from the top flickered.
+                                // With the cover showing, it flies into the mini player from where
+                                // the finger left it (CoverFlight) as the player fades there.
+                                // Otherwise on down from there, then closed: snapping back up first
+                                // and sliding out from the top flickered.
+                                if (CoverFlight.landingDrag() != null) {
+                                    closeToMini()
+                                    return@launch
+                                }
                                 dragY.animateTo(size.height.toFloat(), androidx.compose.animation.core.tween(180))
                                 onClose()
                                 return@launch
@@ -288,7 +340,7 @@ private fun NowPlayingContent(
                     // Landscape with the queue open: gone, the cover and queue moved up into its room.
                     androidx.compose.animation.AnimatedVisibility(visible = !(landscapeLayout && showQueue)) {
                     Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onClose, modifier = Modifier.size(48.dp)) {
+                        IconButton(onClick = closeToMini, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.close_player), tint = Ink, modifier = Modifier.size(30.dp))
                         }
                         if (landscapeLayout) Spacer(Modifier.weight(1f)) else Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -404,9 +456,24 @@ private fun NowPlayingContent(
                                 // and a square too tall for its room ran over the top bar and the lines.
                                 .aspectRatio(1f)
                                 .sharedElement(rememberSharedContentState("cover"), anim)
-                                .scale(coverScale),
+                                .scale(coverScale)
+                                // Where the cover is (paused, dragged down and all), for its flight
+                                // into the mini player as the player closes (CoverFlight).
+                                // Kept at rest: without the drag's push down, which CoverFlight adds.
+                                .onGloballyPositioned {
+                                    val pushed = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
+                                    // Its corners, not boundsInWindow: that's cut to the window, and
+                                    // shrank to nothing as the player went off the bottom (the cover
+                                    // then jumped to the top-left as it closed).
+                                    val topLeft = it.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
+                                    val bottomRight = it.localToWindow(androidx.compose.ui.geometry.Offset(it.size.width.toFloat(), it.size.height.toFloat()))
+                                    CoverFlight.sheetCover = androidx.compose.ui.geometry.Rect(topLeft, bottomRight).translate(0f, -pushed)
+                                }
+                                // Gone from here while its copy is out (one cover, not two).
+                                .graphicsLayer { alpha = if (CoverFlight.coverOut) 0f else 1f },
                             contentAlignment = Alignment.Center,
                         ) {
+                            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { CoverFlight.sheetCover = null } }
                             Box(Modifier.fillMaxSize().shadow(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))) {
                                 Box(Modifier.fillMaxSize().background(Ink.copy(alpha = 0.08f)))
                                 SongTransition(modifier = Modifier.fillMaxSize(), skip = coverSkip) { shown ->

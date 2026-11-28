@@ -364,6 +364,10 @@ fun MainScreen(
     // Library page itself, and only the Library keeps room for it. Sliding it down over the navigation pill while the
     // space under every page shrank frame by frame, during the page change itself, stuttered.
     val miniPlayerByPage = !playedThisRun
+    // Whether the mini player shows once Now Playing is closed: then its cover goes into it.
+    val miniPlayerNext = music.song != null && mediaViewer == null &&
+        (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && !showQueueScreen))
+    SideEffect { com.comfort.app.ui.music.CoverFlight.miniPlayerNext = miniPlayerNext }
 
     // Completed download notification tap or "Open" action button: open in Comfort.
     LaunchedEffect(openDownload) {
@@ -439,7 +443,10 @@ fun MainScreen(
         },
         // Animated with the bar's own slide: switched at once, pages' bottom space jumped.
         LocalMiniPlayerInset provides androidx.compose.animation.core.animateDpAsState(
-            if (showMiniPlayer) com.comfort.app.ui.music.MINI_PLAYER_HEIGHT else 0.dp,
+            // Kept under Now Playing when the mini player comes back as it closes: given back only
+            // then, the pages' bottom (the cards behind the mini player, their fade) moved just
+            // after its cover had landed.
+            if (showMiniPlayer || (showNowPlaying && miniPlayerNext)) com.comfort.app.ui.music.MINI_PLAYER_HEIGHT else 0.dp,
             animationSpec = if (miniPlayerByPage) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(visibilityThreshold = 0.5.dp),
             label = "miniPlayerInset",
         ).value,
@@ -615,9 +622,11 @@ fun MainScreen(
         )
         // Just above the navigation pill (or the bottom edge, beside a rail), on every page.
         androidx.compose.animation.AnimatedVisibility(
-            visible = showMiniPlayer,
+            // Also under Now Playing while it's dragged down towards it, there as the player fades.
+            visible = showMiniPlayer || (showNowPlaying && playerDragged && miniPlayerNext),
             // Shown by the page: it fades in with the page itself (the alpha below), nothing of its own.
-            enter = if (miniPlayerByPage) androidx.compose.animation.EnterTransition.None
+            // Or there at once under the closing player, when its cover flies into this one.
+            enter = if (miniPlayerByPage || showNowPlaying || com.comfort.app.ui.music.CoverFlight.flight != null) androidx.compose.animation.EnterTransition.None
                 else androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
             // Gone at once: it has already faded with the page (the alpha below). A fade of its own,
             // started as the page change ended, brought it back at full for a moment first.
@@ -844,18 +853,26 @@ fun MainScreen(
                 easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f),
             ),
         ) { it },
-        exit = androidx.compose.animation.slideOutVertically { it },
+        // Closed with its cover flying into the mini player (CoverFlight): it fades where it is.
+        exit = if (com.comfort.app.ui.music.CoverFlight.flight != null) androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160))
+            else androidx.compose.animation.slideOutVertically { it },
     ) {
-        val settled = transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
+        val settled =transition.currentState == androidx.compose.animation.EnterExitState.Visible &&
             transition.targetState == androidx.compose.animation.EnterExitState.Visible
         SideEffect { playerSettled = settled }
         DisposableEffect(Unit) { onDispose { playerSettled = false; playerDragged = false } }
         com.comfort.app.ui.music.NowPlayingScreen(
-            onClose = { showNowPlaying = false },
-            showing = transition.targetState == androidx.compose.animation.EnterExitState.Visible,
+            onClose = {
+                // The mini player comes back where it will be seen: the cover shrinks into it.
+                if (com.comfort.app.ui.music.CoverFlight.miniPlayerNext) com.comfort.app.ui.music.CoverFlight.start(music.song)
+                showNowPlaying = false
+            },
+            showing =transition.targetState == androidx.compose.animation.EnterExitState.Visible,
             onDragged = { playerDragged = it },
         )
     }
+    // Its cover on the way into the mini player, over the fading player.
+    com.comfort.app.ui.music.CoverFlightOverlay()
     }
     }
 }

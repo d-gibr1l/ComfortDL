@@ -34,6 +34,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -115,7 +118,15 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 val skip = rememberSwipeSkipState()
                 SongTransition(modifier = Modifier.weight(1f).swipeToSkip(skip), skip = skip) { shown ->
                     if (shown != null) Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(48.dp).clip(RoundedCornerShape(12.dp))) {
+                        Box(
+                            Modifier
+                                .size(48.dp)
+                                // Where Now Playing's cover lands as it closes (CoverFlight); hidden
+                                // until it has.
+                                .onGloballyPositioned { if (shown.id == state.song?.id) CoverFlight.miniCover = it.boundsInWindow() }
+                                .graphicsLayer { alpha = if (CoverFlight.flight != null) 0f else 1f }
+                                .clip(RoundedCornerShape(12.dp)),
+                        ) {
                             CoverImage(shown, blurred = false, modifier = Modifier.size(48.dp))
                         }
                         Spacer(Modifier.width(12.dp))
