@@ -50,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -60,42 +61,77 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
     val amplitude by animateFloatAsState(if (playing) 1f else 0f, label = "waveAmplitude")
     com.comfort.app.ui.MediaLtr {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(40.dp)) {
-        // The wave drifts while it shows (playing, or flattening out after a pause) and stands still
-        // once flat, so a paused player draws nothing. The indicator takes its speed once, as it's
-        // first drawn (opened paused, the wave never drifted, and showed only as the position
-        // ticked over), so it's built again each time that changes.
+        // The wave, drawn here (it was Material's LinearWavyProgressIndicator) so it can run into the
+        // handle as a straight line: its height eases to nothing over the last stretch before it.
+        // It drifts while it shows (playing, or flattening out after a pause) and stands still
+        // once flat, so a paused player draws nothing.
         val moving = playing || amplitude > 0.01f
-        androidx.compose.runtime.key(moving) {
-        androidx.compose.material3.LinearWavyProgressIndicator(
-            progress = { fraction },
-            amplitude = { amplitude },
-            // Calmer than the default (a wavelength a second): longer waves, drifting slowly.
-            wavelength = 40.dp,
-            waveSpeed = if (moving) 10.dp else 0.dp,
-            color = Ink,
-            trackColor = Ink.copy(alpha = 0.25f),
-            modifier = Modifier
+        val ink = Ink
+        val phase = if (moving) {
+            val drift = androidx.compose.animation.core.rememberInfiniteTransition(label = "waveDrift")
+            drift.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                // A wavelength (40 dp) every 4 s: 10 dp a second, calmer than Material's default.
+                animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                    androidx.compose.animation.core.tween(4000, easing = androidx.compose.animation.core.LinearEasing),
+                ),
+                label = "wavePhase",
+            ).value
+        } else 0f
+        val path = remember { androidx.compose.ui.graphics.Path() }
+        androidx.compose.foundation.Canvas(
+            Modifier
                 .fillMaxWidth()
                 // The Slider's own track: inset half the handle's width at each end, so the wave
-                // ends where the handle is (it ran on a little past it).
+                // ends where the handle is.
                 .padding(horizontal = SEEK_THUMB_WIDTH / 2)
-                .height(14.dp)
-                // A gap either side of the handle: the wave stopped at it and the line beyond went
-                // on from under it, seen through the handle as a "+". Cleared, not painted over —
-                // the backdrop behind is the blurred cover.
-                .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
-                .drawWithContent {
-                    drawContent()
-                    val gap = SEEK_THUMB_WIDTH.toPx() / 2 + 4.dp.toPx()
-                    val x = fraction * size.width
-                    drawRect(
-                        Color.Black,
-                        topLeft = androidx.compose.ui.geometry.Offset(x - gap, 0f),
-                        size = androidx.compose.ui.geometry.Size(gap * 2, size.height),
-                        blendMode = androidx.compose.ui.graphics.BlendMode.Clear,
-                    )
-                },
-        )
+                .height(14.dp),
+        ) {
+            val stroke = 4.dp.toPx()
+            val mid = size.height / 2f
+            val x = fraction * size.width
+            // Clear of the handle either side (the lines went on under it, seen through it as a "+").
+            val gap = SEEK_THUMB_WIDTH.toPx() / 2 + 4.dp.toPx()
+            val waveEnd = x - gap
+            val behind = x + gap
+            if (behind < size.width) drawLine(
+                ink.copy(alpha = 0.25f),
+                start = androidx.compose.ui.geometry.Offset(behind + stroke / 2f, mid),
+                end = androidx.compose.ui.geometry.Offset(size.width - stroke / 2f, mid),
+                strokeWidth = stroke,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            )
+            // Where the song ends: a dot (Material's stop indicator).
+            drawCircle(ink, radius = stroke / 2f, center = androidx.compose.ui.geometry.Offset(size.width - stroke / 2f, mid))
+            if (waveEnd > stroke / 2f) {
+                val wavelength = 40.dp.toPx()
+                val height = 3.5.dp.toPx() * amplitude
+                val flatten = SEEK_FLAT_LEAD.toPx()
+                path.reset()
+                var px = stroke / 2f
+                val step = 1.5.dp.toPx()
+                while (true) {
+                    val to = waveEnd - stroke / 2f
+                    val cx = px.coerceAtMost(to)
+                    // Full height until the last stretch, then easing to a straight line.
+                    val t = ((to - cx) / flatten).coerceIn(0f, 1f)
+                    val envelope = t * t * (3f - 2f * t)
+                    val y = mid + height * envelope * kotlin.math.sin(((cx / wavelength) - phase) * 2f * Math.PI.toFloat())
+                    if (px == stroke / 2f) path.moveTo(cx, y) else path.lineTo(cx, y)
+                    if (cx >= to) break
+                    px += step
+                }
+                drawPath(
+                    path,
+                    ink,
+                    style = androidx.compose.ui.graphics.drawscope.Stroke(
+                        width = stroke,
+                        cap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        join = androidx.compose.ui.graphics.StrokeJoin.Round,
+                    ),
+                )
+            }
         }
         val thumbInteraction = remember { MutableInteractionSource() }
         val colors = SliderDefaults.colors(
