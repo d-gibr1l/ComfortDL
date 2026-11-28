@@ -3,6 +3,7 @@ package com.comfort.app.ui.music
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -122,13 +123,20 @@ private fun SheetLayer(host: PlayerSheetHost) {
     // shrink was the top sheet's, whichever it was: closed onto the menu, the menu came in shrunk
     // and snapped whole, and the closing one jumped back to full size first.
     var swiped by remember { mutableStateOf<PlayerSheetHost.Entry?>(null) }
+    // Closed by a back swipe: it's moving already, so it leaves on a decelerating curve. The
+    // standard one barely moved for its first ~40 ms, which after a quick flick read as a hold
+    // (recorded at 120 fps, every frame drawn on time).
+    // Not state: read only when a sheet starts to leave. As state, flipping it recomposed the
+    // sheets as one was handed over, and the closing one vanished for ~60 ms (recorded).
+    val backClosing = remember { BooleanArray(1) }
     androidx.activity.compose.PredictiveBackHandler(enabled = visible) { events ->
         swiped = top
         try {
             events.collect { backProgress.snapTo(it.progress) }
+            backClosing[0] = true
             top?.onDismiss?.invoke()
             // Its slide out starts from where the swipe left it, then it's whole again.
-            backScope.launch { kotlinx.coroutines.delay(220); backProgress.snapTo(0f) }
+            backScope.launch { kotlinx.coroutines.delay(220); backProgress.snapTo(0f); backClosing[0] = false }
         } catch (e: kotlinx.coroutines.CancellationException) {
             backScope.launch { backProgress.animateTo(0f, tween(160)) }
             throw e
@@ -173,7 +181,7 @@ private fun SheetLayer(host: PlayerSheetHost) {
                 leaving = was
                 val d = dragOf(was)
                 layerScope.launch {
-                    d.animateTo(fullPx, tween(220))
+                    d.animateTo(fullPx, if (backClosing[0]) tween(220, easing = LinearOutSlowInEasing) else tween(220))
                     if (leaving === was) leaving = null
                     drags.remove(was)
                 }
@@ -186,7 +194,7 @@ private fun SheetLayer(host: PlayerSheetHost) {
             // Held off a moment: the first frame builds the sheet (up to ~150 ms on a Galaxy A22), and
             // a slide already running jumped ahead by that much. Started after it, it runs smooth.
             enter = slideInVertically(tween(250, delayMillis = 48)) { it },
-            exit = slideOutVertically(tween(200)) { it },
+            exit = slideOutVertically(if (backClosing[0]) tween(200, easing = LinearOutSlowInEasing) else tween(200)) { it },
         ) {
             val entry = shown ?: return@AnimatedVisibility
             val scope = rememberCoroutineScope()
@@ -230,34 +238,51 @@ private fun SheetLayer(host: PlayerSheetHost) {
                 val h = heights[over]?.toFloat()?.takeIf { it > 0f } ?: return 0.5f
                 return 0.5f * (1f - offset / h).coerceIn(0f, 1f)
             }
-            if (below != null) SheetSurface(below, maxSheet, { 0f }, 0f, interactive = false, onHeight = { heights[below] = it }, dim = { dimFor(entry, drag.value) })
-            Box(
-                Modifier
-                    // Its own taps stay on it (not the dim behind).
-                    .pointerInput(Unit) { detectTapGestures { } }
-                    // Dragged down by any part that doesn't scroll: far enough, it closes.
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
-                        onDragStopped = { _ ->
-                            if (drag.value >= dismissAfter) entry.onDismiss() else drag.animateTo(0f)
-                        },
-                    )
-                    .nestedScroll(pullDown),
-            ) {
-                // Its own each: one sheet's size didn't carry over to the next (the menu came back
-                // as tall as the settings, then shrank).
-                androidx.compose.runtime.key(entry) {
-                    SheetSurface(
-                        entry, maxSheet, { drag.value }, if (entry === swiped) backProgress.value else 0f, interactive = true,
-                        onHeight = { heights[entry] = it },
-                        // Lighter again as one closed onto it goes.
-                        dim = { goingNow?.let { g -> drags[g]?.let { dimFor(g, it.value) } } ?: 0f },
-                    )
+            val dragState = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } }
+            // Every sheet in one keyed list: the one under, the one on top, and one closed back
+            // onto it, sliding away over it. Each keeps its own composition whatever its part: drawn
+            // from separate places, the menu was built afresh as it became the top one and the
+            // closing one afresh as it left, two long frames (65 + 61 ms) that held a back flick
+            // still and then jumped (recorded at 120 fps).
+            val going = goingNow?.takeIf { it !== entry && drags[it] != null }
+            for (e in listOfNotNull(below, entry, going)) {
+                androidx.compose.runtime.key(e) {
+                    val isTop = e === entry
+                    Box(
+                        if (!isTop) Modifier else Modifier
+                            // Its own taps stay on it (not the dim behind).
+                            .pointerInput(Unit) { detectTapGestures { } }
+                            // Dragged down by any part that doesn't scroll: far enough, it closes.
+                            .draggable(
+                                orientation = Orientation.Vertical,
+                                state = dragState,
+                                onDragStopped = { _ ->
+                                    if (drag.value >= dismissAfter) entry.onDismiss() else drag.animateTo(0f)
+                                },
+                            )
+                            .nestedScroll(pullDown),
+                    ) {
+                        SheetSurface(
+                            e, maxSheet,
+                            when {
+                                isTop -> { { drag.value } }
+                                e === going -> { { drags[e]?.value ?: 0f } }
+                                else -> { { 0f } }
+                            },
+                            if (e === swiped && e !== below) backProgress.value else 0f,
+                            interactive = isTop,
+                            onHeight = { heights[e] = it },
+                            dim = when {
+                                // Darkened as the one on top comes up over it, lighter as it's pulled down.
+                                e === below -> { { dimFor(entry, drag.value) } }
+                                // Lighter again as one closed onto it goes.
+                                isTop -> { { goingNow?.let { g -> drags[g]?.let { dimFor(g, it.value) } } ?: 0f } }
+                                else -> { { 0f } }
+                            },
+                        )
+                    }
                 }
             }
-            // One closed back onto this one, sliding away over it.
-            goingNow?.let { gone -> drags[gone]?.let { d -> SheetSurface(gone, maxSheet, { d.value }, if (gone === swiped) backProgress.value else 0f, interactive = false) } }
             }
         }
     }
