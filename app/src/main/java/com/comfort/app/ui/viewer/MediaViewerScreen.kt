@@ -270,9 +270,13 @@ fun MediaViewerScreen(
     // leave its tracks behind), and which picker of the ⋮ menu is open.
     var pageTracks by remember { mutableStateOf<Pair<Int, VideoTracks?>?>(null) }
     var trackPicker by remember { mutableStateOf<Int?>(null) }
-    // Comfort: how much later (or earlier) the video on screen shows its subtitles; back to 0 for
-    // each video swiped to.
-    var subtitleOffsetMs by remember(pagerState.currentPage) { mutableStateOf(0L) }
+    // Comfort: how much later (or earlier) the video on screen shows its subtitles: each video's
+    // own, remembered (SubtitleOffsets), so it is still set when the video is opened again.
+    val offsetContext = androidx.compose.ui.platform.LocalContext.current
+    val offsetUri = currentItem?.takeIf { it.isVideo }?.uri
+    var subtitleOffsetMs by remember(offsetUri) {
+        mutableStateOf(offsetUri?.let { SubtitleOffsets.get(offsetContext, it) } ?: 0L)
+    }
     var subtitleTimingOpen by remember { mutableStateOf(false) }
 
     androidx.compose.runtime.DisposableEffect(useFullScreenGlobal) {
@@ -313,7 +317,10 @@ fun MediaViewerScreen(
         }
     }
     if (subtitleTimingOpen) {
-        SubtitleTimingDialog(subtitleOffsetMs, onChange = { subtitleOffsetMs = it }, onDismiss = { subtitleTimingOpen = false })
+        SubtitleTimingDialog(subtitleOffsetMs, onChange = { offset ->
+            subtitleOffsetMs = offset
+            offsetUri?.let { SubtitleOffsets.set(offsetContext, it, offset) }
+        }, onDismiss = { subtitleTimingOpen = false })
     }
     if (showRenameDialog && currentItem != null) {
         var renameValue by remember(currentItem) { mutableStateOf(renameText(currentItem)) }
