@@ -395,10 +395,11 @@ class MusicService : MediaSessionService() {
 
     /** A tail for [player]'s song, paused at [at] ms, on the same audio session (so the equalizer
      * and volume levelling apply to it too), speed, pitch and skip silence as the main player. */
-    private fun readyTail(player: ExoPlayer, at: Long) {
+    private fun readyTail(player: ExoPlayer, at: Long, openAt: Long) {
         val item = player.currentMediaItem ?: return
         endTail()
-        val t = ExoPlayer.Builder(this)
+        // Silent until the crossfade point, whatever its volume (see TailGate).
+        val t = ExoPlayer.Builder(this, TailRenderersFactory(this) { it.openAtUs = openAt * 1000L })
             // Not its own audio focus: it's the same music, and it would take it from the main player.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
             .build()
@@ -464,11 +465,13 @@ class MusicService : MediaSessionService() {
                         // stretch played twice: a stutter. While it's still silent, it's moved on by
                         // what it lags, until it's within ~25 ms (at most three tries).
                         val preroll = 1500L
-                        if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) readyTail(player, (crossAt - preroll).coerceAtLeast(0L))
+                        if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) readyTail(player, (crossAt - preroll).coerceAtLeast(0L), crossAt)
                         val t = tail
                         if (t != null && tailFor == id) {
                             if (tailRollingAt == 0L && pos >= crossAt - preroll && t.playbackState == Player.STATE_READY) {
-                                t.volume = 0f
+                                // Silent until the crossfade point by its gate (TailGate), not by
+                                // its volume, which a seek's new audio track didn't keep.
+                                t.volume = 1f
                                 t.play()
                                 tailRollingAt = android.os.SystemClock.elapsedRealtime()
                                 tailAlignedAt = tailRollingAt
