@@ -116,7 +116,12 @@ private fun SheetLayer(host: PlayerSheetHost) {
     // own look), closing once the swipe is let go; called off, it grows back.
     val backProgress = remember { Animatable(0f) }
     val backScope = rememberCoroutineScope()
+    // The sheet the swipe is on: only it shrinks (and keeps that as it slides away). The swipe's
+    // shrink was the top sheet's, whichever it was: closed onto the menu, the menu came in shrunk
+    // and snapped whole, and the closing one jumped back to full size first.
+    var swiped by remember { mutableStateOf<PlayerSheetHost.Entry?>(null) }
     androidx.activity.compose.PredictiveBackHandler(enabled = visible) { events ->
+        swiped = top
         try {
             events.collect { backProgress.snapTo(it.progress) }
             top?.onDismiss?.invoke()
@@ -210,7 +215,8 @@ private fun SheetLayer(host: PlayerSheetHost) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             // The sheet under this one, where it rests, while this one is pulled down.
             val below = host.entries.getOrNull(host.entries.indexOf(entry) - 1)
-            if (below != null && drag.value > 0f) SheetSurface(below, maxSheet, { 0f }, backProgress.value, interactive = false)
+            val swipedHere = entry === swiped && backProgress.value > 0f
+            if (below != null && (drag.value > 0f || swipedHere)) SheetSurface(below, maxSheet, { 0f }, 0f, interactive = false)
             Box(
                 Modifier
                     // Its own taps stay on it (not the dim behind).
@@ -228,11 +234,11 @@ private fun SheetLayer(host: PlayerSheetHost) {
                 // Its own each: one sheet's size didn't carry over to the next (the menu came back
                 // as tall as the settings, then shrank).
                 androidx.compose.runtime.key(entry) {
-                    SheetSurface(entry, maxSheet, { drag.value }, backProgress.value, interactive = true)
+                    SheetSurface(entry, maxSheet, { drag.value }, if (entry === swiped) backProgress.value else 0f, interactive = true)
                 }
             }
             // One closed back onto this one, sliding away over it.
-            leaving?.let { gone -> drags[gone]?.let { d -> SheetSurface(gone, maxSheet, { d.value }, 0f, interactive = false) } }
+            leaving?.let { gone -> drags[gone]?.let { d -> SheetSurface(gone, maxSheet, { d.value }, if (gone === swiped) backProgress.value else 0f, interactive = false) } }
             }
         }
     }
