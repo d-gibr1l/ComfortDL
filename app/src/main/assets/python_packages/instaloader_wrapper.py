@@ -160,6 +160,55 @@ class _FailFastRateController(RateController):
         time.sleep(secs)
 
 
+# Logged out, Instaloader 4.16 asks for a post with the web app's "media shortcode web info" query
+# (doc_id 27128499623469141), which Instagram answers with "Rate limit exceeded" (code 1675004) almost
+# at once now, while the query its logged-out post page itself uses (PolarisLoggedOutDesktopWWWPost-
+# RootContentQuery, by media id — yt-dlp's too) still returns the post (checked live 2026-11-28 on the
+# same connection: the first failed for every post, the second returned reels and carousels). Its
+# "if_not_gated_logged_out" is the same media item Instaloader's own query returns, so it goes through
+# Instaloader's own normalisation. Logged in, Instaloader's own query is used as before.
+_LOGGED_OUT_POST_DOC_ID = "27130156389949648"
+_GRAPHQL_RATE_LIMITED = 1675004
+
+
+def _graphql_rate_limited(resp):
+    errors = resp.get("errors") if isinstance(resp, dict) else None
+    return isinstance(errors, list) and any(isinstance(e, dict) and e.get("code") == _GRAPHQL_RATE_LIMITED for e in errors)
+
+
+_instaloader_obtain_metadata = Post._obtain_metadata
+
+
+def _obtain_metadata(self):
+    if self._full_metadata_dict or self._context.is_logged_in:
+        return _instaloader_obtain_metadata(self)
+    media = None
+    try:
+        resp = self._context.doc_id_graphql_query(
+            _LOGGED_OUT_POST_DOC_ID, {"media_id": str(Post.shortcode_to_mediaid(self.shortcode))}, web_api=True)
+        media = ((resp.get("data") or {}).get("xig_polaris_media") or {}).get("if_not_gated_logged_out")
+        limited = _graphql_rate_limited(resp)
+    except instaloader.exceptions.QueryReturnedNotFoundException:
+        raise
+    except instaloader.exceptions.ConnectionException:
+        limited = False
+    if not media:
+        try:
+            # Not given that way (a gated post, the query changed): Instaloader's own way.
+            return _instaloader_obtain_metadata(self)
+        except instaloader.exceptions.BadResponseException:
+            if limited:
+                raise _RateLimited() from None
+            raise
+    self._full_metadata_dict = Post._normalize_post_data(media)
+    if self.shortcode != self._full_metadata_dict["shortcode"]:
+        self._node.update(self._full_metadata_dict)
+        raise instaloader.exceptions.PostChangedException
+
+
+Post._obtain_metadata = _obtain_metadata
+
+
 def _s(v):
     return None if v in (None, "") else v
 
