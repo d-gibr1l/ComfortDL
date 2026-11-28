@@ -1363,4 +1363,5 @@
     <string name="subtitle_timing">Untertitel-Timing</string>
     <string name="subtitle_timing_hint">Später, wenn sie zu früh erscheinen, früher, wenn zu spät.</string>
     <string name="subtitle_timing_reset">Zurücksetzen</string>
+    <string name="lyrics_timing">Songtext-Timing</string>
 </resources>

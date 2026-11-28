@@ -1329,4 +1329,5 @@
     <string name="subtitle_timing">Thời gian phụ đề</string>
     <string name="subtitle_timing_hint">Muộn hơn nếu hiện quá sớm, sớm hơn nếu hiện quá muộn.</string>
     <string name="subtitle_timing_reset">Đặt lại</string>
+    <string name="lyrics_timing">Thời gian lời bài hát</string>
 </resources>

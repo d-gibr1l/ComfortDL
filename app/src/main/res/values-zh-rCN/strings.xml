@@ -1329,4 +1329,5 @@
     <string name="subtitle_timing">字幕时间</string>
     <string name="subtitle_timing_hint">出现太早就延后，太晚就提前。</string>
     <string name="subtitle_timing_reset">重置</string>
+    <string name="lyrics_timing">歌词时间</string>
 </resources>

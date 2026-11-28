@@ -1363,4 +1363,5 @@
     <string name="subtitle_timing">زمان‌بندی زیرنویس</string>
     <string name="subtitle_timing_hint">اگر زود می‌آیند دیرتر، اگر دیر می‌آیند زودتر.</string>
     <string name="subtitle_timing_reset">بازنشانی</string>
+    <string name="lyrics_timing">زمان‌بندی متن ترانه</string>
 </resources>

@@ -1398,4 +1398,5 @@
     <string name="subtitle_timing">תזמון כתוביות</string>
     <string name="subtitle_timing_hint">מאוחר יותר אם הן מופיעות מוקדם מדי, מוקדם יותר אם מאוחר מדי.</string>
     <string name="subtitle_timing_reset">איפוס</string>
+    <string name="lyrics_timing">תזמון מילות השיר</string>
 </resources>

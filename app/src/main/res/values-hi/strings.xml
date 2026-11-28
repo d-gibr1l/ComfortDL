@@ -1363,4 +1363,5 @@
     <string name="subtitle_timing">सबटाइटल का समय</string>
     <string name="subtitle_timing_hint">जल्दी दिखें तो बाद में, देर से दिखें तो पहले।</string>
     <string name="subtitle_timing_reset">रीसेट करें</string>
+    <string name="lyrics_timing">बोलों का समय</string>
 </resources>

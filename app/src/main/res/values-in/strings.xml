@@ -1360,4 +1360,5 @@
     <string name="subtitle_timing">Waktu subtitle</string>
     <string name="subtitle_timing_hint">Lebih lambat jika muncul terlalu cepat, lebih cepat jika terlambat.</string>
     <string name="subtitle_timing_reset">Atur ulang</string>
+    <string name="lyrics_timing">Waktu lirik</string>
 </resources>

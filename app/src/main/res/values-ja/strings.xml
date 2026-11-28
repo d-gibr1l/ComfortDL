@@ -1329,4 +1329,5 @@
     <string name="subtitle_timing">字幕のタイミング</string>
     <string name="subtitle_timing_hint">早すぎるときは遅く、遅すぎるときは早くします。</string>
     <string name="subtitle_timing_reset">リセット</string>
+    <string name="lyrics_timing">歌詞のタイミング</string>
 </resources>

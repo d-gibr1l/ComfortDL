@@ -1503,4 +1503,5 @@
     <string name="subtitle_timing">توقيت الترجمة</string>
     <string name="subtitle_timing_hint">أخّرها إن ظهرت مبكرًا، وقدّمها إن ظهرت متأخرة.</string>
     <string name="subtitle_timing_reset">إعادة الضبط</string>
+    <string name="lyrics_timing">توقيت الكلمات</string>
 </resources>

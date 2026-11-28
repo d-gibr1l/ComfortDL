@@ -1398,4 +1398,5 @@
     <string name="subtitle_timing">Sincronia das legendas</string>
     <string name="subtitle_timing_hint">Mais tarde se aparecem cedo demais, mais cedo se aparecem tarde.</string>
     <string name="subtitle_timing_reset">Redefinir</string>
+    <string name="lyrics_timing">Sincronia da letra</string>
 </resources>

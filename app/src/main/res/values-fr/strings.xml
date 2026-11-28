@@ -1398,4 +1398,5 @@
     <string name="subtitle_timing">Décalage des sous-titres</string>
     <string name="subtitle_timing_hint">Plus tard s\'ils arrivent trop tôt, plus tôt s\'ils arrivent trop tard.</string>
     <string name="subtitle_timing_reset">Réinitialiser</string>
+    <string name="lyrics_timing">Décalage des paroles</string>
 </resources>

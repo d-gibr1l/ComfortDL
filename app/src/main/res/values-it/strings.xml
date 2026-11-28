@@ -1367,4 +1367,5 @@
     <string name="subtitle_timing">Sincronia sottotitoli</string>
     <string name="subtitle_timing_hint">Più tardi se compaiono troppo presto, prima se troppo tardi.</string>
     <string name="subtitle_timing_reset">Reimposta</string>
+    <string name="lyrics_timing">Sincronia del testo</string>
 </resources>

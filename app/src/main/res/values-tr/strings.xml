@@ -1363,4 +1363,5 @@
     <string name="subtitle_timing">Altyazı zamanlaması</string>
     <string name="subtitle_timing_hint">Erken görünüyorsa geciktir, geç görünüyorsa öne al.</string>
     <string name="subtitle_timing_reset">Sıfırla</string>
+    <string name="lyrics_timing">Şarkı sözü zamanlaması</string>
 </resources>
