@@ -158,6 +158,10 @@ private fun SheetLayer(host: PlayerSheetHost) {
         // One opened from another (Settings from the menu): it slides up over it, from below.
         val pushed = top != null && lastTop != null && top !== lastTop && lastTop in host.entries
         if (pushed && top != null) dragOf(top, from = fullPx)
+        // Closed onto the one under it: drawn going from this very frame (it was only marked so
+        // after it, and vanished for a few frames, then came back and slid away).
+        val popped = lastTop?.takeIf { top != null && top !== it && it !in host.entries }
+        val goingNow = popped ?: leaving
         SideEffect {
             if (pushed && top != null) dragOf(top).let { d -> layerScope.launch { d.animateTo(0f, tween(250)) } }
             val was = lastTop
@@ -238,7 +242,7 @@ private fun SheetLayer(host: PlayerSheetHost) {
                 }
             }
             // One closed back onto this one, sliding away over it.
-            leaving?.let { gone -> drags[gone]?.let { d -> SheetSurface(gone, maxSheet, { d.value }, if (gone === swiped) backProgress.value else 0f, interactive = false) } }
+            goingNow?.let { gone -> drags[gone]?.let { d -> SheetSurface(gone, maxSheet, { d.value }, if (gone === swiped) backProgress.value else 0f, interactive = false) } }
             }
         }
     }
