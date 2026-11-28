@@ -204,7 +204,15 @@ class BackRevealState internal constructor(
     private suspend fun commit(slide: Boolean = true) {
         // Time scales with the distance still to cover, like CrossFadeChangeHandler's pop.
         val remaining = if (slide) ((EXIT_X - frontX.value) / EXIT_X).coerceIn(0f, 1f) else 1f
-        val spec = tween<Float>((remaining * COMMIT_MS).roundToInt().coerceAtLeast(60), easing = DECELERATE)
+        // A quick flick lets go with the pages barely moved: the whole change is still to come,
+        // and the decelerating 150 ms did a quarter of it in the first frame (a jump, recorded at
+        // 120 fps). It gets a longer run that starts gently instead.
+        val flick = slide && remaining > FLICK_REMAINING
+        val spec = if (flick) {
+            tween(FLICK_MS, easing = STANDARD)
+        } else {
+            tween<Float>((remaining * COMMIT_MS).roundToInt().coerceAtLeast(60), easing = DECELERATE)
+        }
         coroutineScope {
             if (slide) launch { frontX.animateTo(EXIT_X, spec) }
             launch { frontAlpha.animateTo(0f, spec) }
@@ -228,6 +236,11 @@ class BackRevealState internal constructor(
         const val EXIT_X = 0.2f
         const val COMMIT_MS = 150f
         const val CANCEL_MS = 150
+        // A back let go with under a quarter of the slide done (a fast flick).
+        const val FLICK_REMAINING = 0.75f
+        const val FLICK_MS = 260
+        // FastOutSlowIn: eases in, so the first frame isn't a leap.
+        val STANDARD = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
         // LinearOutSlowIn — CrossFadeChangeHandler's own fallback when there's no fling velocity.
         val DECELERATE = CubicBezierEasing(0f, 0f, 0.2f, 1f)
         // Push: CrossFadeChangeHandler's 200ms with the Animator default interpolator
