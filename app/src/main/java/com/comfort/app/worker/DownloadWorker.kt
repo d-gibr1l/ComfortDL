@@ -2,6 +2,8 @@ package com.comfort.app.worker
 
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
+import com.comfort.app.music.lyrics.artistForLyricsSearch
+import com.comfort.app.music.lyrics.forLyricsSearch
 import com.comfort.app.music.lyrics.toLrcText
 import com.comfort.app.music.lyrics.toPlainText
 import android.content.Context
@@ -244,7 +246,7 @@ class DownloadWorker(
         lyricsPrefetch = prefetchScope.async {
             runCatching {
                 kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
-                    PythonRuntime.run(applicationContext, "lyrics.py", listOf("--fetch", cache.absolutePath, title, artist, entity.album.orEmpty())) { }
+                    PythonRuntime.run(applicationContext, "lyrics.py", listOf("--fetch", cache.absolutePath, title.forLyricsSearch(artist), artist.artistForLyricsSearch(), entity.album.orEmpty())) { }
                 }
             }
             Unit
@@ -344,8 +346,11 @@ class DownloadWorker(
                 PythonRuntime.run(
                     applicationContext, "lyrics.py",
                     listOf(
-                        song.absolutePath, mode, if (writeLrc) "1" else "0", title, artist,
-                        knownTitle, knownArtist, seconds?.toString().orEmpty(), lyricsCache?.absolutePath.orEmpty(),
+                        // Asked for the way every lyrics source is (forLyricsSearch): "[youtube]",
+                        // the video id, "(Official Video)" and the like taken off.
+                        song.absolutePath, mode, if (writeLrc) "1" else "0",
+                        title.takeIf { it.isNotBlank() }?.forLyricsSearch(artist).orEmpty(), artist.artistForLyricsSearch(),
+                        knownTitle.takeIf { it.isNotBlank() }?.forLyricsSearch(knownArtist).orEmpty(), knownArtist.artistForLyricsSearch(), seconds?.toString().orEmpty(), lyricsCache?.absolutePath.orEmpty(),
                     ),
                 ) { }
             }
