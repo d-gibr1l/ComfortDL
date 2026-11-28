@@ -42,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -49,6 +50,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -152,6 +154,8 @@ private fun SheetLayer(host: PlayerSheetHost) {
         // through, and the menu then jumped back in once the top one had closed).
         val drags = remember { HashMap<PlayerSheetHost.Entry, Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
         fun dragOf(e: PlayerSheetHost.Entry, from: Float = 0f) = drags.getOrPut(e) { Animatable(from) }
+        // Each sheet's height, for the dim on the one under it as it comes up and goes.
+        val heights = remember { androidx.compose.runtime.mutableStateMapOf<PlayerSheetHost.Entry, Int>() }
         // A sheet closed back onto the one under it: it slides away from where it was, over it.
         var leaving by remember { mutableStateOf<PlayerSheetHost.Entry?>(null) }
         var lastTop by remember { mutableStateOf<PlayerSheetHost.Entry?>(null) }
@@ -217,10 +221,16 @@ private fun SheetLayer(host: PlayerSheetHost) {
             }
             // Sheets of different heights, all resting on the bottom edge.
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-            // The sheet under this one, where it rests, while this one is pulled down.
+            // The sheet under this one, where it rests, all the while (drawn only while this one
+            // moved, it showed above a shorter one, like Speed and pitch, as it slid up, then went).
             val below = host.entries.getOrNull(host.entries.indexOf(entry) - 1)
-            val swipedHere = entry === swiped && backProgress.value > 0f
-            if (below != null && (drag.value > 0f || swipedHere)) SheetSurface(below, maxSheet, { 0f }, 0f, interactive = false)
+            // Darkened, as the player is behind the first sheet: the one on top stands out.
+            // Darkened as the one on top comes up over it, and lighter again as it's pulled down.
+            fun dimFor(over: PlayerSheetHost.Entry, offset: Float): Float {
+                val h = heights[over]?.toFloat()?.takeIf { it > 0f } ?: return 0.5f
+                return 0.5f * (1f - offset / h).coerceIn(0f, 1f)
+            }
+            if (below != null) SheetSurface(below, maxSheet, { 0f }, 0f, interactive = false, onHeight = { heights[below] = it }, dim = { dimFor(entry, drag.value) })
             Box(
                 Modifier
                     // Its own taps stay on it (not the dim behind).
@@ -238,7 +248,12 @@ private fun SheetLayer(host: PlayerSheetHost) {
                 // Its own each: one sheet's size didn't carry over to the next (the menu came back
                 // as tall as the settings, then shrank).
                 androidx.compose.runtime.key(entry) {
-                    SheetSurface(entry, maxSheet, { drag.value }, if (entry === swiped) backProgress.value else 0f, interactive = true)
+                    SheetSurface(
+                        entry, maxSheet, { drag.value }, if (entry === swiped) backProgress.value else 0f, interactive = true,
+                        onHeight = { heights[entry] = it },
+                        // Lighter again as one closed onto it goes.
+                        dim = { goingNow?.let { g -> drags[g]?.let { dimFor(g, it.value) } } ?: 0f },
+                    )
                 }
             }
             // One closed back onto this one, sliding away over it.
@@ -257,11 +272,14 @@ private fun SheetSurface(
     offset: () -> Float,
     backProgress: Float,
     interactive: Boolean,
+    onHeight: (Int) -> Unit = {},
+    dim: () -> Float = { 0f },
 ) {
     Column(
         Modifier
             .fillMaxWidth()
             .heightIn(max = maxSheet)
+            .onSizeChanged { onHeight(it.height) }
             .offset { IntOffset(0, offset().roundToInt()) }
             .graphicsLayer {
                 val p = backProgress
@@ -272,6 +290,11 @@ private fun SheetSurface(
             .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .background(MaterialTheme.colorScheme.surfaceContainer)
             .then(if (interactive) Modifier.animateContentSize() else Modifier)
+            .drawWithContent {
+                drawContent()
+                val d = dim()
+                if (d > 0f) drawRect(Color.Black.copy(alpha = d))
+            }
             .navigationBarsPadding(),
     ) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
