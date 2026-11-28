@@ -33,7 +33,7 @@ val ExpressiveShapes = Shapes(
  * path costs a mask every frame (see the Library's thumbnails). */
 object ContinuousCapsuleShape : androidx.compose.ui.graphics.Shape {
     // One end, from the top side round to the bottom, for a height of 1: x goes left from 0.
-    private val unitEnd: FloatArray = run {
+    internal val unitEnd: FloatArray = run {
         val steps = 64
         val turn = Math.toRadians(30.0)
         val ramp = 2 * turn // the clothoid's length, for a final radius of 1
@@ -59,7 +59,7 @@ object ContinuousCapsuleShape : androidx.compose.ui.graphics.Shape {
         out
     }
     // How far an end reaches along the sides, in heights.
-    private val reach: Float = -(0 until unitEnd.size / 2).minOf { unitEnd[it * 2] }
+    internal val reach: Float = -(0 until unitEnd.size / 2).minOf { unitEnd[it * 2] }
 
     override fun createOutline(
         size: androidx.compose.ui.geometry.Size,
@@ -81,6 +81,36 @@ object ContinuousCapsuleShape : androidx.compose.ui.graphics.Shape {
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         for (i in 0 until n) path.lineTo(w - left - unitEnd[i * 2] * h, h - unitEnd[i * 2 + 1] * h)
+        path.close()
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
+
+/** [ContinuousCapsuleShape] standing up: round at the top and bottom, its width the diameter
+ * (the seek bar's handle). */
+object VerticalContinuousCapsuleShape : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val w = size.width
+        val h = size.height
+        val unitEnd = ContinuousCapsuleShape.unitEnd
+        val reach = ContinuousCapsuleShape.reach
+        if (h < 2 * reach * w) return androidx.compose.ui.graphics.Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, androidx.compose.ui.geometry.CornerRadius(minOf(w, h) / 2f))
+        )
+        // The lying capsule's path (its height w, its length h) with x and y swapped.
+        val n = unitEnd.size / 2
+        val path = androidx.compose.ui.graphics.Path()
+        val top = reach * w
+        for (i in 0 until n) {
+            val along = top + unitEnd[i * 2] * w
+            val across = unitEnd[i * 2 + 1] * w
+            if (i == 0) path.moveTo(across, along) else path.lineTo(across, along)
+        }
+        for (i in 0 until n) path.lineTo(w - unitEnd[i * 2 + 1] * w, h - top - unitEnd[i * 2] * w)
         path.close()
         return androidx.compose.ui.graphics.Outline.Generic(path)
     }
