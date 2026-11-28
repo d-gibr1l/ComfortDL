@@ -502,6 +502,7 @@
     <string name="blocked_nothing_downloaded">مسدود: چیزی از آن دانلود نمی‌شود</string>
     <string name="site_x_is_blocked">%1$s مسدود است. در تنظیمات › به‌روزرسانی‌ها و موتورها › سایت‌ها رفع مسدودیت کنید.</string>
     <string name="posts_and_reels_go_to_instaloader">پست‌ها و ریلزها اول به Instaloader می‌روند</string>
+    <string name="blocked_instaloader_still_runs">برای yt-dlp و gallery-dl مسدود است: پست‌ها و ریلزها همچنان به Instaloader می‌روند</string>
     <string name="move_x">انتقال %1$s</string>
     <string name="move_to_x">انتقال به %1$s</string>
     <string name="reset_to_default">بازنشانی به پیش‌فرض</string>

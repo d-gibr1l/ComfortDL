@@ -88,6 +88,7 @@ internal object CurrentCommand {
     /** The engines DownloadWorker would run for [url], in order — the ones that might run, as a
      * fallback or a video supplement depends on what the first one finds. */
     internal fun engines(context: Context, url: String, entity: DownloadEntity?): List<DownloadEngine> {
+        if (VideoSiteRouter.isInstaloaderOnly(context, url)) return listOf(DownloadEngine.INSTALOADER)
         entity?.engineOverride?.let { name -> DownloadEngine.entries.firstOrNull { it.name == name } }?.let { return listOf(it) }
         val engine = routedEngine(context, url, entity)
         val choice = EngineChoice.load(context)

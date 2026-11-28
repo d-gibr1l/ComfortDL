@@ -537,6 +537,7 @@
     <string name="blocked_nothing_downloaded">Bloqueado: no se descarga nada de él</string>
     <string name="site_x_is_blocked">%1$s está bloqueado. Desbloquéalo en Ajustes › Actualizaciones y motores › Sitios.</string>
     <string name="posts_and_reels_go_to_instaloader">Las publicaciones y reels van primero a Instaloader</string>
+    <string name="blocked_instaloader_still_runs">Bloqueado para yt-dlp y gallery-dl: las publicaciones y reels siguen yendo a Instaloader</string>
     <string name="move_x">Mover %1$s</string>
     <string name="move_to_x">Mover a %1$s</string>
     <string name="reset_to_default">Restablecer</string>

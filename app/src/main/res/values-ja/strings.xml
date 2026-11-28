@@ -502,6 +502,7 @@
     <string name="blocked_nothing_downloaded">ブロック中: ここからは何もダウンロードされません</string>
     <string name="site_x_is_blocked">%1$s はブロックされています。設定 › アップデートとエンジン › サイト で解除できます。</string>
     <string name="posts_and_reels_go_to_instaloader">投稿とリールはまず Instaloader へ</string>
+    <string name="blocked_instaloader_still_runs">yt-dlp と gallery-dl ではブロック中: 投稿とリールは引き続き Instaloader へ</string>
     <string name="move_x">%1$s を移動</string>
     <string name="move_to_x">%1$s に移動</string>
     <string name="reset_to_default">既定に戻す</string>

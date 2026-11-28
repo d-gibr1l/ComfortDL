@@ -554,6 +554,7 @@
     <string name="blocked_nothing_downloaded">Blocked: nothing is downloaded from it</string>
     <string name="site_x_is_blocked">%1$s is blocked. Unblock it in Settings › Updates and engines › Sites.</string>
     <string name="posts_and_reels_go_to_instaloader">Posts and reels go to Instaloader first</string>
+    <string name="blocked_instaloader_still_runs">Blocked for yt-dlp and gallery-dl: posts and reels still go to Instaloader</string>
     <string name="move_x">Move %1$s</string>
     <string name="move_to_x">Move to %1$s</string>
     <string name="reset_to_default">Reset to default</string>

@@ -502,6 +502,7 @@
     <string name="blocked_nothing_downloaded">חסום: שום דבר לא יורד ממנו</string>
     <string name="site_x_is_blocked">%1$s חסום. אפשר לבטל את החסימה בהגדרות › עדכונים ומנועים › אתרים.</string>
     <string name="posts_and_reels_go_to_instaloader">פוסטים וריילס עוברים קודם ל-Instaloader</string>
+    <string name="blocked_instaloader_still_runs">חסום ל-yt-dlp ול-gallery-dl: פוסטים וריילס עדיין עוברים ל-Instaloader</string>
     <string name="move_x">הזזת %1$s</string>
     <string name="move_to_x">העברה ל-%1$s</string>
     <string name="reset_to_default">איפוס לברירת המחדל</string>

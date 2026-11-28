@@ -204,8 +204,8 @@ class ShareActivity : ComponentActivity() {
                         val shareMode = remember { GalleryDlPreferences.getShareMode(context) }
                         // Links from a blocked site (Settings › Sites) are dropped before anything
                         // asks or starts; if that's all of them, the share just says so and closes.
-                        val openUrls = remember(urls) { urls.filter { com.comfort.app.data.VideoSiteRouter.blockedSite(it) == null } }
-                        val blockedSite = remember(urls) { urls.firstNotNullOfOrNull { com.comfort.app.data.VideoSiteRouter.blockedSite(it) } }
+                        val openUrls = remember(urls) { urls.filter { com.comfort.app.data.VideoSiteRouter.blockedSite(context, it) == null } }
+                        val blockedSite = remember(urls) { urls.firstNotNullOfOrNull { com.comfort.app.data.VideoSiteRouter.blockedSite(context, it) } }
                         when {
                             openUrls.isEmpty() -> LaunchedEffect(Unit) {
                                 showShareToast(context.applicationContext, context.getString(R.string.site_x_is_blocked, blockedSite.orEmpty()))

@@ -528,6 +528,7 @@
     <string name="blocked_nothing_downloaded">Diblokir: tidak ada yang diunduh darinya</string>
     <string name="site_x_is_blocked">%1$s diblokir. Buka blokirnya di Setelan › Pembaruan dan mesin › Situs.</string>
     <string name="posts_and_reels_go_to_instaloader">Postingan dan reel dikirim ke Instaloader terlebih dahulu</string>
+    <string name="blocked_instaloader_still_runs">Diblokir untuk yt-dlp dan gallery-dl: postingan dan reel tetap dikirim ke Instaloader</string>
     <string name="move_x">Pindahkan %1$s</string>
     <string name="move_to_x">Pindahkan ke %1$s</string>
     <string name="reset_to_default">Setel ulang ke bawaan</string>

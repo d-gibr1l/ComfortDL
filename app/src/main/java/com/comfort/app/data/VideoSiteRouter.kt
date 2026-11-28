@@ -86,8 +86,20 @@ object VideoSiteRouter {
         GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_DELETED),
     ).also { blocked = GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_BLOCKED) }
 
+    /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: an
+     * Instagram post or reel still goes to Instaloader while its switch is on ([isInstaloaderOnly]). */
+    fun blockedSite(context: Context, url: String): String? =
+        blockedSite(url)?.takeUnless { isInstagramPost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context) }
+
+    /** The blocked site [url] is on when only Instaloader may download it (no fallback to yt-dlp
+     * or gallery-dl if it saves nothing), or null. */
+    fun instaloaderOnlySite(context: Context, url: String): String? =
+        blockedSite(url)?.takeIf { blockedSite(context, url) == null }
+
+    fun isInstaloaderOnly(context: Context, url: String): Boolean = instaloaderOnlySite(context, url) != null
+
     /** The blocked site [url] is on (its host, or a parent domain of it, blocked), or null. */
-    fun blockedSite(url: String): String? {
+    private fun blockedSite(url: String): String? {
         if (blocked.isEmpty()) return null
         val host = normalizedHost(url) ?: return null
         return blocked.firstOrNull { host == it || host.endsWith(".$it") }

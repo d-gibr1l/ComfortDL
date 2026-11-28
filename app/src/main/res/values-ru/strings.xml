@@ -550,6 +550,7 @@
     <string name="blocked_nothing_downloaded">Заблокирован: с него ничего не скачивается</string>
     <string name="site_x_is_blocked">%1$s заблокирован. Разблокируйте его в разделе «Настройки › Обновления и движки › Сайты».</string>
     <string name="posts_and_reels_go_to_instaloader">Посты и рилсы сначала идут в Instaloader</string>
+    <string name="blocked_instaloader_still_runs">Заблокирован для yt-dlp и gallery-dl: посты и рилсы по-прежнему идут в Instaloader</string>
     <string name="move_x">Переместить %1$s</string>
     <string name="move_to_x">Переместить в «%1$s»</string>
     <string name="reset_to_default">Сбросить</string>

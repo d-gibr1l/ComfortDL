@@ -502,6 +502,7 @@
     <string name="blocked_nothing_downloaded">已屏蔽：不会从此网站下载任何内容</string>
     <string name="site_x_is_blocked">%1$s 已被屏蔽。可在“设置 › 更新与引擎 › 网站”中取消屏蔽。</string>
     <string name="posts_and_reels_go_to_instaloader">帖子和 Reels 先交给 Instaloader</string>
+    <string name="blocked_instaloader_still_runs">已对 yt-dlp 和 gallery-dl 屏蔽：帖子和 Reels 仍交给 Instaloader</string>
     <string name="move_x">移动 %1$s</string>
     <string name="move_to_x">移到 %1$s</string>
     <string name="reset_to_default">重置为默认</string>

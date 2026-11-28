@@ -563,8 +563,10 @@ class DownloadWorker(
                 // fetches the original file, so it would silently ignore both.
                 val wantsYtDlpOnlyProcessing = !entity?.clipRange.isNullOrBlank() ||
                     (entity?.videoQuality ?: GalleryDlPreferences.getVideoQuality(applicationContext).name) == VideoQuality.AUDIO_ONLY.name
+                // A blocked Instagram post: Instaloader alone (DownloadDispatcher refused the rest).
+                val instaloaderOnly = VideoSiteRouter.isInstaloaderOnly(applicationContext, url)
                 val engine = VideoSiteRouter.resolveEngine(applicationContext, url).let {
-                    if (it == DownloadEngine.INSTALOADER && wantsYtDlpOnlyProcessing) VideoSiteRouter.classify(url) else it
+                    if (it == DownloadEngine.INSTALOADER && wantsYtDlpOnlyProcessing && !instaloaderOnly) VideoSiteRouter.classify(url) else it
                 }
 
                 // The share-picker flow already knows the total (it enumerated the gallery to
@@ -1322,7 +1324,8 @@ class DownloadWorker(
                 // download also hands its video to yt-dlp when its listing found one, or on hosts
                 // whose listings miss them (VideoSiteRouter.alwaysSupplementsVideo — an Instagram
                 // carousel's video can be missing from the API response entirely).
-                val plan = if (engineOverride != null) EnginePlan.Single(engineOverride) else EnginePlan.planFor(
+                val plan = if (instaloaderOnly) EnginePlan.Single(DownloadEngine.INSTALOADER)
+                else if (engineOverride != null) EnginePlan.Single(engineOverride) else EnginePlan.planFor(
                     engine,
                     classicEngine = VideoSiteRouter.classify(url),
                     supplementVideo = hasVideoItem || VideoSiteRouter.alwaysSupplementsVideo(url),

@@ -502,6 +502,7 @@
     <string name="blocked_nothing_downloaded">Đã chặn: không tải gì từ trang này</string>
     <string name="site_x_is_blocked">%1$s đã bị chặn. Bỏ chặn trong Cài đặt › Cập nhật và công cụ › Trang web.</string>
     <string name="posts_and_reels_go_to_instaloader">Bài đăng và reel được gửi tới Instaloader trước</string>
+    <string name="blocked_instaloader_still_runs">Đã chặn với yt-dlp và gallery-dl: bài đăng và reel vẫn được gửi tới Instaloader</string>
     <string name="move_x">Chuyển %1$s</string>
     <string name="move_to_x">Chuyển sang %1$s</string>
     <string name="reset_to_default">Đặt lại mặc định</string>

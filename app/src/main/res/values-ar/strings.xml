@@ -502,6 +502,7 @@
     <string name="blocked_nothing_downloaded">محظور: لا يُنزَّل منه أي شيء</string>
     <string name="site_x_is_blocked">%1$s محظور. ألغِ حظره من الإعدادات › التحديثات والمحركات › المواقع.</string>
     <string name="posts_and_reels_go_to_instaloader">المنشورات والريلز تذهب إلى Instaloader أولًا</string>
+    <string name="blocked_instaloader_still_runs">محظور على yt-dlp وgallery-dl: المنشورات والريلز ما زالت تذهب إلى Instaloader</string>
     <string name="move_x">نقل %1$s</string>
     <string name="move_to_x">نقل إلى %1$s</string>
     <string name="reset_to_default">إعادة إلى الافتراضي</string>

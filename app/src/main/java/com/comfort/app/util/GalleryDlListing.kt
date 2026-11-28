@@ -330,7 +330,8 @@ object GalleryDlListing {
     private suspend fun listItemsUncached(context: Context, url: String): ListingResult {
         if (VideoSiteRouter.resolveEngine(context, url) == DownloadEngine.INSTALOADER) {
             val result = listViaInstaloader(context, url)
-            if (result.items.isNotEmpty()) return result
+            // A blocked site: yt-dlp and gallery-dl don't run for it (VideoSiteRouter.isInstaloaderOnly).
+            if (result.items.isNotEmpty() || VideoSiteRouter.isInstaloaderOnly(context, url)) return result
             // Same fallback the real download makes (DownloadWorker): Instaloader coming back
             // empty hands the link to the classic engines. Its own error is kept only if they
             // fail too — it's usually the clearer explanation for an Instagram post.
@@ -755,7 +756,11 @@ object GalleryDlListing {
         // carousel order gallery-dl uses, and listItems() already handles their fallback.
         val galleryDlRoute = VideoSiteRouter.classify(url) == DownloadEngine.GALLERY_DL ||
             VideoSiteRouter.resolveEngine(context, url) == DownloadEngine.INSTALOADER
-        if (!ytDlpOnly && galleryDlRoute && GalleryDlPreferences.isEngineEnabled(context, DownloadEngine.GALLERY_DL)) {
+        // A blocked Instagram post previews from Instaloader's listing (through listItems) even with
+        // gallery-dl off, and never from yt-dlp.
+        val instaloaderOnly = VideoSiteRouter.isInstaloaderOnly(context, url)
+        if (instaloaderOnly && ytDlpOnly) return@withContext null
+        if (instaloaderOnly || (!ytDlpOnly && galleryDlRoute && GalleryDlPreferences.isEngineEnabled(context, DownloadEngine.GALLERY_DL))) {
             return@withContext fetchGalleryDlPreviewInfo(context, url)
         }
         // Everything below runs yt-dlp (Spotify's preview too) — nothing to show while it's off, or

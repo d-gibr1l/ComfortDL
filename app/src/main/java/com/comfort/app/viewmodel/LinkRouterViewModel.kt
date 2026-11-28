@@ -58,7 +58,7 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
         val trimmed = url.trim()
         if (trimmed.isEmpty()) return
         listing?.cancel()
-        com.comfort.app.data.VideoSiteRouter.blockedSite(trimmed)?.let { site ->
+        com.comfort.app.data.VideoSiteRouter.blockedSite(getApplication(), trimmed)?.let { site ->
             _route.value = LinkRoute.Blocked(trimmed, site)
             return
         }

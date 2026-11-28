@@ -593,9 +593,12 @@ private fun SiteListSheet(
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(site, style = MaterialTheme.typography.bodyLarge)
-                            if (isBlocked) Text(stringResource(R.string.blocked_nothing_downloaded), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            // Block is for yt-dlp and gallery-dl: Instagram's posts still go to
+                            // Instaloader while it's on (VideoSiteRouter.blockedSite).
+                            val instaloaderRuns = instaloaderOn && site == "instagram.com"
+                            if (isBlocked) Text(stringResource(if (instaloaderRuns) R.string.blocked_instaloader_still_runs else R.string.blocked_nothing_downloaded), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
                             if (changed) Text(stringResource(R.string.changed_by_you), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                            if (instaloaderOn && site == "instagram.com") Text(stringResource(R.string.posts_and_reels_go_to_instaloader), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            if (instaloaderRuns && !isBlocked) Text(stringResource(R.string.posts_and_reels_go_to_instaloader), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         // While selecting, the bar above does it for all of them (its room kept,
                         // so the rows don't shrink and the list jump).

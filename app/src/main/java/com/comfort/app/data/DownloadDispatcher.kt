@@ -258,7 +258,18 @@ object DownloadDispatcher {
         forceDuplicate: Boolean = false,
     ): EnqueueResult {
         val trimmedUrl = url.trim()
-        VideoSiteRouter.blockedSite(trimmedUrl)?.let { return EnqueueResult.Blocked(it) }
+        VideoSiteRouter.blockedSite(context, trimmedUrl)?.let { return EnqueueResult.Blocked(it) }
+        // A blocked Instagram post goes to Instaloader alone, which only fetches the original
+        // file: a clip, audio only or another engine would need the blocked ones.
+        val instaloaderOnly = VideoSiteRouter.instaloaderOnlySite(context, trimmedUrl)
+        if (instaloaderOnly != null && (
+                !clipRange.isNullOrBlank() ||
+                (engineOverride != null && engineOverride != DownloadEngine.INSTALOADER) ||
+                (videoQuality ?: GalleryDlPreferences.getVideoQuality(context)) == VideoQuality.AUDIO_ONLY
+            )
+        ) {
+            return EnqueueResult.Blocked(instaloaderOnly)
+        }
         val sanitizedTitle = title.trim().ifBlank { trimmedUrl }
         val safeTotalItems = totalItems.coerceAtLeast(0)
         val dao = AppDatabase.getDatabase(context).downloadDao()
