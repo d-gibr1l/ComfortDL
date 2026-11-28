@@ -525,7 +525,11 @@ class MusicService : MediaSessionService() {
                     // During the crossfade its own loop sets the volumes.
                     if (crossfade == null) player.volume = minOf(out, inn)
                 }
-                kotlinx.coroutines.delay(if (fading) 50 else if (sleepAt != null) 1000 else 500)
+                // Every 10 ms while the tail is rolling up to the crossfade: the switch to it lands
+                // within that of the crossfade point. At 50 ms, both played the same stretch of the
+                // song together for up to that long at the switch (heard as a slight doubling).
+                val rolling = tailRollingAt != 0L && tailStartedAt == 0L
+                kotlinx.coroutines.delay(if (rolling) 10 else if (fading) 50 else if (sleepAt != null) 1000 else 500)
             }
         }
     }
