@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.AvTimer
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Bedtime
@@ -159,6 +160,19 @@ private fun NowPlayingContent(
     // (that setting is whether the button works the lines at all); kept for next time.
     var linesHidden by remember { mutableStateOf(playerPrefs.getBoolean(KEY_LYRIC_LINE_HIDDEN, false)) }
     val lyricsShown = showLyrics && lyrics != null
+    // This song's lyrics timing (LyricsOffsets): shown that much later (or earlier) than timed.
+    // The lyrics read the position less it; their taps seek to the line plus it.
+    val lyricsOffset = song?.let { com.comfort.app.music.lyrics.LyricsOffsets.get(context, it.id) } ?: 0L
+    // Adjusting it (⋮ › Lyrics timing): the full lyrics, with the timing steps in place of the
+    // playback buttons.
+    var lyricsTiming by remember { mutableStateOf(false) }
+    // The timing as it was when that began: Cancel puts it back.
+    var timingStart by remember { mutableLongStateOf(0L) }
+    val cancelTiming = {
+        song?.let { com.comfort.app.music.lyrics.LyricsOffsets.set(context, it.id, timingStart) }
+        lyricsTiming = false
+    }
+    if (!lyricsShown || lyrics?.synced != true) lyricsTiming = false
 
     var position by remember { mutableLongStateOf(MusicPlayer.position()) }
     // What the bar shows: glides to [position] as the player opens or the app comes back, instead
@@ -239,6 +253,7 @@ private fun NowPlayingContent(
     val landscapeLayout = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // Back: the queue first, then the full lyrics, then the player (the last one declared runs first).
     BackHandler(enabled = lyricsShown) { showLyrics = false }
+    BackHandler(enabled = lyricsTiming) { cancelTiming() }
     BackHandler(enabled = showQueue) { showQueue = false }
 
     Box(
@@ -413,7 +428,7 @@ private fun NowPlayingContent(
                                 LyricsPreview(
                                     lyrics = previewLyrics,
                                     // The real position, not the bar's glide (rememberGlidingPosition).
-                                    positionMs = position,
+                                    positionMs = position - lyricsOffset,
                                     onClick = { showLyrics = true },
                                     compact = landscape,
                                     // Clear of the cover above and the title below.
@@ -441,8 +456,9 @@ private fun NowPlayingContent(
                         if (showingLyrics && shownLyrics != null) {
                             LyricsView(
                                 lyrics = shownLyrics,
-                                positionMs = position,
-                                onSeek = { target ->
+                                positionMs = position - lyricsOffset,
+                                onSeek = { line ->
+                                    val target = (line + lyricsOffset).coerceAtLeast(0L)
                                     MusicPlayer.seekTo(target)
                                     position = target
                                 },
@@ -530,12 +546,20 @@ private fun NowPlayingContent(
                                     }
                                 }
                             }
-                            SongMenu(
+                            // While the timing's adjusted, Cancel and Done in the menu's place.
+                            if (lyricsTiming && song != null) TimingSplitButton(onCancel = cancelTiming, onDone = { lyricsTiming = false })
+                            else SongMenu(
                                 song = song,
                                 lyricLine = lyricLine,
                                 onLyricLineChange = {
                                     lyricLine = it
                                     playerPrefs.edit().putBoolean(KEY_LYRIC_LINE, it).apply()
+                                },
+                                lyricsOffset = lyricsOffset.takeIf { lyrics?.synced == true },
+                                onLyricsTiming = {
+                                    timingStart = lyricsOffset
+                                    showLyrics = true
+                                    lyricsTiming = true
                                 },
                             )
                         }
@@ -557,7 +581,20 @@ private fun NowPlayingContent(
                         )
 
                         Spacer(Modifier.height(16.dp))
-                        PlaybackButtons(state)
+                        androidx.compose.animation.AnimatedContent(
+                            targetState = lyricsTiming && song != null,
+                            transitionSpec = {
+                                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200)) togetherWith
+                                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120))
+                            },
+                            label = "controlsOrTiming",
+                        ) { timing ->
+                            val current = song
+                            if (timing && current != null) LyricsTimingControls(
+                                offsetMs = lyricsOffset,
+                                onChange = { com.comfort.app.music.lyrics.LyricsOffsets.set(context, current.id, it) },
+                            ) else PlaybackButtons(state)
+                        }
                         Spacer(Modifier.height(12.dp))
                     }
 
@@ -709,7 +746,14 @@ internal val SEEK_THUMB_WIDTH = 7.dp
  * title, artist and album), then the player's settings, song properties and share. */
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun SongMenu(song: Song?, lyricLine: Boolean, onLyricLineChange: (Boolean) -> Unit) {
+private fun SongMenu(
+    song: Song?,
+    lyricLine: Boolean,
+    onLyricLineChange: (Boolean) -> Unit,
+    // The song's lyrics timing, or null without timed lyrics (no Lyrics timing then).
+    lyricsOffset: Long? = null,
+    onLyricsTiming: () -> Unit = {},
+) {
     val context = LocalContext.current
     var open by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -770,6 +814,10 @@ private fun SongMenu(song: Song?, lyricLine: Boolean, onLyricLineChange: (Boolea
                     Icons.Outlined.Lyrics, stringResource(R.string.lyrics_source),
                     value = lyricsShown?.takeIf { it.songId == song.id && it.lyrics != null }?.let { it.source?.label ?: stringResource(R.string.lyrics_source_in_song) },
                 ) { pick { lyricsSourceOpen = true } }
+                if (lyricsOffset != null) SongMenuOption(
+                    Icons.Outlined.AvTimer, stringResource(R.string.lyrics_timing),
+                    value = lyricsOffset.takeIf { it != 0L }?.let { com.comfort.app.ui.viewer.subtitleOffsetLabel(it) },
+                ) { pick { open = false; onLyricsTiming() } }
                 SongMenuOption(Icons.Rounded.Share, stringResource(R.string.share), enabled = hasFile) {
                     pick {
                         // Leaves the app for the share sheet: the menu's done.
