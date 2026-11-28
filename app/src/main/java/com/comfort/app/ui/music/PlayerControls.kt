@@ -6,6 +6,8 @@ import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -116,8 +118,9 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
     }
 }
 
-/** Auxio's row of controls: repeat and shuffle as outlined toggles at the ends, tonal previous and
- * next, and a wide pill play/pause in the middle. A pressed button grows a little. */
+/** Auxio's row of controls: shuffle and repeat as outlined toggles at the ends (shuffle on the
+ * left, repeat on the right, as YouTube Music and Spotify have them), tonal previous and next, and
+ * a wide pill play/pause in the middle. A pressed button grows a little. */
 @Composable
 internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -128,16 +131,15 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ToggleButton(
-            icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-            description = when (state.repeatMode) {
-                Player.REPEAT_MODE_ONE -> stringResource(R.string.repeat_this_song)
-                Player.REPEAT_MODE_ALL -> stringResource(R.string.repeat_all)
-                else -> stringResource(R.string.repeat_off)
-            },
-            checked = state.repeatMode != Player.REPEAT_MODE_OFF,
+            icon = Icons.Rounded.Shuffle,
+            description = if (state.shuffle) stringResource(R.string.shuffle_on) else stringResource(R.string.shuffle_off),
+            checked = state.shuffle,
             onClick = {
-                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
-                MusicPlayer.cycleRepeat()
+                haptics.performHapticFeedback(
+                    if (state.shuffle) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
+                    else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
+                )
+                MusicPlayer.toggleShuffle()
             },
             modifier = Modifier.weight(1f),
         )
@@ -153,15 +155,16 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
         )
         ControlButton(Icons.Rounded.SkipNext, stringResource(R.string.widget_music_next), { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.next() }, Ink.copy(alpha = 0.16f), Ink, Modifier.weight(1.2f))
         ToggleButton(
-            icon = Icons.Rounded.Shuffle,
-            description = if (state.shuffle) stringResource(R.string.shuffle_on) else stringResource(R.string.shuffle_off),
-            checked = state.shuffle,
+            icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+            description = when (state.repeatMode) {
+                Player.REPEAT_MODE_ONE -> stringResource(R.string.repeat_this_song)
+                Player.REPEAT_MODE_ALL -> stringResource(R.string.repeat_all)
+                else -> stringResource(R.string.repeat_off)
+            },
+            checked = state.repeatMode != Player.REPEAT_MODE_OFF,
             onClick = {
-                haptics.performHapticFeedback(
-                    if (state.shuffle) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
-                    else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
-                )
-                MusicPlayer.toggleShuffle()
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
+                MusicPlayer.cycleRepeat()
             },
             modifier = Modifier.weight(1f),
         )
@@ -183,13 +186,13 @@ private fun ControlButton(
     val pressed by interaction.collectIsPressedAsState()
     val scale by animateFloatAsState(if (pressed) 1.08f else 1f, label = "pressScale")
     val corner by animateFloatAsState(if (pressed) 16f else 36f, label = "pressCorner")
+    val shape = RoundedCornerShape(corner.dp)
     androidx.compose.material3.Surface(
-        onClick = onClick,
-        interactionSource = interaction,
-        shape = RoundedCornerShape(corner.dp),
+        shape = shape,
         color = container,
         contentColor = content,
-        modifier = modifier.fillMaxHeight().scale(scale).semantics { contentDescription = description },
+        modifier = modifier.fillMaxHeight().scale(scale).semantics { contentDescription = description }
+            .clip(shape).tapOnly(interaction, onClick),
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(iconSize)) }
     }
@@ -205,7 +208,6 @@ private fun ToggleButton(
 ) {
     val toggleState = stringResource(if (checked) R.string.on else R.string.sponsorblock_off)
     androidx.compose.material3.Surface(
-        onClick = onClick,
         shape = RoundedCornerShape(36.dp),
         color = if (checked) Ink.copy(alpha = 0.9f) else Color.Transparent,
         contentColor = if (checked) Paper else Ink,
@@ -213,8 +215,37 @@ private fun ToggleButton(
         modifier = modifier.height(56.dp).semantics {
             contentDescription = description
             stateDescription = toggleState
-        },
+        }.clip(RoundedCornerShape(36.dp)).tapOnly(remember { MutableInteractionSource() }, onClick, androidx.compose.ui.semantics.Role.Switch),
     ) {
         Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
     }
+}
+
+/** A tap does [onClick]; a long press does nothing (held and let go, it was taken as a tap). With
+ * the ripple; it buzzes the moment the hold becomes a long press, so it's felt that letting go
+ * won't do anything now. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+internal fun Modifier.tapOnly(
+    interaction: MutableInteractionSource,
+    onClick: () -> Unit,
+    role: androidx.compose.ui.semantics.Role = androidx.compose.ui.semantics.Role.Button,
+): Modifier = this.combinedClickable(
+    interactionSource = interaction,
+    indication = androidx.compose.material3.ripple(),
+    role = role,
+    // The long-press buzz, as the tap's window closes.
+    hapticFeedbackEnabled = true,
+    onLongClick = {},
+    onClick = onClick,
+)
+
+/** An icon button that ignores a long press ([tapOnly]), in IconButton's size and shape. */
+@Composable
+internal fun TapIconButton(onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier.size(48.dp).clip(androidx.compose.foundation.shape.CircleShape)
+            .tapOnly(remember { MutableInteractionSource() }, onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
 }

@@ -141,23 +141,23 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 // Previous, play, next in this order in any language (see MediaLtr).
                 com.comfort.app.ui.MediaLtr { Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.count > 1) {
-                    IconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.previous() }) {
+                    TapIconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.previous() }) {
                         Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.widget_music_previous))
                     }
                 }
-                IconButton(onClick = MusicPlayer::togglePlay) {
+                TapIconButton(onClick = MusicPlayer::togglePlay) {
                     Icon(
                         if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (state.isPlaying) stringResource(R.string.widget_music_pause) else stringResource(R.string.widget_music_play),
                     )
                 }
                 if (state.count > 1) {
-                    IconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.next() }) {
+                    TapIconButton(onClick = { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.next() }) {
                         Icon(Icons.Rounded.SkipNext, contentDescription = stringResource(R.string.widget_music_next))
                     }
                 }
                 } }
-                IconButton(onClick = MusicPlayer::stop) {
+                TapIconButton(onClick = MusicPlayer::stop) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.stop_music))
                 }
             }
