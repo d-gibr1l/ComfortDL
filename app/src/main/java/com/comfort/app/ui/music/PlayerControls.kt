@@ -10,6 +10,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -248,4 +249,107 @@ internal fun TapIconButton(onClick: () -> Unit, content: @Composable () -> Unit)
             .tapOnly(remember { MutableInteractionSource() }, onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
+}
+
+/**
+ * Lyrics timing, in place of the playback buttons while it's adjusted: later or earlier by a tenth
+ * of a second and a second (up to a minute either way), the offset in the middle, and a reset
+ * (Cancel and Done are in the song menu's place, TimingSplitButton). The song plays on meanwhile, so the lyrics can be matched to it by ear.
+ */
+@Composable
+internal fun LyricsTimingControls(offsetMs: Long, onChange: (Long) -> Unit) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val step: (Long) -> Unit = { delta ->
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+        onChange((offsetMs + delta).coerceIn(-60_000L, 60_000L))
+    }
+    Column(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+            Text(
+                stringResource(R.string.subtitle_timing_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = Ink.copy(alpha = 0.7f),
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = { onChange(0L) }, enabled = offsetMs != 0L) {
+                Text(stringResource(R.string.subtitle_timing_reset), color = Ink.copy(alpha = if (offsetMs != 0L) 1f else 0.38f))
+            }
+        }
+        com.comfort.app.ui.MediaLtr {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(72.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            StepButton(com.comfort.app.ui.viewer.subtitleOffsetLabel(-1000), Modifier.weight(1f)) { step(-1000) }
+            StepButton(com.comfort.app.ui.viewer.subtitleOffsetLabel(-100), Modifier.weight(1.2f)) { step(-100) }
+            val shape = RoundedCornerShape(36.dp)
+            androidx.compose.material3.Surface(
+                shape = shape,
+                color = Ink,
+                contentColor = Paper,
+                modifier = Modifier.weight(2f).fillMaxHeight(),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        com.comfort.app.ui.viewer.subtitleOffsetLabel(offsetMs),
+                        style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                }
+            }
+            StepButton(com.comfort.app.ui.viewer.subtitleOffsetLabel(100), Modifier.weight(1.2f)) { step(100) }
+            StepButton(com.comfort.app.ui.viewer.subtitleOffsetLabel(1000), Modifier.weight(1f)) { step(1000) }
+        }
+        }
+    }
+}
+
+/** One of the timing steps: a tonal pill with its amount. */
+@Composable
+private fun StepButton(label: String, modifier: Modifier, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(36.dp)
+    androidx.compose.material3.Surface(
+        shape = shape,
+        color = Ink.copy(alpha = 0.16f),
+        contentColor = Ink,
+        modifier = modifier.fillMaxHeight().clip(shape).tapOnly(remember { MutableInteractionSource() }, onClick),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        }
+    }
+}
+
+/** Cancel | Done as one split button (Material 3's: two halves, rounded on the outside, a small
+ * gap between), in the song menu's place while the lyrics timing is adjusted. Cancel puts back the
+ * timing from before; Done keeps it. */
+@Composable
+internal fun TimingSplitButton(onCancel: () -> Unit, onDone: () -> Unit) {
+    val outer = 20.dp
+    val inner = 4.dp
+    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+        val left = RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner)
+        val right = RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer)
+        androidx.compose.material3.Surface(
+            shape = left,
+            color = Ink.copy(alpha = 0.16f),
+            contentColor = Ink,
+            modifier = Modifier.height(40.dp).clip(left).tapOnly(remember { MutableInteractionSource() }, onCancel),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+        androidx.compose.material3.Surface(
+            shape = right,
+            color = Ink,
+            contentColor = Paper,
+            modifier = Modifier.height(40.dp).clip(right).tapOnly(remember { MutableInteractionSource() }, onDone),
+        ) {
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 16.dp)) {
+                Text(stringResource(R.string.done), style = MaterialTheme.typography.labelLarge)
+            }
+        }
+    }
 }
