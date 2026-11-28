@@ -153,8 +153,8 @@ class MusicService : MediaSessionService() {
                 crossfadeSkip = false
                 fadingIn = false
             } else {
-                fadingIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
                 endTail()
+                fadingIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
             }
             save()
             updateWidget()
@@ -168,6 +168,12 @@ class MusicService : MediaSessionService() {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && MusicSettings.sleepAtEndOfSong.value) {
                 MusicSettings.clearSleepTimer()
             }
+        }
+
+        override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
+            // A call or another app's short sound: the player is held quiet with playWhenReady still
+            // on, so the tail (which has no audio focus of its own) stops here too.
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) endTail()
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -345,13 +351,15 @@ class MusicService : MediaSessionService() {
     private var crossfadeSkip = false
     private var crossfade: kotlinx.coroutines.Job? = null
 
-    /** Stops and lets go of the tail, whatever it was doing; the song on back at full volume. */
+    /** Stops and lets go of the tail, whatever it was doing. Cut short mid-crossfade, the song on
+     * finishes fading in where it is (the fades loop picks it up), not at full volume at once. */
     private fun endTail() {
         val running = crossfade
         crossfade = null
+        crossfadeSkip = false
         if (running != null) {
             running.cancel()
-            exo?.volume = 1f
+            fadingIn = true
         }
         tail?.let { runCatching { it.release() } }
         tail = null
@@ -407,11 +415,15 @@ class MusicService : MediaSessionService() {
 
     /** Follows the music settings as they change, and runs the sleep timer and the fades. */
     private fun applySettings(player: ExoPlayer) {
-        scope.launch { MusicSettings.skipSilence.value.collect { player.skipSilenceEnabled = it } }
+        scope.launch { MusicSettings.skipSilence.value.collect { player.skipSilenceEnabled = it; tail?.skipSilenceEnabled = it } }
         scope.launch { MusicSettings.pauseOnDisconnect.value.collect { player.setHandleAudioBecomingNoisy(it) } }
         scope.launch {
             kotlinx.coroutines.flow.combine(MusicSettings.speed.value, MusicSettings.pitch.value) { sp, pi -> sp to pi }
-                .collect { (sp, pi) -> player.playbackParameters = androidx.media3.common.PlaybackParameters(sp, pi) }
+                .collect { (sp, pi) ->
+                    player.playbackParameters = androidx.media3.common.PlaybackParameters(sp, pi)
+                    // A tail already readied plays at the same speed and pitch.
+                    tail?.playbackParameters = player.playbackParameters
+                }
         }
         scope.launch {
             kotlinx.coroutines.flow.combine(MusicSettings.volumeLevelling.value, MusicSettings.audioSessionId) { on, id -> on to id }
@@ -429,8 +441,10 @@ class MusicService : MediaSessionService() {
                 val fadeMs = MusicSettings.fadeSeconds.current * 1000L
                 val fading = fadeMs > 0 && player.isPlaying
                 if (!fading) {
-                    player.volume = 1f
                     if (fadeMs == 0L) endTail()
+                    // Left alone mid-crossfade (the next song loading for a moment: its own loop sets
+                    // the volume), and paused partway into a fade-in (picked up from there on play).
+                    if (crossfade == null && !(fadeMs > 0 && fadingIn)) player.volume = 1f
                 } else {
                     val pos = player.currentPosition
                     val dur = player.duration
@@ -450,7 +464,7 @@ class MusicService : MediaSessionService() {
                         // stretch played twice: a stutter. While it's still silent, it's moved on by
                         // what it lags, until it's within ~25 ms (at most three tries).
                         val preroll = 1500L
-                        if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) readyTail(player, crossAt - preroll)
+                        if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) readyTail(player, (crossAt - preroll).coerceAtLeast(0L))
                         val t = tail
                         if (t != null && tailFor == id) {
                             if (tailRollingAt == 0L && pos >= crossAt - preroll && t.playbackState == Player.STATE_READY) {
