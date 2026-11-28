@@ -740,7 +740,8 @@ internal fun formatTime(ms: Long): String {
 /** The seek bar as Auxio's: a wave while it plays (flat when paused), with the times under it. A
  * transparent slider on top takes the drags. */
 @OptIn(ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-internal val SEEK_THUMB_WIDTH = 7.dp
+internal val SEEK_THUMB_WIDTH = 6.dp
+internal val SEEK_THUMB_HEIGHT = 32.dp
 
 /** The song's ⋯ menu, as Auxio's: a sheet from the bottom with the song at its top (cover, "Song",
  * title, artist and album), then the player's settings, song properties and share. */

@@ -48,6 +48,8 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 
@@ -107,8 +109,18 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
             onValueChangeFinished = onDragEnd,
             colors = colors,
             interactionSource = thumbInteraction,
-            // A thicker handle than the default 4 dp.
-            thumb = { SliderDefaults.Thumb(interactionSource = thumbInteraction, colors = colors, thumbSize = androidx.compose.ui.unit.DpSize(SEEK_THUMB_WIDTH, 40.dp)) },
+            // A thicker handle than the default 4 dp, an upright continuous pill (no square-ish
+            // corners), a little narrower while it's held, as Material's.
+            thumb = {
+                val held by thumbInteraction.collectIsDraggedAsState()
+                val pressed by thumbInteraction.collectIsPressedAsState()
+                val width by androidx.compose.animation.core.animateDpAsState(if (held || pressed) SEEK_THUMB_WIDTH - 2.dp else SEEK_THUMB_WIDTH, label = "thumbWidth")
+                Box(
+                    Modifier
+                        .size(width, SEEK_THUMB_HEIGHT)
+                        .background(Ink, com.comfort.app.theme.VerticalContinuousCapsuleShape),
+                )
+            },
             modifier = Modifier.fillMaxWidth(),
         )
     }
