@@ -84,6 +84,9 @@ fun VideoPlayerItem(
     onTap: (() -> Unit)? = null,
     /** Comfort: subtitles shown this much later (negative: earlier); see rememberShiftedCues. */
     subtitleOffsetMs: Long = 0L,
+    // Comfort: the subtitle timing steps, shown in the controls card over its seek bar while the
+    // timing is adjusted (MediaViewerScreen).
+    timingControls: (@Composable () -> Unit)? = null,
 ) {
     VideoPlayerItemWithResolvedUri(
         uri = uri,
@@ -99,6 +102,7 @@ fun VideoPlayerItem(
         videoModifier = videoModifier,
         onTap = onTap,
         subtitleOffsetMs = subtitleOffsetMs,
+        timingControls = timingControls,
     )
 }
 
@@ -118,6 +122,9 @@ fun VideoPlayerItemWithResolvedUri(
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
     subtitleOffsetMs: Long = 0L,
+    // Comfort: the subtitle timing steps, shown in the controls card over its seek bar while the
+    // timing is adjusted (MediaViewerScreen).
+    timingControls: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(uri) {
@@ -477,6 +484,10 @@ fun VideoPlayerItemWithResolvedUri(
                     .fillMaxWidth()
                     .clickable(enabled = false) {} // Consume clicks so they don't toggle controller
             ) {
+                Column {
+                if (timingControls != null) {
+                    Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 6.dp)) { timingControls() }
+                }
                 // Comfort: time, seek bar, time and mute stay in this order in a right-to-left
                 // language (see MediaLtr).
                 com.comfort.app.ui.MediaLtr {
@@ -552,6 +563,7 @@ fun VideoPlayerItemWithResolvedUri(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                }
                 }
                 }
             }
