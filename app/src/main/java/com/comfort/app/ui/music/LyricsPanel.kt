@@ -227,6 +227,17 @@ private fun breathingGrey(elapsedMs: Long, spanMs: Long): Float {
     return smoothStep((elapsedMs - from) / GAP_GREY_MS)
 }
 
+/** How long before the next line the dots' breathing and floating ease to a stop. */
+private const val GAP_SETTLE_MS = 700f
+
+/** How much the dots still breathe and float [elapsedMs] into a break [spanMs] long: 1, then
+ * down to 0 over the [GAP_SETTLE_MS] before the next line starts, so they rest still and level as
+ * it comes in. */
+private fun breathingCalm(elapsedMs: Long, spanMs: Long): Float {
+    val from = spanMs - GAP_SETTLE_MS
+    return 1f - smoothStep((elapsedMs - from) / GAP_SETTLE_MS)
+}
+
 
 /**
  * The breathing dots: how far dot [dot] (0, 1, 2) has filled [elapsedMs] into a break [spanMs]
@@ -235,7 +246,10 @@ private fun breathingGrey(elapsedMs: Long, spanMs: Long): Float {
  */
 private fun breathingDot(dot: Int, elapsedMs: Long, spanMs: Long): Pair<Float, Float> {
     if (spanMs <= 0L) return 1f to 1f
-    val through = (elapsedMs.toFloat() / spanMs).coerceIn(0f, 1f)
+    // All full by the time they settle (breathingCalm), not the last one still swelling up into
+    // the next line; in a short break, by three quarters of it.
+    val fillSpan = maxOf(spanMs - GAP_SETTLE_MS, spanMs * 0.75f)
+    val through = (elapsedMs / fillSpan).coerceIn(0f, 1f)
     return (through * GAP_DOTS - dot).coerceIn(0f, 1f) to 1f
 }
 
@@ -568,6 +582,9 @@ internal fun LyricsPanel(
                                 // Grey just before the singing comes back, as the next line takes over.
                                 val color = androidx.compose.ui.graphics.lerp(ink, GAP_DOT_GREY, breathingGrey(elapsed, span))
                                 val lift = GAP_DOT_LIFT.toPx()
+                                // Settling just before the next line: the breathing and floating
+                                // ease to a stop.
+                                val calm = breathingCalm(elapsed, span)
                                 repeat(GAP_DOTS) { dot ->
                                     val (fill, out) = breathingDot(dot, elapsed, span)
                                     // Moving as it fills, and on once it's full: it swells up while
@@ -575,9 +592,9 @@ internal fun LyricsPanel(
                                     // still to fill waits at rest, still.
                                     val wave = (elapsed / GAP_FLOAT_MS + dot / GAP_DOTS.toFloat()) * 2f * Math.PI.toFloat()
                                     val filling = kotlin.math.sin(fill * Math.PI.toFloat())
-                                    val breathe = 0.06f * kotlin.math.sin(wave) * fill
+                                    val breathe = 0.06f * kotlin.math.sin(wave) * fill * calm
                                     val scale = (GAP_DOT_REST_SIZE + (1f - GAP_DOT_REST_SIZE) * fill + 0.12f * filling + breathe) * out
-                                    val dy = -lift * filling - lift * 0.4f * kotlin.math.sin(wave) * fill
+                                    val dy = -lift * filling - lift * 0.4f * kotlin.math.sin(wave) * fill * calm
                                     drawCircle(
                                         color = color.copy(alpha = color.alpha * (GAP_DOT_REST + (1f - GAP_DOT_REST) * fill) * out),
                                         radius = radius * scale,
