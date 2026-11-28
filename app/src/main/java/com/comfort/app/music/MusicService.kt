@@ -230,8 +230,14 @@ class MusicService : MediaSessionService() {
         val state = JSONObject(json)
         val ids = state.getJSONArray("ids").let { a -> List(a.length()) { a.getString(it) } }
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
-        val byId = withContext(Dispatchers.IO) { ids.distinct().mapNotNull { dao.getById(it) }.associateBy { it.id } }
-        val kept = ids.mapIndexedNotNull { i, id -> byId[id]?.takeIf { it.isAudio }?.let(Song::from)?.let { i to it } }
+        // An album's or playlist's songs are "<download id>#<n>" (songsFor): looked up as the
+        // download, then its songs read as when it was played. Looked up by the id as it was, an
+        // album came back as one song under the album's name, its other songs dropped.
+        val downloads = withContext(Dispatchers.IO) {
+            ids.map { it.substringBefore('#') }.distinct().mapNotNull { dao.getById(it) }.filter { it.isAudio }
+        }
+        val byId = songsFor(applicationContext, downloads).associateBy { it.id }
+        val kept = ids.mapIndexedNotNull { i, id -> byId[id]?.let { i to it } }
         if (kept.isEmpty()) return null
         val oldIndex = state.optInt("index")
         val newIndex = kept.indexOfFirst { it.first >= oldIndex }.coerceAtLeast(0)
