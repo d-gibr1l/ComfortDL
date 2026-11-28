@@ -159,6 +159,8 @@ data class DownloadOptions(
  * (gallery-dl sites, Instagram posts), only engines switched on, in Settings' order — empty when
  * there's no real choice (YouTube, Spotify), so the chips don't show. */
 internal fun sheetEngineOptions(context: android.content.Context, url: String): List<com.comfort.app.data.DownloadEngine> {
+    // A blocked Instagram post goes to Instaloader alone (VideoSiteRouter.isInstaloaderOnly).
+    if (VideoSiteRouter.isInstaloaderOnly(context, url)) return emptyList()
     // A site on the user's gallery-dl list has no choice to offer: gallery-dl only.
     if (VideoSiteRouter.isGalleryDlOnly(url) && !VideoSiteRouter.isInstagramPost(url)) return emptyList()
     val candidates = when {
@@ -232,7 +234,12 @@ fun DownloadPreviewSheet(
 
     // Seeded from the global defaults, then only ever changed by this sheet's own controls — a
     // per-download override, never a write back to the global Settings value.
-    var quality by remember { mutableStateOf(GalleryDlPreferences.getVideoQuality(context)) }
+    // A blocked Instagram post can't be audio only: that's yt-dlp's (the sheet hides it).
+    var quality by remember {
+        mutableStateOf(GalleryDlPreferences.getVideoQuality(context).let {
+            if (it == VideoQuality.AUDIO_ONLY && VideoSiteRouter.isInstaloaderOnly(context, url)) VideoQuality.BEST else it
+        })
+    }
     var outputFormat by remember { mutableStateOf(GalleryDlPreferences.getOutputFormat(context)) }
     var audioFormat by remember { mutableStateOf(GalleryDlPreferences.getAudioFormat(context)) }
     // The audio track (a dub instead of the original); null follows Settings until one is picked.

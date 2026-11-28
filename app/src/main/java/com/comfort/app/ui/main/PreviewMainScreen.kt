@@ -115,6 +115,9 @@ internal fun MainPreviewScreen(
     startAt: Long? = null,
     onOpenStartAt: () -> Unit = {},
 ) {
+    // A blocked Instagram post goes to Instaloader alone: no trim and no audio only (yt-dlp's).
+    val previewContext = LocalContext.current
+    val instaloaderOnly = remember(url) { com.comfort.app.data.VideoSiteRouter.isInstaloaderOnly(previewContext, url) }
     val startAtLabel = startAt?.let {
         stringResource(R.string.starts_at_x, android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current).format(java.util.Date(it)))
     } ?: stringResource(R.string.start_at)
@@ -169,8 +172,9 @@ internal fun MainPreviewScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Spacer(modifier = Modifier.width(12.dp))
-                val total = VideoQuality.entries.size
-                VideoQuality.entries.forEachIndexed { index, option ->
+                val qualities = if (instaloaderOnly) VideoQuality.entries - VideoQuality.AUDIO_ONLY else VideoQuality.entries
+                val total = qualities.size
+                qualities.forEachIndexed { index, option ->
                     val segmentedShape = when (index) {
                         0 -> FIRST_CHIP_SHAPE
                         total - 1 -> LAST_CHIP_SHAPE
@@ -343,7 +347,8 @@ internal fun MainPreviewScreen(
                     // list (song.mode == SONG_LIST, several selected videos at once) skips it and
                     // starts straight at Format, same shape-relabeling SharePickerScreen's own
                     // segmented chip rows already do when a middle chip becomes the first.
-                    val showTrim = song.mode == PreviewMode.VIDEO
+                    // A blocked Instagram post goes to Instaloader alone, which can't trim.
+                    val showTrim = song.mode == PreviewMode.VIDEO && !instaloaderOnly
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
