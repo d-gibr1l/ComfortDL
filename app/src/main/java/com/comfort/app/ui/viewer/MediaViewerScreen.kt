@@ -69,6 +69,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.blur
@@ -277,7 +278,23 @@ fun MediaViewerScreen(
     var subtitleOffsetMs by remember(offsetUri) {
         mutableStateOf(offsetUri?.let { SubtitleOffsets.get(offsetContext, it) } ?: 0L)
     }
-    var subtitleTimingOpen by remember { mutableStateOf(false) }
+    // Comfort: adjusting it (⋮ › Subtitle timing), as the music player's lyrics timing: the steps
+    // in the video's controls card, Cancel | Done in the toolbar's place. Cancel puts back what it
+    // was when that began; another video swiped to ends it, kept.
+    var subtitleTiming by remember { mutableStateOf(false) }
+    var timingStart by remember { mutableStateOf(0L) }
+    LaunchedEffect(offsetUri) { subtitleTiming = false }
+    val setSubtitleOffset: (Long) -> Unit = { offset ->
+        subtitleOffsetMs = offset
+        offsetUri?.let { SubtitleOffsets.set(offsetContext, it, offset) }
+    }
+    val cancelSubtitleTiming = {
+        setSubtitleOffset(timingStart)
+        subtitleTiming = false
+    }
+    androidx.activity.compose.BackHandler(enabled = subtitleTiming) { cancelSubtitleTiming() }
+    // The timing pieces are the music player's, in this screen's light or dark.
+    val timingLight = MaterialTheme.colorScheme.surfaceContainerHigh.luminance() > 0.5f
 
     androidx.compose.runtime.DisposableEffect(useFullScreenGlobal) {
         if (window != null && insetsController != null) {
@@ -315,12 +332,6 @@ fun MediaViewerScreen(
                 onDismiss = { trackPicker = null },
             )
         }
-    }
-    if (subtitleTimingOpen) {
-        SubtitleTimingDialog(subtitleOffsetMs, onChange = { offset ->
-            subtitleOffsetMs = offset
-            offsetUri?.let { SubtitleOffsets.set(offsetContext, it, offset) }
-        }, onDismiss = { subtitleTimingOpen = false })
     }
     if (showRenameDialog && currentItem != null) {
         var renameValue by remember(currentItem) { mutableStateOf(renameText(currentItem)) }
@@ -366,7 +377,7 @@ fun MediaViewerScreen(
     // away with it when the controls hid by themselves.
     val sheetOpen = showMoreMenu || videoSettingsOpen || videoDetailsOpen || showInfoCard
     LaunchedEffect(showUi, autoHide, pagerState.isScrollInProgress, pagerState.currentPage, pausedVideo, sheetOpen) {
-        if (showUi && autoHide && !pausedVideo && !sheetOpen) {
+        if (showUi && autoHide && !pausedVideo && !sheetOpen && !subtitleTiming) {
             kotlinx.coroutines.delay(6000)
             showUi = false
         }
@@ -575,6 +586,11 @@ fun MediaViewerScreen(
                             onPlayPausePressed = { autoHide = false },
                             onTracksChange = { tracks -> pageTracks = page to tracks },
                             subtitleOffsetMs = if (page == pagerState.currentPage) subtitleOffsetMs else 0L,
+                            timingControls = if (subtitleTiming && page == pagerState.currentPage) ({
+                                androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
+                                    com.comfort.app.ui.music.LyricsTimingControls(subtitleOffsetMs, setSubtitleOffset)
+                                }
+                            }) else null,
                             // Comfort: above a carousel's filmstrip.
                             controlsBottomPadding = if (galleryItems.count { groupKey(it) == groupKey(item) } > 1) 64.dp + FILMSTRIP_SPACE else 64.dp,
                             // Comfort: zoomed like a photo (pinch, double-tap, pan); the zoom
@@ -951,7 +967,12 @@ fun MediaViewerScreen(
                     Spacer(Modifier.height(FILMSTRIP_SPACE - 56.dp))
                 }
 
-                HorizontalFloatingToolbar(
+                // Comfort: while the subtitle timing's adjusted, Cancel | Done in the toolbar's place.
+                if (subtitleTiming) {
+                    androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
+                        com.comfort.app.ui.music.TimingSplitButton(onCancel = cancelSubtitleTiming, onDone = { subtitleTiming = false })
+                    }
+                } else HorizontalFloatingToolbar(
                     expanded = true,
                     colors = androidx.compose.material3.FloatingToolbarDefaults.standardFloatingToolbarColors(
                         toolbarContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -1081,7 +1102,13 @@ fun MediaViewerScreen(
                                                     androidx.compose.material.icons.Icons.Outlined.AvTimer,
                                                     stringResource(R.string.subtitle_timing),
                                                     value = subtitleOffsetLabel(subtitleOffsetMs),
-                                                    onClick = { close(); subtitleTimingOpen = true },
+                                                    onClick = {
+                                                        close()
+                                                        timingStart = subtitleOffsetMs
+                                                        subtitleTiming = true
+                                                        showUi = true
+                                                        autoHide = false
+                                                    },
                                                 )
                                             }
                                             if (tracks.audio.size > 1) {
