@@ -140,6 +140,34 @@ private fun SheetLayer(host: PlayerSheetHost) {
     }
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
         val maxSheet = maxHeight * 0.9f
+        val fullPx = constraints.maxHeight.toFloat()
+        val layerScope = rememberCoroutineScope()
+        // Each sheet's drag down, kept per sheet: the one under the top one is drawn where it rests
+        // while the top one is pulled down or goes (it wasn't drawn at all: the player showed
+        // through, and the menu then jumped back in once the top one had closed).
+        val drags = remember { HashMap<PlayerSheetHost.Entry, Animatable<Float, androidx.compose.animation.core.AnimationVector1D>>() }
+        fun dragOf(e: PlayerSheetHost.Entry, from: Float = 0f) = drags.getOrPut(e) { Animatable(from) }
+        // A sheet closed back onto the one under it: it slides away from where it was, over it.
+        var leaving by remember { mutableStateOf<PlayerSheetHost.Entry?>(null) }
+        var lastTop by remember { mutableStateOf<PlayerSheetHost.Entry?>(null) }
+        // One opened from another (Settings from the menu): it slides up over it, from below.
+        val pushed = top != null && lastTop != null && top !== lastTop && lastTop in host.entries
+        if (pushed && top != null) dragOf(top, from = fullPx)
+        SideEffect {
+            if (pushed && top != null) dragOf(top).let { d -> layerScope.launch { d.animateTo(0f, tween(250)) } }
+            val was = lastTop
+            if (was != null && top != null && top !== was && was !in host.entries) {
+                leaving = was
+                val d = dragOf(was)
+                layerScope.launch {
+                    d.animateTo(fullPx, tween(220))
+                    if (leaving === was) leaving = null
+                    drags.remove(was)
+                }
+            }
+            lastTop = top
+            drags.keys.retainAll { it in host.entries || it === leaving }
+        }
         AnimatedVisibility(
             visible = visible,
             // Held off a moment: the first frame builds the sheet (up to ~150 ms on a Galaxy A22), and
@@ -149,11 +177,10 @@ private fun SheetLayer(host: PlayerSheetHost) {
         ) {
             val entry = shown ?: return@AnimatedVisibility
             val scope = rememberCoroutineScope()
-            val drag = remember(entry) { Animatable(0f) }
+            val drag = dragOf(entry)
             // As the download preview sheet: closed only once pulled this far down, however fast; a
             // flick (or a scroll that ran into it) springs back.
             val dismissAfter = with(LocalDensity.current) { 160.dp.toPx() }
-            LaunchedEffect(entry) { drag.snapTo(0f) }
             // A sheet whose content scrolls (Music settings): a pull down once it's at its top moves
             // the sheet, a push back up moves it back first, and letting go far enough closes it
             // (the list took every drag before, so it couldn't be pulled down).
@@ -179,36 +206,65 @@ private fun SheetLayer(host: PlayerSheetHost) {
                     }
                 }
             }
-            Column(
+            // Sheets of different heights, all resting on the bottom edge.
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+            // The sheet under this one, where it rests, while this one is pulled down.
+            val below = host.entries.getOrNull(host.entries.indexOf(entry) - 1)
+            if (below != null && drag.value > 0f) SheetSurface(below, maxSheet, { 0f }, backProgress.value, interactive = false)
+            Box(
                 Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxSheet)
-                    .offset { IntOffset(0, drag.value.roundToInt()) }
-                    .graphicsLayer {
-                        val p = backProgress.value
-                        scaleX = 1f - 0.1f * p
-                        scaleY = 1f - 0.05f * p
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
-                    }
-                    .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainer)
                     // Its own taps stay on it (not the dim behind).
                     .pointerInput(Unit) { detectTapGestures { } }
                     // Dragged down by any part that doesn't scroll: far enough, it closes.
                     .draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
-                        onDragStopped = { velocity ->
+                        onDragStopped = { _ ->
                             if (drag.value >= dismissAfter) entry.onDismiss() else drag.animateTo(0f)
                         },
                     )
-                    .nestedScroll(pullDown)
-                    .animateContentSize()
-                    .navigationBarsPadding(),
+                    .nestedScroll(pullDown),
             ) {
-                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
-                entry.content(this)
+                // Its own each: one sheet's size didn't carry over to the next (the menu came back
+                // as tall as the settings, then shrank).
+                androidx.compose.runtime.key(entry) {
+                    SheetSurface(entry, maxSheet, { drag.value }, backProgress.value, interactive = true)
+                }
+            }
+            // One closed back onto this one, sliding away over it.
+            leaving?.let { gone -> drags[gone]?.let { d -> SheetSurface(gone, maxSheet, { d.value }, 0f, interactive = false) } }
             }
         }
+    }
+}
+
+/** One sheet: its handle and [entry]'s content, [offset] down from where it rests. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetSurface(
+    entry: PlayerSheetHost.Entry,
+    maxSheet: androidx.compose.ui.unit.Dp,
+    offset: () -> Float,
+    backProgress: Float,
+    interactive: Boolean,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(max = maxSheet)
+            .offset { IntOffset(0, offset().roundToInt()) }
+            .graphicsLayer {
+                val p = backProgress
+                scaleX = 1f - 0.1f * p
+                scaleY = 1f - 0.05f * p
+                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f)
+            }
+            .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .then(if (interactive) Modifier.animateContentSize() else Modifier)
+            .navigationBarsPadding(),
+    ) {
+        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { BottomSheetDefaults.DragHandle() }
+        entry.content(this)
     }
 }
