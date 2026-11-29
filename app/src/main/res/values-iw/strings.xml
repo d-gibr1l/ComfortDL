@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">הצגת העוגיות של %1$s‏, %2$s</string>
     <string name="updates_and_engines">עדכונים ומנועים</string>
     <string name="engine_version_updates">גרסה ועדכונים</string>
+    <string name="engine_updates_and_settings">עדכונים והגדרות</string>
     <string name="fork_repository">מאגר GitHub או Codeberg</string>
     <string name="fork_repository_invalid">רק GitHub ו-Codeberg, למשל github.com/owner/repo</string>
     <string name="fork_branch">ענף</string>

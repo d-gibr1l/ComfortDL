@@ -221,81 +221,52 @@ private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) ->
         val reorderable = choice.order.filter { it in com.comfort.app.worker.EngineChoice.REORDERABLE }
         reorderable.forEachIndexed { index, engine ->
             val on = choice.isOn(engine)
-            // The row opens the engine's page; its arrows and switch keep their own taps.
-            Row(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onOpen(engine) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${index + 1}",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(24.dp),
-                )
-                Icon(engineIcon(engine), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    EngineName(engineLabel(engine))
-                    Text(
-                        if (on) engineRole(engine) else stringResource(R.string.off_never_runs_or_updates),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                IconButton(onClick = { move(index, -1) }, enabled = index > 0) {
-                    Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = stringResource(R.string.move_x_up, engineLabel(engine)))
-                }
-                IconButton(onClick = { move(index, +1) }, enabled = index < reorderable.lastIndex) {
-                    Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = stringResource(R.string.move_x_down, engineLabel(engine)))
-                }
-                Switch(
-                    checked = on,
-                    modifier = Modifier.semantics { contentDescription = context.getString(R.string.x_engine, engineLabel(engine)) },
-                    onCheckedChange = { turnOn ->
-                        haptics.performHapticFeedback(if (turnOn) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                        when {
-                            turnOn -> setOn(engine, true)
-                            choice.enabled.size <= 1 -> {
-                                haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                                android.widget.Toast.makeText(context, context.getString(R.string.keep_at_least_one_engine_on), android.widget.Toast.LENGTH_SHORT).show()
-                            }
-                            else -> confirmOff = engine
+            EngineChoiceCard(
+                engine = engine,
+                number = index + 1,
+                on = on,
+                subtitle = if (on) engineRole(engine) else stringResource(R.string.off_never_runs_or_updates),
+                onOpen = { onOpen(engine) },
+                onToggle = { turnOn ->
+                    haptics.performHapticFeedback(if (turnOn) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    when {
+                        turnOn -> setOn(engine, true)
+                        choice.enabled.size <= 1 -> {
+                            haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                            android.widget.Toast.makeText(context, context.getString(R.string.keep_at_least_one_engine_on), android.widget.Toast.LENGTH_SHORT).show()
                         }
-                    },
-                )
-            }
+                        else -> confirmOff = engine
+                    }
+                },
+                onUp = { move(index, -1) }.takeIf { index > 0 },
+                onDown = { move(index, +1) }.takeIf { index < reorderable.lastIndex },
+                movable = true,
+            )
+            Spacer(Modifier.height(8.dp))
         }
 
         // Instaloader isn't in the order: it only takes Instagram links, and always goes first there.
         val instaloader = com.comfort.app.data.DownloadEngine.INSTALOADER
         val instaloaderOn = choice.isOn(instaloader)
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onOpen(instaloader) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(24.dp))
-            Icon(engineIcon(instaloader), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                EngineName(engineLabel(instaloader))
-                Text(
-                    if (instaloaderOn) stringResource(R.string.instagram_posts_reels_and_carousels_always) else stringResource(R.string.off_instagram_goes_to_gallery_dl),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = instaloaderOn,
-                modifier = Modifier.semantics { contentDescription = context.getString(R.string.instaloader_engine) },
-                onCheckedChange = { turnOn ->
-                    haptics.performHapticFeedback(if (turnOn) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
-                    if (!turnOn && choice.enabled.size <= 1) {
-                        haptics.performHapticFeedback(HapticFeedbackType.Reject)
-                        android.widget.Toast.makeText(context, context.getString(R.string.keep_at_least_one_engine_on), android.widget.Toast.LENGTH_SHORT).show()
-                    } else {
-                        setOn(instaloader, turnOn)
-                    }
-                },
-            )
-        }
+        EngineChoiceCard(
+            engine = instaloader,
+            number = null,
+            on = instaloaderOn,
+            subtitle = if (instaloaderOn) stringResource(R.string.instagram_posts_reels_and_carousels_always) else stringResource(R.string.off_instagram_goes_to_gallery_dl),
+            onOpen = { onOpen(instaloader) },
+            onToggle = { turnOn ->
+                haptics.performHapticFeedback(if (turnOn) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                if (!turnOn && choice.enabled.size <= 1) {
+                    haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    android.widget.Toast.makeText(context, context.getString(R.string.keep_at_least_one_engine_on), android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    setOn(instaloader, turnOn)
+                }
+            },
+            onUp = null,
+            onDown = null,
+            movable = false,
+        )
     }
 
     confirmOff?.let { engine ->
@@ -366,17 +337,74 @@ private fun ForkFields(info: EngineUpdater.EngineInfo, onUse: (EngineUpdater.For
     }
 }
 
-/** An engine's name with a chevron after it: the row opens the engine's page. */
+/** One engine in "Which engines run": a card of its own, tapped for its page (version, updates,
+ * extra arguments). On top its place in the order, icon, name, what it does and its switch; below,
+ * its move buttons (yt-dlp and gallery-dl) and a button naming what the page holds, so it reads as
+ * something that opens. [onUp]/[onDown] null: it can't move that way. */
 @Composable
-private fun EngineName(name: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
-        Icon(
-            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
+private fun EngineChoiceCard(
+    engine: com.comfort.app.data.DownloadEngine,
+    number: Int?,
+    on: Boolean,
+    subtitle: String,
+    onOpen: () -> Unit,
+    onToggle: (Boolean) -> Unit,
+    onUp: (() -> Unit)?,
+    onDown: (() -> Unit)?,
+    movable: Boolean,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Surface(
+        onClick = onOpen,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(engineIcon(engine), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(engineLabel(engine), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = on,
+                    modifier = Modifier.semantics { contentDescription = context.getString(R.string.x_engine, engineLabel(engine)) },
+                    onCheckedChange = onToggle,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                if (movable) {
+                    // Its place in the order, then the buttons that change it.
+                    Surface(shape = androidx.compose.foundation.shape.CircleShape, color = if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text(
+                            "${number ?: ""}",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = if (on) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    FilledTonalIconButton(onClick = { onUp?.invoke() }, enabled = onUp != null, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = stringResource(R.string.move_x_up, engineLabel(engine)))
+                    }
+                    FilledTonalIconButton(onClick = { onDown?.invoke() }, enabled = onDown != null, modifier = Modifier.size(36.dp)) {
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = stringResource(R.string.move_x_down, engineLabel(engine)))
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onOpen) {
+                    Text(stringResource(R.string.engine_updates_and_settings))
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
     }
 }
 

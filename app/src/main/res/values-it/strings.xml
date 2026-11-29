@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">Vedi i cookie di %1$s, %2$s</string>
     <string name="updates_and_engines">Aggiornamenti e motori</string>
     <string name="engine_version_updates">Versione e aggiornamenti</string>
+    <string name="engine_updates_and_settings">Aggiornamenti e impostazioni</string>
     <string name="fork_repository">Repository GitHub o Codeberg</string>
     <string name="fork_repository_invalid">Solo GitHub e Codeberg, come github.com/owner/repo</string>
     <string name="fork_branch">Ramo</string>

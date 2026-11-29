@@ -500,6 +500,7 @@
     </plurals>
     <string name="updates_and_engines">Mises à jour et moteurs</string>
     <string name="engine_version_updates">Version et mises à jour</string>
+    <string name="engine_updates_and_settings">Mises à jour et réglages</string>
     <string name="fork_repository">Dépôt GitHub ou Codeberg</string>
     <string name="fork_repository_invalid">GitHub et Codeberg seulement, comme github.com/owner/repo</string>
     <string name="fork_branch">Branche</string>

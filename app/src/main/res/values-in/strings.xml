@@ -486,6 +486,7 @@
     </plurals>
     <string name="updates_and_engines">Pembaruan dan mesin</string>
     <string name="engine_version_updates">Versi dan pembaruan</string>
+    <string name="engine_updates_and_settings">Pembaruan dan setelan</string>
     <string name="fork_repository">Repositori GitHub atau Codeberg</string>
     <string name="fork_repository_invalid">Hanya GitHub dan Codeberg, seperti github.com/owner/repo</string>
     <string name="fork_branch">Cabang</string>

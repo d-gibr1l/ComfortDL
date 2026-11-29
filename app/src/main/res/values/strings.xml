@@ -512,6 +512,7 @@
     <!-- UpdatesAboutSettings.kt -->
     <string name="updates_and_engines">Updates and engines</string>
     <string name="engine_version_updates">Version and updates</string>
+    <string name="engine_updates_and_settings">Updates and settings</string>
     <string name="fork_repository">GitHub or Codeberg repository</string>
     <string name="fork_repository_invalid">Only GitHub and Codeberg, like github.com/owner/repo</string>
     <string name="fork_branch">Branch</string>

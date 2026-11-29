@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">%1$s, %2$s çerezlerini görüntüle</string>
     <string name="updates_and_engines">Güncellemeler ve motorlar</string>
     <string name="engine_version_updates">Sürüm ve güncellemeler</string>
+    <string name="engine_updates_and_settings">Güncellemeler ve ayarlar</string>
     <string name="fork_repository">GitHub veya Codeberg deposu</string>
     <string name="fork_repository_invalid">Yalnızca GitHub ve Codeberg, ör. github.com/owner/repo</string>
     <string name="fork_branch">Dal</string>

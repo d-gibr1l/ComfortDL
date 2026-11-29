@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">查看 %1$s 的 Cookie，%2$s</string>
     <string name="updates_and_engines">更新与引擎</string>
     <string name="engine_version_updates">版本与更新</string>
+    <string name="engine_updates_and_settings">更新与设置</string>
     <string name="fork_repository">GitHub 或 Codeberg 仓库</string>
     <string name="fork_repository_invalid">仅限 GitHub 和 Codeberg，例如 github.com/owner/repo</string>
     <string name="fork_branch">分支</string>

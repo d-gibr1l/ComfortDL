@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">%1$s की कुकी देखें, %2$s</string>
     <string name="updates_and_engines">अपडेट और इंजन</string>
     <string name="engine_version_updates">संस्करण और अपडेट</string>
+    <string name="engine_updates_and_settings">अपडेट और सेटिंग</string>
     <string name="fork_repository">GitHub या Codeberg रिपॉज़िटरी</string>
     <string name="fork_repository_invalid">सिर्फ़ GitHub और Codeberg, जैसे github.com/owner/repo</string>
     <string name="fork_branch">ब्रांच</string>

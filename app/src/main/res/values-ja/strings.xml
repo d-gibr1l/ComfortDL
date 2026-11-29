@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">%1$s の Cookie を表示、%2$s</string>
     <string name="updates_and_engines">アップデートとエンジン</string>
     <string name="engine_version_updates">バージョンとアップデート</string>
+    <string name="engine_updates_and_settings">アップデートと設定</string>
     <string name="fork_repository">GitHub または Codeberg のリポジトリ</string>
     <string name="fork_repository_invalid">GitHub と Codeberg のみ（例: github.com/owner/repo）</string>
     <string name="fork_branch">ブランチ</string>

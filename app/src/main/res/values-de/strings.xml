@@ -489,6 +489,7 @@
     </plurals>
     <string name="updates_and_engines">Updates und Engines</string>
     <string name="engine_version_updates">Version und Updates</string>
+    <string name="engine_updates_and_settings">Updates und Einstellungen</string>
     <string name="fork_repository">GitHub- oder Codeberg-Repository</string>
     <string name="fork_repository_invalid">Nur GitHub und Codeberg, z. B. github.com/owner/repo</string>
     <string name="fork_branch">Branch</string>

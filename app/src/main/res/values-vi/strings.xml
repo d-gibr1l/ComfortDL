@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">Xem cookie của %1$s, %2$s</string>
     <string name="updates_and_engines">Cập nhật và công cụ</string>
     <string name="engine_version_updates">Phiên bản và bản cập nhật</string>
+    <string name="engine_updates_and_settings">Bản cập nhật và cài đặt</string>
     <string name="fork_repository">Kho GitHub hoặc Codeberg</string>
     <string name="fork_repository_invalid">Chỉ GitHub và Codeberg, ví dụ github.com/owner/repo</string>
     <string name="fork_branch">Nhánh</string>

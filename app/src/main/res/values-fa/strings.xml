@@ -460,6 +460,7 @@
     <string name="view_cookies_for_site_count">مشاهده کوکی‌های %1$s، %2$s</string>
     <string name="updates_and_engines">به‌روزرسانی‌ها و موتورها</string>
     <string name="engine_version_updates">نسخه و به‌روزرسانی‌ها</string>
+    <string name="engine_updates_and_settings">به‌روزرسانی‌ها و تنظیمات</string>
     <string name="fork_repository">مخزن GitHub یا Codeberg</string>
     <string name="fork_repository_invalid">فقط GitHub و Codeberg، مثل github.com/owner/repo</string>
     <string name="fork_branch">شاخه</string>
