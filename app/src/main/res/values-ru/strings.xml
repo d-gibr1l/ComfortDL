@@ -1231,6 +1231,7 @@
     <string name="engine_update_checksum_mismatch">Скачанный файл не совпал с опубликованной контрольной суммой — отменено, ничего не установлено</string>
     <string name="engine_update_no_checksum">Не удалось проверить загрузку (контрольная сумма недоступна), поэтому она не установлена. Попробуйте позже.</string>
     <string name="engine_update_missing_package">В загрузке нет %1$s — ничего не изменено</string>
+    <string name="engine_update_wont_load">%1$s не заработал с Comfort, поэтому возвращена предыдущая версия. %2$s</string>
     <string name="engine_update_version_unreadable">Обновление установлено, но его версию не удалось прочитать</string>
     <string name="backup_couldnt_open_file">Не удалось открыть файл</string>
     <string name="search_no_results_short">Ничего не найдено</string>

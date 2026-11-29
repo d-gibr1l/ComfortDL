@@ -71,7 +71,9 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
     private val runFailed = mutableListOf<String>()
 
     private fun announceUpdate(status: EngineUpdater.VersionStatus, newVersion: String) {
-        synchronized(runUpdated) { if (newVersion.isNotEmpty()) runUpdated += status.engine.displayName to newVersion }
+        synchronized(runUpdated) {
+            if (newVersion.isNotEmpty()) runUpdated += status.engine.displayName to EngineUpdater.displayVersion(context, status.engine, newVersion)
+        }
     }
 
     private fun announceFailure(status: EngineUpdater.VersionStatus) {
@@ -96,8 +98,14 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
                 _updatingEngineNames.update { it - status.engine.displayName }
             },
             onStarting = { status -> _updatingEngineNames.update { it + status.engine.displayName } },
-            onFailed = { status ->
+            onFailed = { status, reason ->
                 announceFailure(status)
+                // Shown on the engine's page as a tapped update's failure is (a fork that didn't
+                // load says why there).
+                _engineError.value = getApplication<Application>().getString(
+                    com.comfort.app.R.string.couldn_t_update_engine, status.engine.displayName,
+                    reason ?: getApplication<Application>().getString(com.comfort.app.R.string.unknown_error),
+                )
                 _updatingEngineNames.update { it - status.engine.displayName }
             },
         )

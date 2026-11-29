@@ -345,6 +345,12 @@ object EngineUpdater {
         return Fork(host, owner, repo)
     }
 
+    /** [version] as shown: a fork's build as "owner/repo@1a2b3c4". */
+    fun displayVersion(context: Context, engine: EngineInfo, version: String): String {
+        val fork = forkOf(context, engine)
+        return if (version.startsWith("custom-") && fork != null) "${fork.label}@${version.removePrefix("custom-").take(7)}" else version
+    }
+
     /** The fork set for [engine]'s Custom channel, or null. */
     fun forkOf(context: Context, engine: EngineInfo): Fork? =
         parseFork(GalleryDlPreferences.getEngineFork(context, engine.packageDirName))
@@ -429,7 +435,7 @@ object EngineUpdater {
         context: Context,
         onUpdated: (VersionStatus, String) -> Unit = { _, _ -> },
         onStarting: (VersionStatus) -> Unit = {},
-        onFailed: (VersionStatus) -> Unit = {},
+        onFailed: (VersionStatus, String?) -> Unit = { _, _ -> },
     ): List<VersionStatus> =
         autoUpdateMutex.withLock { checkAndAutoUpdateLocked(context, onUpdated, onStarting, onFailed) }
 
@@ -437,7 +443,7 @@ object EngineUpdater {
         context: Context,
         onUpdated: (VersionStatus, String) -> Unit,
         onStarting: (VersionStatus) -> Unit,
-        onFailed: (VersionStatus) -> Unit,
+        onFailed: (VersionStatus, String?) -> Unit,
     ): List<VersionStatus> = withContext(Dispatchers.IO) {
         PythonRuntime.ensureProvisioned(context)
         var statuses = checkAll(context)
@@ -464,7 +470,7 @@ object EngineUpdater {
                                 // Not a failure: it waits for the download to end.
                                 onUpdated(status, "")
                             } else {
-                                onFailed(status)
+                                onFailed(status, res.exceptionOrNull()?.message)
                             }
                             status
                         }
@@ -549,9 +555,14 @@ object EngineUpdater {
                 }
 
                 val sitePackages = PythonRuntime.sitePackagesDir(context)
+                // The version being replaced, set aside until the new one has loaded.
+                var previous: File? = null
                 // A failed earlier attempt's leftovers, this engine's only: another engine may be
-                // installing into its own staging folder right now.
-                sitePackages.parentFile?.listFiles { f -> f.name.startsWith(".update-${engine.packageDirName}-") }?.forEach { it.deleteRecursively() }
+                // installing into its own staging folder right now. A kept previous version too
+                // (the app stopped during a load check: the new version stayed).
+                sitePackages.parentFile?.listFiles { f ->
+                    f.name.startsWith(".update-${engine.packageDirName}-") || f.name.startsWith(".previous-${engine.packageDirName}-")
+                }?.forEach { it.deleteRecursively() }
                 val staging = File(sitePackages.parentFile, ".update-${engine.packageDirName}-${System.nanoTime()}").apply {
                     deleteRecursively()
                     mkdirs()
@@ -625,7 +636,12 @@ object EngineUpdater {
                                     }
                                 }
                             } else {
-                                backupDir.deleteRecursively()
+                                // Kept until the new version has loaded (below), under a name of
+                                // its own: every Python start (the load check's too) sweeps
+                                // ".backup-" folders away once the engine has a package again
+                                // (PythonRuntime.recoverStaleEngineBackups), which lost it.
+                                val kept = File(sitePackages.parentFile, ".previous-${engine.packageDirName}-${System.nanoTime()}")
+                                previous = if (backupDir.renameTo(kept)) kept else backupDir
                             }
                         }
                     }
@@ -635,6 +651,16 @@ object EngineUpdater {
                 }
                 // The fork server still has the old version imported.
                 PythonRuntime.restartServer()
+                // It has to load the way Comfort uses it, through its wrapper: a fork (or a broken
+                // release) that changed what the wrapper relies on, or needs native code the app
+                // doesn't have, is taken out again and the previous version put back.
+                loadProblem(context, engine)?.let { problem ->
+                    android.util.Log.w("EngineUpdater", "${engine.displayName} $version doesn't load: $problem")
+                    PythonRuntime.withProvisionLock { putBack(sitePackages, engine, previous) }
+                    PythonRuntime.restartServer()
+                    error(context.getString(com.comfort.app.R.string.engine_update_wont_load, engine.displayName, problem))
+                }
+                previous?.deleteRecursively()
                 // The new version's modules have no .pyc yet — compile them now, in the background,
                 // instead of on the first preview/download that imports them (see
                 // PythonRuntime.warmUpInBackground for the measured cost).
@@ -643,6 +669,36 @@ object EngineUpdater {
                 installedVersion(context, engine) ?: error(context.getString(com.comfort.app.R.string.engine_update_version_unreadable))
             }
         }
+    }
+
+    /** Why [engine], just installed, doesn't load through Comfort's wrapper (the last line of the
+     * error), or null when it does, or when the check itself couldn't run (that's no reason to
+     * take the new version out). */
+    private suspend fun loadProblem(context: Context, engine: EngineInfo): String? {
+        val wrapper = when (engine) {
+            YT_DLP -> "yt_dlp_wrapper"
+            INSTALOADER -> "instaloader_wrapper"
+            else -> "gallery_dl_wrapper"
+        }
+        val lines = mutableListOf<String>()
+        val code = runCatching { PythonRuntime.run(context, "engine_check.py", listOf(wrapper)) { lines += it } }
+            .getOrElse { return null }
+        if (code == 0 && lines.any { it.startsWith("ENGINE_OK") }) return null
+        return lines.lastOrNull { it.startsWith("ENGINE_FAILED ") }?.removePrefix("ENGINE_FAILED ")?.take(200)
+            ?: "exit code $code"
+    }
+
+    /** Takes [engine]'s new package and version out of [sitePackages] and moves [previous] (the
+     * version it replaced) back. */
+    private fun putBack(sitePackages: File, engine: EngineInfo, previous: File?) {
+        sitePackages.listFiles { f ->
+            f.name == engine.packageDirName || (f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info"))
+        }?.forEach { it.deleteRecursively() }
+        previous?.listFiles()?.forEach { entry ->
+            val target = File(sitePackages, entry.name)
+            if (!entry.renameTo(target)) entry.copyRecursively(target, overwrite = true)
+        }
+        previous?.deleteRecursively()
     }
 
     /** A GitHub/Codeberg source zip wraps everything in one top-level directory named after the

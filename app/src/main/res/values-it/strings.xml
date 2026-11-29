@@ -1033,6 +1033,7 @@
     <string name="engine_update_checksum_mismatch">Il file scaricato non corrisponde al checksum pubblicato — interrotto, non è stato installato nulla</string>
     <string name="engine_update_no_checksum">Impossibile verificare il download (il suo checksum non era disponibile), quindi non è stato installato. Riprova più tardi.</string>
     <string name="engine_update_missing_package">Il download non conteneva %1$s — non è cambiato nulla</string>
+    <string name="engine_update_wont_load">%1$s non funzionava con Comfort, quindi è stata ripristinata la versione precedente. %2$s</string>
     <string name="engine_update_version_unreadable">Aggiornamento installato, ma non è stato possibile leggerne la versione</string>
     <string name="backup_couldnt_open_file">Impossibile aprire il file</string>
     <string name="search_no_results_short">Nessun risultato</string>

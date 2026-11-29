@@ -1033,6 +1033,7 @@
     <string name="engine_update_checksum_mismatch">הקובץ שהורד לא תאם את סכום הביקורת שפורסם עבורו — בוטל, ושום דבר לא הותקן</string>
     <string name="engine_update_no_checksum">לא ניתן היה לאמת את ההורדה (סכום הביקורת שלה לא היה זמין), ולכן היא לא הותקנה. נסה שוב מאוחר יותר.</string>
     <string name="engine_update_missing_package">ההורדה לא הכילה את %1$s — שום דבר לא השתנה</string>
+    <string name="engine_update_wont_load">%1$s לא עבד עם Comfort, ולכן הגרסה הקודמת הוחזרה. %2$s</string>
     <string name="engine_update_version_unreadable">העדכון הותקן אבל לא ניתן היה לקרוא את הגרסה שלו</string>
     <string name="backup_couldnt_open_file">לא ניתן לפתוח את הקובץ</string>
     <string name="search_no_results_short">אין תוצאות</string>

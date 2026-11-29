@@ -141,7 +141,9 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                         },
                         updating = info.packageDirName in updatingEngines,
                         onUpdate = { updates.updateEngine(status) },
-                        fork = fork.takeIf { channel == EngineUpdateChannel.CUSTOM },
+                        // A fork's build is named after it on any channel (still installed after
+                        // switching back, until Stable's version replaces it).
+                        fork = fork,
                     )
                 }
                 if (showFork) {
@@ -740,6 +742,7 @@ internal fun shownVersion(version: String, withV: Boolean = true, fork: EngineUp
 
 @Composable
 private fun EngineUpdateRowContent(status: EngineUpdater.VersionStatus, updating: Boolean, onUpdate: () -> Unit) {
+    val fork = EngineUpdater.forkOf(androidx.compose.ui.platform.LocalContext.current, status.engine)
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         engineIconByName(status.engine.displayName)?.let {
             Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
@@ -752,7 +755,7 @@ private fun EngineUpdateRowContent(status: EngineUpdater.VersionStatus, updating
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
-                status.installedVersion?.let { shownVersion(it) } ?: stringResource(R.string.version_unknown),
+                status.installedVersion?.let { shownVersion(it, fork = fork) } ?: stringResource(R.string.version_unknown),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -768,7 +771,7 @@ private fun EngineUpdateRowContent(status: EngineUpdater.VersionStatus, updating
                 modifier = Modifier.widthIn(max = 190.dp),
             ) {
                 Text(
-                    stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false)),
+                    stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)),
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,

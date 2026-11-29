@@ -1179,6 +1179,7 @@
     <string name="engine_update_checksum_mismatch">El archivo descargado no coincidió con la suma de verificación publicada; se canceló y no se instaló nada</string>
     <string name="engine_update_no_checksum">No se pudo verificar la descarga (su suma de comprobación no estaba disponible), así que no se instaló. Inténtalo más tarde.</string>
     <string name="engine_update_missing_package">La descarga no contenía %1$s; no se cambió nada</string>
+    <string name="engine_update_wont_load">%1$s no funcionó con Comfort, así que se restauró la versión anterior. %2$s</string>
     <string name="engine_update_version_unreadable">La actualización se instaló, pero no se pudo leer su versión</string>
     <string name="backup_couldnt_open_file">No se pudo abrir el archivo</string>
     <string name="search_no_results_short">Sin resultados</string>

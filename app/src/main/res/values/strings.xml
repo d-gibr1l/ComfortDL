@@ -1217,6 +1217,7 @@
     <string name="engine_update_checksum_mismatch">Downloaded file didn\'t match the checksum published for it — aborted, nothing was installed</string>
     <string name="engine_update_no_checksum">Couldn\'t verify the download (its checksum wasn\'t available), so it wasn\'t installed. Try again later.</string>
     <string name="engine_update_missing_package">The download didn\'t contain %1$s — nothing was changed</string>
+    <string name="engine_update_wont_load">%1$s didn\'t work with Comfort, so the previous version was put back. %2$s</string>
     <string name="engine_update_version_unreadable">Update installed but its version couldn\'t be read back</string>
     <string name="backup_couldnt_open_file">Couldn\'t open the file</string>
     <string name="search_no_results_short">No results</string>

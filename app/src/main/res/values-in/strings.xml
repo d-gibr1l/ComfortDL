@@ -1140,6 +1140,7 @@
     <string name="engine_update_checksum_mismatch">File yang diunduh tidak cocok dengan checksum yang dipublikasikan — dibatalkan, tidak ada yang dipasang</string>
     <string name="engine_update_no_checksum">Unduhan tidak dapat diverifikasi (checksum-nya tidak tersedia), jadi tidak dipasang. Coba lagi nanti.</string>
     <string name="engine_update_missing_package">Unduhan tidak berisi %1$s — tidak ada yang diubah</string>
+    <string name="engine_update_wont_load">%1$s tidak berjalan dengan Comfort, jadi versi sebelumnya dipasang kembali. %2$s</string>
     <string name="engine_update_version_unreadable">Pembaruan terpasang, tapi versinya tidak bisa dibaca</string>
     <string name="backup_couldnt_open_file">Tidak bisa membuka file</string>
     <string name="search_no_results_short">Tidak ada hasil</string>

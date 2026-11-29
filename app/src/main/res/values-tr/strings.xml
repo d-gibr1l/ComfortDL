@@ -1032,6 +1032,7 @@
     <string name="engine_update_checksum_mismatch">İndirilen dosya, yayımlanan sağlama toplamıyla eşleşmedi — iptal edildi, hiçbir şey kurulmadı</string>
     <string name="engine_update_no_checksum">İndirme doğrulanamadı (sağlama toplamı alınamadı), bu yüzden yüklenmedi. Daha sonra yeniden deneyin.</string>
     <string name="engine_update_missing_package">İndirme %1$s içermiyordu — hiçbir şey değişmedi</string>
+    <string name="engine_update_wont_load">%1$s Comfort ile çalışmadı, bu yüzden önceki sürüm geri yüklendi. %2$s</string>
     <string name="engine_update_version_unreadable">Güncelleme kuruldu ama sürümü okunamadı</string>
     <string name="backup_couldnt_open_file">Dosya açılamadı</string>
     <string name="search_no_results_short">Sonuç yok</string>

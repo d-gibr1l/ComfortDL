@@ -1036,6 +1036,7 @@
     <string name="engine_update_checksum_mismatch">الملف المنزَّل لا يطابق المجموع الاختباري المنشور له — تم الإلغاء، ولم يُثبَّت شيء</string>
     <string name="engine_update_no_checksum">تعذّر التحقق من التنزيل (لم يكن مجموعه الاختباري متاحًا)، لذا لم يُثبَّت. حاول مرة أخرى لاحقًا.</string>
     <string name="engine_update_missing_package">لم يحتوِ التنزيل على %1$s — لم يتغير شيء</string>
+    <string name="engine_update_wont_load">لم يعمل %1$s مع Comfort، فأُعيد الإصدار السابق. %2$s</string>
     <string name="engine_update_version_unreadable">تم تثبيت التحديث لكن تعذّرت قراءة إصداره</string>
     <string name="backup_couldnt_open_file">تعذّر فتح الملف</string>
     <string name="search_no_results_short">لا توجد نتائج</string>
