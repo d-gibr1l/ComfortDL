@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">Mạng, lịch và cách hoạt động của hàng đợi</string>
     <string name="quality_format_and_embedding">Chất lượng, định dạng và nhúng</string>
     <string name="extra_arguments_for_each_engine">Tham số bổ sung cho từng công cụ</string>
+    <string name="advanced_summary">YouTube, thứ tự định dạng, header và gỡ lỗi</string>
     <string name="configured">Đã cấu hình</string>
     <string name="not_set">Chưa đặt</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">Ứng dụng, yt-dlp, gallery-dl và Instaloader</string>

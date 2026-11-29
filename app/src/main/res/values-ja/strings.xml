@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">ネットワーク、スケジュール、キューの動作</string>
     <string name="quality_format_and_embedding">画質、形式、埋め込み</string>
     <string name="extra_arguments_for_each_engine">エンジンごとの追加の引数</string>
+    <string name="advanced_summary">YouTube、フォーマットの並び順、ヘッダー、デバッグ</string>
     <string name="configured">設定済み</string>
     <string name="not_set">未設定</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">アプリ、yt-dlp、gallery-dl、Instaloader</string>

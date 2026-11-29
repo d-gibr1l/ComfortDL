@@ -645,6 +645,7 @@
     <string name="network_scheduling_and_queue_behavior">Network, scheduling, and queue behavior</string>
     <string name="quality_format_and_embedding">Quality, format, and embedding</string>
     <string name="extra_arguments_for_each_engine">Extra arguments for each engine</string>
+    <string name="advanced_summary">YouTube, format sort, headers and debugging</string>
     <string name="configured">Configured</string>
     <string name="not_set">Not set</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">App, yt-dlp, gallery-dl &amp; Instaloader</string>

@@ -46,18 +46,6 @@ internal fun AdvancedSettingsScreen(onBack: () -> Unit, highlightKey: String? = 
 
     SettingsSubScaffold(title = stringResource(R.string.advanced), topicIcon = Icons.Outlined.Terminal, onBack = onBack, highlightKey = highlightKey) {
         item {
-            SettingsSection(title = stringResource(R.string.extra_arguments), icon = Icons.Outlined.Terminal) {
-                Text(
-                    stringResource(R.string.extra_command_line_arguments_added_to),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                ExtraArgsSheetField()
-            }
-        }
-
-        item {
             SettingsSection(title = androidx.compose.ui.res.stringResource(com.comfort.app.R.string.command_templates_section), icon = Icons.Outlined.Bookmarks) {
                 Column(modifier = highlightRowModifier(stringResource(R.string.command_templates_section))) {
                     CommandTemplatesSection()
@@ -372,15 +360,36 @@ private fun ExportLogsRow() {
  * opens a sheet with the three sets — one for both engines, one each for yt-dlp and gallery-dl
  * only (see GalleryDlPreferences.getExtraArgsFor for how they combine). */
 @OptIn(ExperimentalMaterial3Api::class)
+/** An engine's page's extra arguments (yt-dlp, gallery-dl): the switch for all of them, this
+ * engine's own, and the ones for both engines (the same on either page). Instaloader takes none. */
 @Composable
-private fun ExtraArgsSheetField() {
+internal fun EngineExtraArgs(engine: com.comfort.app.data.DownloadEngine) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    Text(
+        stringResource(R.string.extra_command_line_arguments_added_to),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    if (engine == com.comfort.app.data.DownloadEngine.INSTALOADER) {
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.instaloader_has_none_it_runs_as),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        return
+    }
+    val ytDlp = engine == com.comfort.app.data.DownloadEngine.YT_DLP
     var enabled by remember { mutableStateOf(GalleryDlPreferences.isExtraArgsEnabled(context)) }
-    var bothArgs by remember { mutableStateOf(GalleryDlPreferences.getExtraArgs(context)) }
-    var ytDlpArgs by remember { mutableStateOf(GalleryDlPreferences.getYtDlpExtraArgs(context)) }
-    var galleryDlArgs by remember { mutableStateOf(GalleryDlPreferences.getGalleryDlExtraArgs(context)) }
-    var showSheet by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(if (ytDlp) GalleryDlPreferences.getYtDlpExtraArgs(context) else GalleryDlPreferences.getGalleryDlExtraArgs(context)) }
+    var savedBoth by remember { mutableStateOf(GalleryDlPreferences.getExtraArgs(context)) }
+    var own by remember { mutableStateOf(saved) }
+    var both by remember { mutableStateOf(savedBoth) }
+    val ownError = hasUnmatchedQuotes(own)
+    val bothError = hasUnmatchedQuotes(both)
+    val dirty = own.trim() != saved || both.trim() != savedBoth
 
+    Spacer(Modifier.height(12.dp))
     IconToggleRow(
         icon = Icons.Outlined.Terminal,
         title = stringResource(R.string.use_extra_arguments),
@@ -391,120 +400,35 @@ private fun ExtraArgsSheetField() {
             GalleryDlPreferences.setExtraArgsEnabled(context, it)
         },
     )
-    Spacer(Modifier.height(12.dp))
-
-    val setCount = listOf(bothArgs, ytDlpArgs, galleryDlArgs).count { it.isNotBlank() }
-    val summary = when {
-        setCount == 0 -> stringResource(R.string.none)
-        else -> stringResource(
-            R.string.set_for_x,
-            listOfNotNull(
-                stringResource(R.string.extra_args_both_short).takeIf { bothArgs.isNotBlank() },
-                "yt-dlp".takeIf { ytDlpArgs.isNotBlank() },
-                "gallery-dl".takeIf { galleryDlArgs.isNotBlank() },
-            ).joinToString(", "),
-        )
-    }
-    val summaryDescription = stringResource(R.string.extra_arguments_x, summary)
-    OutlinedButton(
-        modifier = Modifier
-            .fillMaxWidth()
-            .semantics { contentDescription = summaryDescription },
-        shape = MaterialTheme.shapes.medium,
-        enabled = enabled,
-        onClick = { showSheet = true },
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column(modifier = Modifier.weight(1f).padding(vertical = 6.dp)) {
-                Text(stringResource(R.string.extra_arguments), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(summary, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-
-    if (showSheet) {
-        // Seeded once when the sheet opens; only Save writes anything back.
-        var draftBoth by remember { mutableStateOf(bothArgs) }
-        var draftYtDlp by remember { mutableStateOf(ytDlpArgs) }
-        var draftGalleryDl by remember { mutableStateOf(galleryDlArgs) }
-
-        val bothHasUnclosedQuotes = hasUnmatchedQuotes(draftBoth)
-        val ytDlpHasUnclosedQuotes = hasUnmatchedQuotes(draftYtDlp)
-        val galleryDlHasUnclosedQuotes = hasUnmatchedQuotes(draftGalleryDl)
-        val hasAnyQuoteError = bothHasUnclosedQuotes || ytDlpHasUnclosedQuotes || galleryDlHasUnclosedQuotes
-
-        ModalBottomSheet(onDismissRequest = { showSheet = false }, sheetState = rememberSturdySheetState()) {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 24.dp)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                SheetHeader(
-                    icon = Icons.Outlined.Terminal,
-                    title = stringResource(R.string.extra_arguments),
-                    subtitle = stringResource(R.string.real_command_line_flags_each_engine),
-                    modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
-                )
-                ExtraArgsSection(
-                    title = stringResource(R.string.both),
-                    subtitle = stringResource(R.string.passed_to_yt_dlp_and_gallery),
-                    value = draftBoth,
-                    onValueChange = { draftBoth = it },
-                    placeholder = stringResource(R.string.e_g_no_mtime),
-                    isError = bothHasUnclosedQuotes,
-                    errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
-                )
-                ExtraArgsSection(
-                    title = "yt-dlp",
-                    subtitle = stringResource(R.string.passed_to_yt_dlp_only),
-                    value = draftYtDlp,
-                    onValueChange = { draftYtDlp = it },
-                    placeholder = stringResource(R.string.e_g_extractor_args_youtube_player),
-                    isError = ytDlpHasUnclosedQuotes,
-                    errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
-                )
-                ExtraArgsSection(
-                    title = "gallery-dl",
-                    subtitle = stringResource(R.string.passed_to_gallery_dl_only),
-                    value = draftGalleryDl,
-                    onValueChange = { draftGalleryDl = it },
-                    placeholder = stringResource(R.string.e_g_write_metadata),
-                    isError = galleryDlHasUnclosedQuotes,
-                    errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
-                )
-                Text(
-                    stringResource(R.string.instaloader_has_none_it_runs_as),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                Spacer(Modifier.height(24.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    ConfirmCancelSplitButton(
-                        label = stringResource(R.string.action_save),
-                        icon = Icons.Filled.FilledCheckCircle,
-                        confirmEnabled = !hasAnyQuoteError,
-                        onConfirm = {
-                            bothArgs = draftBoth.trim()
-                            ytDlpArgs = draftYtDlp.trim()
-                            galleryDlArgs = draftGalleryDl.trim()
-                            GalleryDlPreferences.setExtraArgs(context, bothArgs)
-                            GalleryDlPreferences.setYtDlpExtraArgs(context, ytDlpArgs)
-                            GalleryDlPreferences.setGalleryDlExtraArgs(context, galleryDlArgs)
-                            showSheet = false
-                        },
-                        onCancel = { showSheet = false },
-                    )
-                }
-            }
-        }
-    }
+    ExtraArgsSection(
+        title = if (ytDlp) "yt-dlp" else "gallery-dl",
+        subtitle = stringResource(if (ytDlp) R.string.passed_to_yt_dlp_only else R.string.passed_to_gallery_dl_only),
+        value = own,
+        onValueChange = { own = it },
+        placeholder = stringResource(if (ytDlp) R.string.e_g_extractor_args_youtube_player else R.string.e_g_write_metadata),
+        isError = ownError,
+        errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
+    )
+    ExtraArgsSection(
+        title = stringResource(R.string.both),
+        subtitle = stringResource(R.string.passed_to_yt_dlp_and_gallery),
+        value = both,
+        onValueChange = { both = it },
+        placeholder = stringResource(R.string.e_g_no_mtime),
+        isError = bothError,
+        errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
+    )
+    Spacer(Modifier.height(8.dp))
+    Button(
+        onClick = {
+            saved = own.trim(); savedBoth = both.trim()
+            own = saved; both = savedBoth
+            if (ytDlp) GalleryDlPreferences.setYtDlpExtraArgs(context, saved) else GalleryDlPreferences.setGalleryDlExtraArgs(context, saved)
+            GalleryDlPreferences.setExtraArgs(context, savedBoth)
+        },
+        enabled = dirty && !ownError && !bothError,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(stringResource(R.string.action_save)) }
 }
 
 @Composable

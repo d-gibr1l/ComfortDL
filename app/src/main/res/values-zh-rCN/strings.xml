@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">网络、定时和队列行为</string>
     <string name="quality_format_and_embedding">画质、格式和嵌入</string>
     <string name="extra_arguments_for_each_engine">每个引擎的额外参数</string>
+    <string name="advanced_summary">YouTube、格式排序、请求头和调试</string>
     <string name="configured">已配置</string>
     <string name="not_set">未设置</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">应用、yt-dlp、gallery-dl 和 Instaloader</string>

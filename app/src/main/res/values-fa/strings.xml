@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">شبکه، زمان‌بندی و رفتار صف</string>
     <string name="quality_format_and_embedding">کیفیت، قالب و جاسازی</string>
     <string name="extra_arguments_for_each_engine">آرگومان‌های اضافی برای هر موتور</string>
+    <string name="advanced_summary">YouTube، ترتیب قالب‌ها، هدرها و اشکال‌زدایی</string>
     <string name="configured">پیکربندی‌شده</string>
     <string name="not_set">تنظیم نشده</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">برنامه، yt-dlp، gallery-dl و Instaloader</string>

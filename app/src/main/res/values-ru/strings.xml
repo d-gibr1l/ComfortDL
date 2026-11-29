@@ -644,6 +644,7 @@
     <string name="network_scheduling_and_queue_behavior">Сеть, расписание и очередь</string>
     <string name="quality_format_and_embedding">Качество, формат и встраивание</string>
     <string name="extra_arguments_for_each_engine">Доп. аргументы для каждого движка</string>
+    <string name="advanced_summary">YouTube, порядок форматов, заголовки и отладка</string>
     <string name="configured">Настроено</string>
     <string name="not_set">Не задано</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">Приложение, yt-dlp, gallery-dl и Instaloader</string>

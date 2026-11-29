@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">Rete, pianificazione e comportamento della coda</string>
     <string name="quality_format_and_embedding">Qualità, formato e incorporamento</string>
     <string name="extra_arguments_for_each_engine">Argomenti extra per ogni motore</string>
+    <string name="advanced_summary">YouTube, ordine dei formati, intestazioni e debug</string>
     <string name="configured">Configurato</string>
     <string name="not_set">Non impostato</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">App, yt-dlp, gallery-dl e Instaloader</string>

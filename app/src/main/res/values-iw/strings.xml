@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">רשת, תזמון והתנהגות התור</string>
     <string name="quality_format_and_embedding">איכות, פורמט והטמעה</string>
     <string name="extra_arguments_for_each_engine">ארגומנטים נוספים לכל מנוע</string>
+    <string name="advanced_summary">YouTube, מיון פורמטים, כותרות וניפוי באגים</string>
     <string name="configured">מוגדר</string>
     <string name="not_set">לא מוגדר</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">האפליקציה, yt-dlp‏, gallery-dl ו-Instaloader</string>

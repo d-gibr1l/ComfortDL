@@ -615,6 +615,7 @@
     <string name="network_scheduling_and_queue_behavior">Jaringan, penjadwalan, dan perilaku antrean</string>
     <string name="quality_format_and_embedding">Kualitas, format, dan penyematan</string>
     <string name="extra_arguments_for_each_engine">Argumen tambahan untuk setiap mesin</string>
+    <string name="advanced_summary">YouTube, urutan format, header, dan debugging</string>
     <string name="configured">Diatur</string>
     <string name="not_set">Belum diatur</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">Aplikasi, yt-dlp, gallery-dl &amp; Instaloader</string>

@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">الشبكة والجدولة وسلوك القائمة</string>
     <string name="quality_format_and_embedding">الجودة والصيغة والتضمين</string>
     <string name="extra_arguments_for_each_engine">وسائط إضافية لكل محرك</string>
+    <string name="advanced_summary">YouTube وترتيب الصيغ والترويسات وتصحيح الأخطاء</string>
     <string name="configured">مضبوط</string>
     <string name="not_set">غير مضبوط</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">التطبيق وyt-dlp وgallery-dl وInstaloader</string>

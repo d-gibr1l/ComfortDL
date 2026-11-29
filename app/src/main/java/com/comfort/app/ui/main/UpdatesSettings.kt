@@ -148,6 +148,12 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                 }
             }
         }
+        item {
+            // Moved here from Settings › Advanced: each engine's own, on its page.
+            SettingsSection(title = stringResource(R.string.extra_arguments), icon = Icons.Outlined.Terminal) {
+                EngineExtraArgs(engine)
+            }
+        }
     }
 }
 

@@ -577,6 +577,7 @@
     <string name="network_scheduling_and_queue_behavior">Ağ, zamanlama ve kuyruk davranışı</string>
     <string name="quality_format_and_embedding">Kalite, biçim ve gömme</string>
     <string name="extra_arguments_for_each_engine">Her motor için ek argümanlar</string>
+    <string name="advanced_summary">YouTube, biçim sıralaması, başlıklar ve hata ayıklama</string>
     <string name="configured">Yapılandırıldı</string>
     <string name="not_set">Ayarlanmadı</string>
     <string name="app_yt_dlp_gallery_dl_instaloader">Uygulama, yt-dlp, gallery-dl ve Instaloader</string>
