@@ -495,6 +495,10 @@
     </plurals>
     <string name="updates_and_engines">Actualizaciones y motores</string>
     <string name="engine_version_updates">Versión y actualizaciones</string>
+    <string name="ig_user_agent">Agente de usuario</string>
+    <string name="ig_user_agent_about">El navegador que Instagram cree que le habla. El del teléfono es el que usó el inicio de sesión en Cookies e inicio de sesión, así tus cookies y estas solicitudes parecen de un solo dispositivo.</string>
+    <string name="ig_user_agent_match">Navegador del teléfono</string>
+    <string name="ig_user_agent_instaloader">El de Instaloader</string>
     <string name="engine_updates_and_settings">Actualizaciones y ajustes</string>
     <string name="fork_repository">Repositorio de GitHub o Codeberg</string>
     <string name="fork_repository_invalid">Solo GitHub y Codeberg, como github.com/owner/repo</string>

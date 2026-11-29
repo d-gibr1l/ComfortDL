@@ -460,6 +460,10 @@
     <string name="view_cookies_for_site_count">%1$s, %2$s çerezlerini görüntüle</string>
     <string name="updates_and_engines">Güncellemeler ve motorlar</string>
     <string name="engine_version_updates">Sürüm ve güncellemeler</string>
+    <string name="ig_user_agent">Kullanıcı aracısı</string>
+    <string name="ig_user_agent_about">Instagram\'a bildirilen tarayıcı. Telefonun kendi tarayıcısı, Çerezler ve Giriş\'teki oturum açmada kullanılandır; böylece çerezler ve bu istekler tek bir cihazdan gelmiş gibi görünür.</string>
+    <string name="ig_user_agent_match">Telefonun tarayıcısı</string>
+    <string name="ig_user_agent_instaloader">Instaloader\'ınki</string>
     <string name="engine_updates_and_settings">Güncellemeler ve ayarlar</string>
     <string name="fork_repository">GitHub veya Codeberg deposu</string>
     <string name="fork_repository_invalid">Yalnızca GitHub ve Codeberg, ör. github.com/owner/repo</string>

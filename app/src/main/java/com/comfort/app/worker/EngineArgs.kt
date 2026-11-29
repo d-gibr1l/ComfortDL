@@ -227,6 +227,8 @@ internal data class InstaloaderArgs(
     val restrictFilenames: Boolean = false,
     val forceIpv4: Boolean = false,
     val noCheckCertificates: Boolean = false,
+    // Instagram's user agent (GalleryDlPreferences.instagramUserAgent); "" for Instaloader's own.
+    val userAgent: String = "",
 ) {
     fun toArgs() = listOf(
         "download", url, downloadDir, cookies,
@@ -237,6 +239,7 @@ internal data class InstaloaderArgs(
         sleepInterval,
         limitRate, retries, maxFilesize,
         flag(restrictFilenames), flag(forceIpv4), flag(noCheckCertificates),
+        userAgent,
     )
 }
 

@@ -460,6 +460,10 @@
     <string name="view_cookies_for_site_count">Xem cookie của %1$s, %2$s</string>
     <string name="updates_and_engines">Cập nhật và công cụ</string>
     <string name="engine_version_updates">Phiên bản và bản cập nhật</string>
+    <string name="ig_user_agent">User agent</string>
+    <string name="ig_user_agent_about">Trình duyệt mà Instagram được báo là đang kết nối. Trình duyệt của điện thoại là trình duyệt đã dùng để đăng nhập trong Cookie và đăng nhập, nên cookie và các yêu cầu này trông như từ một thiết bị.</string>
+    <string name="ig_user_agent_match">Trình duyệt điện thoại</string>
+    <string name="ig_user_agent_instaloader">Của Instaloader</string>
     <string name="engine_updates_and_settings">Bản cập nhật và cài đặt</string>
     <string name="fork_repository">Kho GitHub hoặc Codeberg</string>
     <string name="fork_repository_invalid">Chỉ GitHub và Codeberg, ví dụ github.com/owner/repo</string>

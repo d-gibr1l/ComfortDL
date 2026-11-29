@@ -224,6 +224,7 @@ internal object CommandPreview {
         if (!a.writeInfoFiles) o += "--no-metadata-json"
         if (a.socketTimeout.isNotEmpty()) o += "--request-timeout ${a.socketTimeout}"
         o += "--max-connection-attempts ${(a.retries.toIntOrNull() ?: 2) + 1}"
+        if (a.userAgent.isNotEmpty()) o += "--user-agent '${a.userAgent}'"
         if (a.proxy.isNotEmpty()) notes += Note(R.string.command_note_app, listOf("--proxy ${maskProxy(a.proxy)}"))
         a.sleepInterval.toIntOrNull()?.let { notes += Note(R.string.command_note_app, listOf("--sleep 2-${maxOf(2, it)}")) }
         if (a.limitRate.isNotEmpty()) notes += Note(R.string.command_note_app, listOf("--limit-rate ${a.limitRate}"))

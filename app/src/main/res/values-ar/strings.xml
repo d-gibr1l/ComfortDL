@@ -460,6 +460,10 @@
     <string name="view_cookies_for_site_count">عرض ملفات تعريف الارتباط لـ %1$s، %2$s</string>
     <string name="updates_and_engines">التحديثات والمحركات</string>
     <string name="engine_version_updates">الإصدار والتحديثات</string>
+    <string name="ig_user_agent">وكيل المستخدم</string>
+    <string name="ig_user_agent_about">المتصفح الذي يُقال لـ Instagram إنه يتحدث معه. متصفح الهاتف هو الذي استُخدم لتسجيل الدخول في ملفات تعريف الارتباط وتسجيل الدخول، فتبدو ملفات تعريف الارتباط وهذه الطلبات كأنها من جهاز واحد.</string>
+    <string name="ig_user_agent_match">متصفح الهاتف</string>
+    <string name="ig_user_agent_instaloader">الخاص بـ Instaloader</string>
     <string name="engine_updates_and_settings">التحديثات والإعدادات</string>
     <string name="fork_repository">مستودع GitHub أو Codeberg</string>
     <string name="fork_repository_invalid">GitHub وCodeberg فقط، مثل github.com/owner/repo</string>

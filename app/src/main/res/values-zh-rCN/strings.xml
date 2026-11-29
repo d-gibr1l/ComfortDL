@@ -460,6 +460,10 @@
     <string name="view_cookies_for_site_count">查看 %1$s 的 Cookie，%2$s</string>
     <string name="updates_and_engines">更新与引擎</string>
     <string name="engine_version_updates">版本与更新</string>
+    <string name="ig_user_agent">用户代理</string>
+    <string name="ig_user_agent_about">告诉 Instagram 的浏览器身份。手机自带浏览器就是在“Cookie 与登录”中登录时用的那个，这样你的 Cookie 和这些请求看起来来自同一台设备。</string>
+    <string name="ig_user_agent_match">手机浏览器</string>
+    <string name="ig_user_agent_instaloader">Instaloader 自带</string>
     <string name="engine_updates_and_settings">更新与设置</string>
     <string name="fork_repository">GitHub 或 Codeberg 仓库</string>
     <string name="fork_repository_invalid">仅限 GitHub 和 Codeberg，例如 github.com/owner/repo</string>

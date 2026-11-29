@@ -176,6 +176,13 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                 }
             }
         }
+        if (engine == com.comfort.app.data.DownloadEngine.INSTALOADER) {
+            item {
+                SettingsSection(title = stringResource(R.string.ig_user_agent), icon = Icons.Outlined.Badge) {
+                    InstagramUserAgentSetting()
+                }
+            }
+        }
         item {
             // Moved here from Settings › Advanced: each engine's own, on its page.
             SettingsSection(title = stringResource(R.string.extra_arguments), icon = Icons.Outlined.Terminal) {
@@ -284,6 +291,78 @@ private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) ->
             },
             onDismiss = { confirmOff = null },
         )
+    }
+}
+
+/** The user agent Instagram requests are sent with: the phone's browser's (the one the in-app
+ * sign-in used, so the cookies and the requests come from one device), Instaloader's own, or the
+ * user's. */
+@Composable
+private fun InstagramUserAgentSetting() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var mode by remember { mutableStateOf(GalleryDlPreferences.getInstagramUserAgentMode(context)) }
+    var saved by remember { mutableStateOf(GalleryDlPreferences.getInstagramUserAgentCustom(context)) }
+    var custom by remember { mutableStateOf(saved) }
+    val haptics = LocalHapticFeedback.current
+    Text(
+        stringResource(R.string.ig_user_agent_about),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(10.dp))
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(
+            "MATCH" to stringResource(R.string.ig_user_agent_match),
+            "INSTALOADER" to stringResource(R.string.ig_user_agent_instaloader),
+            "CUSTOM" to stringResource(R.string.custom),
+        ).forEach { (value, label) ->
+            val selected = mode == value
+            Surface(
+                modifier = Modifier.weight(1f).selectable(selected = selected, role = Role.RadioButton, onClick = {
+                    if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    mode = value
+                    GalleryDlPreferences.setInstagramUserAgent(context, value, saved)
+                }),
+                shape = MaterialTheme.shapes.medium,
+                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(10.dp))
+    if (mode == "CUSTOM") {
+        OutlinedTextField(
+            value = custom,
+            onValueChange = { custom = it.replace("\n", " ") },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(stringResource(R.string.ig_user_agent)) },
+            placeholder = { Text("Mozilla/5.0 (Linux; Android 16; …)") },
+            shape = MaterialTheme.shapes.medium,
+        )
+        Spacer(Modifier.height(8.dp))
+        Button(
+            onClick = {
+                saved = custom.trim(); custom = saved
+                GalleryDlPreferences.setInstagramUserAgent(context, "CUSTOM", saved)
+            },
+            enabled = custom.trim() != saved && custom.isNotBlank(),
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text(stringResource(R.string.action_save)) }
+    } else {
+        // What's sent now, so it can be checked (or copied into Custom).
+        val shown = remember(mode) {
+            GalleryDlPreferences.instagramUserAgent(context).ifEmpty { "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/… Safari/537.36" }
+        }
+        Text(shown, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

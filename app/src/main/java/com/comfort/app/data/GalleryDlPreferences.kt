@@ -846,6 +846,25 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_VIEWER_SOUND, enabled).apply()
     }
 
+    /** Instagram's user agent (Instaloader's page): "MATCH" the phone's browser, the one the in-app
+     * sign-in used (the default); "INSTALOADER" for its own; "CUSTOM" for [getInstagramUserAgentCustom]. */
+    fun getInstagramUserAgentMode(context: Context): String =
+        prefs(context).getString("instagram_user_agent_mode", "MATCH") ?: "MATCH"
+
+    fun getInstagramUserAgentCustom(context: Context): String =
+        prefs(context).getString("instagram_user_agent_custom", "").orEmpty()
+
+    fun setInstagramUserAgent(context: Context, mode: String, custom: String) {
+        prefs(context).edit().putString("instagram_user_agent_mode", mode).putString("instagram_user_agent_custom", custom).apply()
+    }
+
+    /** The user agent Instagram requests are sent with ("" for Instaloader's own). */
+    fun instagramUserAgent(context: Context): String = when (getInstagramUserAgentMode(context)) {
+        "INSTALOADER" -> ""
+        "CUSTOM" -> getInstagramUserAgentCustom(context).trim()
+        else -> runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+    }
+
     /** The fork an engine's Custom channel installs ("github.com/owner/repo", see
      * EngineUpdater.parseFork), and its branch ("" for the repository's default one). By the
      * engine's package name (yt_dlp, gallery_dl, instaloader). */

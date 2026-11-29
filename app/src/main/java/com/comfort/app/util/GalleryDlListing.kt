@@ -400,6 +400,7 @@ object GalleryDlListing {
                         GalleryDlPreferences.getEffectiveProxyUrl(context),
                         GalleryDlPreferences.getEffectiveSocketTimeoutSeconds(context),
                         instaloaderInfoCacheFile(context, url).absolutePath,
+                        GalleryDlPreferences.instagramUserAgent(context),
                     ),
                 ) { line -> lines.add(line) }
                 // Last non-blank line only, same reasoning as runYtDlpListInfo: anything the

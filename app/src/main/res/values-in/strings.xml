@@ -486,6 +486,10 @@
     </plurals>
     <string name="updates_and_engines">Pembaruan dan mesin</string>
     <string name="engine_version_updates">Versi dan pembaruan</string>
+    <string name="ig_user_agent">Agen pengguna</string>
+    <string name="ig_user_agent_about">Peramban yang diberitahukan ke Instagram. Peramban ponsel adalah yang dipakai untuk masuk di Cookie &amp; Login, jadi cookie dan permintaan ini tampak dari satu perangkat.</string>
+    <string name="ig_user_agent_match">Peramban ponsel</string>
+    <string name="ig_user_agent_instaloader">Milik Instaloader</string>
     <string name="engine_updates_and_settings">Pembaruan dan setelan</string>
     <string name="fork_repository">Repositori GitHub atau Codeberg</string>
     <string name="fork_repository_invalid">Hanya GitHub dan Codeberg, seperti github.com/owner/repo</string>

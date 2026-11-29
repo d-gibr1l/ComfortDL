@@ -267,9 +267,16 @@ def _read_instagram_cookies(cookies_path):
     return cookies
 
 
+# The user agent every instagram.com request is sent with (Settings > Instaloader > User agent):
+# by default the phone's browser's, the one the in-app sign-in used, so a session's cookies and its
+# requests come from one device; empty for Instaloader's own (a desktop Chrome).
+_USER_AGENT = None
+
+
 def _new_loader(session_cookies, proxy_url, timeout_seconds):
     loader = Instaloader(
         quiet=True,
+        user_agent=_USER_AGENT or None,
         # Instaloader's own pause before every instagram.com request (random, ~1.7s on average, up
         # to 15s) is off: a post is one lookup, and the slow part of a rate limit is handled by
         # _FailFastRateController. Settings > Downloads' sleep interval applies instead, between
@@ -619,8 +626,9 @@ if __name__ == "__main__":
         sys.exit(2)
 
     _cmd, _rest = sys.argv[1], sys.argv[2:]
-    _rest += [""] * (17 - len(_rest))
+    _rest += [""] * (18 - len(_rest))
     if _cmd == "download":
+        _USER_AGENT = _s(_rest[17])
         _status = download(
             url=_rest[0], download_dir=_rest[1], cookies_path=_s(_rest[2]),
             item_filter=_s(_rest[3]), archive_path=_s(_rest[4]),
@@ -635,6 +643,7 @@ if __name__ == "__main__":
         )
         print(event("exit", status=_status), flush=True)
     elif _cmd == "list":
+        _USER_AGENT = _s(_rest[5])
         print(list_items(url=_rest[0], cookies_path=_s(_rest[1]), proxy_url=_s(_rest[2]),
                          socket_timeout_seconds=_s(_rest[3]), info_cache_path=_s(_rest[4])), flush=True)
     else:

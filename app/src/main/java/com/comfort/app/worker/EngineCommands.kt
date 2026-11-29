@@ -258,6 +258,7 @@ internal class EngineCommands(
         // The Settings > Downloads options every engine honours.
         limitRate = limitRate, retries = networkRetries, maxFilesize = maxFilesize,
         restrictFilenames = restrictFilenames, forceIpv4 = forceIpv4, noCheckCertificates = noCheckCertificates,
+        userAgent = GalleryDlPreferences.instagramUserAgent(context),
     )
 
     // curl_cffi, yt-dlp's only impersonation backend, is only in the arm64-v8a Python runtime
