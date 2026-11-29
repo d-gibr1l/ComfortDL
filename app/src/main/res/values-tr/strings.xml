@@ -1065,6 +1065,7 @@
     <string name="engine_error_not_started">Bu canlı yayın veya prömiyer henüz başlamadı.</string>
     <string name="engine_error_format">Seçtiğin kalite veya biçim bunun için mevcut değil.</string>
     <string name="engine_error_rate_limited">Site şu anda istekleri sınırlıyor. Birkaç dakika sonra tekrar dene.</string>
+    <string name="engine_error_instagram_login_wall">Instagram bu bağlantıdan hesapsız indirmeleri sınırlıyor. Daha sonra tekrar deneyin veya Ayarlar &gt; Çerezler ve Giriş bölümünde Instagram çerezlerini kullanın.</string>
     <string name="engine_error_login">Bunun için oturum açılmış bir hesap gerekir. Ayarlar &gt; Çerezler ve Oturum\'dan bu site için çerez ekle.</string>
     <string name="engine_error_forbidden">Site indirmeyi reddetti. Daha sonra tekrar dene veya Ayarlar &gt; Çerezler ve Oturum\'dan bunun için çerez ekle.</string>
     <string name="engine_error_unavailable">Bu kullanılamıyor. Kaldırılmış olabilir.</string>

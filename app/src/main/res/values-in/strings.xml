@@ -1180,6 +1180,7 @@
     <string name="engine_error_not_started">Siaran langsung atau tayang perdana ini belum dimulai.</string>
     <string name="engine_error_format">Kualitas atau format yang dipilih tidak tersedia untuk konten ini.</string>
     <string name="engine_error_rate_limited">Situs sedang membatasi permintaan. Coba lagi dalam beberapa menit.</string>
+    <string name="engine_error_instagram_login_wall">Instagram membatasi unduhan tanpa akun dari koneksi ini. Coba lagi nanti, atau gunakan cookie Instagram di Setelan &gt; Cookie &amp; Login.</string>
     <string name="engine_error_login">Perlu akun yang sudah masuk. Tambahkan cookie untuk situs ini di Setelan &gt; Cookie &amp; Login.</string>
     <string name="engine_error_forbidden">Situs menolak unduhan. Coba lagi nanti, atau tambahkan cookie-nya di Setelan &gt; Cookie &amp; Login.</string>
     <string name="engine_error_unavailable">Tidak tersedia. Mungkin sudah dihapus.</string>

@@ -1066,6 +1066,7 @@
     <string name="engine_error_not_started">השידור החי או הבכורה עדיין לא התחילו.</string>
     <string name="engine_error_format">האיכות או הפורמט שבחרת לא זמינים כאן.</string>
     <string name="engine_error_rate_limited">האתר מגביל בקשות כרגע. נסה שוב בעוד כמה דקות.</string>
+    <string name="engine_error_instagram_login_wall">Instagram מגביל הורדות ללא חשבון מהחיבור הזה. נסה שוב מאוחר יותר, או השתמש בעוגיות של Instagram בהגדרות &gt; עוגיות והתחברות.</string>
     <string name="engine_error_login">נדרש חשבון מחובר. הוסף עוגיות לאתר הזה בהגדרות &gt; עוגיות והתחברות.</string>
     <string name="engine_error_forbidden">האתר דחה את ההורדה. נסה שוב מאוחר יותר, או הוסף לו עוגיות בהגדרות &gt; עוגיות והתחברות.</string>
     <string name="engine_error_unavailable">התוכן לא זמין. ייתכן שהוא הוסר.</string>

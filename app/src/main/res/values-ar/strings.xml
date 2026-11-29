@@ -1069,6 +1069,7 @@
     <string name="engine_error_not_started">لم يبدأ هذا البث المباشر أو العرض الأول بعد.</string>
     <string name="engine_error_format">الجودة أو الصيغة التي اخترتها غير متاحة لهذا المحتوى.</string>
     <string name="engine_error_rate_limited">الموقع يحدّ الطلبات الآن. حاول مرة أخرى بعد بضع دقائق.</string>
+    <string name="engine_error_instagram_login_wall">يحدّ Instagram من التنزيل بدون حساب من هذا الاتصال. أعد المحاولة لاحقًا، أو استخدم ملفات تعريف الارتباط لـ Instagram في الإعدادات &gt; ملفات تعريف الارتباط وتسجيل الدخول.</string>
     <string name="engine_error_login">يحتاج هذا إلى حساب مسجّل دخوله. أضف ملفات تعريف ارتباط لهذا الموقع في الإعدادات &gt; ملفات تعريف الارتباط وتسجيل الدخول.</string>
     <string name="engine_error_forbidden">رفض الموقع التنزيل. حاول لاحقًا، أو أضف ملفات تعريف ارتباط له في الإعدادات &gt; ملفات تعريف الارتباط وتسجيل الدخول.</string>
     <string name="engine_error_unavailable">هذا غير متاح. ربما تمت إزالته.</string>

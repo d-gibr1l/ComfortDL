@@ -1198,6 +1198,7 @@
     <string name="engine_error_not_started">Dieser Livestream bzw. diese Premiere hat noch nicht begonnen.</string>
     <string name="engine_error_format">Die gewählte Qualität bzw. das Format ist hierfür nicht verfügbar.</string>
     <string name="engine_error_rate_limited">Die Seite begrenzt gerade Anfragen. Versuche es in ein paar Minuten erneut.</string>
+    <string name="engine_error_instagram_login_wall">Instagram schränkt Downloads ohne Konto über diese Verbindung ein. Versuche es später erneut oder nutze Instagram-Cookies unter Einstellungen &gt; Cookies &amp; Anmeldung.</string>
     <string name="engine_error_login">Dafür ist ein angemeldetes Konto nötig. Füge Cookies für diese Seite unter Einstellungen &gt; Cookies &amp; Anmeldung hinzu.</string>
     <string name="engine_error_forbidden">Die Seite hat den Download abgelehnt. Versuche es später erneut oder füge ihre Cookies unter Einstellungen &gt; Cookies &amp; Anmeldung hinzu.</string>
     <string name="engine_error_unavailable">Nicht verfügbar. Möglicherweise wurde es entfernt.</string>

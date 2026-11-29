@@ -1064,6 +1064,7 @@
     <string name="engine_error_not_started">このライブ配信またはプレミア公開はまだ始まっていません。</string>
     <string name="engine_error_format">選んだ画質または形式はこのコンテンツでは利用できません。</string>
     <string name="engine_error_rate_limited">サイトが現在リクエストを制限しています。数分後にもう一度お試しください。</string>
+    <string name="engine_error_instagram_login_wall">Instagram がこの接続からのアカウントなしのダウンロードを制限しています。しばらくしてから再試行するか、設定 &gt; Cookie とログイン で Instagram の Cookie を使ってください。</string>
     <string name="engine_error_login">ログイン済みのアカウントが必要です。設定 &gt; Cookie とログインでこのサイトの Cookie を追加してください。</string>
     <string name="engine_error_forbidden">サイトがダウンロードを拒否しました。後でもう一度試すか、設定 &gt; Cookie とログインで Cookie を追加してください。</string>
     <string name="engine_error_unavailable">利用できません。削除された可能性があります。</string>

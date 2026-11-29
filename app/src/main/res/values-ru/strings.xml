@@ -1273,6 +1273,7 @@
     <string name="engine_error_not_started">Эта трансляция или премьера ещё не началась.</string>
     <string name="engine_error_format">Выбранное качество или формат недоступны для этого контента.</string>
     <string name="engine_error_rate_limited">Сайт сейчас ограничивает запросы. Попробуйте снова через несколько минут.</string>
+    <string name="engine_error_instagram_login_wall">Instagram ограничивает загрузки без аккаунта с этого подключения. Повторите позже или используйте cookies Instagram в Настройки &gt; Cookies и вход.</string>
     <string name="engine_error_login">Нужен вход в аккаунт. Добавьте cookie этого сайта в разделе Настройки &gt; Cookie и вход.</string>
     <string name="engine_error_forbidden">Сайт отклонил загрузку. Попробуйте позже или добавьте его cookie в разделе Настройки &gt; Cookie и вход.</string>
     <string name="engine_error_unavailable">Недоступно. Возможно, контент удалён.</string>

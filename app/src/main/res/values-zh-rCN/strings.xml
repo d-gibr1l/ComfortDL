@@ -1064,6 +1064,7 @@
     <string name="engine_error_not_started">此直播或首映尚未开始。</string>
     <string name="engine_error_format">你选择的画质或格式不适用于此内容。</string>
     <string name="engine_error_rate_limited">网站现在正在限制请求。请几分钟后重试。</string>
+    <string name="engine_error_instagram_login_wall">Instagram 正在限制此网络连接在未登录状态下的下载。请稍后再试，或在 设置 &gt; Cookie 与登录 中使用 Instagram Cookie。</string>
     <string name="engine_error_login">需要已登录的账号。请在 设置 &gt; Cookie 和登录 中为此网站添加 Cookie。</string>
     <string name="engine_error_forbidden">网站拒绝了下载。请稍后重试，或在 设置 &gt; Cookie 和登录 中为其添加 Cookie。</string>
     <string name="engine_error_unavailable">此内容不可用，可能已被移除。</string>

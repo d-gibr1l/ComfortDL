@@ -1065,6 +1065,7 @@
     <string name="engine_error_not_started">این پخش زنده یا پیش‌نمایش هنوز شروع نشده.</string>
     <string name="engine_error_format">کیفیت یا قالبی که انتخاب کردید برای این مورد موجود نیست.</string>
     <string name="engine_error_rate_limited">سایت الان درخواست‌ها را محدود می‌کند. چند دقیقه دیگر دوباره تلاش کنید.</string>
+    <string name="engine_error_instagram_login_wall">Instagram دانلود بدون حساب را از این اتصال محدود کرده است. بعداً دوباره امتحان کنید یا از کوکی‌های Instagram در تنظیمات &gt; کوکی‌ها و ورود استفاده کنید.</string>
     <string name="engine_error_login">این به حساب واردشده نیاز دارد. در تنظیمات &gt; کوکی‌ها و ورود، کوکی این سایت را اضافه کنید.</string>
     <string name="engine_error_forbidden">سایت دانلود را رد کرد. بعداً دوباره تلاش کنید، یا در تنظیمات &gt; کوکی‌ها و ورود، کوکی آن را اضافه کنید.</string>
     <string name="engine_error_unavailable">این در دسترس نیست. ممکن است حذف شده باشد.</string>

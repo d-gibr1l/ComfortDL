@@ -1064,6 +1064,7 @@
     <string name="engine_error_not_started">Buổi phát trực tiếp hoặc công chiếu này chưa bắt đầu.</string>
     <string name="engine_error_format">Chất lượng hoặc định dạng bạn chọn không có cho nội dung này.</string>
     <string name="engine_error_rate_limited">Trang đang giới hạn yêu cầu. Hãy thử lại sau vài phút.</string>
+    <string name="engine_error_instagram_login_wall">Instagram đang giới hạn tải xuống không cần tài khoản từ kết nối này. Hãy thử lại sau hoặc dùng cookie Instagram trong Cài đặt &gt; Cookie và đăng nhập.</string>
     <string name="engine_error_login">Cần tài khoản đã đăng nhập. Hãy thêm cookie cho trang này trong Cài đặt &gt; Cookie và đăng nhập.</string>
     <string name="engine_error_forbidden">Trang đã từ chối tải xuống. Hãy thử lại sau, hoặc thêm cookie cho nó trong Cài đặt &gt; Cookie và đăng nhập.</string>
     <string name="engine_error_unavailable">Nội dung không khả dụng. Có thể đã bị gỡ.</string>

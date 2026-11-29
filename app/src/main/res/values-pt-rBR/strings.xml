@@ -1232,6 +1232,7 @@
     <string name="engine_error_not_started">Esta transmissão ao vivo ou estreia ainda não começou.</string>
     <string name="engine_error_format">A qualidade ou o formato escolhido não está disponível para este conteúdo.</string>
     <string name="engine_error_rate_limited">O site está limitando as solicitações agora. Tente de novo em alguns minutos.</string>
+    <string name="engine_error_instagram_login_wall">O Instagram está limitando downloads sem conta a partir desta conexão. Tente de novo mais tarde ou use os cookies do Instagram em Configurações &gt; Cookies e login.</string>
     <string name="engine_error_login">É preciso uma conta conectada. Adicione cookies deste site em Configurações &gt; Cookies e login.</string>
     <string name="engine_error_forbidden">O site recusou o download. Tente mais tarde ou adicione os cookies dele em Configurações &gt; Cookies e login.</string>
     <string name="engine_error_unavailable">Não está disponível. Talvez tenha sido removido.</string>

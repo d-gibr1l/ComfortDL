@@ -1066,6 +1066,7 @@
     <string name="engine_error_not_started">Questa diretta o prima visione non è ancora iniziata.</string>
     <string name="engine_error_format">La qualità o il formato scelto non è disponibile per questo contenuto.</string>
     <string name="engine_error_rate_limited">Il sito sta limitando le richieste. Riprova tra qualche minuto.</string>
+    <string name="engine_error_instagram_login_wall">Instagram sta limitando i download senza account da questa connessione. Riprova più tardi o usa i cookie di Instagram in Impostazioni &gt; Cookie e accesso.</string>
     <string name="engine_error_login">Serve un account con accesso. Aggiungi i cookie di questo sito in Impostazioni &gt; Cookie e accesso.</string>
     <string name="engine_error_forbidden">Il sito ha rifiutato il download. Riprova più tardi, o aggiungi i suoi cookie in Impostazioni &gt; Cookie e accesso.</string>
     <string name="engine_error_unavailable">Non è disponibile. Potrebbe essere stato rimosso.</string>

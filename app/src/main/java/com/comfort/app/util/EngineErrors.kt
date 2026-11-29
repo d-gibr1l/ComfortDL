@@ -24,6 +24,9 @@ object EngineErrors {
         "available in your country|geo.?restrict" to R.string.engine_error_geo,
         "live event will begin|Premieres in|This live stream (recording )?is not available" to R.string.engine_error_not_started,
         "Requested format is not available" to R.string.engine_error_format,
+        // Instagram sending a connection to its login page for everything (Instaloader wrapper,
+        // yt-dlp): before the rate limit and login rules it would otherwise match.
+        "limiting downloads without an account|rate.?limit for accessing posts anonymously" to R.string.engine_error_instagram_login_wall,
         "HTTP Error 429|\\b429 Too Many|rate.?limit" to R.string.engine_error_rate_limited,
         "HTTP Error 401|login required|LoginRequired|AuthRequired|AuthorizationError|requires a logged.in session|needs? (to )?log ?in|use --cookies" to R.string.engine_error_login,
         "HTTP Error 403|\\b403 Forbidden" to R.string.engine_error_forbidden,

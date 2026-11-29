@@ -141,6 +141,22 @@ class _ProxyUnsupported(Exception):
     pass
 
 
+class _LoginWalled(Exception):
+    """Instagram sends this connection to its login page for everything, its home page included
+    ("is_from_rle"): too many posts fetched without an account. Not the post: every engine gets
+    the same (yt-dlp: "exceeded the rate-limit for accessing posts anonymously"), and it lifts
+    after a while. Seen live 2026-11-29 on the phone while the PC, same IP, still got through."""
+
+
+def _login_walled(context):
+    """Whether Instagram's home page sends this session to the login page."""
+    try:
+        r = context._session.get("https://www.instagram.com/", allow_redirects=False, timeout=15)
+    except Exception:  # noqa: BLE001 — unknown: report the original error
+        return False
+    return r.status_code in (301, 302, 303, 307) and "/accounts/login" in (r.headers.get("location") or "")
+
+
 def _check_proxy(proxy_url):
     """Instaloader talks through requests, which needs PySocks for a socks:// proxy — not in this
     runtime. Without it every request would fail one by one (and be retried); stopping here says so
@@ -287,6 +303,9 @@ def _new_loader(session_cookies, proxy_url, timeout_seconds):
 def _friendly_error(exc):
     if isinstance(exc, _ProxyUnsupported):
         return "Instaloader can't use a SOCKS proxy — use an http:// proxy, or turn off Instaloader in Settings"
+    if isinstance(exc, _LoginWalled):
+        return ("Instagram is limiting downloads without an account from this connection — try again later, "
+                "or use Instagram cookies (Settings > Cookies & Login)")
     if isinstance(exc, _RateLimited):
         return "Instagram is rate-limiting requests right now — try again in a few minutes"
     if isinstance(exc, instaloader.exceptions.LoginRequiredException):
@@ -341,6 +360,10 @@ def _fetch_post(url, cookies_path, proxy_url, timeout_seconds, info_cache_path=N
             return loader, Post.from_shortcode(loader.context, shortcode), False
         except _RateLimited:
             raise
+        except instaloader.exceptions.LoginRequiredException as exc:
+            # Without an account: a post Instagram wants a login for, or Instagram sending this
+            # connection to the login page for everything. Its home page tells them apart.
+            last_exc = _LoginWalled() if cookies is None and _login_walled(loader.context) else exc
         except Exception as exc:  # noqa: BLE001 — every failure is reported, not just Instaloader's
             last_exc = exc
     raise last_exc

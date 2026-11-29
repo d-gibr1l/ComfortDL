@@ -1065,6 +1065,7 @@
     <string name="engine_error_not_started">यह लाइव स्ट्रीम या प्रीमियर अभी शुरू नहीं हुआ।</string>
     <string name="engine_error_format">आपकी चुनी गुणवत्ता या फ़ॉर्मेट इसके लिए उपलब्ध नहीं है।</string>
     <string name="engine_error_rate_limited">साइट अभी अनुरोध सीमित कर रही है। कुछ मिनट बाद फिर कोशिश करें।</string>
+    <string name="engine_error_instagram_login_wall">Instagram इस कनेक्शन से बिना खाते के डाउनलोड सीमित कर रहा है। बाद में फिर कोशिश करें, या सेटिंग &gt; कुकीज़ और लॉगिन में Instagram कुकीज़ इस्तेमाल करें।</string>
     <string name="engine_error_login">इसके लिए साइन-इन खाता चाहिए। सेटिंग &gt; कुकी और लॉगिन में इस साइट की कुकी जोड़ें।</string>
     <string name="engine_error_forbidden">साइट ने डाउनलोड मना कर दिया। बाद में फिर कोशिश करें, या सेटिंग &gt; कुकी और लॉगिन में इसकी कुकी जोड़ें।</string>
     <string name="engine_error_unavailable">यह उपलब्ध नहीं है। शायद इसे हटा दिया गया हो।</string>
