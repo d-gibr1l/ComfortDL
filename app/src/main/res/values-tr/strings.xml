@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">%1$s, %2$s çerezlerini görüntüle</string>
     <string name="updates_and_engines">Güncellemeler ve motorlar</string>
     <string name="engine_version_updates">Sürüm ve güncellemeler</string>
+    <string name="fork_repository">GitHub veya Codeberg deposu</string>
+    <string name="fork_repository_invalid">Yalnızca GitHub ve Codeberg, ör. github.com/owner/repo</string>
+    <string name="fork_branch">Dal</string>
+    <string name="fork_branch_default">Deponun varsayılan dalı</string>
+    <string name="fork_use">Bu fork\'u kullan</string>
+    <string name="fork_back_to_stable">Kararlıya dön</string>
+    <string name="fork_warning_title">%1$s kodu çalıştırılsın mı?</string>
+    <string name="fork_warning_message">Bir fork\'un kodu Comfort içinde, çerezleriniz ve oturumlarınızla çalışır ve hiçbir şey onu denetlemez. Yalnızca güvendiğiniz fork\'ları kullanın. Comfort ile çalışmazsa Kararlıya dönün.</string>
     <string name="which_engines_run">Hangi motorlar çalışır</string>
     <string name="turn_engines_on_or_off_and">Motorları aç veya kapat ve ikisi de bir bağlantıyı indirebiliyorsa hangisinin önce deneyeceğini seç. YouTube ve diğer video siteleri her zaman yt-dlp kullanır, Spotify da ona ihtiyaç duyar.</string>
     <string name="off_never_runs_or_updates">Kapalı — hiç çalışmaz veya güncellenmez</string>

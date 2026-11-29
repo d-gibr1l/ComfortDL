@@ -500,6 +500,14 @@
     </plurals>
     <string name="updates_and_engines">Mises à jour et moteurs</string>
     <string name="engine_version_updates">Version et mises à jour</string>
+    <string name="fork_repository">Dépôt GitHub ou Codeberg</string>
+    <string name="fork_repository_invalid">GitHub et Codeberg seulement, comme github.com/owner/repo</string>
+    <string name="fork_branch">Branche</string>
+    <string name="fork_branch_default">La branche par défaut du dépôt</string>
+    <string name="fork_use">Utiliser ce fork</string>
+    <string name="fork_back_to_stable">Revenir à Stable</string>
+    <string name="fork_warning_title">Exécuter le code de %1$s ?</string>
+    <string name="fork_warning_message">Le code d\'un fork s\'exécute dans Comfort, avec vos cookies et vos connexions, et rien ne le vérifie. N\'utilisez que des forks de confiance. S\'il ne marche pas avec Comfort, revenez à Stable.</string>
     <string name="which_engines_run">Moteurs utilisés</string>
     <string name="turn_engines_on_or_off_and">Active ou désactive les moteurs, et choisis lequel essaie en premier quand les deux peuvent télécharger un lien. YouTube et les autres sites vidéo utilisent toujours yt-dlp, et Spotify en a besoin aussi.</string>
     <string name="off_never_runs_or_updates">Désactivé — jamais lancé ni mis à jour</string>

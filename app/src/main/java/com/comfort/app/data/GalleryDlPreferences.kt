@@ -72,6 +72,9 @@ enum class EngineUpdateChannel {
     // yt-dlp only: yt-dlp/yt-dlp-master-builds, built from every commit to master, so newer than
     // Nightly by up to a day. The other engines' BLEEDING_EDGE is already their master branch.
     MASTER,
+    // A fork the user named (GalleryDlPreferences.getEngineFork): its branch's newest commit, from
+    // GitHub or Codeberg, installed from that commit's source zip like the Master channels.
+    CUSTOM,
 }
 
 object GalleryDlPreferences {
@@ -841,6 +844,22 @@ object GalleryDlPreferences {
 
     fun setViewerSound(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_VIEWER_SOUND, enabled).apply()
+    }
+
+    /** The fork an engine's Custom channel installs ("github.com/owner/repo", see
+     * EngineUpdater.parseFork), and its branch ("" for the repository's default one). By the
+     * engine's package name (yt_dlp, gallery_dl, instaloader). */
+    fun getEngineFork(context: Context, packageName: String): String =
+        prefs(context).getString("engine_fork_$packageName", "").orEmpty()
+
+    fun getEngineForkBranch(context: Context, packageName: String): String =
+        prefs(context).getString("engine_fork_branch_$packageName", "").orEmpty()
+
+    fun setEngineFork(context: Context, packageName: String, repo: String, branch: String) {
+        prefs(context).edit()
+            .putString("engine_fork_$packageName", repo)
+            .putString("engine_fork_branch_$packageName", branch)
+            .apply()
     }
 
     fun getYtDlpUpdateChannel(context: Context): EngineUpdateChannel {

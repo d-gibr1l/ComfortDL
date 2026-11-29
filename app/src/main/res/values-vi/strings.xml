@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">Xem cookie của %1$s, %2$s</string>
     <string name="updates_and_engines">Cập nhật và công cụ</string>
     <string name="engine_version_updates">Phiên bản và bản cập nhật</string>
+    <string name="fork_repository">Kho GitHub hoặc Codeberg</string>
+    <string name="fork_repository_invalid">Chỉ GitHub và Codeberg, ví dụ github.com/owner/repo</string>
+    <string name="fork_branch">Nhánh</string>
+    <string name="fork_branch_default">Nhánh mặc định của kho</string>
+    <string name="fork_use">Dùng fork này</string>
+    <string name="fork_back_to_stable">Quay lại Ổn định</string>
+    <string name="fork_warning_title">Chạy mã từ %1$s?</string>
+    <string name="fork_warning_message">Mã của fork chạy trong Comfort, cùng cookie và thông tin đăng nhập của bạn, và không có gì kiểm tra nó. Chỉ dùng fork bạn tin tưởng. Nếu nó không chạy với Comfort, hãy quay lại Ổn định.</string>
     <string name="which_engines_run">Công cụ nào được chạy</string>
     <string name="turn_engines_on_or_off_and">Bật hoặc tắt công cụ, và chọn công cụ nào thử trước khi cả hai đều tải được liên kết. YouTube và các trang video khác luôn dùng yt-dlp, Spotify cũng cần nó.</string>
     <string name="off_never_runs_or_updates">Tắt — không bao giờ chạy hay cập nhật</string>

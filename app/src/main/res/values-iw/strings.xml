@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">הצגת העוגיות של %1$s‏, %2$s</string>
     <string name="updates_and_engines">עדכונים ומנועים</string>
     <string name="engine_version_updates">גרסה ועדכונים</string>
+    <string name="fork_repository">מאגר GitHub או Codeberg</string>
+    <string name="fork_repository_invalid">רק GitHub ו-Codeberg, למשל github.com/owner/repo</string>
+    <string name="fork_branch">ענף</string>
+    <string name="fork_branch_default">ענף ברירת המחדל של המאגר</string>
+    <string name="fork_use">להשתמש בפורק הזה</string>
+    <string name="fork_back_to_stable">חזרה ליציבה</string>
+    <string name="fork_warning_title">להריץ קוד מ-%1$s?</string>
+    <string name="fork_warning_message">הקוד של פורק רץ בתוך Comfort, עם העוגיות וההתחברויות שלך, ושום דבר לא בודק אותו. השתמש רק בפורקים שאתה סומך עליהם. אם הוא לא עובד עם Comfort, חזור ליציבה.</string>
     <string name="which_engines_run">אילו מנועים רצים</string>
     <string name="turn_engines_on_or_off_and">הפעל או כבה מנועים, ובחר איזה מנסה ראשון כששניהם יכולים להוריד קישור. יוטיוב ואתרי וידאו אחרים תמיד משתמשים ב-yt-dlp, וגם Spotify צריך אותו.</string>
     <string name="off_never_runs_or_updates">כבוי — אף פעם לא רץ או מתעדכן</string>

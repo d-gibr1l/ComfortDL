@@ -489,6 +489,14 @@
     </plurals>
     <string name="updates_and_engines">Updates und Engines</string>
     <string name="engine_version_updates">Version und Updates</string>
+    <string name="fork_repository">GitHub- oder Codeberg-Repository</string>
+    <string name="fork_repository_invalid">Nur GitHub und Codeberg, z. B. github.com/owner/repo</string>
+    <string name="fork_branch">Branch</string>
+    <string name="fork_branch_default">Standard-Branch des Repositorys</string>
+    <string name="fork_use">Diesen Fork nutzen</string>
+    <string name="fork_back_to_stable">Zurück zu Stabil</string>
+    <string name="fork_warning_title">Code von %1$s ausführen?</string>
+    <string name="fork_warning_message">Der Code eines Forks läuft in Comfort, mit deinen Cookies und Anmeldungen, und nichts prüft ihn. Nutze nur Forks, denen du vertraust. Funktioniert er nicht mit Comfort, geh zurück zu Stabil.</string>
     <string name="which_engines_run">Welche Engines laufen</string>
     <string name="turn_engines_on_or_off_and">Schalte Engines ein oder aus und wähle, welche es zuerst versucht, wenn beide einen Link laden können. YouTube und andere Videoseiten nutzen immer yt-dlp, und Spotify braucht es auch.</string>
     <string name="off_never_runs_or_updates">Aus – läuft und aktualisiert nie</string>

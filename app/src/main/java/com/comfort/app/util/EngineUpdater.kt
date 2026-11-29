@@ -321,6 +321,49 @@ object EngineUpdater {
         }.getOrNull()
     }
 
+    /** A fork's repository: [host] github.com or codeberg.org. */
+    data class Fork(val host: String, val owner: String, val repo: String) {
+        val label: String get() = "$owner/$repo"
+        val address: String get() = "$host/$owner/$repo"
+    }
+
+    private val FORK_NAME = Regex("""[A-Za-z0-9_.-]+""")
+
+    /** "https://github.com/owner/repo", "codeberg.org/owner/repo.git", "owner/repo" (GitHub), or
+     * null for anything else: only GitHub and Codeberg. */
+    fun parseFork(text: String): Fork? {
+        var t = text.trim().removePrefix("https://").removePrefix("http://").removePrefix("www.").trimEnd('/')
+        t = t.removeSuffix(".git")
+        val parts = t.split('/')
+        val (host, owner, repo) = when {
+            parts.size >= 3 && parts[0].equals("github.com", ignoreCase = true) -> Triple("github.com", parts[1], parts[2])
+            parts.size >= 3 && parts[0].equals("codeberg.org", ignoreCase = true) -> Triple("codeberg.org", parts[1], parts[2])
+            parts.size == 2 && !parts[0].contains('.') -> Triple("github.com", parts[0], parts[1])
+            else -> return null
+        }
+        if (!FORK_NAME.matches(owner) || !FORK_NAME.matches(repo)) return null
+        return Fork(host, owner, repo)
+    }
+
+    /** The fork set for [engine]'s Custom channel, or null. */
+    fun forkOf(context: Context, engine: EngineInfo): Fork? =
+        parseFork(GalleryDlPreferences.getEngineFork(context, engine.packageDirName))
+
+    /** A fork's [branch] (its default one when blank): its newest commit's source zip, pinned to
+     * that commit like the Master channels. No checksum is published for these. */
+    private fun fetchLatestFork(fork: Fork, branch: String): FetchResult? = runCatching {
+        val github = fork.host == "github.com"
+        val api = if (github) "https://api.github.com/repos/${fork.owner}/${fork.repo}" else "https://codeberg.org/api/v1/repos/${fork.owner}/${fork.repo}"
+        val name = branch.trim().ifBlank {
+            JSONObject(httpGetText(api) ?: return@runCatching null).getString("default_branch")
+        }
+        val json = httpGetText("$api/branches/${java.net.URLEncoder.encode(name, "UTF-8")}") ?: return@runCatching null
+        val commit = JSONObject(json).getJSONObject("commit")
+        val sha = (if (github) commit.getString("sha") else commit.getString("id")).takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) }
+            ?: return@runCatching null
+        FetchResult("custom-${sha.take(10)}", "https://${fork.address}/archive/$sha.zip", ArtifactKind.GIT_ZIP_SOURCE, null)
+    }.getOrNull()
+
     private fun channelFor(context: Context, engine: EngineInfo): EngineUpdateChannel = when (engine) {
         YT_DLP -> GalleryDlPreferences.getYtDlpUpdateChannel(context)
         INSTALOADER -> GalleryDlPreferences.getInstaloaderUpdateChannel(context)
@@ -333,9 +376,13 @@ object EngineUpdater {
         coroutineScope {
             ALL.map { engine ->
                 async {
+                    val checkStart = System.currentTimeMillis()
                     val channel = channelFor(context, engine)
                     val installed = installedVersion(context, engine)
                     val latest = when (channel) {
+                        EngineUpdateChannel.CUSTOM -> forkOf(context, engine)?.let {
+                            fetchLatestFork(it, GalleryDlPreferences.getEngineForkBranch(context, engine.packageDirName))
+                        }
                         EngineUpdateChannel.STABLE -> fetchLatestStable(engine)
                         EngineUpdateChannel.BLEEDING_EDGE -> when (engine) {
                             YT_DLP -> fetchLatestYtDlpNightly()
@@ -350,6 +397,7 @@ object EngineUpdater {
                             else -> fetchLatestGalleryDlMaster()
                         }
                     }
+                    android.util.Log.i("EngineUpdater", "checked ${engine.displayName} ($channel): ${latest?.version} in ${System.currentTimeMillis() - checkStart} ms")
                     VersionStatus(engine, channel, installed, latest?.version, latest?.artifactUrl, latest?.artifactKind, latest?.sha256)
                 }
             }.awaitAll()

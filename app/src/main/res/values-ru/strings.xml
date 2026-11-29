@@ -508,6 +508,14 @@
     </plurals>
     <string name="updates_and_engines">Обновления и движки</string>
     <string name="engine_version_updates">Версия и обновления</string>
+    <string name="fork_repository">Репозиторий GitHub или Codeberg</string>
+    <string name="fork_repository_invalid">Только GitHub и Codeberg, например github.com/owner/repo</string>
+    <string name="fork_branch">Ветка</string>
+    <string name="fork_branch_default">Ветка репозитория по умолчанию</string>
+    <string name="fork_use">Использовать этот форк</string>
+    <string name="fork_back_to_stable">Вернуться к стабильной</string>
+    <string name="fork_warning_title">Запускать код из %1$s?</string>
+    <string name="fork_warning_message">Код форка работает внутри Comfort, с вашими cookies и входами, и ничто его не проверяет. Используйте только форки, которым доверяете. Если он не работает с Comfort, вернитесь к стабильной.</string>
     <string name="which_engines_run">Какие движки работают</string>
     <string name="turn_engines_on_or_off_and">Включайте и выключайте движки и выбирайте, какой пробовать первым, если ссылку могут скачать оба. YouTube и другие видеосайты всегда используют yt-dlp, и Spotify без него тоже не работает.</string>
     <string name="off_never_runs_or_updates">Выкл. — не запускается и не обновляется</string>

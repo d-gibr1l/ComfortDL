@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">查看 %1$s 的 Cookie，%2$s</string>
     <string name="updates_and_engines">更新与引擎</string>
     <string name="engine_version_updates">版本与更新</string>
+    <string name="fork_repository">GitHub 或 Codeberg 仓库</string>
+    <string name="fork_repository_invalid">仅限 GitHub 和 Codeberg，例如 github.com/owner/repo</string>
+    <string name="fork_branch">分支</string>
+    <string name="fork_branch_default">仓库的默认分支</string>
+    <string name="fork_use">使用此分叉</string>
+    <string name="fork_back_to_stable">返回稳定版</string>
+    <string name="fork_warning_title">运行来自 %1$s 的代码？</string>
+    <string name="fork_warning_message">分叉的代码在 Comfort 内运行，可访问你的 Cookie 和登录信息，且不会经过任何检查。只使用你信任的分叉。如果它与 Comfort 不兼容，请返回稳定版。</string>
     <string name="which_engines_run">运行哪些引擎</string>
     <string name="turn_engines_on_or_off_and">开启或关闭引擎，并选择两者都能下载链接时先尝试哪一个。YouTube 和其他视频网站始终使用 yt-dlp，Spotify 也需要它。</string>
     <string name="off_never_runs_or_updates">关闭 — 从不运行或更新</string>

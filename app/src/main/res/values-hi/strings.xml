@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">%1$s की कुकी देखें, %2$s</string>
     <string name="updates_and_engines">अपडेट और इंजन</string>
     <string name="engine_version_updates">संस्करण और अपडेट</string>
+    <string name="fork_repository">GitHub या Codeberg रिपॉज़िटरी</string>
+    <string name="fork_repository_invalid">सिर्फ़ GitHub और Codeberg, जैसे github.com/owner/repo</string>
+    <string name="fork_branch">ब्रांच</string>
+    <string name="fork_branch_default">रिपॉज़िटरी की डिफ़ॉल्ट ब्रांच</string>
+    <string name="fork_use">यह फ़ोर्क इस्तेमाल करें</string>
+    <string name="fork_back_to_stable">स्टेबल पर वापस</string>
+    <string name="fork_warning_title">%1$s का कोड चलाएँ?</string>
+    <string name="fork_warning_message">फ़ोर्क का कोड Comfort के अंदर, आपकी कुकीज़ और लॉगिन के साथ चलता है, और उसे कोई जाँचता नहीं। सिर्फ़ भरोसेमंद फ़ोर्क इस्तेमाल करें। अगर यह Comfort के साथ काम न करे, तो स्टेबल पर लौटें।</string>
     <string name="which_engines_run">कौन-से इंजन चलें</string>
     <string name="turn_engines_on_or_off_and">इंजन चालू या बंद करें, और चुनें कि जब दोनों लिंक डाउनलोड कर सकें तो पहले कौन आज़माए। YouTube और दूसरी वीडियो साइटें हमेशा yt-dlp इस्तेमाल करती हैं, और Spotify को भी इसकी ज़रूरत है।</string>
     <string name="off_never_runs_or_updates">बंद — कभी नहीं चलता या अपडेट होता</string>

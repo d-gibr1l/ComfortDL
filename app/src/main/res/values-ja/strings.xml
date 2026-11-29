@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">%1$s の Cookie を表示、%2$s</string>
     <string name="updates_and_engines">アップデートとエンジン</string>
     <string name="engine_version_updates">バージョンとアップデート</string>
+    <string name="fork_repository">GitHub または Codeberg のリポジトリ</string>
+    <string name="fork_repository_invalid">GitHub と Codeberg のみ（例: github.com/owner/repo）</string>
+    <string name="fork_branch">ブランチ</string>
+    <string name="fork_branch_default">リポジトリの既定のブランチ</string>
+    <string name="fork_use">このフォークを使う</string>
+    <string name="fork_back_to_stable">安定版に戻す</string>
+    <string name="fork_warning_title">%1$s のコードを実行しますか？</string>
+    <string name="fork_warning_message">フォークのコードは Comfort の中で、あなたの Cookie やログイン情報とともに実行され、何も検証されません。信頼できるフォークだけを使ってください。Comfort で動かない場合は安定版に戻してください。</string>
     <string name="which_engines_run">使用するエンジン</string>
     <string name="turn_engines_on_or_off_and">エンジンのオン・オフを切り替え、両方がリンクをダウンロードできる場合にどちらを先に試すか選びます。YouTube などの動画サイトは常に yt-dlp を使い、Spotify にも必要です。</string>
     <string name="off_never_runs_or_updates">オフ — 実行も更新もしません</string>

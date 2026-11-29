@@ -96,6 +96,19 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
             },
         )
     }
+    fun setChannel(newChannel: EngineUpdateChannel) {
+        channel = newChannel
+        when (info) {
+            EngineUpdater.YT_DLP -> GalleryDlPreferences.setYtDlpUpdateChannel(context, newChannel)
+            EngineUpdater.INSTALOADER -> GalleryDlPreferences.setInstaloaderUpdateChannel(context, newChannel)
+            else -> GalleryDlPreferences.setGalleryDlUpdateChannel(context, newChannel)
+        }
+        // The check reads the channel itself: Stable to Nightly needs one against it.
+        updates.checkEngines()
+    }
+    // Custom: its fields show at once; the channel only changes once a fork is confirmed.
+    var showFork by remember { mutableStateOf(channel == EngineUpdateChannel.CUSTOM) }
+    var fork by remember { mutableStateOf(EngineUpdater.forkOf(context, info)) }
     SettingsSubScaffold(title = engineLabel(engine), topicIcon = engineIcon(engine), onBack = onBack) {
         item {
             Text(
@@ -117,19 +130,32 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                 } else {
                     EngineCard(
                         status = status,
-                        channel = channel,
+                        channel = if (showFork) EngineUpdateChannel.CUSTOM else channel,
                         onChannelChange = { newChannel ->
-                            channel = newChannel
-                            when (info) {
-                                EngineUpdater.YT_DLP -> GalleryDlPreferences.setYtDlpUpdateChannel(context, newChannel)
-                                EngineUpdater.INSTALOADER -> GalleryDlPreferences.setInstaloaderUpdateChannel(context, newChannel)
-                                else -> GalleryDlPreferences.setGalleryDlUpdateChannel(context, newChannel)
+                            if (newChannel == EngineUpdateChannel.CUSTOM) {
+                                showFork = true
+                            } else {
+                                showFork = false
+                                setChannel(newChannel)
                             }
-                            // The check reads the channel itself: Stable to Nightly needs one against it.
-                            updates.checkEngines()
                         },
                         updating = info.packageDirName in updatingEngines,
                         onUpdate = { updates.updateEngine(status) },
+                        fork = fork.takeIf { channel == EngineUpdateChannel.CUSTOM },
+                    )
+                }
+                if (showFork) {
+                    Spacer(Modifier.height(12.dp))
+                    ForkFields(
+                        info = info,
+                        onUse = { chosen ->
+                            fork = chosen
+                            setChannel(EngineUpdateChannel.CUSTOM)
+                        },
+                        onStable = {
+                            showFork = false
+                            setChannel(EngineUpdateChannel.STABLE)
+                        },
                     )
                 }
                 if (errorText != null) {
@@ -284,6 +310,56 @@ private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) ->
                 confirmOff = null
             },
             onDismiss = { confirmOff = null },
+        )
+    }
+}
+
+/** An engine's Custom channel: a GitHub or Codeberg repository and a branch. Using one asks first:
+ * its code runs inside Comfort, with the cookies and logins, and nothing checks it. */
+@Composable
+private fun ForkFields(info: EngineUpdater.EngineInfo, onUse: (EngineUpdater.Fork) -> Unit, onStable: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var repo by remember { mutableStateOf(GalleryDlPreferences.getEngineFork(context, info.packageDirName)) }
+    var branch by remember { mutableStateOf(GalleryDlPreferences.getEngineForkBranch(context, info.packageDirName)) }
+    var confirm by remember { mutableStateOf<EngineUpdater.Fork?>(null) }
+    val parsed = EngineUpdater.parseFork(repo)
+    val invalid = repo.isNotBlank() && parsed == null
+    OutlinedTextField(
+        value = repo,
+        onValueChange = { repo = it },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.fork_repository)) },
+        placeholder = { Text("github.com/owner/repo") },
+        singleLine = true,
+        isError = invalid,
+        supportingText = { if (invalid) Text(stringResource(R.string.fork_repository_invalid)) },
+        shape = MaterialTheme.shapes.medium,
+    )
+    OutlinedTextField(
+        value = branch,
+        onValueChange = { branch = it.trim() },
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.fork_branch)) },
+        placeholder = { Text(stringResource(R.string.fork_branch_default)) },
+        singleLine = true,
+        shape = MaterialTheme.shapes.medium,
+    )
+    Spacer(Modifier.height(8.dp))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = onStable, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fork_back_to_stable)) }
+        Button(onClick = { confirm = parsed }, enabled = parsed != null, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fork_use)) }
+    }
+    confirm?.let { chosen ->
+        ConfirmDeleteSheet(
+            title = stringResource(R.string.fork_warning_title, chosen.label),
+            message = stringResource(R.string.fork_warning_message),
+            confirmLabel = stringResource(R.string.fork_use),
+            onConfirm = {
+                GalleryDlPreferences.setEngineFork(context, info.packageDirName, chosen.address, branch)
+                confirm = null
+                onUse(chosen)
+            },
+            onDismiss = { confirm = null },
         )
     }
 }
@@ -648,8 +724,10 @@ private fun EngineUpdateRow(status: EngineUpdater.VersionStatus, updating: Boole
 /** A version as shown: "v2026.10.26" for a release; a branch build ("master-3f9c2e1d…") as the
  * branch and a short commit, "master · 3f9c2e1", no "v" (it read "vmaster-…", and the long hash
  * squeezed the card). */
-internal fun shownVersion(version: String, withV: Boolean = true): String {
+internal fun shownVersion(version: String, withV: Boolean = true, fork: EngineUpdater.Fork? = null): String {
     if (version.firstOrNull()?.isDigit() == true) return if (withV) "v$version" else version
+    // A fork's build: "owner/repo@1a2b3c4" (its own page knows which fork).
+    if (version.startsWith("custom-") && fork != null) return "${fork.label}@${version.removePrefix("custom-").take(7)}"
     val branch = version.substringBefore('-', version)
     val rest = version.substringAfter('-', "")
     val hash = Regex("[0-9a-fA-F]{7,}").find(rest)?.value
@@ -722,6 +800,7 @@ private fun EngineCard(
     onChannelChange: (EngineUpdateChannel) -> Unit,
     updating: Boolean,
     onUpdate: () -> Unit,
+    fork: EngineUpdater.Fork? = null,
 ) {
     val icon = when (status.engine) {
         EngineUpdater.YT_DLP -> Icons.Outlined.Terminal
@@ -744,7 +823,7 @@ private fun EngineCard(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        status.installedVersion?.let { shownVersion(it) } ?: stringResource(R.string.version_unknown),
+                        status.installedVersion?.let { shownVersion(it, fork = fork) } ?: stringResource(R.string.version_unknown),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -754,7 +833,7 @@ private fun EngineCard(
                     status.updateAvailable -> Button(
                         onClick = onUpdate,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) { Text(stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false)), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    ) { Text(stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                     status.latestVersion != null -> Surface(
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
@@ -801,6 +880,7 @@ private fun EngineChannelPicker(
             // yt-dlp's build of every commit to master, newer than Nightly by up to a day. The
             // other engines' second option already is their master branch.
             (EngineUpdateChannel.MASTER to stringResource(R.string.master)).takeIf { engine == EngineUpdater.YT_DLP },
+            EngineUpdateChannel.CUSTOM to stringResource(R.string.custom),
         ).forEach { (value, label) ->
             val selected = channel == value
             Surface(

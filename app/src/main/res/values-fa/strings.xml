@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">مشاهده کوکی‌های %1$s، %2$s</string>
     <string name="updates_and_engines">به‌روزرسانی‌ها و موتورها</string>
     <string name="engine_version_updates">نسخه و به‌روزرسانی‌ها</string>
+    <string name="fork_repository">مخزن GitHub یا Codeberg</string>
+    <string name="fork_repository_invalid">فقط GitHub و Codeberg، مثل github.com/owner/repo</string>
+    <string name="fork_branch">شاخه</string>
+    <string name="fork_branch_default">شاخهٔ پیش‌فرض مخزن</string>
+    <string name="fork_use">استفاده از این فورک</string>
+    <string name="fork_back_to_stable">بازگشت به پایدار</string>
+    <string name="fork_warning_title">کد %1$s اجرا شود؟</string>
+    <string name="fork_warning_message">کد فورک درون Comfort و با کوکی‌ها و ورودهای شما اجرا می‌شود و هیچ چیز آن را بررسی نمی‌کند. فقط از فورک‌هایی که به آن‌ها اعتماد دارید استفاده کنید. اگر با Comfort کار نکرد، به پایدار برگردید.</string>
     <string name="which_engines_run">کدام موتورها اجرا شوند</string>
     <string name="turn_engines_on_or_off_and">موتورها را روشن یا خاموش کنید و انتخاب کنید وقتی هر دو می‌توانند پیوندی را دانلود کنند کدام اول امتحان کند. یوتیوب و دیگر سایت‌های ویدیو همیشه از yt-dlp استفاده می‌کنند و Spotify هم به آن نیاز دارد.</string>
     <string name="off_never_runs_or_updates">خاموش — هرگز اجرا یا به‌روزرسانی نمی‌شود</string>

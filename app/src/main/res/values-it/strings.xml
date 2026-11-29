@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">Vedi i cookie di %1$s, %2$s</string>
     <string name="updates_and_engines">Aggiornamenti e motori</string>
     <string name="engine_version_updates">Versione e aggiornamenti</string>
+    <string name="fork_repository">Repository GitHub o Codeberg</string>
+    <string name="fork_repository_invalid">Solo GitHub e Codeberg, come github.com/owner/repo</string>
+    <string name="fork_branch">Ramo</string>
+    <string name="fork_branch_default">Il ramo predefinito del repository</string>
+    <string name="fork_use">Usa questo fork</string>
+    <string name="fork_back_to_stable">Torna a Stabile</string>
+    <string name="fork_warning_title">Eseguire il codice di %1$s?</string>
+    <string name="fork_warning_message">Il codice di un fork gira dentro Comfort, con i tuoi cookie e accessi, e niente lo controlla. Usa solo fork di cui ti fidi. Se non funziona con Comfort, torna a Stabile.</string>
     <string name="which_engines_run">Quali motori usare</string>
     <string name="turn_engines_on_or_off_and">Attiva o disattiva i motori e scegli quale prova per primo quando entrambi possono scaricare un link. YouTube e gli altri siti video usano sempre yt-dlp, e serve anche a Spotify.</string>
     <string name="off_never_runs_or_updates">Disattivato — non viene mai eseguito né aggiornato</string>

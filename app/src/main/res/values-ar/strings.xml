@@ -460,6 +460,14 @@
     <string name="view_cookies_for_site_count">عرض ملفات تعريف الارتباط لـ %1$s، %2$s</string>
     <string name="updates_and_engines">التحديثات والمحركات</string>
     <string name="engine_version_updates">الإصدار والتحديثات</string>
+    <string name="fork_repository">مستودع GitHub أو Codeberg</string>
+    <string name="fork_repository_invalid">GitHub وCodeberg فقط، مثل github.com/owner/repo</string>
+    <string name="fork_branch">الفرع</string>
+    <string name="fork_branch_default">الفرع الافتراضي للمستودع</string>
+    <string name="fork_use">استخدام هذا الفرع</string>
+    <string name="fork_back_to_stable">العودة إلى المستقر</string>
+    <string name="fork_warning_title">تشغيل شيفرة من %1$s؟</string>
+    <string name="fork_warning_message">تعمل شيفرة الفرع داخل Comfort مع ملفات تعريف الارتباط وتسجيلات الدخول الخاصة بك، ولا شيء يتحقق منها. استخدم فقط الفروع التي تثق بها. إن لم يعمل مع Comfort فعد إلى المستقر.</string>
     <string name="which_engines_run">المحركات التي تعمل</string>
     <string name="turn_engines_on_or_off_and">شغّل المحركات أو أوقفها، واختر أيها يحاول أولًا عندما يستطيع كلاهما تنزيل الرابط. يوتيوب ومواقع الفيديو الأخرى تستخدم yt-dlp دائمًا، وSpotify يحتاجه أيضًا.</string>
     <string name="off_never_runs_or_updates">متوقف — لا يعمل ولا يتحدّث أبدًا</string>
