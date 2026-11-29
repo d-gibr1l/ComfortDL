@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
  * on 2026-11-29 over J2K's parallax slide (used before), Material's shared axis, its full-screen
  * shrink and a cross-fade:
  *  - while swiping, the page in front shrinks to 90% with rounded corners and follows the finger
- *    (up to 12% of its width); the page behind waits at 90%, 20% of a width to the left and
+ *    (12% of its width early on, up to 25% at the end of a long swipe); the page behind waits at 90%, 20% of a width to the left and
  *    darker, drifting toward its place;
  *  - on release the front page slides off to the right while the page behind grows into place
  *    and brightens, over 300 ms (FastOutSlowIn: a quick flick doesn't leap);
@@ -160,7 +160,9 @@ class BackRevealState internal constructor(
         val p = progress.coerceIn(0f, 1f)
         frontScale.snapTo(1f - 0.1f * p)
         corner.snapTo(p)
-        frontX.snapTo(p * FRONT_DRAG)
+        // 12% of the width early on, as a quick flick sees it, then on to 25% by the end of a long
+        // swipe (the extra grows with p³, so a flick moves as it did).
+        frontX.snapTo(p * FRONT_DRAG + p * p * p * (FRONT_REACH - FRONT_DRAG))
         behindScale.snapTo(0.9f)
         behindX.snapTo(-BEHIND_OFFSET + 0.08f * p)
         behindAlpha.snapTo(1f)
@@ -250,6 +252,7 @@ class BackRevealState internal constructor(
 
     private companion object {
         const val FRONT_DRAG = 0.12f
+        const val FRONT_REACH = 0.25f
         const val BEHIND_OFFSET = 0.2f
         const val COMMIT_MS = 300
         const val FADE_MS = 150
