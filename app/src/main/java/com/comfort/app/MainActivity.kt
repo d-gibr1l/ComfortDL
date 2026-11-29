@@ -137,6 +137,7 @@ class MainActivity : ComponentActivity() {
     // before the window's normal onCreate machinery runs.
     val splashScreen = installSplashScreen()
     super.onCreate(savedInstanceState)
+    com.comfort.app.ui.main.BackStyles.load(this)
 
     // Cold start (app wasn't running) carries the extra on this initial Intent instead of
     // reaching onNewIntent, which only fires for an already-running singleTask instance.

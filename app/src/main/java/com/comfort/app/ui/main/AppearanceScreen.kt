@@ -272,6 +272,12 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
             Spacer(Modifier.height(16.dp))
             GesturesCard()
 
+            // Debug builds only, while a back style is being picked (BackStyle).
+            if ((androidx.compose.ui.platform.LocalContext.current.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                Spacer(Modifier.height(16.dp))
+                BackStyleCard()
+            }
+
 
             Spacer(Modifier.height(navBarClearance()))
         }
@@ -316,6 +322,38 @@ private fun GesturesCard() {
                 checked = swipePages,
                 onCheckedChange = { com.comfort.app.data.GestureSettings.setSwipeBetweenPages(context, it) },
             )
+        }
+    }
+}
+
+/** Debug only: the back animation between pages, one of [BackStyle], to try them on the phone. */
+@Composable
+private fun BackStyleCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(vertical = 16.dp)) {
+            Text("Back animation (debug)", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(horizontal = 16.dp))
+            Spacer(Modifier.height(8.dp))
+            BackStyle.entries.forEach { style ->
+                androidx.compose.foundation.layout.Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { BackStyles.set(context, style) }
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.RadioButton(selected = BackStyles.current == style, onClick = null)
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(style.label, style = MaterialTheme.typography.bodyLarge)
+                        Text(style.note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
         }
     }
 }

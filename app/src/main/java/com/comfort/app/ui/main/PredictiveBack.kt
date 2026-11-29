@@ -31,6 +31,32 @@ import kotlinx.coroutines.launch
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
+/** Back styles to try side by side (debug builds: Settings › Look & feel › Back animation), from
+ * Material's predictive back guidance and the system's own: the one picked is kept. */
+enum class BackStyle(val label: String, val note: String) {
+    PARALLAX("Parallax slide", "Now: the page drifts right and fades, the one behind slides in"),
+    SHARED_AXIS("Shared axis", "Material: both pages move along one line, crossfading"),
+    SHRINK("Shrink", "Material full screen: the page shrinks with rounded corners"),
+    FADE("Cross-fade", "Navigation's default: the page fades out"),
+    CROSS_SCREEN("Cross-screen", "Android's own: both pages small, side by side"),
+}
+
+object BackStyles {
+    private const val PREFS = "back_style"
+    var current by androidx.compose.runtime.mutableStateOf(BackStyle.PARALLAX)
+        private set
+
+    fun load(context: android.content.Context) {
+        val name = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(PREFS, null)
+        current = BackStyle.entries.firstOrNull { it.name == name } ?: BackStyle.PARALLAX
+    }
+
+    fun set(context: android.content.Context, style: BackStyle) {
+        current = style
+        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(PREFS, style.name).apply()
+    }
+}
+
 /** Shared plumbing for every "this screen/overlay goes away on back, revealing the page under it"
  * spot in the app (Download Queue over the current tab, a tab back to Home, a Settings sub-screen
  * back to the root list).
@@ -68,6 +94,10 @@ class BackRevealState internal constructor(
     internal val shadow = Animatable(0f)
     // The page behind darkened as the one in front slides over it (the parallax push).
     internal val behindDim = Animatable(0f)
+    // For the other back styles (BackStyle): the pages' scale, and how round their corners are (0-1).
+    internal val frontScale = Animatable(1f)
+    internal val behindScale = Animatable(1f)
+    internal val corner = Animatable(0f)
     // The one transition in progress (open, back, a gesture's finish/cancel). Starting another
     // cancels it first, and every transition ends in a consistent state (fully open, fully back or
     // at rest) — so the newest action always wins. This replaced a "finishing" flag: a back
@@ -149,6 +179,35 @@ class BackRevealState internal constructor(
         // A gesture takes over from whatever was animating (an opening still in progress, say).
         running?.cancel()
         running = null
+        val p = progress.coerceIn(0f, 1f)
+        when (BackStyles.current) {
+            BackStyle.PARALLAX -> Unit
+            BackStyle.SHARED_AXIS -> {
+                // Toward the swipe, fading; the page behind comes in from the other side, fading in
+                // once past 35%, as Material's shared axis.
+                frontX.snapTo(p * 0.12f); frontAlpha.snapTo(1f - 0.6f * p)
+                behindX.snapTo(-0.12f * (1f - p)); behindAlpha.snapTo(((p - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.7f)
+                return
+            }
+            BackStyle.SHRINK -> {
+                // Material's full-screen surface: down to 90%, away from the edge, corners rounding;
+                // the page behind shown under it, a little dark.
+                behindX.snapTo(0f); behindAlpha.snapTo(1f); behindDim.snapTo(0.25f * (1f - p))
+                frontScale.snapTo(1f - 0.1f * p); frontX.snapTo(p * 0.04f); corner.snapTo(p)
+                return
+            }
+            BackStyle.FADE -> {
+                behindX.snapTo(0f); frontAlpha.snapTo(1f - 0.5f * p); behindAlpha.snapTo(0.5f * p)
+                return
+            }
+            BackStyle.CROSS_SCREEN -> {
+                // The system's between-screens back: both pages small with round corners, the one in
+                // front following the finger, the one behind waiting at the left, darker.
+                frontScale.snapTo(1f - 0.1f * p); corner.snapTo(p); frontX.snapTo(p * 0.12f)
+                behindScale.snapTo(0.9f); behindX.snapTo(-0.2f + 0.08f * p); behindAlpha.snapTo(1f); behindDim.snapTo(0.3f * (1f - 0.5f * p))
+                return
+            }
+        }
         val q = ((progress.takeIf { it > 0.001f } ?: 0f) * 0.5f).pow(0.6f)
         frontX.snapTo(q * FRONT_DRAG)
         frontAlpha.snapTo(1f - q)
@@ -176,6 +235,10 @@ class BackRevealState internal constructor(
             launch { behindX.animateTo(-BEHIND_OFFSET, spec) }
             launch { behindAlpha.animateTo(0f, spec) }
             launch { shadow.animateTo(0f, spec) }
+            launch { frontScale.animateTo(1f, spec) }
+            launch { behindScale.animateTo(1f, spec) }
+            launch { corner.animateTo(0f, spec) }
+            launch { behindDim.animateTo(0f, spec) }
         }
     }
 
@@ -202,6 +265,10 @@ class BackRevealState internal constructor(
     }
 
     private suspend fun commit(slide: Boolean = true) {
+        if (slide && BackStyles.current != BackStyle.PARALLAX) {
+            commitStyle(BackStyles.current)
+            return
+        }
         // Time scales with the distance still to cover, like CrossFadeChangeHandler's pop.
         val remaining = if (slide) ((EXIT_X - frontX.value) / EXIT_X).coerceIn(0f, 1f) else 1f
         // A quick flick lets go with the pages barely moved: the whole change is still to come,
@@ -230,7 +297,42 @@ class BackRevealState internal constructor(
         shadow.snapTo(0f)
     }
 
+    /** The other styles' finish, from wherever the gesture left the pages. */
+    private suspend fun commitStyle(style: BackStyle) {
+        val spec = tween<Float>(STYLE_MS, easing = STANDARD)
+        coroutineScope {
+            when (style) {
+                BackStyle.SHARED_AXIS -> {
+                    launch { frontX.animateTo(0.2f, spec) }; launch { frontAlpha.animateTo(0f, spec) }
+                    launch { behindX.animateTo(0f, spec) }; launch { behindAlpha.animateTo(1f, spec) }
+                }
+                BackStyle.SHRINK -> {
+                    launch { frontScale.animateTo(0.85f, spec) }; launch { frontAlpha.animateTo(0f, spec) }
+                    launch { frontX.animateTo(0.08f, spec) }; launch { behindDim.animateTo(0f, spec) }
+                }
+                BackStyle.FADE -> {
+                    launch { frontAlpha.animateTo(0f, spec) }; launch { behindAlpha.animateTo(1f, spec) }
+                }
+                BackStyle.CROSS_SCREEN -> {
+                    launch { frontX.animateTo(1.05f, spec) }
+                    launch { behindX.animateTo(0f, spec) }; launch { behindScale.animateTo(1f, spec) }
+                    launch { behindDim.animateTo(0f, spec) }; launch { corner.animateTo(0f, spec) }
+                }
+                BackStyle.PARALLAX -> Unit
+            }
+        }
+        onBack.value()
+        toRest()
+    }
+
+    private suspend fun toRest() {
+        frontX.snapTo(0f); frontAlpha.snapTo(1f); frontScale.snapTo(1f)
+        behindX.snapTo(-BEHIND_OFFSET); behindAlpha.snapTo(0f); behindScale.snapTo(1f); behindDim.snapTo(0f)
+        shadow.snapTo(0f); corner.snapTo(0f)
+    }
+
     private companion object {
+        const val STYLE_MS = 300
         const val FRONT_DRAG = 0.15f
         const val BEHIND_OFFSET = 0.2f
         const val EXIT_X = 0.2f
@@ -283,6 +385,13 @@ fun Modifier.predictiveBackReveal(state: BackRevealState): Modifier = this
     .graphicsLayer {
         translationX = state.frontX.value * size.width * state.dir
         alpha = state.frontAlpha.value
+        scaleX = state.frontScale.value
+        scaleY = state.frontScale.value
+        val r = state.corner.value
+        if (r > 0f) {
+            shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * r).dp)
+            clip = true
+        }
     }
     .drawBehind {
         val s = state.shadow.value
@@ -316,6 +425,12 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
         this.graphicsLayer {
             translationX = state.behindX.value * size.width * state.dir
             alpha = state.behindAlpha.value
+            scaleX = state.behindScale.value
+            scaleY = state.behindScale.value
+            if (state.behindScale.value < 1f) {
+                shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * state.corner.value.coerceAtLeast(0.5f)).dp)
+                clip = true
+            }
         }.drawWithContent {
             drawContent()
             val dim = state.behindDim.value
