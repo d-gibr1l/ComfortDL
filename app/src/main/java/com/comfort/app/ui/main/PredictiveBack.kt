@@ -31,48 +31,22 @@ import kotlinx.coroutines.launch
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-/** Back styles to try side by side (debug builds: Settings › Look & feel › Back animation), from
- * Material's predictive back guidance and the system's own: the one picked is kept. */
-enum class BackStyle(val label: String, val note: String) {
-    PARALLAX("Parallax slide", "Now: the page drifts right and fades, the one behind slides in"),
-    SHARED_AXIS("Shared axis", "Material: both pages move along one line, crossfading"),
-    SHRINK("Shrink", "Material full screen: the page shrinks with rounded corners"),
-    FADE("Cross-fade", "Navigation's default: the page fades out"),
-    CROSS_SCREEN("Cross-screen", "Android's own: both pages small, side by side"),
-}
-
-object BackStyles {
-    private const val PREFS = "back_style"
-    var current by androidx.compose.runtime.mutableStateOf(BackStyle.PARALLAX)
-        private set
-
-    fun load(context: android.content.Context) {
-        val name = context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getString(PREFS, null)
-        current = BackStyle.entries.firstOrNull { it.name == name } ?: BackStyle.PARALLAX
-    }
-
-    fun set(context: android.content.Context, style: BackStyle) {
-        current = style
-        context.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).edit().putString(PREFS, style.name).apply()
-    }
-}
-
 /** Shared plumbing for every "this screen/overlay goes away on back, revealing the page under it"
  * spot in the app (Download Queue over the current tab, a tab back to Home, a Settings sub-screen
  * back to the root list).
  *
- * The motion is TachiyomiJ2K's back transition, ported from its BackHandlerControllerInterface /
- * CrossFadeChangeHandler (chosen live over the Material 3 shrink):
- *  - while swiping, the gesture progress is eased as q = (progress * 0.5)^0.6; the page in front
- *    slides right by q * 15% of its width and fades to 1 - q, with a soft shadow along its left
- *    edge; the page behind trails it 20% of a width further left and fades *in* to q;
- *  - on release (or an on-screen back button, which plays the same thing from the start) the
- *    front page carries on to +20% and fades out while the page behind slides into place and
- *    fades fully in, over up to 150ms, decelerating;
+ * The back swipe is Android's own back between screens ("cross-screen"), picked on the phone
+ * on 2026-11-29 over J2K's parallax slide (used before), Material's shared axis, its full-screen
+ * shrink and a cross-fade:
+ *  - while swiping, the page in front shrinks to 90% with rounded corners and follows the finger
+ *    (up to 12% of its width); the page behind waits at 90%, 20% of a width to the left and
+ *    darker, drifting toward its place;
+ *  - on release the front page slides off to the right while the page behind grows into place
+ *    and brightens, over 300 ms (FastOutSlowIn: a quick flick doesn't leap);
  *  - a cancelled gesture eases everything back.
- * Opening a page plays J2K's push, the mirror image (see [BackRevealState.animateEnter]).
- * Left and right are for a left-to-right language: in a right-to-left one it all mirrors (the
- * front page slides left, the shadow on its right edge), as pages there open from the left.
+ * Opening a page, and an on-screen back button, play the full-width parallax slide (see
+ * [BackRevealState.animateEnter]). Left and right are for a left-to-right language: in a
+ * right-to-left one it all mirrors, as pages there open from the left.
  *
  * Callers apply [Modifier.predictiveBackReveal] to the page in front and
  * [Modifier.predictiveBackBehind] to the page it reveals, and must keep that page composed
@@ -94,7 +68,7 @@ class BackRevealState internal constructor(
     internal val shadow = Animatable(0f)
     // The page behind darkened as the one in front slides over it (the parallax push).
     internal val behindDim = Animatable(0f)
-    // For the other back styles (BackStyle): the pages' scale, and how round their corners are (0-1).
+    // The pages' scale during a back swipe, and how round their corners are (0-1).
     internal val frontScale = Animatable(1f)
     internal val behindScale = Animatable(1f)
     internal val corner = Animatable(0f)
@@ -179,41 +153,18 @@ class BackRevealState internal constructor(
         // A gesture takes over from whatever was animating (an opening still in progress, say).
         running?.cancel()
         running = null
+        // Android's own back between screens (cross-screen, picked on the phone over the parallax
+        // slide, Material's shared axis, its full-screen shrink and a cross-fade, 2026-11-29): both
+        // pages small with round corners, the one in front following the finger, the one behind
+        // waiting at the left, darker.
         val p = progress.coerceIn(0f, 1f)
-        when (BackStyles.current) {
-            BackStyle.PARALLAX -> Unit
-            BackStyle.SHARED_AXIS -> {
-                // Toward the swipe, fading; the page behind comes in from the other side, fading in
-                // once past 35%, as Material's shared axis.
-                frontX.snapTo(p * 0.12f); frontAlpha.snapTo(1f - 0.6f * p)
-                behindX.snapTo(-0.12f * (1f - p)); behindAlpha.snapTo(((p - 0.35f) / 0.65f).coerceIn(0f, 1f) * 0.7f)
-                return
-            }
-            BackStyle.SHRINK -> {
-                // Material's full-screen surface: down to 90%, away from the edge, corners rounding;
-                // the page behind shown under it, a little dark.
-                behindX.snapTo(0f); behindAlpha.snapTo(1f); behindDim.snapTo(0.25f * (1f - p))
-                frontScale.snapTo(1f - 0.1f * p); frontX.snapTo(p * 0.04f); corner.snapTo(p)
-                return
-            }
-            BackStyle.FADE -> {
-                behindX.snapTo(0f); frontAlpha.snapTo(1f - 0.5f * p); behindAlpha.snapTo(0.5f * p)
-                return
-            }
-            BackStyle.CROSS_SCREEN -> {
-                // The system's between-screens back: both pages small with round corners, the one in
-                // front following the finger, the one behind waiting at the left, darker.
-                frontScale.snapTo(1f - 0.1f * p); corner.snapTo(p); frontX.snapTo(p * 0.12f)
-                behindScale.snapTo(0.9f); behindX.snapTo(-0.2f + 0.08f * p); behindAlpha.snapTo(1f); behindDim.snapTo(0.3f * (1f - 0.5f * p))
-                return
-            }
-        }
-        val q = ((progress.takeIf { it > 0.001f } ?: 0f) * 0.5f).pow(0.6f)
-        frontX.snapTo(q * FRONT_DRAG)
-        frontAlpha.snapTo(1f - q)
-        behindX.snapTo(q * FRONT_DRAG - BEHIND_OFFSET)
-        behindAlpha.snapTo(q)
-        shadow.snapTo(1f)
+        frontScale.snapTo(1f - 0.1f * p)
+        corner.snapTo(p)
+        frontX.snapTo(p * FRONT_DRAG)
+        behindScale.snapTo(0.9f)
+        behindX.snapTo(-BEHIND_OFFSET + 0.08f * p)
+        behindAlpha.snapTo(1f)
+        behindDim.snapTo(0.3f * (1f - 0.5f * p))
     }
 
     /** The gesture was completed: always go back, from wherever the pages are now. Runs in this
@@ -265,62 +216,28 @@ class BackRevealState internal constructor(
     }
 
     private suspend fun commit(slide: Boolean = true) {
-        if (slide && BackStyles.current != BackStyle.PARALLAX) {
-            commitStyle(BackStyles.current)
-            return
-        }
-        // Time scales with the distance still to cover, like CrossFadeChangeHandler's pop.
-        val remaining = if (slide) ((EXIT_X - frontX.value) / EXIT_X).coerceIn(0f, 1f) else 1f
-        // A quick flick lets go with the pages barely moved: the whole change is still to come,
-        // and the decelerating 150 ms did a quarter of it in the first frame (a jump, recorded at
-        // 120 fps). It gets a longer run that starts gently instead.
-        val flick = slide && remaining > FLICK_REMAINING
-        val spec = if (flick) {
-            tween(FLICK_MS, easing = STANDARD)
+        if (slide) {
+            // From wherever the gesture left them: the front page off to the right, the one behind
+            // growing into place. FastOutSlowIn starts gently, so a quick flick doesn't leap.
+            val spec = tween<Float>(COMMIT_MS, easing = STANDARD)
+            coroutineScope {
+                launch { frontX.animateTo(1.05f, spec) }
+                launch { behindX.animateTo(0f, spec) }
+                launch { behindScale.animateTo(1f, spec) }
+                launch { behindAlpha.animateTo(1f, spec) }
+                launch { behindDim.animateTo(0f, spec) }
+                launch { corner.animateTo(0f, spec) }
+            }
         } else {
-            tween<Float>((remaining * COMMIT_MS).roundToInt().coerceAtLeast(60), easing = DECELERATE)
-        }
-        coroutineScope {
-            if (slide) launch { frontX.animateTo(EXIT_X, spec) }
-            launch { frontAlpha.animateTo(0f, spec) }
-            if (slide) launch { behindX.animateTo(0f, spec) }
-            launch { behindAlpha.animateTo(1f, spec) }
-            launch { shadow.animateTo(0f, spec) }
+            // Switching tabs: a plain crossfade.
+            val spec = tween<Float>(FADE_MS, easing = DECELERATE)
+            coroutineScope {
+                launch { frontAlpha.animateTo(0f, spec) }
+                launch { behindAlpha.animateTo(1f, spec) }
+            }
         }
         // The state change and the reset below land in the same recomposition, so the page
         // behind (now the visible page) is already back to identity when the front one goes.
-        onBack.value()
-        frontX.snapTo(0f)
-        frontAlpha.snapTo(1f)
-        behindX.snapTo(-BEHIND_OFFSET)
-        behindAlpha.snapTo(0f)
-        shadow.snapTo(0f)
-    }
-
-    /** The other styles' finish, from wherever the gesture left the pages. */
-    private suspend fun commitStyle(style: BackStyle) {
-        val spec = tween<Float>(STYLE_MS, easing = STANDARD)
-        coroutineScope {
-            when (style) {
-                BackStyle.SHARED_AXIS -> {
-                    launch { frontX.animateTo(0.2f, spec) }; launch { frontAlpha.animateTo(0f, spec) }
-                    launch { behindX.animateTo(0f, spec) }; launch { behindAlpha.animateTo(1f, spec) }
-                }
-                BackStyle.SHRINK -> {
-                    launch { frontScale.animateTo(0.85f, spec) }; launch { frontAlpha.animateTo(0f, spec) }
-                    launch { frontX.animateTo(0.08f, spec) }; launch { behindDim.animateTo(0f, spec) }
-                }
-                BackStyle.FADE -> {
-                    launch { frontAlpha.animateTo(0f, spec) }; launch { behindAlpha.animateTo(1f, spec) }
-                }
-                BackStyle.CROSS_SCREEN -> {
-                    launch { frontX.animateTo(1.05f, spec) }
-                    launch { behindX.animateTo(0f, spec) }; launch { behindScale.animateTo(1f, spec) }
-                    launch { behindDim.animateTo(0f, spec) }; launch { corner.animateTo(0f, spec) }
-                }
-                BackStyle.PARALLAX -> Unit
-            }
-        }
         onBack.value()
         toRest()
     }
@@ -332,15 +249,11 @@ class BackRevealState internal constructor(
     }
 
     private companion object {
-        const val STYLE_MS = 300
-        const val FRONT_DRAG = 0.15f
+        const val FRONT_DRAG = 0.12f
         const val BEHIND_OFFSET = 0.2f
-        const val EXIT_X = 0.2f
-        const val COMMIT_MS = 150f
+        const val COMMIT_MS = 300
+        const val FADE_MS = 150
         const val CANCEL_MS = 150
-        // A back let go with under a quarter of the slide done (a fast flick).
-        const val FLICK_REMAINING = 0.75f
-        const val FLICK_MS = 260
         // FastOutSlowIn: eases in, so the first frame isn't a leap.
         val STANDARD = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)
         // LinearOutSlowIn — CrossFadeChangeHandler's own fallback when there's no fling velocity.
