@@ -485,6 +485,7 @@
         <item quantity="other">Ini akan menghapus semua %1$d cookie tersimpan di %2$s. Anda perlu login lagi di semua situs.</item>
     </plurals>
     <string name="updates_and_engines">Pembaruan dan mesin</string>
+    <string name="engine_version_updates">Versi dan pembaruan</string>
     <string name="which_engines_run">Mesin yang dijalankan</string>
     <string name="turn_engines_on_or_off_and">Nyalakan atau matikan mesin, dan pilih mana yang dicoba lebih dulu jika keduanya bisa mengunduh tautan. YouTube dan situs video lain selalu memakai yt-dlp, dan Spotify juga membutuhkannya.</string>
     <string name="off_never_runs_or_updates">Mati — tidak pernah berjalan atau diperbarui</string>

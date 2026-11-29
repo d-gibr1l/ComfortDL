@@ -459,6 +459,7 @@
     <string name="what_happens_when_you_share_a">Comfort\'a bir bağlantı paylaştığında ne olur.</string>
     <string name="view_cookies_for_site_count">%1$s, %2$s çerezlerini görüntüle</string>
     <string name="updates_and_engines">Güncellemeler ve motorlar</string>
+    <string name="engine_version_updates">Sürüm ve güncellemeler</string>
     <string name="which_engines_run">Hangi motorlar çalışır</string>
     <string name="turn_engines_on_or_off_and">Motorları aç veya kapat ve ikisi de bir bağlantıyı indirebiliyorsa hangisinin önce deneyeceğini seç. YouTube ve diğer video siteleri her zaman yt-dlp kullanır, Spotify da ona ihtiyaç duyar.</string>
     <string name="off_never_runs_or_updates">Kapalı — hiç çalışmaz veya güncellenmez</string>

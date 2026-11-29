@@ -459,6 +459,7 @@
     <string name="what_happens_when_you_share_a">وقتی پیوندی را با Comfort هم‌رسانی می‌کنید چه اتفاقی می‌افتد.</string>
     <string name="view_cookies_for_site_count">مشاهده کوکی‌های %1$s، %2$s</string>
     <string name="updates_and_engines">به‌روزرسانی‌ها و موتورها</string>
+    <string name="engine_version_updates">نسخه و به‌روزرسانی‌ها</string>
     <string name="which_engines_run">کدام موتورها اجرا شوند</string>
     <string name="turn_engines_on_or_off_and">موتورها را روشن یا خاموش کنید و انتخاب کنید وقتی هر دو می‌توانند پیوندی را دانلود کنند کدام اول امتحان کند. یوتیوب و دیگر سایت‌های ویدیو همیشه از yt-dlp استفاده می‌کنند و Spotify هم به آن نیاز دارد.</string>
     <string name="off_never_runs_or_updates">خاموش — هرگز اجرا یا به‌روزرسانی نمی‌شود</string>

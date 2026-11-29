@@ -459,6 +459,7 @@
     <string name="what_happens_when_you_share_a">Cosa succede quando condividi un link con Comfort.</string>
     <string name="view_cookies_for_site_count">Vedi i cookie di %1$s, %2$s</string>
     <string name="updates_and_engines">Aggiornamenti e motori</string>
+    <string name="engine_version_updates">Versione e aggiornamenti</string>
     <string name="which_engines_run">Quali motori usare</string>
     <string name="turn_engines_on_or_off_and">Attiva o disattiva i motori e scegli quale prova per primo quando entrambi possono scaricare un link. YouTube e gli altri siti video usano sempre yt-dlp, e serve anche a Spotify.</string>
     <string name="off_never_runs_or_updates">Disattivato — non viene mai eseguito né aggiornato</string>

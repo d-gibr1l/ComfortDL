@@ -499,6 +499,7 @@
         <item quantity="other">Isso exclui todos os %1$d cookies salvos em %2$s. Você vai precisar entrar de novo em todos.</item>
     </plurals>
     <string name="updates_and_engines">Atualizações e motores</string>
+    <string name="engine_version_updates">Versão e atualizações</string>
     <string name="which_engines_run">Quais motores rodam</string>
     <string name="turn_engines_on_or_off_and">Ligue ou desligue os motores e escolha qual tenta primeiro quando os dois conseguem baixar um link. YouTube e outros sites de vídeo sempre usam o yt-dlp, e o Spotify também precisa dele.</string>
     <string name="off_never_runs_or_updates">Desligado — nunca roda nem atualiza</string>

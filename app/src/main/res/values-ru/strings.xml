@@ -507,6 +507,7 @@
         <item quantity="other">Будут удалены все %1$d сохранённого файла cookie (%2$s). Придётся снова войти везде.</item>
     </plurals>
     <string name="updates_and_engines">Обновления и движки</string>
+    <string name="engine_version_updates">Версия и обновления</string>
     <string name="which_engines_run">Какие движки работают</string>
     <string name="turn_engines_on_or_off_and">Включайте и выключайте движки и выбирайте, какой пробовать первым, если ссылку могут скачать оба. YouTube и другие видеосайты всегда используют yt-dlp, и Spotify без него тоже не работает.</string>
     <string name="off_never_runs_or_updates">Выкл. — не запускается и не обновляется</string>

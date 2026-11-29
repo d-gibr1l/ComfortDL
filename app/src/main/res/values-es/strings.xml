@@ -494,6 +494,7 @@
         <item quantity="other">Esto elimina las %1$d cookies guardadas en %2$s. Tendrás que volver a iniciar sesión en todas partes.</item>
     </plurals>
     <string name="updates_and_engines">Actualizaciones y motores</string>
+    <string name="engine_version_updates">Versión y actualizaciones</string>
     <string name="which_engines_run">Qué motores se usan</string>
     <string name="turn_engines_on_or_off_and">Activa o desactiva motores y elige cuál prueba primero cuando ambos pueden descargar un enlace. YouTube y otros sitios de video siempre usan yt-dlp, y Spotify también lo necesita.</string>
     <string name="off_never_runs_or_updates">Desactivado: nunca se ejecuta ni se actualiza</string>

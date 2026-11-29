@@ -459,6 +459,7 @@
     <string name="what_happens_when_you_share_a">ما يحدث عندما تشارك رابطًا مع Comfort.</string>
     <string name="view_cookies_for_site_count">عرض ملفات تعريف الارتباط لـ %1$s، %2$s</string>
     <string name="updates_and_engines">التحديثات والمحركات</string>
+    <string name="engine_version_updates">الإصدار والتحديثات</string>
     <string name="which_engines_run">المحركات التي تعمل</string>
     <string name="turn_engines_on_or_off_and">شغّل المحركات أو أوقفها، واختر أيها يحاول أولًا عندما يستطيع كلاهما تنزيل الرابط. يوتيوب ومواقع الفيديو الأخرى تستخدم yt-dlp دائمًا، وSpotify يحتاجه أيضًا.</string>
     <string name="off_never_runs_or_updates">متوقف — لا يعمل ولا يتحدّث أبدًا</string>

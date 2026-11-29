@@ -459,6 +459,7 @@
     <string name="what_happens_when_you_share_a">Comfort にリンクを共有したときの動作。</string>
     <string name="view_cookies_for_site_count">%1$s の Cookie を表示、%2$s</string>
     <string name="updates_and_engines">アップデートとエンジン</string>
+    <string name="engine_version_updates">バージョンとアップデート</string>
     <string name="which_engines_run">使用するエンジン</string>
     <string name="turn_engines_on_or_off_and">エンジンのオン・オフを切り替え、両方がリンクをダウンロードできる場合にどちらを先に試すか選びます。YouTube などの動画サイトは常に yt-dlp を使い、Spotify にも必要です。</string>
     <string name="off_never_runs_or_updates">オフ — 実行も更新もしません</string>

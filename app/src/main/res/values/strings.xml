@@ -511,6 +511,7 @@
     </plurals>
     <!-- UpdatesAboutSettings.kt -->
     <string name="updates_and_engines">Updates and engines</string>
+    <string name="engine_version_updates">Version and updates</string>
     <string name="which_engines_run">Which engines run</string>
     <string name="turn_engines_on_or_off_and">Turn engines on or off, and choose which one tries first when both can download a link. YouTube and other video sites always use yt-dlp, and Spotify needs it too.</string>
     <string name="off_never_runs_or_updates">Off — never runs or updates</string>

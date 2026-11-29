@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -42,18 +43,110 @@ import androidx.compose.material.icons.outlined.*
  * moved out of About into their own page so updating isn't buried under version info and credits. */
 @Composable
 internal fun UpdatesSettingsScreen(onBack: () -> Unit, highlightKey: String? = null) {
-    SettingsSubScaffold(title = stringResource(R.string.updates_and_engines), topicIcon = Icons.Outlined.Update, onBack = onBack, highlightKey = highlightKey) {
+    // An engine's own page (EngineScreen), over this one: opened from its row, back the same way
+    // as a Settings page. By name, so it survives a configuration change.
+    var openEngine by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+    val engineBack = rememberBackRevealState(enabled = openEngine != null) { openEngine = null }
+    val open: (com.comfort.app.data.DownloadEngine) -> Unit = { engine -> engineBack.animateEnter { openEngine = engine.name } }
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().predictiveBackBehind(engineBack, active = openEngine != null)) {
+            SettingsSubScaffold(title = stringResource(R.string.updates_and_engines), topicIcon = Icons.Outlined.Update, onBack = onBack, highlightKey = highlightKey) {
+                item {
+                    EngineChoiceSection(onOpen = open)
+                }
+                item {
+                    SitesSection()
+                }
+                item {
+                    AppUpdateSection()
+                }
+                item {
+                    EnginesSection(onOpen = open)
+                }
+            }
+        }
+        openEngine?.let { name -> com.comfort.app.data.DownloadEngine.entries.firstOrNull { it.name == name } }?.let { engine ->
+            Box(Modifier.fillMaxSize().predictiveBackReveal(engineBack)) {
+                EngineScreen(engine, onBack = { engineBack.animateBack() })
+            }
+        }
+    }
+}
+
+/** One engine's own page: what it downloads, its version and updates, and its update channel. */
+@Composable
+private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val info = when (engine) {
+        com.comfort.app.data.DownloadEngine.YT_DLP -> EngineUpdater.YT_DLP
+        com.comfort.app.data.DownloadEngine.INSTALOADER -> EngineUpdater.INSTALOADER
+        else -> EngineUpdater.GALLERY_DL
+    }
+    val updates = updatesViewModel()
+    val statuses by updates.engineStatuses.collectAsState()
+    val updatingEngines by updates.updatingEngines.collectAsState()
+    val checking by updates.checkingEngines.collectAsState()
+    val errorText by updates.engineError.collectAsState()
+    var channel by remember {
+        mutableStateOf(
+            when (info) {
+                EngineUpdater.YT_DLP -> GalleryDlPreferences.getYtDlpUpdateChannel(context)
+                EngineUpdater.INSTALOADER -> GalleryDlPreferences.getInstaloaderUpdateChannel(context)
+                else -> GalleryDlPreferences.getGalleryDlUpdateChannel(context)
+            },
+        )
+    }
+    SettingsSubScaffold(title = engineLabel(engine), topicIcon = engineIcon(engine), onBack = onBack) {
         item {
-            EngineChoiceSection()
+            Text(
+                engineRole(engine),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+            )
         }
         item {
-            SitesSection()
-        }
-        item {
-            AppUpdateSection()
-        }
-        item {
-            EnginesSection()
+            SettingsSection(title = stringResource(R.string.engine_version_updates), icon = Icons.Outlined.SystemUpdateAlt) {
+                val status = statuses?.firstOrNull { it.engine == info }
+                if (status == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Text(stringResource(R.string.checking_for_updates), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                } else {
+                    EngineCard(
+                        status = status,
+                        channel = channel,
+                        onChannelChange = { newChannel ->
+                            channel = newChannel
+                            when (info) {
+                                EngineUpdater.YT_DLP -> GalleryDlPreferences.setYtDlpUpdateChannel(context, newChannel)
+                                EngineUpdater.INSTALOADER -> GalleryDlPreferences.setInstaloaderUpdateChannel(context, newChannel)
+                                else -> GalleryDlPreferences.setGalleryDlUpdateChannel(context, newChannel)
+                            }
+                            // The check reads the channel itself: Stable to Nightly needs one against it.
+                            updates.checkEngines()
+                        },
+                        updating = info.packageDirName in updatingEngines,
+                        onUpdate = { updates.updateEngine(status) },
+                    )
+                }
+                if (errorText != null) {
+                    Spacer(Modifier.height(10.dp))
+                    SettingsErrorBanner(errorText.orEmpty())
+                }
+                Spacer(Modifier.height(14.dp))
+                OutlinedButton(onClick = { updates.checkEngines() }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                    if (checking) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    } else {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.check_for_updates))
+                    }
+                }
+            }
         }
     }
 }
@@ -62,7 +155,7 @@ internal fun UpdatesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
  * (EngineChoice; read by DownloadWorker's plan and the preview listing). Turning off gallery-dl or
  * yt-dlp asks first, since it stops whole kinds of links; at least one engine always stays on. */
 @Composable
-private fun EngineChoiceSection() {
+private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var choice by remember { mutableStateOf(com.comfort.app.worker.EngineChoice.load(context)) }
     var confirmOff by remember { mutableStateOf<com.comfort.app.data.DownloadEngine?>(null) }
@@ -94,7 +187,8 @@ private fun EngineChoiceSection() {
         val reorderable = choice.order.filter { it in com.comfort.app.worker.EngineChoice.REORDERABLE }
         reorderable.forEachIndexed { index, engine ->
             val on = choice.isOn(engine)
-            Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The row opens the engine's page; its arrows and switch keep their own taps.
+            Row(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onOpen(engine) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     "${index + 1}",
                     style = MaterialTheme.typography.titleMedium,
@@ -105,7 +199,7 @@ private fun EngineChoiceSection() {
                 Icon(engineIcon(engine), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(engineLabel(engine), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    EngineName(engineLabel(engine))
                     Text(
                         if (on) engineRole(engine) else stringResource(R.string.off_never_runs_or_updates),
                         style = MaterialTheme.typography.bodySmall,
@@ -142,12 +236,12 @@ private fun EngineChoiceSection() {
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onOpen(instaloader) }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Spacer(Modifier.width(24.dp))
             Icon(engineIcon(instaloader), contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(engineLabel(instaloader), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                EngineName(engineLabel(instaloader))
                 Text(
                     if (instaloaderOn) stringResource(R.string.instagram_posts_reels_and_carousels_always) else stringResource(R.string.off_instagram_goes_to_gallery_dl),
                     style = MaterialTheme.typography.bodySmall,
@@ -184,6 +278,20 @@ private fun EngineChoiceSection() {
                 confirmOff = null
             },
             onDismiss = { confirmOff = null },
+        )
+    }
+}
+
+/** An engine's name with a chevron after it: the row opens the engine's page. */
+@Composable
+private fun EngineName(name: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+        Icon(
+            Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp),
         )
     }
 }
@@ -458,7 +566,7 @@ internal fun QuickEngineUpdateSection() {
  * live site far more often than that. This lets either engine be updated independently, straight
  * from PyPI, without waiting on an app release — the in-app equivalent of yt-dlp's own `-U` flag. */
 @Composable
-private fun EnginesSection() {
+private fun EnginesSection(onOpen: (com.comfort.app.data.DownloadEngine) -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val updates = updatesViewModel()
     val statuses by updates.engineStatuses.collectAsState()
@@ -466,13 +574,8 @@ private fun EnginesSection() {
     val updatingEngines by updates.updatingEngines.collectAsState()
     val errorText by updates.engineError.collectAsState()
     var autoUpdate by remember { mutableStateOf(GalleryDlPreferences.isAutoUpdateEnginesEnabled(context)) }
-    var ytDlpChannel by remember { mutableStateOf(GalleryDlPreferences.getYtDlpUpdateChannel(context)) }
-    var galleryDlChannel by remember { mutableStateOf(GalleryDlPreferences.getGalleryDlUpdateChannel(context)) }
-    var instaloaderChannel by remember { mutableStateOf(GalleryDlPreferences.getInstaloaderUpdateChannel(context)) }
-
-    // A fresh check when the page opens, and again whenever a channel flips — the check reads the
-    // channel preference itself, so Stable -> Nightly/Master needs one against that new source.
-    LaunchedEffect(ytDlpChannel, galleryDlChannel, instaloaderChannel) { updates.checkEngines() }
+    // A fresh check when the page opens (an engine's page checks again when its channel changes).
+    LaunchedEffect(Unit) { updates.checkEngines() }
 
     SettingsSection(title = stringResource(R.string.engines), icon = Icons.Outlined.Extension) {
         IconToggleRow(
@@ -499,33 +602,11 @@ private fun EnginesSection() {
             }
         } else {
             currentStatuses.forEachIndexed { index, status ->
-                EngineCard(
-                    status = status,
-                    channel = when (status.engine) {
-                        EngineUpdater.YT_DLP -> ytDlpChannel
-                        EngineUpdater.INSTALOADER -> instaloaderChannel
-                        else -> galleryDlChannel
-                    },
-                    onChannelChange = { newChannel ->
-                        when (status.engine) {
-                            EngineUpdater.YT_DLP -> {
-                                ytDlpChannel = newChannel
-                                GalleryDlPreferences.setYtDlpUpdateChannel(context, newChannel)
-                            }
-                            EngineUpdater.INSTALOADER -> {
-                                instaloaderChannel = newChannel
-                                GalleryDlPreferences.setInstaloaderUpdateChannel(context, newChannel)
-                            }
-                            else -> {
-                                galleryDlChannel = newChannel
-                                GalleryDlPreferences.setGalleryDlUpdateChannel(context, newChannel)
-                            }
-                        }
-                    },
-                    updating = status.engine.packageDirName in updatingEngines,
-                    onUpdate = { updates.updateEngine(status) },
-                )
-                if (index != currentStatuses.lastIndex) Spacer(Modifier.height(12.dp))
+                // Each engine's channel and the rest are on its own page.
+                Box(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium).clickable { onOpen(EngineUpdater.downloadEngineOf(status.engine)) }.padding(vertical = 6.dp)) {
+                    EngineUpdateRowContent(status, status.engine.packageDirName in updatingEngines) { updates.updateEngine(status) }
+                }
+                if (index != currentStatuses.lastIndex) Spacer(Modifier.height(4.dp))
             }
             UpdateAllEnginesButton(
                 currentStatuses.count { it.updateAvailable && it.artifactUrl != null && EngineUpdater.isOn(context, it.engine) },

@@ -459,6 +459,7 @@
     <string name="what_happens_when_you_share_a">Điều gì xảy ra khi bạn chia sẻ liên kết tới Comfort.</string>
     <string name="view_cookies_for_site_count">Xem cookie của %1$s, %2$s</string>
     <string name="updates_and_engines">Cập nhật và công cụ</string>
+    <string name="engine_version_updates">Phiên bản và bản cập nhật</string>
     <string name="which_engines_run">Công cụ nào được chạy</string>
     <string name="turn_engines_on_or_off_and">Bật hoặc tắt công cụ, và chọn công cụ nào thử trước khi cả hai đều tải được liên kết. YouTube và các trang video khác luôn dùng yt-dlp, Spotify cũng cần nó.</string>
     <string name="off_never_runs_or_updates">Tắt — không bao giờ chạy hay cập nhật</string>
