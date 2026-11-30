@@ -710,9 +710,10 @@ fun MainScreen(
         // themed surfaceContainerHigh card + accent Undo button QueueScreen's own equivalent
         // delete-undo Snackbar already uses, instead of Material's flat default bar this one
         // still had, unthemed against the rest of the app.
-        // Only here when nothing covers it: the Queue draws this same host in its own Scaffold, and
-        // the media viewer over itself — two live copies showed every snackbar twice (TalkBack
-        // read each one twice).
+        // Only here when nothing covers it: the Queue draws this same host in its own Scaffold (two
+        // live copies showed every snackbar twice, and TalkBack read each one twice). The media
+        // viewer has none: a snackbar waits until it's closed (a delete's Undo too, its time
+        // counted from then), since one over the photos and videos was in the way.
         if (!showQueueScreen && mediaViewer == null) {
             // Above a floating button showing at the bottom (Paste, scroll to top), not over it.
             val fabClearance by androidx.compose.animation.core.animateDpAsState(FabInset.current, label = "snackbarOverFab")
@@ -851,9 +852,7 @@ fun MainScreen(
     }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
     mediaViewer?.let { request ->
-        val viewerBottomBar = remember { mutableStateOf(0.dp) }
         Box(Modifier.fillMaxSize()) {
-            CompositionLocalProvider(com.comfort.app.ui.viewer.LocalViewerBottomBarHeight provides viewerBottomBar) {
             // A new request (a download's notification tapped while the viewer was already up)
             // builds it afresh: kept, its pager stayed on the item it had, and the video playing
             // before went on playing (reported).
@@ -874,16 +873,6 @@ fun MainScreen(
                 },
             )
             }
-            }
-            // The app's snackbars over the viewer, just above its bottom controls (the viewer
-            // measures them: the toolbar, plus the filmstrip when it shows). The host under the pages
-            // isn't drawn meanwhile.
-            DownloadEventSnackbarHost(
-                librarySnackbarHostState,
-                modifier = Modifier.align(Alignment.BottomCenter)
-                    .padding(bottom = viewerBottomBar.value.coerceAtLeast(0.dp))
-                    .then(if (viewerBottomBar.value == 0.dp) Modifier.navigationBarsPadding() else Modifier),
-            )
         }
     }
     // The music player's full screen, over everything.

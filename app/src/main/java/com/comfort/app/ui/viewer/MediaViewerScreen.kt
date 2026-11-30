@@ -941,8 +941,6 @@ fun MediaViewerScreen(
             )
         }
 
-        val bottomBarHeight = LocalViewerBottomBarHeight.current
-        val barDensity = androidx.compose.ui.platform.LocalDensity.current
         AnimatedVisibility(
             // Not over the info sheet, which takes the bottom of the screen.
             visible = showUi && !showInfoCard,
@@ -952,7 +950,6 @@ fun MediaViewerScreen(
                     slideOutVertically(MotionTokens.gentleSpring()) { it },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .onSizeChanged { size -> bottomBarHeight?.value = with(barDensity) { size.height.toDp() } }
                 .navigationBarsPadding()
                 .padding(bottom = 4.dp)
         ) {
