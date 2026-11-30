@@ -493,6 +493,7 @@ fun DownloadPreviewSheet(
         // the exact same space at every screen — invisible, never absent.
         dragHandle = null,
     ) {
+        LightStatusIconsOnSheet()
         // Back returns to the main screen from a sub-screen (reversing the slide) rather than closing
         // the whole sheet, matching the forward navigation — and, like every other non-Done way out,
         // discards whatever this visit changed rather than leaving it silently applied. In here, on

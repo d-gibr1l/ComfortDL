@@ -623,6 +623,18 @@ fun menuButtonColors(
     return androidx.compose.material3.IconButtonDefaults.iconButtonColors(containerColor = container, contentColor = tint)
 }
 
+/** Called inside a ModalBottomSheet's content: white status-bar icons on the sheet's own window.
+ * The sheet never goes under the status bar, so only the dark scrim is behind them; Material
+ * picks dark icons in the light theme, which went black on the scrim. */
+@Composable
+fun LightStatusIconsOnSheet() {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window ?: return
+    androidx.compose.runtime.SideEffect {
+        androidx.core.view.WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = false
+    }
+}
+
 /** A ModalBottomSheet state that's hard to close by accident, like the Configure sheet's
  * (DownloadPreviewSheet, which explains the why): a drag must pull the sheet [minDismissDrag]
  * below where it sits open to close it — a shorter one, or a quick flick (Material's fling closes

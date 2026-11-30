@@ -453,6 +453,7 @@ internal fun PreviewSheetOverlayHost(
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
             ) {
+                LightStatusIconsOnSheet()
                 Column(modifier = Modifier.navigationBarsPadding()) {
             TrimVideoScreen(
                 segments = segments,

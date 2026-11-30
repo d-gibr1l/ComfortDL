@@ -804,6 +804,7 @@ fun MainScreen(
         if (route is LinkRoute.Listing) {
             // As sturdy as the download sheet: a short or slow pull springs back.
             ModalBottomSheet(onDismissRequest = { router.close() }, sheetState = rememberSturdySheetState()) {
+                LightStatusIconsOnSheet()
                 Column(
                     modifier = Modifier.fillMaxWidth().height(220.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -833,6 +834,7 @@ fun MainScreen(
                 sheetState = rememberSturdySheetState(),
                 dragHandle = null,
             ) {
+                LightStatusIconsOnSheet()
                 Box(modifier = Modifier.fillMaxWidth().height(animatedHeight)) {
                     SharePickerScreen(
                         url = picker.url,
