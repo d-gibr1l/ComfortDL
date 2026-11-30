@@ -809,10 +809,9 @@ fun MediaViewerScreen(
             }
             // The ⓘ sheet, on every page while it's open: it moves with its page as the viewer is
             // swiped (the next item's is already open), and a swipe across the sheet turns the page
-            // too. Above the toolbar while that shows.
+            // too. The toolbar is hidden while it's open (it would sit over the sheet).
             if (showInfoCard) {
-                val barHeight = LocalViewerBottomBarHeight.current?.value ?: 0.dp
-                Box(Modifier.fillMaxSize().padding(bottom = if (showUi) barHeight + 4.dp else 0.dp)) {
+                Box(Modifier.fillMaxSize()) {
                     val animateIn = remember { page == pagerState.currentPage }
                     if (item.isVideo) {
                         VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn)
@@ -945,7 +944,8 @@ fun MediaViewerScreen(
         val bottomBarHeight = LocalViewerBottomBarHeight.current
         val barDensity = androidx.compose.ui.platform.LocalDensity.current
         AnimatedVisibility(
-            visible = showUi,
+            // Not over the info sheet, which takes the bottom of the screen.
+            visible = showUi && !showInfoCard,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     slideInVertically(MotionTokens.gentleSpring()) { it },
             exit  = fadeOut(MotionTokens.gentleSpring()) +

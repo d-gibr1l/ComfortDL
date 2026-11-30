@@ -491,9 +491,9 @@ fun ExifDetailsSheet(
         animateIn = animateIn,
     ) {
         LazyColumn(
+            // The navigation bar's room is the sheet's (ViewerSheet), not added again here.
             modifier = Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
                 .padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
             contentPadding = PaddingValues(bottom = 32.dp)
