@@ -282,9 +282,6 @@
     <string name="use_extra_arguments">استخدام الوسائط الإضافية</string>
     <string name="off_keeps_them_saved_but_adds">عند الإيقاف تبقى محفوظة لكن لا يُضاف شيء منها إلى التنزيلات.</string>
     <string name="none">لا شيء</string>
-    <string name="set_for_x">مضبوطة لـ %1$s</string>
-    <string name="extra_arguments_x">وسائط إضافية: %1$s</string>
-    <string name="real_command_line_flags_each_engine">خيارات سطر أوامر حقيقية. كل محرك يحصل على مجموعة «كلاهما» إضافة إلى مجموعته.</string>
     <string name="both">كلاهما</string>
     <string name="passed_to_yt_dlp_and_gallery">تُمرَّر إلى yt-dlp وgallery-dl. فقط الخيارات التي يفهمها كلاهما.</string>
     <string name="e_g_no_mtime">مثال: --no-mtime</string>
@@ -342,7 +339,6 @@
     <string name="active">مفعّل</string>
     <string name="unlimited">غير محدود</string>
     <string name="done">تم</string>
-    <string name="extra_args_both_short">كلاهما</string>
     <string name="dark_theme_named">المظهر الداكن: %1$s</string>
     <string name="light_theme_named">المظهر الفاتح: %1$s</string>
     <string name="cache_x_mb">ذاكرة التخزين المؤقت: %1$s م.ب</string>
@@ -589,7 +585,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl وyt-dlp وInstaloader وFFmpeg وQuickJS وaria2 وبيئة Python المضمّنة.</string>
     <string name="network_scheduling_and_queue_behavior">الشبكة والجدولة وسلوك القائمة</string>
     <string name="quality_format_and_embedding">الجودة والصيغة والتضمين</string>
-    <string name="extra_arguments_for_each_engine">وسائط إضافية لكل محرك</string>
     <string name="advanced_summary">YouTube وترتيب الصيغ والترويسات وتصحيح الأخطاء</string>
     <string name="configured">مضبوط</string>
     <string name="not_set">غير مضبوط</string>

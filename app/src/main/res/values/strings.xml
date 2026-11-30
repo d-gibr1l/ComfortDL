@@ -311,9 +311,6 @@
     <string name="use_extra_arguments">Use extra arguments</string>
     <string name="off_keeps_them_saved_but_adds">Off keeps them saved but adds none to downloads.</string>
     <string name="none">None</string>
-    <string name="set_for_x">Set for %1$s</string>
-    <string name="extra_arguments_x">Extra arguments: %1$s</string>
-    <string name="real_command_line_flags_each_engine">Real command-line flags. Each engine gets the \"Both\" set plus its own.</string>
     <string name="both">Both</string>
     <string name="passed_to_yt_dlp_and_gallery">Passed to yt-dlp and gallery-dl. Only flags both understand.</string>
     <string name="e_g_no_mtime">e.g. --no-mtime</string>
@@ -374,7 +371,6 @@
     <!-- SettingsComponents.kt -->
     <string name="unlimited">Unlimited</string>
     <string name="done">Done</string>
-    <string name="extra_args_both_short">both</string>
     <string name="dark_theme_named">Dark theme: %1$s</string>
     <string name="light_theme_named">Light theme: %1$s</string>
     <string name="cache_x_mb">Cache: %1$s MB</string>
@@ -657,7 +653,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2, and the bundled Python runtime.</string>
     <string name="network_scheduling_and_queue_behavior">Network, scheduling, and queue behavior</string>
     <string name="quality_format_and_embedding">Quality, format, and embedding</string>
-    <string name="extra_arguments_for_each_engine">Extra arguments for each engine</string>
     <string name="advanced_summary">YouTube, format sort, headers and debugging</string>
     <string name="configured">Configured</string>
     <string name="not_set">Not set</string>

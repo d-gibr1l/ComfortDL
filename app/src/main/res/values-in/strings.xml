@@ -294,9 +294,6 @@
     <string name="use_extra_arguments">Gunakan argumen tambahan</string>
     <string name="off_keeps_them_saved_but_adds">Jika mati, argumen tetap tersimpan tapi tidak ditambahkan ke unduhan.</string>
     <string name="none">Tidak ada</string>
-    <string name="set_for_x">Diatur untuk %1$s</string>
-    <string name="extra_arguments_x">Argumen tambahan: %1$s</string>
-    <string name="real_command_line_flags_each_engine">Flag command-line asli. Setiap mesin mendapat set \"Keduanya\" ditambah miliknya sendiri.</string>
     <string name="both">Keduanya</string>
     <string name="passed_to_yt_dlp_and_gallery">Diteruskan ke yt-dlp dan gallery-dl. Hanya flag yang dipahami keduanya.</string>
     <string name="e_g_no_mtime">mis. --no-mtime</string>
@@ -353,7 +350,6 @@
     <string name="active">Aktif</string>
     <string name="unlimited">Tanpa batas</string>
     <string name="done">Selesai</string>
-    <string name="extra_args_both_short">keduanya</string>
     <string name="dark_theme_named">Tema gelap: %1$s</string>
     <string name="light_theme_named">Tema terang: %1$s</string>
     <string name="cookies_login">Cookie &amp; Login</string>
@@ -627,7 +623,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2, dan runtime Python bawaan.</string>
     <string name="network_scheduling_and_queue_behavior">Jaringan, penjadwalan, dan perilaku antrean</string>
     <string name="quality_format_and_embedding">Kualitas, format, dan penyematan</string>
-    <string name="extra_arguments_for_each_engine">Argumen tambahan untuk setiap mesin</string>
     <string name="advanced_summary">YouTube, urutan format, header, dan debugging</string>
     <string name="configured">Diatur</string>
     <string name="not_set">Belum diatur</string>

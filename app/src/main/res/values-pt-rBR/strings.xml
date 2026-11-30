@@ -302,9 +302,6 @@
     <string name="use_extra_arguments">Usar argumentos extras</string>
     <string name="off_keeps_them_saved_but_adds">Desligado, eles continuam salvos, mas nenhum é adicionado aos downloads.</string>
     <string name="none">Nenhum</string>
-    <string name="set_for_x">Definido para %1$s</string>
-    <string name="extra_arguments_x">Argumentos extras: %1$s</string>
-    <string name="real_command_line_flags_each_engine">Flags reais de linha de comando. Cada motor recebe o conjunto \"Ambos\" mais o seu próprio.</string>
     <string name="both">Ambos</string>
     <string name="passed_to_yt_dlp_and_gallery">Enviados ao yt-dlp e ao gallery-dl. Só flags que os dois entendem.</string>
     <string name="e_g_no_mtime">ex.: --no-mtime</string>
@@ -362,7 +359,6 @@
     <string name="active">Ativo</string>
     <string name="unlimited">Ilimitado</string>
     <string name="done">Pronto</string>
-    <string name="extra_args_both_short">ambos</string>
     <string name="dark_theme_named">Tema escuro: %1$s</string>
     <string name="light_theme_named">Tema claro: %1$s</string>
     <string name="cache_x_mb">Cache: %1$s MB</string>
@@ -644,7 +640,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2 e o runtime do Python incluído.</string>
     <string name="network_scheduling_and_queue_behavior">Rede, agendamento e comportamento da fila</string>
     <string name="quality_format_and_embedding">Qualidade, formato e incorporação</string>
-    <string name="extra_arguments_for_each_engine">Argumentos extras para cada motor</string>
     <string name="advanced_summary">YouTube, ordem de formatos, cabeçalhos e depuração</string>
     <string name="configured">Configurado</string>
     <string name="not_set">Não definido</string>

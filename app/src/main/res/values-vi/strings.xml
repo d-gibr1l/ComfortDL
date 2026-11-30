@@ -282,9 +282,6 @@
     <string name="use_extra_arguments">Dùng tham số bổ sung</string>
     <string name="off_keeps_them_saved_but_adds">Khi tắt, chúng vẫn được lưu nhưng không thêm vào lượt tải nào.</string>
     <string name="none">Không có</string>
-    <string name="set_for_x">Đã đặt cho %1$s</string>
-    <string name="extra_arguments_x">Tham số bổ sung: %1$s</string>
-    <string name="real_command_line_flags_each_engine">Cờ dòng lệnh thật. Mỗi công cụ nhận bộ \"Cả hai\" cùng bộ riêng của nó.</string>
     <string name="both">Cả hai</string>
     <string name="passed_to_yt_dlp_and_gallery">Chuyển cho yt-dlp và gallery-dl. Chỉ các cờ cả hai đều hiểu.</string>
     <string name="e_g_no_mtime">vd: --no-mtime</string>
@@ -342,7 +339,6 @@
     <string name="active">Đang bật</string>
     <string name="unlimited">Không giới hạn</string>
     <string name="done">Xong</string>
-    <string name="extra_args_both_short">cả hai</string>
     <string name="dark_theme_named">Giao diện tối: %1$s</string>
     <string name="light_theme_named">Giao diện sáng: %1$s</string>
     <string name="cache_x_mb">Bộ nhớ đệm: %1$s MB</string>
@@ -589,7 +585,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2 và môi trường Python đi kèm.</string>
     <string name="network_scheduling_and_queue_behavior">Mạng, lịch và cách hoạt động của hàng đợi</string>
     <string name="quality_format_and_embedding">Chất lượng, định dạng và nhúng</string>
-    <string name="extra_arguments_for_each_engine">Tham số bổ sung cho từng công cụ</string>
     <string name="advanced_summary">YouTube, thứ tự định dạng, header và gỡ lỗi</string>
     <string name="configured">Đã cấu hình</string>
     <string name="not_set">Chưa đặt</string>

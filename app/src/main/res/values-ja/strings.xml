@@ -282,9 +282,6 @@
     <string name="use_extra_arguments">追加の引数を使う</string>
     <string name="off_keeps_them_saved_but_adds">オフでも保存はされますが、ダウンロードには追加されません。</string>
     <string name="none">なし</string>
-    <string name="set_for_x">%1$s に設定済み</string>
-    <string name="extra_arguments_x">追加の引数: %1$s</string>
-    <string name="real_command_line_flags_each_engine">実際のコマンドラインフラグです。各エンジンには「両方」のセットと専用のセットが渡されます。</string>
     <string name="both">両方</string>
     <string name="passed_to_yt_dlp_and_gallery">yt-dlp と gallery-dl に渡されます。両方が理解できるフラグのみ。</string>
     <string name="e_g_no_mtime">例: --no-mtime</string>
@@ -342,7 +339,6 @@
     <string name="active">有効</string>
     <string name="unlimited">無制限</string>
     <string name="done">完了</string>
-    <string name="extra_args_both_short">両方</string>
     <string name="dark_theme_named">ダークテーマ: %1$s</string>
     <string name="light_theme_named">ライトテーマ: %1$s</string>
     <string name="cache_x_mb">キャッシュ: %1$s MB</string>
@@ -589,7 +585,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl、yt-dlp、Instaloader、FFmpeg、QuickJS、aria2、同梱の Python ランタイム。</string>
     <string name="network_scheduling_and_queue_behavior">ネットワーク、スケジュール、キューの動作</string>
     <string name="quality_format_and_embedding">画質、形式、埋め込み</string>
-    <string name="extra_arguments_for_each_engine">エンジンごとの追加の引数</string>
     <string name="advanced_summary">YouTube、フォーマットの並び順、ヘッダー、デバッグ</string>
     <string name="configured">設定済み</string>
     <string name="not_set">未設定</string>

@@ -282,9 +282,6 @@
     <string name="use_extra_arguments">अतिरिक्त आर्ग्युमेंट इस्तेमाल करें</string>
     <string name="off_keeps_them_saved_but_adds">बंद होने पर वे सहेजे रहते हैं पर डाउनलोड में कुछ नहीं जोड़ा जाता।</string>
     <string name="none">कोई नहीं</string>
-    <string name="set_for_x">%1$s के लिए सेट</string>
-    <string name="extra_arguments_x">अतिरिक्त आर्ग्युमेंट: %1$s</string>
-    <string name="real_command_line_flags_each_engine">असली कमांड-लाइन फ़्लैग। हर इंजन को \"दोनों\" वाला सेट और अपना सेट मिलता है।</string>
     <string name="both">दोनों</string>
     <string name="passed_to_yt_dlp_and_gallery">yt-dlp और gallery-dl को भेजे जाते हैं। केवल वे फ़्लैग जो दोनों समझते हैं।</string>
     <string name="e_g_no_mtime">जैसे: --no-mtime</string>
@@ -342,7 +339,6 @@
     <string name="active">चालू</string>
     <string name="unlimited">असीमित</string>
     <string name="done">हो गया</string>
-    <string name="extra_args_both_short">दोनों</string>
     <string name="dark_theme_named">गहरी थीम: %1$s</string>
     <string name="light_theme_named">हल्की थीम: %1$s</string>
     <string name="cache_x_mb">कैश: %1$s MB</string>
@@ -589,7 +585,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2 और साथ आया Python रनटाइम।</string>
     <string name="network_scheduling_and_queue_behavior">नेटवर्क, शेड्यूल और कतार का व्यवहार</string>
     <string name="quality_format_and_embedding">गुणवत्ता, फ़ॉर्मेट और जोड़ना</string>
-    <string name="extra_arguments_for_each_engine">हर इंजन के लिए अतिरिक्त आर्ग्युमेंट</string>
     <string name="advanced_summary">YouTube, फ़ॉर्मैट क्रम, हेडर और डीबगिंग</string>
     <string name="configured">कॉन्फ़िगर किया गया</string>
     <string name="not_set">सेट नहीं</string>

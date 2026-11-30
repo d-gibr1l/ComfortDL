@@ -302,9 +302,6 @@
     <string name="use_extra_arguments">Utiliser les arguments supplémentaires</string>
     <string name="off_keeps_them_saved_but_adds">Désactivé, ils restent enregistrés mais ne sont ajoutés à aucun téléchargement.</string>
     <string name="none">Aucun</string>
-    <string name="set_for_x">Défini pour %1$s</string>
-    <string name="extra_arguments_x">Arguments supplémentaires\u00A0: %1$s</string>
-    <string name="real_command_line_flags_each_engine">De vrais flags de ligne de commande. Chaque moteur reçoit le jeu «\u00A0Les deux\u00A0» plus le sien.</string>
     <string name="both">Les deux</string>
     <string name="passed_to_yt_dlp_and_gallery">Transmis à yt-dlp et gallery-dl. Uniquement des flags compris par les deux.</string>
     <string name="e_g_no_mtime">ex. --no-mtime</string>
@@ -362,7 +359,6 @@
     <string name="active">Actif</string>
     <string name="unlimited">Illimité</string>
     <string name="done">OK</string>
-    <string name="extra_args_both_short">les deux</string>
     <string name="dark_theme_named">Thème sombre\u00A0: %1$s</string>
     <string name="light_theme_named">Thème clair\u00A0: %1$s</string>
     <string name="cache_x_mb">Cache\u00A0: %1$s Mo</string>
@@ -643,7 +639,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2 et l\'environnement Python intégré.</string>
     <string name="network_scheduling_and_queue_behavior">Réseau, planification et file d\'attente</string>
     <string name="quality_format_and_embedding">Qualité, format et intégration</string>
-    <string name="extra_arguments_for_each_engine">Arguments supplémentaires pour chaque moteur</string>
     <string name="advanced_summary">YouTube, tri des formats, en-têtes et débogage</string>
     <string name="configured">Configuré</string>
     <string name="not_set">Non défini</string>

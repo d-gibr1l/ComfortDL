@@ -282,9 +282,6 @@
     <string name="use_extra_arguments">Ek argümanları kullan</string>
     <string name="off_keeps_them_saved_but_adds">Kapalıyken kayıtlı kalırlar ama indirmelere hiçbiri eklenmez.</string>
     <string name="none">Yok</string>
-    <string name="set_for_x">%1$s için ayarlı</string>
-    <string name="extra_arguments_x">Ek argümanlar: %1$s</string>
-    <string name="real_command_line_flags_each_engine">Gerçek komut satırı bayrakları. Her motor \"İkisi\" setini ve kendi setini alır.</string>
     <string name="both">İkisi</string>
     <string name="passed_to_yt_dlp_and_gallery">yt-dlp ve gallery-dl\'e iletilir. Yalnızca ikisinin de anladığı bayraklar.</string>
     <string name="e_g_no_mtime">ör. --no-mtime</string>
@@ -342,7 +339,6 @@
     <string name="active">Etkin</string>
     <string name="unlimited">Sınırsız</string>
     <string name="done">Bitti</string>
-    <string name="extra_args_both_short">ikisi</string>
     <string name="dark_theme_named">Koyu tema: %1$s</string>
     <string name="light_theme_named">Açık tema: %1$s</string>
     <string name="cache_x_mb">Önbellek: %1$s MB</string>
@@ -589,7 +585,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2 ve paketlenmiş Python çalışma ortamı.</string>
     <string name="network_scheduling_and_queue_behavior">Ağ, zamanlama ve kuyruk davranışı</string>
     <string name="quality_format_and_embedding">Kalite, biçim ve gömme</string>
-    <string name="extra_arguments_for_each_engine">Her motor için ek argümanlar</string>
     <string name="advanced_summary">YouTube, biçim sıralaması, başlıklar ve hata ayıklama</string>
     <string name="configured">Yapılandırıldı</string>
     <string name="not_set">Ayarlanmadı</string>

@@ -306,9 +306,6 @@
     <string name="use_extra_arguments">Применять доп. аргументы</string>
     <string name="off_keeps_them_saved_but_adds">Если выключено, аргументы сохраняются, но к загрузкам не добавляются.</string>
     <string name="none">Нет</string>
-    <string name="set_for_x">Задано для %1$s</string>
-    <string name="extra_arguments_x">Доп. аргументы: %1$s</string>
-    <string name="real_command_line_flags_each_engine">Настоящие флаги командной строки. Каждый движок получает набор «Оба» и свой собственный.</string>
     <string name="both">Оба</string>
     <string name="passed_to_yt_dlp_and_gallery">Передаются в yt-dlp и gallery-dl. Только флаги, которые понимают оба.</string>
     <string name="e_g_no_mtime">например, --no-mtime</string>
@@ -366,7 +363,6 @@
     <string name="active">Выбрана</string>
     <string name="unlimited">Без ограничений</string>
     <string name="done">Готово</string>
-    <string name="extra_args_both_short">оба</string>
     <string name="dark_theme_named">Тёмная тема: %1$s</string>
     <string name="light_theme_named">Светлая тема: %1$s</string>
     <string name="cache_x_mb">Кэш: %1$s МБ</string>
@@ -656,7 +652,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl, yt-dlp, Instaloader, FFmpeg, QuickJS, aria2 и встроенная среда Python.</string>
     <string name="network_scheduling_and_queue_behavior">Сеть, расписание и очередь</string>
     <string name="quality_format_and_embedding">Качество, формат и встраивание</string>
-    <string name="extra_arguments_for_each_engine">Доп. аргументы для каждого движка</string>
     <string name="advanced_summary">YouTube, порядок форматов, заголовки и отладка</string>
     <string name="configured">Настроено</string>
     <string name="not_set">Не задано</string>

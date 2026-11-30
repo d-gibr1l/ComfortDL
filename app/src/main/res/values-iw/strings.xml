@@ -282,9 +282,6 @@
     <string name="use_extra_arguments">שימוש בארגומנטים נוספים</string>
     <string name="off_keeps_them_saved_but_adds">כשכבוי הם נשארים שמורים, אבל לא מתווספים להורדות.</string>
     <string name="none">ללא</string>
-    <string name="set_for_x">מוגדר עבור %1$s</string>
-    <string name="extra_arguments_x">ארגומנטים נוספים: %1$s</string>
-    <string name="real_command_line_flags_each_engine">דגלי שורת פקודה אמיתיים. כל מנוע מקבל את ערכת שניהם ועוד את שלו.</string>
     <string name="both">שניהם</string>
     <string name="passed_to_yt_dlp_and_gallery">מועברים ל-yt-dlp ול-gallery-dl. רק דגלים ששניהם מבינים.</string>
     <string name="e_g_no_mtime">למשל: --no-mtime</string>
@@ -342,7 +339,6 @@
     <string name="active">פעיל</string>
     <string name="unlimited">ללא הגבלה</string>
     <string name="done">סיום</string>
-    <string name="extra_args_both_short">שניהם</string>
     <string name="dark_theme_named">ערכה כהה: %1$s</string>
     <string name="light_theme_named">ערכה בהירה: %1$s</string>
     <string name="cache_x_mb">מטמון: %1$s MB</string>
@@ -589,7 +585,6 @@
     <string name="gallery_dl_yt_dlp_instaloader_ffmpeg">gallery-dl‏, yt-dlp‏, Instaloader‏, FFmpeg‏, QuickJS‏, aria2 וסביבת Python המצורפת.</string>
     <string name="network_scheduling_and_queue_behavior">רשת, תזמון והתנהגות התור</string>
     <string name="quality_format_and_embedding">איכות, פורמט והטמעה</string>
-    <string name="extra_arguments_for_each_engine">ארגומנטים נוספים לכל מנוע</string>
     <string name="advanced_summary">YouTube, מיון פורמטים, כותרות וניפוי באגים</string>
     <string name="configured">מוגדר</string>
     <string name="not_set">לא מוגדר</string>
