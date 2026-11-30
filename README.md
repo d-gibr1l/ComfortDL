@@ -262,6 +262,10 @@ downloads.
     <td align="center"><img src="docs/screenshots/settings_about.png" width="200" alt="About"><br>About</td>
   </tr>
   <tr>
+    <td align="center"><img src="docs/screenshots/settings_backup.png" width="200" alt="Backup and restore settings"><br>Backup &amp; restore</td>
+    <td align="center"><img src="docs/screenshots/settings_subscriptions.png" width="200" alt="Subscriptions settings"><br>Subscriptions</td>
+  </tr>
+  <tr>
     <td align="center"><img src="docs/screenshots/items_sheet.png" width="200" alt="A download's items"><br>A download's items</td>
     <td align="center"><img src="docs/screenshots/comic_reader.png" width="200" alt="Comic reader"><br>Comic reader</td>
   </tr>
