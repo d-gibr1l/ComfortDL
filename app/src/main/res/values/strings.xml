@@ -1307,6 +1307,11 @@
     <string name="loop_videos_subtitle">A video plays again from the start when it ends.</string>
     <string name="playback_speed">Playback speed</string>
     <string name="playback_speed_subtitle">For every video.</string>
+    <string name="video_gestures">Gestures</string>
+    <string name="double_tap_to_skip">Double-tap to skip</string>
+    <string name="double_tap_to_skip_subtitle">Double-tap the left or right side of a video to go back or forward.</string>
+    <string name="hold_for_speed">Hold for speed</string>
+    <string name="hold_for_speed_subtitle">Hold the left or right side of a video to play it faster until you let go.</string>
     <string name="video_details">Video details</string>
     <string name="prop_size">Size</string>
     <string name="video_codec">Video codec</string>

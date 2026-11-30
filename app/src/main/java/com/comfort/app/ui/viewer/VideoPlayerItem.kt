@@ -87,6 +87,8 @@ fun VideoPlayerItem(
     // Comfort: the subtitle timing steps, shown in the controls card over its seek bar while the
     // timing is adjusted (MediaViewerScreen).
     timingControls: (@Composable () -> Unit)? = null,
+    /** Comfort: the sides' skip and hold (VideoSideControls), from the viewer's zoom. */
+    sideControls: VideoSideControls? = null,
 ) {
     VideoPlayerItemWithResolvedUri(
         uri = uri,
@@ -103,6 +105,7 @@ fun VideoPlayerItem(
         onTap = onTap,
         subtitleOffsetMs = subtitleOffsetMs,
         timingControls = timingControls,
+        sideControls = sideControls,
     )
 }
 
@@ -125,6 +128,7 @@ fun VideoPlayerItemWithResolvedUri(
     // Comfort: the subtitle timing steps, shown in the controls card over its seek bar while the
     // timing is adjusted (MediaViewerScreen).
     timingControls: (@Composable () -> Unit)? = null,
+    sideControls: VideoSideControls? = null,
 ) {
     val context = LocalContext.current
     val exoPlayer = remember(uri) {
@@ -246,6 +250,23 @@ fun VideoPlayerItemWithResolvedUri(
         exoPlayer.repeatMode = if (loop) androidx.media3.common.Player.REPEAT_MODE_ONE else androidx.media3.common.Player.REPEAT_MODE_OFF
     }
     LaunchedEffect(exoPlayer, speed) { exoPlayer.setPlaybackSpeed(speed) }
+    // The sides (VideoSideControls): skip back or forward within the video, and play at the hold
+    // speed while a side is held, back to the set speed on release.
+    val holdSpeed by VideoSettings.holdSpeed.collectAsState()
+    androidx.compose.runtime.DisposableEffect(exoPlayer, sideControls) {
+        sideControls?.seekBy = { ms ->
+            val duration = exoPlayer.duration.takeIf { it > 0 } ?: Long.MAX_VALUE
+            exoPlayer.seekTo((exoPlayer.currentPosition + ms).coerceIn(0L, duration))
+        }
+        sideControls?.hold = { on ->
+            exoPlayer.setPlaybackSpeed(if (on) VideoSettings.holdSpeed.value else VideoSettings.speed.value)
+            if (on && !exoPlayer.isPlaying) exoPlayer.play()
+        }
+        onDispose {
+            sideControls?.seekBy = {}
+            sideControls?.hold = {}
+        }
+    }
 
     LaunchedEffect(isCurrentPage) {
         if (!isCurrentPage) {
@@ -423,6 +444,8 @@ fun VideoPlayerItemWithResolvedUri(
                 modifier = playerModifier,
             )
         }
+
+        if (sideControls != null && isCurrentPage) SideFeedback(sideControls, holdSpeed)
 
         // Center Play/Pause button
         AnimatedVisibility(

@@ -1291,6 +1291,11 @@
     <string name="loop_videos_subtitle">Une vidéo recommence au début quand elle se termine.</string>
     <string name="playback_speed">Vitesse de lecture</string>
     <string name="playback_speed_subtitle">Pour toutes les vidéos.</string>
+    <string name="video_gestures">Gestes</string>
+    <string name="double_tap_to_skip">Toucher deux fois pour sauter</string>
+    <string name="double_tap_to_skip_subtitle">Touchez deux fois le côté gauche ou droit d\'une vidéo pour reculer ou avancer.</string>
+    <string name="hold_for_speed">Maintenir pour accélérer</string>
+    <string name="hold_for_speed_subtitle">Maintenez le côté gauche ou droit d\'une vidéo pour la lire plus vite jusqu\'à ce que vous relâchiez.</string>
     <string name="video_details">Détails de la vidéo</string>
     <string name="prop_size">Taille</string>
     <string name="video_codec">Codec vidéo</string>

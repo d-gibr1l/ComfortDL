@@ -1257,6 +1257,11 @@
     <string name="loop_videos_subtitle">Ein Video beginnt am Ende wieder von vorn.</string>
     <string name="playback_speed">Wiedergabegeschwindigkeit</string>
     <string name="playback_speed_subtitle">Für alle Videos.</string>
+    <string name="video_gestures">Gesten</string>
+    <string name="double_tap_to_skip">Doppeltippen zum Springen</string>
+    <string name="double_tap_to_skip_subtitle">Tippe zweimal auf die linke oder rechte Seite eines Videos, um zurück- oder vorzuspringen.</string>
+    <string name="hold_for_speed">Halten für Tempo</string>
+    <string name="hold_for_speed_subtitle">Halte die linke oder rechte Seite eines Videos gedrückt, um es schneller abzuspielen, bis du loslässt.</string>
     <string name="video_details">Videodetails</string>
     <string name="prop_size">Größe</string>
     <string name="video_codec">Videocodec</string>

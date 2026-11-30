@@ -574,8 +574,10 @@ fun MediaViewerScreen(
                 val parentHeight = constraints.maxHeight.toFloat()
                 if (item.isVideo) {
                     Box(modifier = Modifier.fillMaxSize()) {
+                        val sideControls = remember(resolvedUri) { VideoSideControls() }
                         VideoPlayerItem(
                             uri = resolvedUri,
+                            sideControls = sideControls,
                             isCurrentPage = page == pagerState.currentPage,
                             showControls = showUi,
                             muted = videosMuted,
@@ -610,6 +612,7 @@ fun MediaViewerScreen(
                                             showControlsByTap()
                                         }
                                     },
+                                    side = sideControls,
                                 ),
                             videoModifier = Modifier.graphicsLayer {
                                 scaleX = scale.floatValue

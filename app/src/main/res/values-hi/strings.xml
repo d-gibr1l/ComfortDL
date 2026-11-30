@@ -1257,6 +1257,11 @@
     <string name="loop_videos_subtitle">खत्म होने पर वीडियो शुरू से फिर चलता है।</string>
     <string name="playback_speed">चलाने की गति</string>
     <string name="playback_speed_subtitle">सभी वीडियो के लिए।</string>
+    <string name="video_gestures">जेस्चर</string>
+    <string name="double_tap_to_skip">स्किप करने के लिए दो बार टैप करें</string>
+    <string name="double_tap_to_skip_subtitle">पीछे या आगे जाने के लिए वीडियो के बाएँ या दाएँ हिस्से पर दो बार टैप करें।</string>
+    <string name="hold_for_speed">तेज़ी के लिए दबाकर रखें</string>
+    <string name="hold_for_speed_subtitle">वीडियो के बाएँ या दाएँ हिस्से को दबाकर रखें, छोड़ने तक वह तेज़ चलेगा।</string>
     <string name="video_details">वीडियो विवरण</string>
     <string name="prop_size">आकार</string>
     <string name="video_codec">वीडियो कोडेक</string>

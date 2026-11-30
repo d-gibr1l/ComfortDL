@@ -1325,6 +1325,11 @@
     <string name="loop_videos_subtitle">Видео начинается сначала, когда заканчивается.</string>
     <string name="playback_speed">Скорость воспроизведения</string>
     <string name="playback_speed_subtitle">Для всех видео.</string>
+    <string name="video_gestures">Жесты</string>
+    <string name="double_tap_to_skip">Двойное касание для перемотки</string>
+    <string name="double_tap_to_skip_subtitle">Дважды коснитесь левой или правой стороны видео, чтобы перемотать назад или вперёд.</string>
+    <string name="hold_for_speed">Удерживайте для ускорения</string>
+    <string name="hold_for_speed_subtitle">Удерживайте левую или правую сторону видео, чтобы оно шло быстрее, пока не отпустите.</string>
     <string name="video_details">Сведения о видео</string>
     <string name="prop_size">Размер</string>
     <string name="video_codec">Видеокодек</string>

@@ -1291,6 +1291,11 @@
     <string name="loop_videos_subtitle">Un vídeo vuelve a empezar cuando termina.</string>
     <string name="playback_speed">Velocidad de reproducción</string>
     <string name="playback_speed_subtitle">Para todos los vídeos.</string>
+    <string name="video_gestures">Gestos</string>
+    <string name="double_tap_to_skip">Doble toque para saltar</string>
+    <string name="double_tap_to_skip_subtitle">Toca dos veces el lado izquierdo o derecho de un vídeo para retroceder o avanzar.</string>
+    <string name="hold_for_speed">Mantén para acelerar</string>
+    <string name="hold_for_speed_subtitle">Mantén pulsado el lado izquierdo o derecho de un vídeo para reproducirlo más rápido hasta que lo sueltes.</string>
     <string name="video_details">Detalles del vídeo</string>
     <string name="prop_size">Tamaño</string>
     <string name="video_codec">Códec de vídeo</string>

@@ -1223,6 +1223,11 @@
     <string name="loop_videos_subtitle">视频播完后从头再播。</string>
     <string name="playback_speed">播放速度</string>
     <string name="playback_speed_subtitle">适用于所有视频。</string>
+    <string name="video_gestures">手势</string>
+    <string name="double_tap_to_skip">双击跳转</string>
+    <string name="double_tap_to_skip_subtitle">双击视频左侧或右侧以后退或前进。</string>
+    <string name="hold_for_speed">长按加速</string>
+    <string name="hold_for_speed_subtitle">长按视频左侧或右侧，松开前以更快速度播放。</string>
     <string name="video_details">视频详情</string>
     <string name="prop_size">大小</string>
     <string name="video_codec">视频编码</string>

@@ -1,0 +1,119 @@
+package com.comfort.app.ui.viewer
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.FastForward
+import androidx.compose.material.icons.rounded.FastRewind
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.comfort.app.R
+
+/** The video player's side gestures (the viewer's zoom detects them: [Modifier.viewerZoom]):
+ * double-tap the left or right third to skip back or forward (VideoSettings.skipSeconds), hold
+ * it to play faster while held (VideoSettings.holdSpeed). The player on the page fills in
+ * [seekBy] and [hold]; the page draws [SideFeedback] from [skipped] and [holding]. */
+@Stable
+class VideoSideControls {
+    var seekBy: (Long) -> Unit = {}
+    var hold: (Boolean) -> Unit = {}
+
+    /** The last skip: which side (-1 back, 1 forward), how many seconds in a row, and a counter
+     * that changes with each so the bubble restarts its fade. */
+    var skipped by mutableStateOf<Triple<Int, Int, Int>?>(null)
+    var holding by mutableStateOf(false)
+
+    fun skip(side: Int, seconds: Int) {
+        val last = skipped
+        val total = if (last != null && last.first == side) last.second + seconds else seconds
+        skipped = Triple(side, total, (last?.third ?: 0) + 1)
+        seekBy(side * seconds * 1000L)
+    }
+}
+
+/** The skip bubble on the side that was tapped, and the "2×" pill while a side is held. */
+@Composable
+internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float) {
+    val skipped = controls.skipped
+    LaunchedEffect(skipped?.third) {
+        if (skipped != null) {
+            kotlinx.coroutines.delay(700)
+            controls.skipped = null
+        }
+    }
+    for (side in listOf(-1, 1)) {
+        AnimatedVisibility(
+            visible = skipped?.first == side,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(if (side < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                .fillMaxWidth(0.33f)
+                .fillMaxHeight(),
+        ) {
+            Box(
+                Modifier.fillMaxWidth().fillMaxHeight().background(Color.White.copy(alpha = 0.08f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        if (side < 0) Icons.Rounded.FastRewind else Icons.Rounded.FastForward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp),
+                    )
+                    // What was last shown stays while it fades out.
+                    val seconds = skipped?.takeIf { it.first == side }?.second ?: 0
+                    Text(
+                        stringResource(R.string.x_seconds_short, seconds),
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+        }
+    }
+    AnimatedVisibility(
+        visible = controls.holding,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp),
+    ) {
+        Row(
+            Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text("${formatHoldSpeed(holdSpeed)}×", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+internal fun formatHoldSpeed(v: Float): String =
+    if (v == v.toInt().toFloat()) v.toInt().toString() else "%.2f".format(v).trimEnd('0').trimEnd('.')

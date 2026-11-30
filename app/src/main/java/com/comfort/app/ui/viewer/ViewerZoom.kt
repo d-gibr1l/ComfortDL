@@ -48,11 +48,41 @@ internal fun Modifier.viewerZoom(
     onScaleChange: (Float) -> Unit,
     onZoomIn: () -> Unit,
     onTap: () -> Unit,
+    // A video page's sides (VideoSideControls): a double-tap or a hold on the left or right third
+    // goes there instead of zooming, while not zoomed in. Null on a photo.
+    side: VideoSideControls? = null,
 ): Modifier = this
-    .pointerInput(Unit) {
+    .pointerInput(side) {
+        // -1 left third, 1 right third, 0 the middle.
+        fun sideOf(x: Float) = when {
+            x < size.width / 3f -> -1
+            x > size.width * 2f / 3f -> 1
+            else -> 0
+        }
+        var held = false
         detectTapGestures(
             onTap = { onTap() },
+            onPress = {
+                tryAwaitRelease()
+                if (held) {
+                    held = false
+                    side?.holding = false
+                    side?.hold?.invoke(false)
+                }
+            },
+            onLongPress = if (side == null) null else { position ->
+                if (scale.floatValue <= 1f && sideOf(position.x) != 0) {
+                    held = true
+                    side.holding = true
+                    side.hold(true)
+                }
+            },
             onDoubleTap = { centroid ->
+                val tapped = sideOf(centroid.x)
+                if (side != null && tapped != 0 && scale.floatValue <= 1f) {
+                    side.skip(tapped, VideoSettings.skipSeconds.value)
+                    return@detectTapGestures
+                }
                 animJob.value?.cancel()
                 animJob.value = scope.launch {
                     val composableW = size.width.toFloat()

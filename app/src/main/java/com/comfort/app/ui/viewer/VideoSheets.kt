@@ -37,6 +37,13 @@ object VideoSettings {
     val loop: StateFlow<Boolean> = _loop.asStateFlow()
     private val _speed = MutableStateFlow(1f)
     val speed: StateFlow<Float> = _speed.asStateFlow()
+    // Double-tap a side to skip this many seconds; hold a side to play this fast.
+    private val _skipSeconds = MutableStateFlow(5)
+    val skipSeconds: StateFlow<Int> = _skipSeconds.asStateFlow()
+    private val _holdSpeed = MutableStateFlow(2f)
+    val holdSpeed: StateFlow<Float> = _holdSpeed.asStateFlow()
+    val SKIP_CHOICES = listOf(5, 10, 15, 30)
+    val HOLD_CHOICES = listOf(1.5f, 2f, 3f)
     @Volatile private var loaded = false
 
     fun init(context: Context) {
@@ -44,12 +51,24 @@ object VideoSettings {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _loop.value = p.getBoolean("loop", false)
         _speed.value = p.getFloat("speed", 1f).coerceIn(0.25f, 2f)
+        _skipSeconds.value = p.getInt("skip_seconds", 5).takeIf { it in SKIP_CHOICES } ?: 5
+        _holdSpeed.value = p.getFloat("hold_speed", 2f).takeIf { it in HOLD_CHOICES } ?: 2f
         loaded = true
     }
 
     fun setLoop(context: Context, on: Boolean) {
         _loop.value = on
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("loop", on).apply()
+    }
+
+    fun setSkipSeconds(context: Context, value: Int) {
+        _skipSeconds.value = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt("skip_seconds", value).apply()
+    }
+
+    fun setHoldSpeed(context: Context, value: Float) {
+        _holdSpeed.value = value
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putFloat("hold_speed", value).apply()
     }
 
     fun setSpeed(context: Context, value: Float) {
@@ -187,6 +206,45 @@ internal fun VideoSettingsSheet(soundOn: Boolean, onSoundChange: (Boolean) -> Un
                 valueRange = 0.25f..2f,
                 steps = 6,
             )
+            Group(stringResource(R.string.video_gestures))
+            val skipSeconds by VideoSettings.skipSeconds.collectAsState()
+            val holdSpeed by VideoSettings.holdSpeed.collectAsState()
+            ChoiceRow(
+                stringResource(R.string.double_tap_to_skip),
+                stringResource(R.string.double_tap_to_skip_subtitle),
+                VideoSettings.SKIP_CHOICES.map { it to stringResource(R.string.x_seconds_short, it) },
+                skipSeconds,
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                VideoSettings.setSkipSeconds(context, it)
+            }
+            ChoiceRow(
+                stringResource(R.string.hold_for_speed),
+                stringResource(R.string.hold_for_speed_subtitle),
+                VideoSettings.HOLD_CHOICES.map { it to "${formatHoldSpeed(it)}×" },
+                holdSpeed,
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                VideoSettings.setHoldSpeed(context, it)
+            }
+        }
+    }
+}
+
+/** A setting with a few values: its name and what it does, then a chip per value. */
+@Composable
+private fun <T> ChoiceRow(title: String, subtitle: String, choices: List<Pair<T, String>>, selected: T, onPick: (T) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium.copy(fontFamily = HeaderFontFamily))
+        Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            choices.forEach { (value, label) ->
+                androidx.compose.material3.FilterChip(
+                    selected = value == selected,
+                    onClick = { if (value != selected) onPick(value) },
+                    label = { Text(label) },
+                )
+            }
         }
     }
 }

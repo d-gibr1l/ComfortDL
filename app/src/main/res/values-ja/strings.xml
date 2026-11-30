@@ -1223,6 +1223,11 @@
     <string name="loop_videos_subtitle">動画が終わると最初から再生します。</string>
     <string name="playback_speed">再生速度</string>
     <string name="playback_speed_subtitle">すべての動画に適用します。</string>
+    <string name="video_gestures">ジェスチャー</string>
+    <string name="double_tap_to_skip">ダブルタップでスキップ</string>
+    <string name="double_tap_to_skip_subtitle">動画の左右をダブルタップして戻る・進む。</string>
+    <string name="hold_for_speed">長押しで倍速</string>
+    <string name="hold_for_speed_subtitle">動画の左右を長押しすると、離すまで速く再生します。</string>
     <string name="video_details">動画の詳細</string>
     <string name="prop_size">サイズ</string>
     <string name="video_codec">動画コーデック</string>

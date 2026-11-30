@@ -1291,6 +1291,11 @@
     <string name="loop_videos_subtitle">סרטון מתחיל מחדש כשהוא נגמר.</string>
     <string name="playback_speed">מהירות הפעלה</string>
     <string name="playback_speed_subtitle">לכל הסרטונים.</string>
+    <string name="video_gestures">מחוות</string>
+    <string name="double_tap_to_skip">הקשה כפולה לדילוג</string>
+    <string name="double_tap_to_skip_subtitle">הקש פעמיים בצד שמאל או ימין של סרטון כדי לחזור או להתקדם.</string>
+    <string name="hold_for_speed">החזקה להאצה</string>
+    <string name="hold_for_speed_subtitle">החזק את הצד השמאלי או הימני של סרטון כדי להפעיל אותו מהר יותר עד שתשחרר.</string>
     <string name="video_details">פרטי הסרטון</string>
     <string name="prop_size">גודל</string>
     <string name="video_codec">קודק וידאו</string>

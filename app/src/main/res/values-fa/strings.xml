@@ -1257,6 +1257,11 @@
     <string name="loop_videos_subtitle">ویدیو وقتی تمام شد از اول پخش می‌شود.</string>
     <string name="playback_speed">سرعت پخش</string>
     <string name="playback_speed_subtitle">برای همهٔ ویدیوها.</string>
+    <string name="video_gestures">اشاره‌ها</string>
+    <string name="double_tap_to_skip">دو بار ضربه برای پرش</string>
+    <string name="double_tap_to_skip_subtitle">برای عقب یا جلو رفتن، دو بار روی سمت چپ یا راست ویدیو ضربه بزنید.</string>
+    <string name="hold_for_speed">نگه دارید برای سرعت</string>
+    <string name="hold_for_speed_subtitle">سمت چپ یا راست ویدیو را نگه دارید تا تا رها کردن سریع‌تر پخش شود.</string>
     <string name="video_details">جزئیات ویدیو</string>
     <string name="prop_size">اندازه</string>
     <string name="video_codec">کدک ویدیو</string>

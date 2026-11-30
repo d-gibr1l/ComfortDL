@@ -1223,6 +1223,11 @@
     <string name="loop_videos_subtitle">Video phát lại từ đầu khi kết thúc.</string>
     <string name="playback_speed">Tốc độ phát</string>
     <string name="playback_speed_subtitle">Cho mọi video.</string>
+    <string name="video_gestures">Cử chỉ</string>
+    <string name="double_tap_to_skip">Nhấn đúp để tua</string>
+    <string name="double_tap_to_skip_subtitle">Nhấn đúp vào bên trái hoặc phải của video để tua lùi hoặc tới.</string>
+    <string name="hold_for_speed">Giữ để tăng tốc</string>
+    <string name="hold_for_speed_subtitle">Giữ bên trái hoặc phải của video để phát nhanh hơn cho đến khi thả tay.</string>
     <string name="video_details">Chi tiết video</string>
     <string name="prop_size">Kích thước</string>
     <string name="video_codec">Codec video</string>
