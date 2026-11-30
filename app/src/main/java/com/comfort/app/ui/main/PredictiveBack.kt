@@ -277,12 +277,29 @@ class BackRevealState internal constructor(
     }
 }
 
+/** Every back state on screen, so the window's root can go dark behind a shrunk page
+ * ([backdropShowing]): the pages don't reach under the navigation bar, where the root's own
+ * light background showed as a strip. */
+object BackBackdrop {
+    internal val states = androidx.compose.runtime.mutableStateListOf<BackRevealState>()
+
+    /** How dark the page behind a back swipe is while it's shrunk, 0 when none is (read in a
+     * draw phase, it redraws as that changes): the root around it is darkened as much, so it's the
+     * page's colour. */
+    val dim: Float
+        get() = states.firstOrNull { it.behindScale.value < 1f }?.behindDim?.value ?: 0f
+}
+
 @Composable
 fun rememberBackRevealState(enabled: Boolean, onBack: () -> Unit): BackRevealState {
     val scope = rememberCoroutineScope()
     val currentOnBack = rememberUpdatedState(onBack)
     val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val state = remember { BackRevealState(scope, currentOnBack) }.also { it.dir = if (rtl) -1f else 1f }
+    androidx.compose.runtime.DisposableEffect(state) {
+        BackBackdrop.states += state
+        onDispose { BackBackdrop.states -= state }
+    }
     PredictiveBackHandler(enabled = enabled) { gestureProgress ->
         try {
             gestureProgress.collect { backEvent -> state.track(backEvent.progress) }
@@ -338,9 +355,9 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
     if (!active) {
         this
     } else {
-        // Dark around the page while it's shrunk (Android's own cross-screen back): what showed
-        // there was the window's background, a white strip over the status bar in a light theme.
-        this.drawBehind { if (state.behindScale.value < 1f) drawRect(Color.Black) }.graphicsLayer {
+        // Around the page while it's shrunk is the window's root, darkened to match the page
+        // (BackBackdrop).
+        this.graphicsLayer {
             translationX = state.behindX.value * size.width * state.dir
             alpha = state.behindAlpha.value
             scaleX = state.behindScale.value

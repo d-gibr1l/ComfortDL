@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -281,6 +282,13 @@ class MainActivity : ComponentActivity() {
       CompositionLocalProvider(LocalThemeState provides themeState) {
         GalleryDLTheme(themeMode = themeMode, lightTheme = lightTheme, darkTheme = darkTheme, pureBlack = pureBlack) {
           Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            // Around a page shrunk by a back swipe, down to the navigation bar (which the pages
+            // don't reach): the window's background, darkened as the page behind is (BackBackdrop),
+            // so it's that page's colour.
+            androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().drawBehind {
+              val dim = com.comfort.app.ui.main.BackBackdrop.dim
+              if (dim > 0f) drawRect(androidx.compose.ui.graphics.Color.Black.copy(alpha = dim))
+            })
             // The window's own background (the theme's default colour) was painted first on every
             // frame, all of it under this Surface, which covers the whole window. Dropped once the
             // content is up: one full-screen fill less per frame on every screen.
