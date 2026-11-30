@@ -24,15 +24,11 @@ straight from them with Obtainium. Which one (sizes as of v1.5.0):
 | `universal` | Any phone, if you're not sure | 59 MB |
 | `x86_64` | Emulators and Chromebooks | 25 MB |
 
-Unpacked size: on first launch Comfort unpacks about **80 MB** more into its own storage (offline,
-nothing is downloaded), so it takes about 110 MB once installed with the arm64-v8a APK.
-
 **Everything is in the APK.** Nothing has to be downloaded before the first download: the APK
 carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
 In the 29 MB arm64-v8a APK that's about 14 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
 for the three engines and Comfort's scripts, and 2 MB for aria2c and QuickJS; the rest is the app.
-On first launch Comfort unpacks them into its own storage (offline, no download), where they take
-about 80 MB on top of the APK. The only things it downloads later are newer versions of the engines
+On first launch Comfort unpacks them into its own storage (offline, no download). The only things it downloads later are newer versions of the engines
 when they're released, and aria2's libraries (about 9 MB) if you turn on multi-connection
 downloads.
 
