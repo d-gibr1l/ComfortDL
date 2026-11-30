@@ -540,10 +540,59 @@ object MediaStoreHelper {
             val values = ContentValues().apply {
                 put(MediaStore.MediaColumns.DISPLAY_NAME, destFile.name)
                 put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                // Music apps on Android 7-9 list only rows marked as music.
+                if (mimeType.startsWith("audio/")) put(MediaStore.Audio.AudioColumns.IS_MUSIC, 1)
                 @Suppress("DEPRECATION")
                 put(MediaStore.MediaColumns.DATA, destFile.absolutePath)
             }
-            context.contentResolver.insert(collection, values)
+            // The row first, so a slow scan never makes a saved file look like a failed save; then
+            // the media scanner reads the file itself. A row with only its path had no title,
+            // artist, album or length (checked on Android 9: "<unknown>", duration NULL, and not
+            // marked as music), so music players showed bare file names or didn't list the songs.
+            // From Vmratef's fork (078c8ec9).
+            val inserted = runCatching { context.contentResolver.insert(collection, values) }.getOrNull()
+            scanLegacyFiles(context, listOf(destFile), waitMs = 5_000)
+            inserted
+        }
+    }
+
+    /** Android 7-9: has the media scanner read [files] (their tags, length, size), as it does
+     * for files it finds itself. Waits up to [waitMs] for the scan when given. */
+    private fun scanLegacyFiles(context: Context, files: List<File>, waitMs: Long = 0) {
+        if (files.isEmpty()) return
+        val done = java.util.concurrent.CountDownLatch(files.size)
+        runCatching {
+            android.media.MediaScannerConnection.scanFile(
+                context.applicationContext,
+                files.map { it.absolutePath }.toTypedArray(),
+                null,
+            ) { _, _ -> done.countDown() }
+        }.onFailure { return }
+        if (waitMs > 0) runCatching { done.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
+    }
+
+    /** Once, on Android 7-9: everything already saved to Music/Comfort and Download/Comfort,
+     * through the media scanner (see the save above): songs saved before had no tags or length in
+     * MediaStore and weren't marked as music. */
+    fun rescanLegacySavedFiles(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) return
+        @Suppress("DEPRECATION")
+        val roots = listOf(
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_MUSIC), "Comfort"),
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Comfort"),
+        )
+        val files = roots.filter { it.isDirectory }.flatMap { root -> root.walkTopDown().filter { it.isFile }.toList() }
+        files.chunked(200).forEach { scanLegacyFiles(context, it, waitMs = 60_000) }
+        // The scanner fills in tags and length but leaves an existing row's IS_MUSIC empty
+        // (checked on Android 9), and music apps list only IS_MUSIC != 0.
+        val marked = ContentValues().apply { put(MediaStore.Audio.AudioColumns.IS_MUSIC, 1) }
+        runCatching {
+            @Suppress("DEPRECATION")
+            context.contentResolver.update(
+                MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, marked,
+                "${MediaStore.MediaColumns.DATA} LIKE ? AND (${MediaStore.Audio.AudioColumns.IS_MUSIC} IS NULL OR ${MediaStore.Audio.AudioColumns.IS_MUSIC} = 0)",
+                arrayOf("%/Comfort/%"),
+            )
         }
     }
 

@@ -51,6 +51,13 @@ class ComfortApp : Application() {
                 runCatching { com.comfort.app.data.AppDatabase.getDatabase(this@ComfortApp).downloadDao().pointThumbnailsAtFirstItem() }
                     .onSuccess { prefs.edit().putBoolean("thumbnails_first_item", true).apply() }
             }
+            // Once, Android 7-9: songs and files saved before the scanner indexed them (see
+            // MediaStoreHelper.rescanLegacySavedFiles). Later, so it doesn't slow the first screens.
+            if (!prefs.getBoolean("legacy_media_rescanned", false)) {
+                kotlinx.coroutines.delay(5_000)
+                runCatching { MediaStoreHelper.rescanLegacySavedFiles(this@ComfortApp) }
+                    .onSuccess { prefs.edit().putBoolean("legacy_media_rescanned", true).apply() }
+            }
         }
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             VideoSiteRouter.loadSiteRules(this@ComfortApp)
