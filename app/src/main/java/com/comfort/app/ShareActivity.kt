@@ -241,12 +241,19 @@ class ShareActivity : ComponentActivity() {
     }
 
     /** Closes once [router]'s enqueues are in, so their "started" Toast is posted while this screen
-     * is still up (see LinkRouterViewModel.awaitEnqueues) — a few milliseconds, a DB insert; never
-     * more than 3 s, in case one hangs. */
+     * is still up (see LinkRouterViewModel.awaitEnqueues): a DB insert, about 40 ms on the phone.
+     *
+     * Never more than [ENQUEUE_WAIT_MS], and the dim goes at once ([stepAside]): a Reddit share
+     * link is looked up online before it's queued (the duplicate check), and this used to wait up
+     * to 3 s for it, a dimmed screen over the app it was shared from with nothing on it and taking
+     * no taps (reported; 4.9 s measured on the emulator). An enqueue that slow posts its Toast after
+     * this screen has closed: one Toast from the background is allowed, it's a run of them that
+     * Android drops. */
     private fun finishAfterEnqueues(router: LinkRouterViewModel) {
         val share = sharedUrls
+        stepAside()
         lifecycleScope.launch {
-            kotlinx.coroutines.withTimeoutOrNull(3_000) { router.awaitEnqueues() }
+            kotlinx.coroutines.withTimeoutOrNull(ENQUEUE_WAIT_MS) { router.awaitEnqueues() }
             // Not if another share came in meanwhile (onNewIntent): that one's screen is up now.
             if (sharedUrls === share) finish()
         }
@@ -282,6 +289,26 @@ class ShareActivity : ComponentActivity() {
             return
         }
         sharedUrls = urls
+        stepBack()
+    }
+
+    /** No dim and nothing drawn while it closes: the screen still counts as on screen for the Toast.
+     * (Taps can't reach the app below until it has closed: Android puts an input sink over an
+     * activity whatever its window does, seen in the input log.) */
+    private fun stepAside() {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.attributes = window.attributes.apply { alpha = 0f }
+    }
+
+    /** A new share arrived while stepped aside: the window as it was ([onCreate]). */
+    private fun stepBack() {
+        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+        window.setDimAmount(0.4f)
+        window.attributes = window.attributes.apply { alpha = 1f }
+    }
+
+    private companion object {
+        const val ENQUEUE_WAIT_MS = 500L
     }
 }
 
