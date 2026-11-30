@@ -6,33 +6,21 @@
 
 <p align="center"><b>Free, open-source video, gallery and music downloader for Android</b></p>
 
-**ComfortDL** is a free and open-source video, photo gallery and music downloader for Android 7.0 and
-above (the app is called **Comfort** on your phone), built on top of [gallery-dl](https://github.com/mikf/gallery-dl),
-[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Instaloader](https://github.com/instaloader/instaloader),
-with added Spotify link support. Paste a link, or share one in from any app, and download the
-video, gallery, or song behind it with real quality, format, and trim control.
+<p align="center">
+  <a href="https://github.com/d-gibr1l/ComfortDL/releases/latest"><img src="https://img.shields.io/github/v/release/d-gibr1l/ComfortDL?style=flat-square&color=2f6bff&label=release" alt="Latest release"></a>
+  <a href="https://github.com/d-gibr1l/ComfortDL/releases"><img src="https://img.shields.io/github/downloads/d-gibr1l/ComfortDL/total?style=flat-square&color=2f6bff" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&logo=android&logoColor=white" alt="Android 7.0+">
+  <img src="https://img.shields.io/badge/Material%203-Expressive-6f4ff2?style=flat-square&logo=materialdesign&logoColor=white" alt="Material 3 Expressive">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/d-gibr1l/ComfortDL?style=flat-square&color=2f6bff" alt="License: GPL-3.0"></a>
+</p>
 
-Package: `com.comfort.app` · minSdk 24 · targetSdk 36 · Jetpack Compose (Material 3 Expressive)
-
-Download the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/latest), or get updates
-straight from them with Obtainium. Which one (sizes as of v1.5.0):
-
-| APK | For | Size |
-| :--- | :--- | ---: |
-| `arm64-v8a` | Almost every phone from the last ten years | 29 MB |
-| `armeabi-v7a` | Older 32-bit phones | 24 MB |
-| `universal` | Any phone, if you're not sure | 59 MB |
-| `x86_64` | Emulators and Chromebooks | 25 MB |
-
-**Everything is in the APK.** Nothing has to be downloaded before the first download: the APK
-carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
-In the 29 MB arm64-v8a APK that's about 14 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
-for the three engines and Comfort's scripts, and 2 MB for aria2c and QuickJS; the rest is the app.
-On first launch Comfort unpacks them into its own storage (offline, no download). The only things it downloads later are newer versions of the engines
-when they're released, and aria2's libraries (about 9 MB) if you turn on multi-connection
-downloads.
-
-<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL"><img src="docs/badge_obtainium.png" alt="Get it on Obtainium" width="161"></a>
+<p align="center">
+  <a href="https://github.com/d-gibr1l/ComfortDL/releases/latest"><b>Download</b></a> ·
+  <a href="https://d-gibr1l.github.io/ComfortDL/"><b>Website</b></a> ·
+  <a href="#features"><b>Features</b></a> ·
+  <a href="#screenshots"><b>Screenshots</b></a> ·
+  <a href="#building"><b>Build it</b></a>
+</p>
 
 <p align="center">
   <img src="docs/screenshots/home.png" width="200" alt="Home">&nbsp;
@@ -40,6 +28,32 @@ downloads.
   <img src="docs/screenshots/preview_song.png" width="200" alt="Song preview sheet">&nbsp;
   <img src="docs/screenshots/queue.png" width="200" alt="Download queue">
 </p>
+
+**ComfortDL** is a free and open-source video, photo gallery and music downloader for Android 7.0 and
+above (the app is called **Comfort** on your phone), built on top of [gallery-dl](https://github.com/mikf/gallery-dl),
+[yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Instaloader](https://github.com/instaloader/instaloader),
+with added Spotify link support. Paste a link, or share one in from any app, and download the
+video, gallery, or song behind it with real quality, format, and trim control.
+
+<table>
+  <tr>
+    <td width="33%" valign="top">
+      <h3>🎬 Videos</h3>
+      YouTube and thousands of other sites. Anything from 4K to audio only, with the size shown
+      first; trim a part, add subtitles, pick a dubbed track, skip sponsors.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🖼️ Galleries</h3>
+      Instagram posts, reels and carousels, X, Reddit, Pixiv and many more. Pick just the pictures
+      you want, and they land in your gallery.
+    </td>
+    <td width="33%" valign="top">
+      <h3>🎵 Music</h3>
+      Spotify (no login), YouTube Music and SoundCloud, as MP3, M4A, Opus or FLAC, with the right
+      title, artist, cover and synced lyrics.
+    </td>
+  </tr>
+</table>
 
 ## Simple to use
 
@@ -66,9 +80,36 @@ engines up to date by itself, and carries on with your downloads even after you 
   </tr>
 </table>
 
+## Download
+
+Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/latest), or let Obtainium install it and keep it updated:
+
+<a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL"><img src="docs/badge_obtainium.png" alt="Get it on Obtainium" width="161"></a>
+
+| APK | For | Size |
+| :--- | :--- | ---: |
+| `arm64-v8a` | Almost every phone from the last ten years | 29 MB |
+| `armeabi-v7a` | Older 32-bit phones | 24 MB |
+| `universal` | Any phone, if you're not sure | 59 MB |
+| `x86_64` | Emulators and Chromebooks | 25 MB |
+
+> [!TIP]
+> Not sure which one? Almost every phone from the last ten years wants **arm64-v8a**. If it won't
+> install, take **universal**.
+
+**Everything is in the APK.** Nothing has to be downloaded before the first download: the APK
+carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
+In the 29 MB arm64-v8a APK that's about 14 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
+for the three engines and Comfort's scripts, and 2 MB for aria2c and QuickJS; the rest is the app.
+On first launch Comfort unpacks them into its own storage (offline, no download). The only things it downloads later are newer versions of the engines
+when they're released, and aria2's libraries (about 9 MB) if you turn on multi-connection
+downloads.
+
 ## Features
 
-📥 **Downloading**
+<details open>
+<summary><b>📥 Downloading</b></summary>
+
 - Paste a link on Home, or share one in from any app. **Configure** opens the preview sheet,
   **Instant** starts downloading right away, and the Sharing mode setting picks one for you or
   asks each time
@@ -102,7 +143,11 @@ engines up to date by itself, and carries on with your downloads even after you 
   default, on a Stable or Bleeding Edge channel per engine (Settings › Updates and engines) — no need
   to wait for a new app release to pick up a site-extractor fix
 
-🎵 **Music**
+</details>
+
+<details>
+<summary><b>🎵 Music</b></summary>
+
 - Spotify track/album/playlist links — no API key or login needed. Scrapes Spotify's own public
   embed pages for real title/artist/album/cover art, matches the track on YouTube, and tags the
   downloaded audio with Spotify's metadata instead of whatever the matched video reports
@@ -123,7 +168,11 @@ engines up to date by itself, and carries on with your downloads even after you 
 - Save songs as MP3, M4A, Opus or FLAC (or the site's original audio), with an option to level
   every song to the same loudness
 
-▶️ **Viewing and playing**
+</details>
+
+<details>
+<summary><b>▶️ Viewing and playing</b></summary>
+
 - A built-in viewer for pictures and videos: swipe through the Library, see a photo's details,
   share, or open in another app
 - A full music player, with Auxio's playback engine and look: a queue, shuffle, Now Playing with
@@ -136,7 +185,11 @@ engines up to date by itself, and carries on with your downloads even after you 
   or delete any one of them
 - Or open videos and music in your phone's own players instead
 
-🎛️ **Per-download options** (the preview sheet)
+</details>
+
+<details>
+<summary><b>🎛️ Per-download options (the preview sheet)</b></summary>
+
 - Video quality: Best / 4K / 1440p / 1080p / 720p / 480p / Audio-only, showing the size of the
   quality you pick before you download
 - Clip/section trimming — multi-segment, Set Start/Set End against the real video position
@@ -150,7 +203,11 @@ engines up to date by itself, and carries on with your downloads even after you 
   with a switch to turn them all off — saved command templates, and one filename format for every
   engine
 
-🛡️ **Sites & reliability**
+</details>
+
+<details>
+<summary><b>🛡️ Sites & reliability</b></summary>
+
 - Cookie import via an in-app login browser — logs in normally, then converts the session to a
   real Netscape `cookies.txt` automatically — with per-site management
 - Bot-detection bypass (`curl_cffi` browser impersonation) for TikTok, Reddit share links, and
@@ -162,7 +219,11 @@ engines up to date by itself, and carries on with your downloads even after you 
 - Readable errors — each engine's own error for a failed download, and a blocked request's raw
   HTML/CSS blob never reaches the UI as-is
 
-🎨 **App**
+</details>
+
+<details>
+<summary><b>🎨 App</b></summary>
+
 - Library with search, filters, favorites, duplicates, and a grid/list view toggle; swipe a card
   to remove it
 - Settings › Library & folders: whether Delete removes a download from your phone or only from the
@@ -177,6 +238,8 @@ engines up to date by itself, and carries on with your downloads even after you 
 - 16 languages — English, Spanish, Portuguese (Brazil), German, French, Italian, Russian, Turkish,
   Indonesian, Vietnamese, Hindi, Japanese, Chinese (Simplified), and right-to-left Arabic, Hebrew and
   Persian — picked in Settings › Look & feel › Language
+
+</details>
 
 ## Screenshots
 
@@ -219,6 +282,8 @@ Room + WorkManager persist the download queue across process death; the UI is 10
 with Material 3 Expressive components.
 
 ## Building
+
+Package: `com.comfort.app` · minSdk 24 · targetSdk 36 · Jetpack Compose (Material 3 Expressive)
 
 ```bash
 git clone https://github.com/d-gibr1l/ComfortDL.git
