@@ -24,6 +24,10 @@ How it's used: share a link to Comfort (from X, Instagram, Reddit, YouTube, Spot
 - [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL): install and get updates straight from the releases.
 - Not on Google Play or F-Droid.
 
+## What's in the APK
+
+Everything is in the APK; nothing has to be downloaded before the first download. It carries its own Python 3.14 runtime and libraries (about 14 MB of the 29 MB arm64-v8a APK), ffmpeg (4 MB), the yt-dlp, gallery-dl and Instaloader engines with Comfort's scripts (4 MB), and aria2c and QuickJS (2 MB); the rest is the app itself. On first launch Comfort unpacks them into its own storage, offline, where they take about 80 MB on top of the APK. Later it only downloads newer engine versions when they're released, and aria2's libraries (about 9 MB) if multi-connection downloads are turned on.
+
 ## Links
 
 - [Website](https://d-gibr1l.github.io/ComfortDL/)
