@@ -1978,6 +1978,16 @@ def _is_url(token):
     return bool(re.match(r"^https?://", token or "", re.I))
 
 
+def _stays_in_folder(template):
+    """Whether an output template keeps its files inside the download folder: not absolute, no
+    "~", no ".." step. A saved filename format (Settings, a subscription, a backup that may come
+    from someone else) is joined onto the staging folder, and "../../shared_prefs/x%(id)s" wrote a
+    download over the app's own files."""
+    if not template or template.startswith("~") or os.path.isabs(template):
+        return False
+    return ".." not in re.split(r"[\\/]", template)
+
+
 def _file_name_template(template):
     """Whether an output template from the extras names only a file, so it can be put in the
     download folder: no folder, no absolute or "~" path, not stdout ("-")."""
@@ -2825,6 +2835,10 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     # the poster when a post is only a link. trim_filenames (Settings > Folders) caps the caption at 150 bytes.
     # A format in gallery-dl's syntax (Settings > Folders, when changed from the default) is filled
     # in by _CaptionPP into "comfort_custom_name"; a yt-dlp template ("%(...)s") is used as given.
+    if filename_format and not _stays_in_folder(filename_format):
+        if callback:
+            callback(event("warning", message="Filename format ignored: it would save outside the download folder"))
+        filename_format = None
     custom_format = filename_format if filename_format and "%(" not in filename_format else None
     if custom_format:
         outtmpl = "%(comfort_custom_name)s.%(ext)s"
