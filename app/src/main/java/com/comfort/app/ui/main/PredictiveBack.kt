@@ -338,7 +338,9 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
     if (!active) {
         this
     } else {
-        this.graphicsLayer {
+        // Dark around the page while it's shrunk (Android's own cross-screen back): what showed
+        // there was the window's background, a white strip over the status bar in a light theme.
+        this.drawBehind { if (state.behindScale.value < 1f) drawRect(Color.Black) }.graphicsLayer {
             translationX = state.behindX.value * size.width * state.dir
             alpha = state.behindAlpha.value
             scaleX = state.behindScale.value
