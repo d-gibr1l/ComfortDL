@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">یا فقط برای این سایت‌ها</string>
     <string name="random_start_times_for_these_sites_summary">دانلودهای این سایت‌ها زمانی تصادفی در بازه می‌گیرند؛ سایت‌های دیگر با باز شدن بازه شروع می‌شوند.</string>
     <string name="choose_a_site_for_random_start_times">یک سایت انتخاب کنید یا سایتی را که در فهرست نیست بنویسید.</string>
-    <string name="added">افزوده شده</string>
     <string name="use_x">استفاده از %1$s</string>
     <string name="add_site">افزودن سایت</string>
     <string name="remove_site_x">حذف %1$s</string>

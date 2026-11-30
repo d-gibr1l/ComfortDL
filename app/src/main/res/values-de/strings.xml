@@ -444,7 +444,6 @@
     <string name="random_start_times_for_these_sites">Oder nur für diese Websites</string>
     <string name="random_start_times_for_these_sites_summary">Downloads von diesen Websites bekommen eine zufällige Zeit im Zeitfenster, andere Websites starten, sobald es beginnt.</string>
     <string name="choose_a_site_for_random_start_times">Wähle eine Website oder gib eine ein, die nicht aufgeführt ist.</string>
-    <string name="added">Hinzugefügt</string>
     <string name="use_x">%1$s verwenden</string>
     <string name="add_site">Website hinzufügen</string>
     <string name="remove_site_x">%1$s entfernen</string>

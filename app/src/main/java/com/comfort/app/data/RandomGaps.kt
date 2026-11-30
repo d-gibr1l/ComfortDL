@@ -97,6 +97,11 @@ object RandomGaps {
         return key
     }
 
+    /** The chosen sites become [sites] (each as [siteOf] keeps it; ones that aren't sites dropped). */
+    fun setSites(context: Context, sites: Set<String>) {
+        prefs(context).edit().putStringSet(KEY_SITES, sites.mapNotNull(::siteOf).toSet()).apply()
+    }
+
     fun removeSite(context: Context, site: String) {
         prefs(context).edit().putStringSet(KEY_SITES, sites(context).toSet() - site).apply()
     }

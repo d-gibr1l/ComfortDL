@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">أو لهذه المواقع فقط</string>
     <string name="random_start_times_for_these_sites_summary">تحصل تنزيلات هذه المواقع على وقت عشوائي ضمن النافذة، وتبدأ المواقع الأخرى عند فتحها.</string>
     <string name="choose_a_site_for_random_start_times">اختر موقعًا، أو اكتب موقعًا غير مدرج.</string>
-    <string name="added">مضاف</string>
     <string name="use_x">استخدام %1$s</string>
     <string name="add_site">إضافة موقع</string>
     <string name="remove_site_x">إزالة %1$s</string>

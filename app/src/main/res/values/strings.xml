@@ -465,7 +465,6 @@
     <string name="random_start_times_for_these_sites">Or only for these sites</string>
     <string name="random_start_times_for_these_sites_summary">Downloads from these sites get a random time in the window; other sites start when it opens.</string>
     <string name="choose_a_site_for_random_start_times">Choose a site, or type one that isn\'t listed.</string>
-    <string name="added">Added</string>
     <string name="use_x">Use %1$s</string>
     <string name="add_site">Add site</string>
     <string name="remove_site_x">Remove %1$s</string>

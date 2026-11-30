@@ -455,7 +455,6 @@
     <string name="random_start_times_for_these_sites">Или только для этих сайтов</string>
     <string name="random_start_times_for_these_sites_summary">Загрузки с этих сайтов получают случайное время в окне; остальные сайты начинаются, когда оно открывается.</string>
     <string name="choose_a_site_for_random_start_times">Выберите сайт или введите тот, которого нет в списке.</string>
-    <string name="added">Добавлен</string>
     <string name="use_x">Использовать %1$s</string>
     <string name="add_site">Добавить сайт</string>
     <string name="remove_site_x">Удалить %1$s</string>

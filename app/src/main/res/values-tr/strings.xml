@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">Ya da yalnızca bu siteler için</string>
     <string name="random_start_times_for_these_sites_summary">Bu sitelerden indirmeler aralık içinde rastgele bir saat alır; diğer siteler aralık açılınca başlar.</string>
     <string name="choose_a_site_for_random_start_times">Bir site seçin veya listede olmayan birini yazın.</string>
-    <string name="added">Eklendi</string>
     <string name="use_x">%1$s kullan</string>
     <string name="add_site">Site ekle</string>
     <string name="remove_site_x">%1$s kaldır</string>

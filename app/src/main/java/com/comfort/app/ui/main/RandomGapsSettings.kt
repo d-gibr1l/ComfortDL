@@ -117,11 +117,11 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSit
     }
     if (picking) {
         SitePickerSheet(
-            added = sites.toSet(),
-            onPick = { site ->
+            current = sites.toSet(),
+            onDone = { chosen ->
                 picking = false
-                if (site !in sites) {
-                    RandomGaps.addSite(context, site)
+                if (chosen != sites.toSet()) {
+                    RandomGaps.setSites(context, chosen)
                     sites = RandomGaps.sites(context)
                     onSitesChange()
                 }
@@ -132,10 +132,13 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSit
 }
 
 /** The supported sites, as in Settings › Updates and engines › Sites, searchable; a site that
- * isn't on the list can be typed in. Sites already added are marked. */
+ * isn't on the list can be typed in. Several at once: tapping a site ticks or unticks it (the
+ * ones already chosen start ticked), and Done keeps the ticked ones. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SitePickerSheet(added: Set<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+    var selected by remember { mutableStateOf(current) }
+    val toggle: (String) -> Unit = { site -> selected = if (site in selected) selected - site else selected + site }
     val context = LocalContext.current
     var all by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Unit) {
@@ -159,7 +162,8 @@ private fun SitePickerSheet(added: Set<String>, onPick: (String) -> Unit, onDism
             SheetHeader(
                 icon = Icons.Outlined.Shuffle,
                 title = stringResource(R.string.add_site),
-                subtitle = stringResource(R.string.choose_a_site_for_random_start_times),
+                subtitle = if (selected.isEmpty()) stringResource(R.string.choose_a_site_for_random_start_times)
+                else stringResource(R.string.x_selected, "%,d".format(selected.size)),
                 modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(12.dp))
@@ -186,47 +190,76 @@ private fun SitePickerSheet(added: Set<String>, onPick: (String) -> Unit, onDism
             if (all == null) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                // Two sites a row: more of the long list on screen while ticking.
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                     typed?.let { site ->
-                        item(key = "typed") {
-                            SitePickRow(site, stringResource(R.string.use_x, site), site in added) { onPick(site) }
+                        item(key = "typed", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                            SitePickRow(site, stringResource(R.string.use_x, site), site in selected) { toggle(site) }
                         }
+                    }
+                    // Ticked sites the list doesn't have (typed in before): first, so they can be unticked.
+                    val extra = (selected - list.toSet()).filter { it != typed && (query.isBlank() || it.contains(query.trim(), ignoreCase = true)) }.sorted()
+                    items(extra.size, key = { "extra:" + (extra.getOrNull(it) ?: it) }) { i ->
+                        val site = extra.getOrNull(i) ?: return@items
+                        SitePickRow(site, site, true) { toggle(site) }
                     }
                     items(shown.size, key = { shown.getOrNull(it) ?: it }) { i ->
                         val site = shown.getOrNull(i) ?: return@items
-                        SitePickRow(site, site, site in added) { onPick(site) }
+                        SitePickRow(site, site, site in selected) { toggle(site) }
                     }
-                    item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Button(
+                onClick = { onDone(selected) },
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = MaterialTheme.shapes.medium,
+            ) { Text(stringResource(R.string.done)) }
+            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
 }
 
+/** A site in the picker (half a row of the grid); [selected] ticked, as a selected row in the
+ * Sites lists. A long name is cut short with "…". */
 @Composable
-private fun SitePickRow(site: String, label: String, added: Boolean, onClick: () -> Unit) {
+private fun SitePickRow(site: String, label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.Transparent)
+            .clickable(onClick = onClick).padding(vertical = 6.dp).padding(end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        SiteInitial(site, highlighted = added)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(label, style = MaterialTheme.typography.bodyLarge)
-            if (added) Text(stringResource(R.string.added), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-        }
-        if (added) Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+        SiteInitial(site, highlighted = selected, ticked = selected)
+        Spacer(Modifier.width(10.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.bodyLarge,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
-/** A site's first letter in a circle, as in the Sites lists; [highlighted] in the primary colour. */
+/** A site's first letter in a circle, as in the Sites lists; [highlighted] in the primary colour,
+ * [ticked] a check mark in place of the letter. */
 @Composable
-private fun SiteInitial(site: String, highlighted: Boolean) {
+private fun SiteInitial(site: String, highlighted: Boolean, ticked: Boolean = false) {
     Box(
         modifier = Modifier.size(36.dp).clip(CircleShape)
             .background(if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
+        if (ticked) {
+            Icon(Icons.Outlined.Check, contentDescription = stringResource(R.string.selected), tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+            return@Box
+        }
         Text(
             site.firstOrNull()?.uppercase() ?: "",
             style = MaterialTheme.typography.labelLarge,

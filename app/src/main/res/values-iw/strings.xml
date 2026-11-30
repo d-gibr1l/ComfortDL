@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">או רק לאתרים האלה</string>
     <string name="random_start_times_for_these_sites_summary">הורדות מהאתרים האלה מקבלות זמן אקראי בתוך החלון; אתרים אחרים מתחילים כשהוא נפתח.</string>
     <string name="choose_a_site_for_random_start_times">יש לבחור אתר, או להקליד אתר שלא מופיע ברשימה.</string>
-    <string name="added">נוסף</string>
     <string name="use_x">שימוש ב-%1$s</string>
     <string name="add_site">הוספת אתר</string>
     <string name="remove_site_x">הסרת %1$s</string>

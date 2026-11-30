@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">またはこれらのサイトだけ</string>
     <string name="random_start_times_for_these_sites_summary">これらのサイトのダウンロードは時間帯内のランダムな時刻に始まり、ほかのサイトは時間帯の開始時に始まります。</string>
     <string name="choose_a_site_for_random_start_times">サイトを選ぶか、一覧にないサイトを入力してください。</string>
-    <string name="added">追加済み</string>
     <string name="use_x">%1$s を使う</string>
     <string name="add_site">サイトを追加</string>
     <string name="remove_site_x">%1$s を削除</string>

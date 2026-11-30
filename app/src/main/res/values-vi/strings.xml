@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">Hoặc chỉ cho các trang này</string>
     <string name="random_start_times_for_these_sites_summary">Lượt tải từ các trang này nhận giờ ngẫu nhiên trong khung giờ; các trang khác bắt đầu khi khung giờ mở.</string>
     <string name="choose_a_site_for_random_start_times">Chọn một trang, hoặc nhập trang không có trong danh sách.</string>
-    <string name="added">Đã thêm</string>
     <string name="use_x">Dùng %1$s</string>
     <string name="add_site">Thêm trang</string>
     <string name="remove_site_x">Xóa %1$s</string>

@@ -441,7 +441,6 @@
     <string name="random_start_times_for_these_sites">Atau hanya untuk situs ini</string>
     <string name="random_start_times_for_these_sites_summary">Unduhan dari situs ini mendapat waktu acak dalam rentang; situs lain dimulai saat rentang dibuka.</string>
     <string name="choose_a_site_for_random_start_times">Pilih situs, atau ketik situs yang tidak ada di daftar.</string>
-    <string name="added">Ditambahkan</string>
     <string name="use_x">Gunakan %1$s</string>
     <string name="add_site">Tambah situs</string>
     <string name="remove_site_x">Hapus %1$s</string>

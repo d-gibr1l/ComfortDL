@@ -431,7 +431,6 @@
     <string name="random_start_times_for_these_sites">Oppure solo per questi siti</string>
     <string name="random_start_times_for_these_sites_summary">I download da questi siti ricevono un orario casuale nella fascia; gli altri siti partono quando si apre.</string>
     <string name="choose_a_site_for_random_start_times">Scegli un sito o scrivine uno che non è in elenco.</string>
-    <string name="added">Aggiunto</string>
     <string name="use_x">Usa %1$s</string>
     <string name="add_site">Aggiungi sito</string>
     <string name="remove_site_x">Rimuovi %1$s</string>
