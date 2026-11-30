@@ -16,7 +16,11 @@ How it's used: share a link to Comfort (from X, Instagram, Reddit, YouTube, Spot
 
 ## Get it
 
-- [Latest release (APKs)](https://github.com/d-gibr1l/ComfortDL/releases/latest): arm64-v8a for most phones, armeabi-v7a for older 32-bit phones, universal for any phone, x86_64 for emulators and Chromebooks.
+- [Latest release (APKs)](https://github.com/d-gibr1l/ComfortDL/releases/latest), sizes as of v1.5.0:
+  - arm64-v8a, for almost every phone from the last ten years: 29 MB
+  - armeabi-v7a, for older 32-bit phones: 24 MB
+  - universal, for any phone: 59 MB
+  - x86_64, for emulators and Chromebooks: 25 MB
 - [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL): install and get updates straight from the releases.
 - Not on Google Play or F-Droid.
 
