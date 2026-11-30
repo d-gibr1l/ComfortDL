@@ -1,7 +1,8 @@
 """Phone-mockup versions of the README screenshots, drawn like the website's .phone frame:
-a near-black bezel with a thin lighter rim, rounded corners and a soft shadow."""
+a near-black bezel with a thin lighter rim, rounded corners and a soft shadow.
 
 Usage: python tools/frame_screenshots.py docs/screenshots docs/screenshots/framed home queue ...
+"""
 import os
 import sys
 from PIL import Image, ImageDraw, ImageFilter
