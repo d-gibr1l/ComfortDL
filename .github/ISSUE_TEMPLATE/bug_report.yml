@@ -6,7 +6,7 @@ body:
     attributes:
       value: |
         Thanks for reporting. If one site stopped downloading, use **Site not working** instead.
-        Please check you're on the [latest Comfort](https://github.com/d-gibr1l/comfort/releases/latest) first.
+        Please check you're on the [latest Comfort](https://github.com/d-gibr1l/ComfortDL/releases/latest) first.
 
   - type: input
     id: version

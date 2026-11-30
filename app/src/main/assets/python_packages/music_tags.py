@@ -31,7 +31,7 @@ import net_resilience  # its urlopen: through the job's proxy, a SOCKS one inclu
 
 _CACERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")
 # MusicBrainz asks every client to name itself (no personal details).
-_UA = "Comfort/1.0 ( https://github.com/d-gibr1l/comfort )"
+_UA = "Comfort/1.0 ( https://github.com/d-gibr1l/ComfortDL )"
 # A match's length has to be within this of the file's.
 _LENGTH_SLACK_S = 5
 

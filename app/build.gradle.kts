@@ -12,7 +12,7 @@ android {
         applicationId = "com.comfort.app"
         minSdk = 24
         targetSdk = 36
-        // Bump both on every release you publish to github.com/d-gibr1l/comfort — versionName is
+        // Bump both on every release you publish to github.com/d-gibr1l/ComfortDL — versionName is
         // what AppUpdater.kt actually compares against that repo's latest GitHub Release tag (a
         // leading "v" is stripped, e.g. tag "v1.1.0" -> "1.1.0"), so a release with a versionName
         // this app doesn't already consider newer than what's installed won't get offered as an

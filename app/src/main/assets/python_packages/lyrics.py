@@ -30,7 +30,7 @@ import urllib.request
 import net_resilience  # its urlopen: through the job's proxy, a SOCKS one included
 
 _CACERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")
-_UA = "Comfort (https://github.com/d-gibr1l/comfort)"
+_UA = "Comfort (https://github.com/d-gibr1l/ComfortDL)"
 
 
 def _tags(path):

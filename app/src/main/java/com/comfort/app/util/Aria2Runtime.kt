@@ -42,7 +42,7 @@ object Aria2Runtime {
     // The release the libraries are published under. A new build of them is a new tag (and new
     // checksums below), so an installed copy is replaced.
     private const val LIBS_TAG = "aria2-libs-1"
-    private const val RELEASES = "https://github.com/d-gibr1l/comfort/releases/download"
+    private const val RELEASES = "https://github.com/d-gibr1l/ComfortDL/releases/download"
     private val SHA256 = mapOf(
         "arm64-v8a" to "10f7849893002d57a0068bf22687ec711dbe805dbcd9859507188d9d08efcbfb",
         "armeabi-v7a" to "d64275db45e2a13d2f99e78558c7716d4d3db0d1fd1d32f245ec07c164e8ea36",
