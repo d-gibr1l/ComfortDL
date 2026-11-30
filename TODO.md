@@ -24,6 +24,7 @@
 21. ~~Still allow items in the viewer to be swiped even if the info sheet is opened.~~ *(done)*
 22. ~~Find a way to add real download speed to downloading items.~~ *(done: the speed is what the app receives from the network, Android's count, shared among the downloads receiving)*
 23. ~~remove that delay that appears when you send a link from reddit, a black overlay appears- making the screen irresponsive for some seconds.~~ *(done: the dim goes at once, and the share screen waits at most 0.5 s for the online Reddit link check instead of 3 s)*
+24. ~~Smoothen the progress bar in the video player when its playing normally and when the video is speeding up .eg. 2x~~ *(done: the bar reads the position every frame, not every 100 ms)*
 
 ## Features & Enhancements
 - [x] **Instagram File Sizes:** *(done in a914351 — sizes come from the media servers in parallel; shown on the picker/preview Download buttons, track rows and the single-item card, and Instaloader downloads report their total up front)* Add HTTP HEAD requests to instaloader_wrapper.py and gallery_dl_wrapper.py to fetch Content-Length of media files prior to downloading. This will allow the app to display file sizes for Instagram/Reddit links on the preview card and during the active download progress bar.
