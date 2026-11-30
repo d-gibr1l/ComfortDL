@@ -21,6 +21,7 @@ How it's used: share a link to Comfort (from X, Instagram, Reddit, YouTube, Spot
   - armeabi-v7a, for older 32-bit phones: 24 MB
   - universal, for any phone: 59 MB
   - x86_64, for emulators and Chromebooks: 25 MB
+  - Unpacked size: on first launch Comfort unpacks about 80 MB more into its own storage (offline, nothing downloaded), so it takes about 110 MB once installed with the arm64-v8a APK.
 - [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL): install and get updates straight from the releases.
 - Not on Google Play or F-Droid.
 
