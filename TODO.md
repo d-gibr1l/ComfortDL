@@ -18,7 +18,7 @@
 15. ~~**Custom engine forks:** a "Custom" update channel per engine (yt-dlp, gallery-dl, Instaloader) in Settings › Updates and engines: a GitHub or Codeberg repo and a branch, installed from that commit's source zip as gallery-dl's and Instaloader's Master channels already are (EngineUpdater's GIT_ZIP_SOURCE), shown as "fork@commit", with Stable always one tap away. A clear warning first: a fork's code runs inside Comfort with the cookies and logins, and nothing verifies it. Forks that change what the wrappers rely on (yt_dlp_wrapper, gallery_dl_wrapper, instaloader_wrapper) or need native libraries the app doesn't bundle may not work: say so when one fails to load, and offer to go back.~~ *(done in 45cbe22e, 56081e7a, 2df95d2f, f9c55595)*
 16. ~~**User agents in Settings:** a setting for the user agent the engines send (yt-dlp, gallery-dl, Instaload and the app's own requests), with a few ready-made choices and a custom one.~~ *(done on each engine's page: ffcc7d53, bb4d65d8)*
 17. Add an option to clear browsing history in the browser.
-18. Make the highlight on the nav bar move faster when swiping between pages, let the tapping speed be the same.
+18. ~~Make the highlight on the nav bar move faster when swiping between pages, let the tapping speed be the same.~~ *(done)*
 19. ~~Add double tapping on the sides of the video player skip(default=5s, adjustable in settings).~~ *(done in 636b7ae7)*
 20. ~~Make long pressing the sides of the video player increase video speed(default= 2x, adjustable in settings.)~~ *(done in 636b7ae7)*
 21. ~~Still allow items in the viewer to be swiped even if the info sheet is opened.~~ *(done)*
