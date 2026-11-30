@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -138,7 +141,15 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSit
 @Composable
 private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit, onDismiss: () -> Unit) {
     var selected by remember { mutableStateOf(current) }
-    val toggle: (String) -> Unit = { site -> selected = if (site in selected) selected - site else selected + site }
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val toggle: (String) -> Unit = { site ->
+        val on = site !in selected
+        haptics.performHapticFeedback(
+            if (on) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
+            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff,
+        )
+        selected = if (on) selected + site else selected - site
+    }
     val context = LocalContext.current
     var all by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Unit) {
@@ -190,21 +201,92 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
             if (all == null) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                    typed?.let { site ->
-                        item(key = "typed") {
-                            SitePickRow(site, stringResource(R.string.use_x, site), site in selected) { toggle(site) }
+                // The rows in order: what was typed (when it isn't listed), ticked sites the list
+                // doesn't have (typed in before, first so they can be unticked), then the list.
+                val extra = remember(selected, all, query, typed) {
+                    (selected - list.toSet()).filter { it != typed && (query.isBlank() || it.contains(query.trim(), ignoreCase = true)) }.sorted()
+                }
+                val rows = remember(typed, extra, shown) { listOfNotNull(typed) + extra + shown }
+                val useLabel = typed?.let { stringResource(R.string.use_x, it) }
+                // Long-press a site and drag: every site from it to the finger is ticked (or, from
+                // one already ticked, unticked), the list scrolling on near its top or bottom, as in
+                // the Sites lists. A long press without a drag ticks just that one.
+                val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+                var dragging by remember { mutableStateOf(false) }
+                var pointerY by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+                val drag = remember { IntArray(2) } // anchor, current
+                val dragBase = remember { arrayOf(emptySet<String>()) }
+                val dragAdds = remember { BooleanArray(1) }
+                val latestRows by androidx.compose.runtime.rememberUpdatedState(rows)
+                fun rowAt(y: Float): Int? = listState.layoutInfo.visibleItemsInfo
+                    .firstOrNull { y >= it.offset && y < it.offset + it.size && it.index < latestRows.size }?.index
+                fun applyDrag() {
+                    val (from, to) = drag[0] to drag[1]
+                    val range = latestRows.subList(minOf(from, to), maxOf(from, to) + 1)
+                    selected = if (dragAdds[0]) dragBase[0] + range else dragBase[0] - range.toSet()
+                }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val edgePx = with(density) { 64.dp.toPx() }
+                val maxSpeedPx = with(density) { 20.dp.toPx() }
+                LaunchedEffect(dragging) {
+                    while (dragging) {
+                        val height = listState.layoutInfo.viewportSize.height.toFloat()
+                        val up = ((edgePx - pointerY) / edgePx).coerceIn(0f, 1f)
+                        val down = ((pointerY - (height - edgePx)) / edgePx).coerceIn(0f, 1f)
+                        val speed = (down - up) * maxSpeedPx
+                        if (speed != 0f) {
+                            listState.scrollBy(speed)
+                            rowAt(pointerY.coerceIn(0f, height - 1f))?.let {
+                                if (it != drag[1]) {
+                                    drag[1] = it
+                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    applyDrag()
+                                }
+                            }
                         }
+                        androidx.compose.runtime.withFrameNanos { }
                     }
-                    // Ticked sites the list doesn't have (typed in before): first, so they can be unticked.
-                    val extra = (selected - list.toSet()).filter { it != typed && (query.isBlank() || it.contains(query.trim(), ignoreCase = true)) }.sorted()
-                    items(extra.size, key = { "extra:" + (extra.getOrNull(it) ?: it) }) { i ->
-                        val site = extra.getOrNull(i) ?: return@items
-                        SitePickRow(site, site, true) { toggle(site) }
-                    }
-                    items(shown.size, key = { shown.getOrNull(it) ?: it }) { i ->
-                        val site = shown.getOrNull(i) ?: return@items
-                        SitePickRow(site, site, site in selected) { toggle(site) }
+                }
+                LazyColumn(
+                    state = listState,
+                    // Off while drag-selecting, so the drag ticks instead of scrolling.
+                    userScrollEnabled = !dragging,
+                    // A gap between rows: ticked neighbours are separate pills, not one block.
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f).pointerInput(Unit) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = { offset ->
+                                val i = rowAt(offset.y) ?: return@detectDragGesturesAfterLongPress
+                                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                dragBase[0] = selected
+                                dragAdds[0] = latestRows[i] !in selected
+                                drag[0] = i
+                                drag[1] = i
+                                pointerY = offset.y
+                                dragging = true
+                                applyDrag()
+                            },
+                            onDrag = { change, _ ->
+                                if (!dragging) return@detectDragGesturesAfterLongPress
+                                change.consume()
+                                pointerY = change.position.y
+                                rowAt(change.position.y)?.let { i ->
+                                    if (i != drag[1]) {
+                                        drag[1] = i
+                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                        applyDrag()
+                                    }
+                                }
+                            },
+                            onDragEnd = { dragging = false },
+                            onDragCancel = { dragging = false },
+                        )
+                    },
+                ) {
+                    items(rows.size, key = { i -> rows.getOrNull(i)?.let { if (i == 0 && it == typed) "typed:$it" else it } ?: i }) { i ->
+                        val site = rows.getOrNull(i) ?: return@items
+                        val label = if (i == 0 && site == typed) useLabel ?: site else site
+                        SitePickRow(site, label, site in selected) { toggle(site) }
                     }
                 }
             }
@@ -220,11 +302,11 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
     }
 }
 
-/** A site in the picker; [selected] ticked, as a selected row in the Sites lists. */
+/** A site in the picker; [selected] ticked: a pill from its check circle to the row's end. */
 @Composable
 private fun SitePickRow(site: String, label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.Transparent)
             .clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
