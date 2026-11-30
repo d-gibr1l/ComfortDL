@@ -119,15 +119,19 @@ fun SharePickerScreen(
     // shouldn't get the same tall sheet as a 40-image profile), capped so it never exceeds a
     // comfortable fraction of the screen — beyond that the grid scrolls internally instead.
     val configuration = LocalConfiguration.current
-    LaunchedEffect(state, items.size, hasVideoItems, configuration.screenWidthDp, configuration.screenHeightDp) {
-        val topBarHeight = 84.dp
-        val bottomBarHeight = 84.dp
+    // The bars' real heights (the Scaffold's padding: the handle and title above; the Download
+    // button and the navigation bar below). Guessed at 84 dp each, the bottom one came up short
+    // by the navigation bar, and the last row of a gallery that should have fit was cut off.
+    var topBarHeight by remember { mutableStateOf(84.dp) }
+    var bottomBarHeight by remember { mutableStateOf(84.dp) }
+    LaunchedEffect(state, items.size, hasVideoItems, configuration.screenWidthDp, configuration.screenHeightDp, topBarHeight, bottomBarHeight) {
         // The quality picker strip (section label + a row of chips) only renders when the
         // listing actually contains a video — has to be accounted for here too, or the sheet
         // ends up too short and the strip gets clipped/scrolled instead of just fitting.
         val qualityStripHeight = if (hasVideoItems) 76.dp else 0.dp
         val target = if (state == ListingState.LOADED && items.isNotEmpty()) {
             val gridPadding = 24.dp
+            val gridVerticalPadding = 12.dp
             val spacing = 8.dp
             // Matches the grid below: fewer than 3 items gets that many columns instead of always
             // reserving 3, so a lone item's cell actually fills the row's width instead of sitting
@@ -141,7 +145,7 @@ fun SharePickerScreen(
             // one specific case.
             val singleVideoItem = items.size == 1 && items.first().filename?.let(VideoSiteRouter::isVideoFilename) == true
             val rowHeight = if (singleVideoItem) cellSize * 9f / 16f + 36.dp else cellSize
-            val gridHeight = rowHeight * rows + spacing * (rows - 1).coerceAtLeast(0) + gridPadding
+            val gridHeight = rowHeight * rows + spacing * (rows - 1).coerceAtLeast(0) + gridVerticalPadding
             topBarHeight + qualityStripHeight + gridHeight + bottomBarHeight
         } else if (state == ListingState.ERROR) {
             // Icon + title + message + up to four stacked buttons (Log in / Retry / Try anyway / Cancel)
@@ -290,7 +294,15 @@ fun SharePickerScreen(
             }
         }
     ) { paddingValues ->
-        Column(modifier = Modifier.padding(paddingValues).fillMaxSize()) {
+        val padTop = paddingValues.calculateTopPadding()
+        val padBottom = paddingValues.calculateBottomPadding()
+        androidx.compose.runtime.SideEffect {
+            topBarHeight = padTop
+            if (state == ListingState.LOADED) bottomBarHeight = padBottom
+        }
+        // The grid runs under the Download bar (its own bottom padding keeps the last row clear of
+        // it), so a scrolled grid goes all the way down instead of stopping at a blank band.
+        Column(modifier = Modifier.padding(top = padTop, bottom = if (state == ListingState.LOADED) 0.dp else padBottom).fillMaxSize()) {
             // Shown above whatever the picker is doing (still loading, or already showing the
             // grid) — the ERROR state already explains itself in detail, so this would just be
             // redundant clutter there. A dropped connection here means the listing that's either
@@ -498,7 +510,9 @@ fun SharePickerScreen(
                             // Same reasoning as the height calculation above — caps at 3 but never
                             // reserves more columns than there are items to fill them.
                             columns = GridCells.Fixed(minOf(items.size, 3)),
-                            contentPadding = PaddingValues(12.dp),
+                            // No top padding: the title row's own space is enough, and a scrolled
+                            // grid then meets the title instead of vanishing into a blank band.
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 12.dp + padBottom),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f),
