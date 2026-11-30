@@ -190,14 +190,9 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
             if (all == null) {
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
-                // Two sites a row: more of the long list on screen while ticking.
-                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
-                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(2),
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                     typed?.let { site ->
-                        item(key = "typed", span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
+                        item(key = "typed") {
                             SitePickRow(site, stringResource(R.string.use_x, site), site in selected) { toggle(site) }
                         }
                     }
@@ -225,25 +220,18 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
     }
 }
 
-/** A site in the picker (half a row of the grid); [selected] ticked, as a selected row in the
- * Sites lists. A long name is cut short with "…". */
+/** A site in the picker; [selected] ticked, as a selected row in the Sites lists. */
 @Composable
 private fun SitePickRow(site: String, label: String, selected: Boolean, onClick: () -> Unit) {
     Row(
         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
             .background(if (selected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else androidx.compose.ui.graphics.Color.Transparent)
-            .clickable(onClick = onClick).padding(vertical = 6.dp).padding(end = 8.dp),
+            .clickable(onClick = onClick).padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         SiteInitial(site, highlighted = selected, ticked = selected)
-        Spacer(Modifier.width(10.dp))
-        Text(
-            label,
-            style = MaterialTheme.typography.bodyLarge,
-            maxLines = 1,
-            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
+        Spacer(Modifier.width(14.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
     }
 }
 
