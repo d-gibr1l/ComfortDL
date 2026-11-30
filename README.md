@@ -23,10 +23,10 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/home.png" width="200" alt="Home">&nbsp;
-  <img src="docs/screenshots/preview_video.png" width="200" alt="Video preview sheet">&nbsp;
-  <img src="docs/screenshots/preview_song.png" width="200" alt="Song preview sheet">&nbsp;
-  <img src="docs/screenshots/queue.png" width="200" alt="Download queue">
+  <img src="docs/screenshots/framed/home.png" width="200" alt="Home">&nbsp;
+  <img src="docs/screenshots/framed/preview_video.png" width="200" alt="Video preview sheet">&nbsp;
+  <img src="docs/screenshots/framed/preview_song.png" width="200" alt="Song preview sheet">&nbsp;
+  <img src="docs/screenshots/framed/queue.png" width="200" alt="Download queue">
 </p>
 
 **ComfortDL** is a free and open-source video, photo gallery and music downloader for Android 7.0 and
@@ -245,35 +245,35 @@ downloads.
 
 <table>
   <tr>
-    <td align="center"><img src="docs/screenshots/share_sheet.png" width="200" alt="Share sheet"><br>Configure or Instant</td>
-    <td align="center"><img src="docs/screenshots/picker.png" width="200" alt="Gallery picker"><br>Gallery picker</td>
-    <td align="center"><img src="docs/screenshots/preview_playlist.png" width="200" alt="Playlist preview"><br>Playlist</td>
-    <td align="center"><img src="docs/screenshots/library.png" width="200" alt="Library"><br>Library</td>
+    <td align="center"><img src="docs/screenshots/framed/share_sheet.png" width="200" alt="Share sheet"><br>Configure or Instant</td>
+    <td align="center"><img src="docs/screenshots/framed/picker.png" width="200" alt="Gallery picker"><br>Gallery picker</td>
+    <td align="center"><img src="docs/screenshots/framed/preview_playlist.png" width="200" alt="Playlist preview"><br>Playlist</td>
+    <td align="center"><img src="docs/screenshots/framed/library.png" width="200" alt="Library"><br>Library</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/appearance_light.png" width="200" alt="Look &amp; feel, light"><br>Look &amp; feel</td>
-    <td align="center"><img src="docs/screenshots/settings.png" width="200" alt="Settings"><br>Settings</td>
-    <td align="center"><img src="docs/screenshots/settings_downloads.png" width="200" alt="Download settings"><br>Downloads</td>
+    <td align="center"><img src="docs/screenshots/framed/appearance_light.png" width="200" alt="Look &amp; feel, light"><br>Look &amp; feel</td>
+    <td align="center"><img src="docs/screenshots/framed/settings.png" width="200" alt="Settings"><br>Settings</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_downloads.png" width="200" alt="Download settings"><br>Downloads</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/settings_processing.png" width="200" alt="Processing settings"><br>Processing</td>
-    <td align="center"><img src="docs/screenshots/settings_library.png" width="200" alt="Library and folders settings"><br>Library &amp; folders</td>
-    <td align="center"><img src="docs/screenshots/settings_advanced.png" width="200" alt="Advanced settings"><br>Advanced</td>
-    <td align="center"><img src="docs/screenshots/settings_about.png" width="200" alt="About"><br>About</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_processing.png" width="200" alt="Processing settings"><br>Processing</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_library.png" width="200" alt="Library and folders settings"><br>Library &amp; folders</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_advanced.png" width="200" alt="Advanced settings"><br>Advanced</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_about.png" width="200" alt="About"><br>About</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/settings_backup.png" width="200" alt="Backup and restore settings"><br>Backup &amp; restore</td>
-    <td align="center"><img src="docs/screenshots/settings_subscriptions.png" width="200" alt="Subscriptions settings"><br>Subscriptions</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_backup.png" width="200" alt="Backup and restore settings"><br>Backup &amp; restore</td>
+    <td align="center"><img src="docs/screenshots/framed/settings_subscriptions.png" width="200" alt="Subscriptions settings"><br>Subscriptions</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/items_sheet.png" width="200" alt="A download's items"><br>A download's items</td>
-    <td align="center"><img src="docs/screenshots/comic_reader.png" width="200" alt="Comic reader"><br>Comic reader</td>
+    <td align="center"><img src="docs/screenshots/framed/items_sheet.png" width="200" alt="A download's items"><br>A download's items</td>
+    <td align="center"><img src="docs/screenshots/framed/comic_reader.png" width="200" alt="Comic reader"><br>Comic reader</td>
   </tr>
   <tr>
-    <td align="center"><img src="docs/screenshots/now_playing.png" width="200" alt="Now playing with synced lyrics"><br>Now playing</td>
-    <td align="center"><img src="docs/screenshots/lyrics.png" width="200" alt="Full-screen word-by-word lyrics"><br>Lyrics</td>
-    <td align="center"><img src="docs/screenshots/photo_viewer.png" width="200" alt="Photo viewer"><br>Photo viewer</td>
-    <td align="center"><img src="docs/screenshots/video_viewer.png" width="200" alt="Video viewer"><br>Video viewer</td>
+    <td align="center"><img src="docs/screenshots/framed/now_playing.png" width="200" alt="Now playing with synced lyrics"><br>Now playing</td>
+    <td align="center"><img src="docs/screenshots/framed/lyrics.png" width="200" alt="Full-screen word-by-word lyrics"><br>Lyrics</td>
+    <td align="center"><img src="docs/screenshots/framed/photo_viewer.png" width="200" alt="Photo viewer"><br>Photo viewer</td>
+    <td align="center"><img src="docs/screenshots/framed/video_viewer.png" width="200" alt="Video viewer"><br>Video viewer</td>
   </tr>
 </table>
 
