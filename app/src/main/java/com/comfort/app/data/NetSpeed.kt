@@ -1,0 +1,72 @@
+package com.comfort.app.data
+
+import android.net.TrafficStats
+import android.os.Process
+
+/** The real download speed: what the app is receiving from the network, as Android counts it
+ * for the app (TrafficStats, the engines' processes included: they run as the app).
+ *
+ * The engines' own numbers were the speed before: yt-dlp's estimate, which jumps around from one
+ * line to the next (0.17 MB/s on a second when 1.1 MB/s came in, measured on the emulator), and
+ * for gallery-dl and Instaloader the bytes landing in their staging folder, which miss what's
+ * still in memory. The network count is what actually arrived.
+ *
+ * It's the whole app's, so it's shared among the downloads receiving at the time, each taking
+ * the part its own bytes (the engine's count, or its staging folder) make up of theirs. A
+ * download that isn't receiving (still looking the link up, stalled, merging) gets none of it.
+ *
+ * Each running download's worker calls [report] about once a second; the counter is read at most
+ * once per [MIN_SAMPLE_MS], whoever asks. */
+object NetSpeed {
+    private class Share(var lastBytes: Long = -1L, var weight: Float = 0f, var receiving: Boolean = false)
+
+    private val shares = HashMap<String, Share>()
+    private var lastRx = -1L
+    private var lastAt = 0L
+    private var rateMbs = 0f
+    private const val MIN_SAMPLE_MS = 800L
+
+    /** For tests. */
+    internal var clock: () -> Long = System::currentTimeMillis
+    internal var rxBytes: () -> Long = { TrafficStats.getUidRxBytes(Process.myUid()) }
+
+    /** Whether Android counts the app's traffic here (TrafficStats.UNSUPPORTED otherwise). */
+    val supported: Boolean get() = runCatching { rxBytes() >= 0L }.getOrDefault(false)
+
+    /** Download [id]'s speed in MB/s now: [ownBytes] is how far it has got by its own count (only
+     * the change matters, and a drop, a file moving on, counts as none), [receiving] whether
+     * it's taking data at all. Null when the network count isn't available. */
+    @Synchronized
+    fun report(id: String, ownBytes: Long, receiving: Boolean): Float? {
+        val now = clock()
+        val rx = runCatching { rxBytes() }.getOrDefault(-1L)
+        if (rx < 0L) return null
+        if (lastRx < 0L || rx < lastRx) {
+            lastRx = rx; lastAt = now
+        } else if (now - lastAt >= MIN_SAMPLE_MS) {
+            val instant = ((rx - lastRx) / (1024f * 1024f)) / ((now - lastAt) / 1000f)
+            rateMbs = if (rateMbs == 0f) instant else rateMbs * 0.5f + instant * 0.5f
+            lastRx = rx; lastAt = now
+        }
+        val share = shares.getOrPut(id) { Share() }
+        val delta = if (share.lastBytes < 0L) 0L else (ownBytes - share.lastBytes).coerceAtLeast(0L)
+        share.lastBytes = ownBytes
+        share.weight = share.weight * 0.5f + delta * 0.5f
+        share.receiving = receiving
+        if (!receiving) return 0f
+        val others = shares.values.filter { it.receiving }
+        val total = others.sumOf { it.weight.toDouble() }.toFloat()
+        val part = if (total > 0f) share.weight / total else 1f / others.size
+        return rateMbs * part
+    }
+
+    /** Download [id]'s run is over: it no longer takes a share. */
+    @Synchronized
+    fun leave(id: String) {
+        shares.remove(id)
+        if (shares.isEmpty()) {
+            lastRx = -1L
+            rateMbs = 0f
+        }
+    }
+}
