@@ -327,23 +327,45 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
     val own = "DEFAULT" to if (instagram) stringResource(R.string.ig_user_agent_instaloader) else stringResource(R.string.ua_default)
     val match = "MATCH" to stringResource(R.string.ig_user_agent_match)
     // One segmented control on a track of its own, so every choice shows (on the card's colour the
-    // unselected ones vanished).
+    // unselected ones vanished). The highlight is a single pill behind them that glides to the one
+    // picked.
+    val options = (if (instagram) listOf(match, own) else listOf(own, match)).plus("CUSTOM" to stringResource(R.string.custom))
+    val selectedIndex = options.indexOfFirst { it.first == mode }.coerceAtLeast(0)
     Surface(shape = PillShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            // Its default first.
-            (if (instagram) listOf(match, own) else listOf(own, match)).plus("CUSTOM" to stringResource(R.string.custom)).forEach { (value, label) ->
-                val selected = mode == value
-                Surface(
-                    // Clipped first: the press highlight follows the pill, not a rectangle.
-                    modifier = Modifier.weight(1f).clip(PillShape).selectable(selected = selected, role = Role.RadioButton, onClick = {
-                        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        mode = value
-                        GalleryDlPreferences.setUserAgent(context, engine, value, saved)
-                    }),
-                    shape = PillShape,
-                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
-                ) {
-                    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+        BoxWithConstraints(modifier = Modifier.padding(4.dp)) {
+            val gap = 4.dp
+            val segment = (maxWidth - gap * (options.size - 1)) / options.size
+            val slide by androidx.compose.animation.core.animateDpAsState(
+                targetValue = (segment + gap) * selectedIndex,
+                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 500f),
+                label = "userAgentHighlight",
+            )
+            // As tall as the row, one segment wide, slid to the picked one.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .wrapContentWidth(Alignment.Start)
+                    .offset(x = slide)
+                    .width(segment)
+                    .clip(PillShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                options.forEachIndexed { index, (value, label) ->
+                    val selected = index == selectedIndex
+                    val textColor by androidx.compose.animation.animateColorAsState(
+                        if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        label = "userAgentLabel",
+                    )
+                    Box(
+                        // Clipped first: the press highlight follows the pill, not a rectangle.
+                        modifier = Modifier.weight(1f).clip(PillShape).selectable(selected = selected, role = Role.RadioButton, onClick = {
+                            if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                            mode = value
+                            GalleryDlPreferences.setUserAgent(context, engine, value, saved)
+                        }).padding(horizontal = 6.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
                             label,
                             style = MaterialTheme.typography.labelMedium,
@@ -351,7 +373,7 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = textColor,
                         )
                     }
                 }
