@@ -12,6 +12,7 @@ How it's used: share a link to Comfort (from X, Instagram, Reddit, YouTube, Spot
 - A download queue with pause, resume, retry and schedules (a time window, random start times in it, or a start time per download), and subscriptions to channels and playlists.
 - A built-in browser to sign in to sites for private or age-restricted posts, and to find media on any page.
 - A Library with a photo and video viewer, a music player, and a comic reader.
+- Material 3 Expressive design with dynamic color, light and dark themes and a pure-black mode.
 - Updates itself (the app from GitHub Releases, the engines separately), in 16 languages.
 
 ## Get it

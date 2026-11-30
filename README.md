@@ -172,7 +172,8 @@ engines up to date by itself, and carries on with your downloads even after you 
   music player side by side)
 - Swipe sideways between Home, Library and Settings, and between the Queue's tabs
 - Backup & restore of your settings, command templates, Library history and logins
-- Light/dark/system theme, several named color themes, dynamic color, and a pure-black OLED option
+- Material 3 Expressive design, with light/dark/system theme, several named color themes, dynamic
+  color, and a pure-black OLED option
 - 16 languages — English, Spanish, Portuguese (Brazil), German, French, Italian, Russian, Turkish,
   Indonesian, Vietnamese, Hindi, Japanese, Chinese (Simplified), and right-to-left Arabic, Hebrew and
   Persian — picked in Settings › Look & feel › Language
