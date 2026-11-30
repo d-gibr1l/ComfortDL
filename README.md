@@ -265,6 +265,12 @@ downloads.
     <td align="center"><img src="docs/screenshots/items_sheet.png" width="200" alt="A download's items"><br>A download's items</td>
     <td align="center"><img src="docs/screenshots/comic_reader.png" width="200" alt="Comic reader"><br>Comic reader</td>
   </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/now_playing.png" width="200" alt="Now playing with synced lyrics"><br>Now playing</td>
+    <td align="center"><img src="docs/screenshots/lyrics.png" width="200" alt="Full-screen word-by-word lyrics"><br>Lyrics</td>
+    <td align="center"><img src="docs/screenshots/photo_viewer.png" width="200" alt="Photo viewer"><br>Photo viewer</td>
+    <td align="center"><img src="docs/screenshots/video_viewer.png" width="200" alt="Video viewer"><br>Video viewer</td>
+  </tr>
 </table>
 
 ## How it works
