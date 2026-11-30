@@ -1,0 +1,29 @@
+# ComfortDL
+
+> ComfortDL (the app is called "Comfort" on the phone) is a free, open-source (GPL-3.0) Android downloader for videos, photo galleries and music from thousands of sites, built on yt-dlp, gallery-dl and Instaloader. Share a link to it from any app, or paste one, and it saves the video, the gallery or the song to the phone. Android 7.0 and newer; no ads, no account, no analytics.
+
+How it's used: share a link to Comfort (from X, Instagram, Reddit, YouTube, Spotify, a browser, or any app), then tap Instant to download right away, or Configure to choose the quality, the format, or which pictures of a post to keep. Videos and pictures go to the phone's gallery, songs to its music folder. It picks the right engine for each site by itself, keeps the engines up to date, and finishes downloads after it's closed.
+
+## What it does
+
+- Videos from YouTube and thousands of other sites (via yt-dlp): Best, 4K, 1440p, 1080p, 720p, 480p or audio only, with the size shown first; MP4 or MKV; trimming to a part of the video; subtitles; dubbed audio tracks; SponsorBlock.
+- Pictures and galleries (via gallery-dl and Instaloader): Instagram posts, reels and carousels, X posts, Reddit galleries, Pixiv and many more, picking the items to keep.
+- Music: Spotify tracks, albums and playlists (no login), YouTube Music, SoundCloud and more, as MP3, M4A, Opus or FLAC, with the right title, artist, album and cover art, and synced lyrics saved in the file.
+- A download queue with pause, resume, retry and schedules (a time window, random start times in it, or a start time per download), and subscriptions to channels and playlists.
+- A built-in browser to sign in to sites for private or age-restricted posts, and to find media on any page.
+- A Library with a photo and video viewer, a music player, and a comic reader.
+- Updates itself (the app from GitHub Releases, the engines separately), in 16 languages.
+
+## Get it
+
+- [Latest release (APKs)](https://github.com/d-gibr1l/ComfortDL/releases/latest): arm64-v8a for most phones, armeabi-v7a for older 32-bit phones, universal for any phone, x86_64 for emulators and Chromebooks.
+- [Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL): install and get updates straight from the releases.
+- Not on Google Play or F-Droid.
+
+## Links
+
+- [Website](https://d-gibr1l.github.io/ComfortDL/)
+- [Source code and README](https://github.com/d-gibr1l/ComfortDL)
+- [Privacy policy](https://d-gibr1l.github.io/ComfortDL/privacy.html): no personal data collected
+- [Report a problem](https://github.com/d-gibr1l/ComfortDL/issues)
+- [License: GPL-3.0](https://github.com/d-gibr1l/ComfortDL/blob/main/LICENSE)
