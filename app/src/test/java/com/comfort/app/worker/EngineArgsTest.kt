@@ -46,12 +46,28 @@ class EngineArgsTest {
     private val KWARG_INDEX_RE = Regex("""(\w+)=[^,=]*?\b(?:a|_rest)\[(\d+)]""")
     private val INDEX_RE = Regex("""\b(?:a|_rest)\[(\d+)]""")
 
+    // An argument read into a module setting just before the call (Instaloader's
+    // `_USER_AGENT = _s(_rest[17])`): named like a kwarg, user_agent.
+    private val SETTING_INDEX_RE = Regex("""^\s*_([A-Z][A-Z_]*) = [^\n]*?\b(?:a|_rest)\[(\d+)]""", RegexOption.MULTILINE)
+
+    /** The `if _cmd == "download":` block's lines before its download call. */
+    private fun beforeDownloadCall(script: String): String {
+        val source = script(script)
+        val main = source.substring(source.indexOf("if __name__ == \"__main__\":"))
+        val block = main.indexOf("if _cmd == \"download\":").takeIf { it >= 0 } ?: return ""
+        val call = Regex("""\b_?status = download\(""").find(main, block)?.range?.first ?: return ""
+        return main.substring(block, call)
+    }
+
     /** kwarg name → the argv index (after "download") the wrapper reads it from. */
     private fun wrapperPositions(script: String): Map<String, Int> {
         val call = mainDownloadCall(script)
-        val positions = KWARG_INDEX_RE.findAll(call).associate { it.groupValues[1] to it.groupValues[2].toInt() }
+        val positions = KWARG_INDEX_RE.findAll(call).associate { it.groupValues[1] to it.groupValues[2].toInt() } +
+            SETTING_INDEX_RE.findAll(beforeDownloadCall(script)).associate { it.groupValues[1].lowercase() to it.groupValues[2].toInt() }
         // Every index read belongs to exactly one kwarg (nothing read that the parse missed).
-        assertEquals("$script: indexes read", INDEX_RE.findAll(call).map { it.groupValues[1].toInt() }.toSortedSet(), positions.values.toSortedSet())
+        val read = INDEX_RE.findAll(call).map { it.groupValues[1].toInt() } +
+            SETTING_INDEX_RE.findAll(beforeDownloadCall(script)).map { it.groupValues[2].toInt() }
+        assertEquals("$script: indexes read", read.toSortedSet(), positions.values.toSortedSet())
         assertEquals("$script: one kwarg per index", positions.size, positions.values.toSet().size)
         return positions
     }
