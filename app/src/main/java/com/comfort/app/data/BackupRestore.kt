@@ -44,6 +44,24 @@ object BackupRestore {
         "old_names_tidied_2", "cookies", "aria2_off_since_ms",
     )
 
+    /** A backup can come from someone else. An engine fork runs its code inside Comfort with the
+     * logins, so it's set only through the warning in Settings › Updates, never by a restore: the
+     * fork keys are skipped and a Custom channel isn't restored (the engine stays on its own). */
+    private const val FORK_KEY_PREFIX = "engine_fork_"
+    private val CHANNEL_KEYS = setOf(
+        GalleryDlPreferences.KEY_YTDLP_UPDATE_CHANNEL,
+        GalleryDlPreferences.KEY_GALLERYDL_UPDATE_CHANNEL,
+        GalleryDlPreferences.KEY_INSTALOADER_UPDATE_CHANNEL,
+    )
+
+    private fun isForkSetting(key: String, o: JSONObject?): Boolean =
+        key.startsWith(FORK_KEY_PREFIX) ||
+            (key in CHANNEL_KEYS && o?.optString("v") == EngineUpdateChannel.CUSTOM.name)
+
+    /** A download's id names its folders and files (staging, archives): only a real one (a UUID)
+     * is restored. A crafted "../.." removed from the Library deleted the app's whole data. */
+    private val DOWNLOAD_ID = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+
     /** A backup bigger than this isn't one (a video picked by mistake): refused before it's read
      * into memory, rather than the app running out of it. Thousands of downloads fit in a few MB. */
     private const val MAX_BACKUP_BYTES = 64L * 1024 * 1024
@@ -143,6 +161,7 @@ object BackupRestore {
                 val editor = prefs.edit()
                 values.keys().forEach { key ->
                     if (key in SKIPPED_SETTINGS || key in STATE_KEYS) return@forEach
+                    if (isForkSetting(key, values.optJSONObject(key))) return@forEach
                     if (decodeSetting(editor, key, values.optJSONObject(key), current[key])) settingsCount++
                 }
                 // On disk before "Restored" is reported (this runs on Dispatchers.IO): the app may
@@ -164,10 +183,10 @@ object BackupRestore {
             val restoredIds = mutableListOf<String>()
             room.runInTransaction {
                 val db = room.openHelper.writableDatabase
-                historyCount = insertRows(db, "downloads", history.optJSONArray("downloads"), restoredIds)
+                historyCount = insertRows(db, "downloads", history.optJSONArray("downloads"), restoredIds, idColumn = "id")
                 // A backup from before finishedAt: filled in as MIGRATION_30_31 does.
                 db.execSQL("UPDATE downloads SET finishedAt = erroredAt WHERE finishedAt IS NULL AND status IN ('FINISHED', 'SAVED', 'DELETED') AND erroredAt IS NOT NULL")
-                insertRows(db, "saved_files", history.optJSONArray("saved_files"))
+                insertRows(db, "saved_files", history.optJSONArray("saved_files"), idColumn = "downloadId")
             }
             dropOtherPhonesFiles(context, room, restoredIds)
         }
@@ -337,8 +356,15 @@ object BackupRestore {
     }
 
     /** Inserts [rows] into [table], only the columns it has; a row already there is kept. The ids
-     * of the rows inserted are added to [insertedIds] when given. */
-    private fun insertRows(db: androidx.sqlite.db.SupportSQLiteDatabase, table: String, rows: JSONArray?, insertedIds: MutableList<String>? = null): Int {
+     * of the rows inserted are added to [insertedIds] when given. A row whose [idColumn] isn't a
+     * download id (a UUID) is skipped: see [DOWNLOAD_ID]. */
+    private fun insertRows(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        table: String,
+        rows: JSONArray?,
+        insertedIds: MutableList<String>? = null,
+        idColumn: String? = null,
+    ): Int {
         if (rows == null) return 0
         val columns = db.query("PRAGMA table_info($table)").use { c ->
             val name = c.getColumnIndexOrThrow("name")
@@ -347,6 +373,7 @@ object BackupRestore {
         var inserted = 0
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
+            if (idColumn != null && !DOWNLOAD_ID.matches(row.optString(idColumn))) continue
             val values = ContentValues()
             row.keys().forEach { key ->
                 if (key !in columns) return@forEach

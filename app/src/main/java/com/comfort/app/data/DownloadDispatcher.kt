@@ -177,8 +177,14 @@ object DownloadDispatcher {
      * tracking depends on it too. Only [cancelDownload]/[deleteDownload] — genuinely final actions,
      * not "pick this back up later" — actually clear it. */
     private fun deleteStagingDir(context: Context, id: String) {
+        if (!isPathSafeId(id)) return
         File(context.cacheDir, "gallery-dl-staging/$id").deleteRecursively()
     }
+
+    /** Whether [id] is one name, safe to put in a path: a download id is a UUID, but one restored
+     * from an old or crafted backup could be "../..", and its folders were deleted recursively. */
+    internal fun isPathSafeId(id: String): Boolean =
+        id.isNotBlank() && id != "." && id != ".." && '/' !in id && '\\' !in id && '\u0000' !in id
 
     /** True if [url] (and, for SharePickerScreen's own multi-item picker, this exact [itemFilter]
      * selection — see findActiveOrFinishedByUrl's own doc comment for why that matters, not just
@@ -783,9 +789,11 @@ object DownloadDispatcher {
             val entity = dao.getById(id)
             cancelWorkManagerJob(context, entity?.workRequestId)
             DownloadNotifications.cancel(context, id)
-            File(context.filesDir, "archives/$id.sqlite3").delete()
-            File(context.filesDir, "archives/$id.ytdlp.txt").delete()
-            File(context.filesDir, "archives/$id.instaloader.txt").delete()
+            if (isPathSafeId(id)) {
+                File(context.filesDir, "archives/$id.sqlite3").delete()
+                File(context.filesDir, "archives/$id.ytdlp.txt").delete()
+                File(context.filesDir, "archives/$id.instaloader.txt").delete()
+            }
             withStagingLock(id) { deleteStagingDir(context, id) }
             dao.clearDownloadedFileRecords(id)
             dao.clearSavedFiles(id)
