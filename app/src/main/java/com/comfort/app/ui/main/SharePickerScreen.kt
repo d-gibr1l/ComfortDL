@@ -131,7 +131,7 @@ fun SharePickerScreen(
         val qualityStripHeight = if (hasVideoItems) 76.dp else 0.dp
         val target = if (state == ListingState.LOADED && items.isNotEmpty()) {
             val gridPadding = 24.dp
-            val gridVerticalPadding = 12.dp
+            val gridVerticalPadding = 16.dp
             val spacing = 8.dp
             // Matches the grid below: fewer than 3 items gets that many columns instead of always
             // reserving 3, so a lone item's cell actually fills the row's width instead of sitting
@@ -191,6 +191,9 @@ fun SharePickerScreen(
                 // below the real status bar, so that reserved padding was pure dead space above
                 // the title (reproduced live: a noticeably oversized gap before "N of M selected").
                 windowInsets = WindowInsets(0.dp),
+                // Shorter than the default 64 dp: the grid scrolls up to its bottom edge, and the
+                // default left a blank band under the title where the photos vanished.
+                expandedHeight = 48.dp,
                 title = {
                     Text(
                         when (state) {
@@ -512,7 +515,7 @@ fun SharePickerScreen(
                             columns = GridCells.Fixed(minOf(items.size, 3)),
                             // No top padding: the title row's own space is enough, and a scrolled
                             // grid then meets the title instead of vanishing into a blank band.
-                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 0.dp, bottom = 12.dp + padBottom),
+                            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 12.dp + padBottom),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f),
