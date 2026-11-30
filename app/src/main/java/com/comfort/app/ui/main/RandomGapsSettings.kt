@@ -217,6 +217,9 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
                 val drag = remember { IntArray(2) } // anchor, current
                 val dragBase = remember { arrayOf(emptySet<String>()) }
                 val dragAdds = remember { BooleanArray(1) }
+                // The tap that ends a long press: the row's click still fired when the finger lifted after a
+                // long press without a drag, and unticked the site the long press had just ticked.
+                val skipClick = remember { BooleanArray(1) }
                 val latestRows by androidx.compose.runtime.rememberUpdatedState(rows)
                 fun rowAt(y: Float): Int? = listState.layoutInfo.visibleItemsInfo
                     .firstOrNull { y >= it.offset && y < it.offset + it.size && it.index < latestRows.size }?.index
@@ -264,6 +267,7 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
                                 drag[1] = i
                                 pointerY = offset.y
                                 dragging = true
+                                skipClick[0] = true
                                 applyDrag()
                             },
                             onDrag = { change, _ ->
@@ -278,15 +282,17 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
                                     }
                                 }
                             },
-                            onDragEnd = { dragging = false },
-                            onDragCancel = { dragging = false },
+                            onDragEnd = { dragging = false; skipClick[0] = false },
+                            onDragCancel = { dragging = false; skipClick[0] = false },
                         )
                     },
                 ) {
                     items(rows.size, key = { i -> rows.getOrNull(i)?.let { if (i == 0 && it == typed) "typed:$it" else it } ?: i }) { i ->
                         val site = rows.getOrNull(i) ?: return@items
                         val label = if (i == 0 && site == typed) useLabel ?: site else site
-                        SitePickRow(site, label, site in selected) { toggle(site) }
+                        SitePickRow(site, label, site in selected) {
+                            if (skipClick[0]) skipClick[0] = false else toggle(site)
+                        }
                     }
                 }
             }

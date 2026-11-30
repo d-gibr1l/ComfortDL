@@ -475,6 +475,10 @@ private fun SiteListSheet(
             val dragState = remember { IntArray(2) } // anchor, current
             val dragBase = remember { arrayOf(emptySet<String>()) }
             val dragAdds = remember { BooleanArray(1) }
+            // The tap that ends a long press: the row's click still fired when the finger lifted
+            // after a long press without a drag, and unselected the site the long press had just
+            // selected (made long-press selecting look like it didn't work).
+            val skipClick = remember { BooleanArray(1) }
             val latestShown by androidx.compose.runtime.rememberUpdatedState(shown)
             fun siteIndexAt(y: Float): Int? = listState.layoutInfo.visibleItemsInfo
                 .firstOrNull { y >= it.offset && y < it.offset + it.size && it.index < latestShown.size }?.index
@@ -518,6 +522,8 @@ private fun SiteListSheet(
                 state = listState,
                 // Off while drag-selecting, so the drag selects instead of scrolling.
                 userScrollEnabled = !dragSelecting,
+                // A gap between rows: selected neighbours are separate pills, not one block.
+                verticalArrangement = Arrangement.spacedBy(4.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
@@ -532,6 +538,7 @@ private fun SiteListSheet(
                                 dragState[1] = i
                                 dragPointerY = offset.y
                                 dragSelecting = true
+                                skipClick[0] = true
                                 applyDrag()
                             },
                             onDrag = { change, _ ->
@@ -546,8 +553,8 @@ private fun SiteListSheet(
                                     }
                                 }
                             },
-                            onDragEnd = { dragSelecting = false },
-                            onDragCancel = { dragSelecting = false },
+                            onDragEnd = { dragSelecting = false; skipClick[0] = false },
+                            onDragCancel = { dragSelecting = false; skipClick[0] = false },
                         )
                     },
             ) {
@@ -560,12 +567,16 @@ private fun SiteListSheet(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
+                            // A pill from the site's circle to the row's end.
+                            .clip(RoundedCornerShape(50))
                             .background(if (isSelected) MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f) else Color.Transparent)
                             // The long press is the list's (it can go on into a drag); this one's
                             // for TalkBack, which long-presses through the semantics.
                             .combinedClickable(
-                                onClick = { if (selecting) selected = if (isSelected) selected - site else selected + site },
+                                onClick = {
+                                    if (skipClick[0]) skipClick[0] = false
+                                    else if (selecting) selected = if (isSelected) selected - site else selected + site
+                                },
                             )
                             .semantics {
                                 onLongClick {
