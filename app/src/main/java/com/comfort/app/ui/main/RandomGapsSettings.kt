@@ -169,6 +169,11 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentWindowInsets = { WindowInsets(0) },
     ) {
+        // Back unticks everything first (as in the Sites lists); the next Back closes the picker.
+        androidx.activity.compose.BackHandler(enabled = selected.isNotEmpty()) {
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+            selected = emptySet()
+        }
         Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 20.dp).imePadding()) {
             SheetHeader(
                 icon = Icons.Outlined.Shuffle,
