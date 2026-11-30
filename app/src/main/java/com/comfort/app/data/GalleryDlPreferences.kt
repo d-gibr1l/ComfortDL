@@ -905,15 +905,27 @@ object GalleryDlPreferences {
     }
 
     /** The in-app browser's desktop mode user agent (WebBrowser), the one Cookies & Login signs in
-     * with. */
-    const val BROWSER_DESKTOP_USER_AGENT =
+     * with: desktop Chrome on Windows at the phone's own Chrome (WebView) version, so it's never
+     * years old (a fixed Chrome/120 was, by late 2026). Chrome itself reports only the major
+     * version on the desktop ("157.0.0.0"). */
+    fun browserDesktopUserAgent(context: Context): String {
+        val major = runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrNull()
+            ?.let { Regex("""Chrome/(\d+)""").find(it)?.groupValues?.get(1) }
+            ?: LEGACY_CHROME_MAJOR
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
+    }
+
+    // Desktop mode's before it followed the phone's Chrome: the user agent cookies saved before
+    // the browser's own was recorded were made with.
+    private const val LEGACY_CHROME_MAJOR = "120"
+    private const val LEGACY_DESKTOP_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
     /** The user agent Comfort's browser used when it saved [domain]'s cookies. Cookies saved before
      * that was recorded: desktop mode's, the way Cookies & Login signs in. */
     fun getCookieUserAgent(context: Context, domain: String): String? =
         prefs(context).getString("cookie_user_agent_$domain", null)?.takeIf { it.isNotBlank() }
-            ?: BROWSER_DESKTOP_USER_AGENT.takeIf { hasCookiesFor(context, domain) }
+            ?: LEGACY_DESKTOP_USER_AGENT.takeIf { hasCookiesFor(context, domain) }
 
     private fun hasCookiesFor(context: Context, domain: String): Boolean =
         CookieStore.read(context).lineSequence().any { line ->

@@ -148,7 +148,8 @@ fun WebBrowser(
 
     fun applyDesktopMode(view: WebView, desktop: Boolean) {
         // null puts WebView's own (mobile) User-Agent back.
-        view.settings.userAgentString = if (desktop) DESKTOP_USER_AGENT else null
+        // Desktop Chrome at the phone's own Chrome version (Cookies & Login signs in with it).
+        view.settings.userAgentString = if (desktop) com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(view.context) else null
         view.settings.loadWithOverviewMode = desktop
         view.settings.useWideViewPort = true
     }
@@ -1156,6 +1157,3 @@ private fun normalizeBrowserAddress(input: String): String {
     }
 }
 
-// Desktop mode's (Cookies & Login signs in with it): GalleryDlPreferences keeps it, as the user
-// agent cookies saved before the browser's own was recorded were most likely made with.
-private val DESKTOP_USER_AGENT = com.comfort.app.data.GalleryDlPreferences.BROWSER_DESKTOP_USER_AGENT
