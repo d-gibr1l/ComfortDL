@@ -133,13 +133,14 @@ fun MainScreen(
     openDownload: OpenDownloadRequest? = null,
 ) {
     var selectedTab by remember { mutableStateOf(0) }
-    // The tab opened before this one, when it wasn't Home: back returns to it (Settings opened
-    // from the Library goes back to the Library), then to Home. 0 for Home.
+    // Where back from a tab goes: Settings opened from the Library goes back to the Library, then
+    // Home; every other back goes Home (never back to Settings: the Library opened from Settings
+    // goes Home). 0 for Home.
     var previousTab by remember { mutableStateOf(0) }
     var lastTab by remember { mutableStateOf(0) }
     var goingBack by remember { mutableStateOf(false) }
     LaunchedEffect(selectedTab) {
-        previousTab = if (!goingBack && lastTab != 0 && selectedTab != 0 && lastTab != selectedTab) lastTab else 0
+        previousTab = if (!goingBack && lastTab == 1 && selectedTab == 2) 1 else 0
         goingBack = false
         lastTab = selectedTab
     }
