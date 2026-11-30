@@ -775,6 +775,11 @@
     <string name="find_in_page">یافتن در صفحه</string>
     <string name="desktop_site">نسخه دسکتاپ</string>
     <string name="open_in_another_browser">باز کردن در مرورگر دیگر</string>
+    <string name="clear_browsing_data">پاک کردن داده‌های مرور</string>
+    <string name="clear_browsing_data_title">داده‌های مرور پاک شود؟</string>
+    <string name="clear_browsing_data_message">تاریخچه، حافظهٔ پنهان، داده‌های سایت‌ها و ورودهای این مرورگر را پاک می‌کند. کوکی‌های ذخیره‌شده برای دانلودها در «کوکی‌ها و ورود» می‌مانند.</string>
+    <string name="clear_browsing_data_confirm">پاک کردن</string>
+    <string name="browsing_data_cleared">داده‌های مرور پاک شد</string>
     <string name="nothing_found_yet">هنوز چیزی پیدا نشده</string>
     <string name="play_the_video_or_scroll_to">ویدیو را پخش کنید، یا به محل تصاویر بروید. رسانه‌ها هنگام بارگیری صفحه اینجا نمایش داده می‌شوند.</string>
     <string name="best_match">بهترین تطابق</string>

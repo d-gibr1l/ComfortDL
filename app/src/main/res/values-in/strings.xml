@@ -833,6 +833,11 @@
     <string name="find_in_page">Cari di halaman</string>
     <string name="desktop_site">Situs desktop</string>
     <string name="open_in_another_browser">Buka di browser lain</string>
+    <string name="clear_browsing_data">Hapus data penjelajahan</string>
+    <string name="clear_browsing_data_title">Hapus data penjelajahan?</string>
+    <string name="clear_browsing_data_message">Menghapus riwayat, cache, data situs, dan login peramban ini. Cookie yang disimpan untuk unduhan di Cookie &amp; Login tetap ada.</string>
+    <string name="clear_browsing_data_confirm">Hapus</string>
+    <string name="browsing_data_cleared">Data penjelajahan dihapus</string>
     <string name="nothing_found_yet">Belum ada yang ditemukan</string>
     <string name="play_the_video_or_scroll_to">Putar videonya, atau gulir ke bagian gambar. Media muncul di sini saat halaman memuatnya.</string>
     <string name="best_match">Paling cocok</string>

@@ -775,6 +775,11 @@
     <string name="find_in_page">Trova nella pagina</string>
     <string name="desktop_site">Sito desktop</string>
     <string name="open_in_another_browser">Apri in un altro browser</string>
+    <string name="clear_browsing_data">Cancella dati di navigazione</string>
+    <string name="clear_browsing_data_title">Cancellare i dati di navigazione?</string>
+    <string name="clear_browsing_data_message">Cancella cronologia, cache, dati dei siti e accessi di questo browser. I cookie salvati per i download in Cookie e accesso restano.</string>
+    <string name="clear_browsing_data_confirm">Cancella</string>
+    <string name="browsing_data_cleared">Dati di navigazione cancellati</string>
     <string name="nothing_found_yet">Ancora niente trovato</string>
     <string name="play_the_video_or_scroll_to">Riproduci il video, o scorri fino alle immagini. I contenuti compaiono qui man mano che la pagina li carica.</string>
     <string name="best_match">Miglior corrispondenza</string>

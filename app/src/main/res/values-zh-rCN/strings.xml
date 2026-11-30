@@ -775,6 +775,11 @@
     <string name="find_in_page">在页面中查找</string>
     <string name="desktop_site">桌面版网站</string>
     <string name="open_in_another_browser">在其他浏览器中打开</string>
+    <string name="clear_browsing_data">清除浏览数据</string>
+    <string name="clear_browsing_data_title">要清除浏览数据吗？</string>
+    <string name="clear_browsing_data_message">清除此浏览器的历史记录、缓存、网站数据和登录。“Cookie 与登录”中为下载保存的 Cookie 会保留。</string>
+    <string name="clear_browsing_data_confirm">清除</string>
+    <string name="browsing_data_cleared">已清除浏览数据</string>
     <string name="nothing_found_yet">尚未找到任何内容</string>
     <string name="play_the_video_or_scroll_to">播放视频，或滚动到图片所在位置。媒体会随着页面加载显示在这里。</string>
     <string name="best_match">最佳匹配</string>

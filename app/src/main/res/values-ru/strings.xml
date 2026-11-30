@@ -878,6 +878,11 @@
     <string name="find_in_page">Найти на странице</string>
     <string name="desktop_site">Версия для ПК</string>
     <string name="open_in_another_browser">Открыть в другом браузере</string>
+    <string name="clear_browsing_data">Очистить данные браузера</string>
+    <string name="clear_browsing_data_title">Очистить данные браузера?</string>
+    <string name="clear_browsing_data_message">Удаляет историю, кеш, данные сайтов и входы этого браузера. Cookies, сохранённые для загрузок в «Cookies и вход», остаются.</string>
+    <string name="clear_browsing_data_confirm">Очистить</string>
+    <string name="browsing_data_cleared">Данные браузера очищены</string>
     <string name="nothing_found_yet">Пока ничего не найдено</string>
     <string name="play_the_video_or_scroll_to">Включите видео или прокрутите до изображений. Медиа появляются здесь по мере загрузки страницы.</string>
     <string name="best_match">Лучшее совпадение</string>

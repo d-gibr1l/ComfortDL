@@ -860,6 +860,11 @@
     <string name="find_in_page">Rechercher dans la page</string>
     <string name="desktop_site">Version ordinateur</string>
     <string name="open_in_another_browser">Ouvrir dans un autre navigateur</string>
+    <string name="clear_browsing_data">Effacer les données de navigation</string>
+    <string name="clear_browsing_data_title">Effacer les données de navigation ?</string>
+    <string name="clear_browsing_data_message">Efface l\'historique, le cache, les données des sites et les connexions de ce navigateur. Les cookies enregistrés pour les téléchargements dans Cookies et connexion restent.</string>
+    <string name="clear_browsing_data_confirm">Effacer</string>
+    <string name="browsing_data_cleared">Données de navigation effacées</string>
     <string name="nothing_found_yet">Rien trouvé pour l\'instant</string>
     <string name="play_the_video_or_scroll_to">Lis la vidéo, ou fais défiler jusqu\'aux images. Les médias apparaissent ici au fur et à mesure que la page les charge.</string>
     <string name="best_match">Meilleur résultat</string>

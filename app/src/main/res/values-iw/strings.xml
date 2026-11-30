@@ -775,6 +775,11 @@
     <string name="find_in_page">חיפוש בדף</string>
     <string name="desktop_site">אתר למחשב</string>
     <string name="open_in_another_browser">פתיחה בדפדפן אחר</string>
+    <string name="clear_browsing_data">ניקוי נתוני גלישה</string>
+    <string name="clear_browsing_data_title">לנקות את נתוני הגלישה?</string>
+    <string name="clear_browsing_data_message">מוחק את ההיסטוריה, המטמון, נתוני האתרים וההתחברויות של הדפדפן הזה. העוגיות השמורות להורדות בעוגיות והתחברות נשארות.</string>
+    <string name="clear_browsing_data_confirm">ניקוי</string>
+    <string name="browsing_data_cleared">נתוני הגלישה נוקו</string>
     <string name="nothing_found_yet">עדיין לא נמצא כלום</string>
     <string name="play_the_video_or_scroll_to">הפעל את הסרטון, או גלול למקום שבו התמונות נמצאות. המדיה מופיעה כאן כשהדף טוען אותה.</string>
     <string name="best_match">ההתאמה הטובה ביותר</string>

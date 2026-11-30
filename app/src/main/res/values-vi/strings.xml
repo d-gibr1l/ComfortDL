@@ -775,6 +775,11 @@
     <string name="find_in_page">Tìm trong trang</string>
     <string name="desktop_site">Trang cho máy tính</string>
     <string name="open_in_another_browser">Mở bằng trình duyệt khác</string>
+    <string name="clear_browsing_data">Xóa dữ liệu duyệt web</string>
+    <string name="clear_browsing_data_title">Xóa dữ liệu duyệt web?</string>
+    <string name="clear_browsing_data_message">Xóa lịch sử, bộ nhớ đệm, dữ liệu trang và thông tin đăng nhập của trình duyệt này. Cookie đã lưu cho tải xuống trong Cookie và đăng nhập vẫn giữ nguyên.</string>
+    <string name="clear_browsing_data_confirm">Xóa</string>
+    <string name="browsing_data_cleared">Đã xóa dữ liệu duyệt web</string>
     <string name="nothing_found_yet">Chưa tìm thấy gì</string>
     <string name="play_the_video_or_scroll_to">Phát video, hoặc cuộn đến chỗ có ảnh. Phương tiện hiện ở đây khi trang tải chúng.</string>
     <string name="best_match">Khớp nhất</string>

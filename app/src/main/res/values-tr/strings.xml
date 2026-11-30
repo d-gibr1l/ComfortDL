@@ -775,6 +775,11 @@
     <string name="find_in_page">Sayfada bul</string>
     <string name="desktop_site">Masaüstü sitesi</string>
     <string name="open_in_another_browser">Başka bir tarayıcıda aç</string>
+    <string name="clear_browsing_data">Tarama verilerini temizle</string>
+    <string name="clear_browsing_data_title">Tarama verileri temizlensin mi?</string>
+    <string name="clear_browsing_data_message">Bu tarayıcının geçmişini, önbelleğini, site verilerini ve oturumlarını siler. Çerezler ve Giriş\'te indirmeler için kaydedilen çerezler kalır.</string>
+    <string name="clear_browsing_data_confirm">Temizle</string>
+    <string name="browsing_data_cleared">Tarama verileri temizlendi</string>
     <string name="nothing_found_yet">Henüz bir şey bulunamadı</string>
     <string name="play_the_video_or_scroll_to">Videoyu oynat veya resimlerin olduğu yere kaydır. Medya, sayfa yükledikçe burada görünür.</string>
     <string name="best_match">En iyi eşleşme</string>

@@ -115,6 +115,8 @@ fun WebBrowser(
     var progress by remember { mutableFloatStateOf(0f) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var desktopMode by remember { mutableStateOf(startDesktop) }
+    // The ⋮ menu's Clear browsing data, asked first.
+    var confirmClear by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
     var findOpen by remember { mutableStateOf(false) }
@@ -529,6 +531,14 @@ fun WebBrowser(
                                             openExternally(context, currentUrl)
                                         },
                                     )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.clear_browsing_data)) },
+                                        leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
+                                        onClick = {
+                                            menuOpen = false
+                                            confirmClear = true
+                                        },
+                                    )
                                 }
                             }
                         },
@@ -563,6 +573,20 @@ fun WebBrowser(
                 }
             }
         }
+    }
+    if (confirmClear) {
+        ConfirmDeleteSheet(
+            title = stringResource(R.string.clear_browsing_data_title),
+            message = stringResource(R.string.clear_browsing_data_message),
+            confirmLabel = stringResource(R.string.clear_browsing_data_confirm),
+            onConfirm = {
+                confirmClear = false
+                clearBrowsingData(context, webView)
+                webView?.reload()
+                Toast.makeText(context, context.getString(R.string.browsing_data_cleared), Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { confirmClear = false },
+        )
     }
 }
 
@@ -1157,3 +1181,19 @@ private fun normalizeBrowserAddress(input: String): String {
     }
 }
 
+/** The in-app browser's own data: its back and forward history, cache, sites' stored data, form
+ * entries and saved HTTP logins, and its sign-ins (the WebView's cookies). The cookies saved for
+ * downloads (Settings › Cookies & Login, a file of their own) aren't touched. */
+private fun clearBrowsingData(context: Context, webView: WebView?) {
+    webView?.clearHistory()
+    webView?.clearCache(true)
+    webView?.clearFormData()
+    runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
+    runCatching {
+        android.webkit.WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
+    }
+    runCatching {
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+    }
+}

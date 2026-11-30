@@ -857,6 +857,11 @@
     <string name="find_in_page">Localizar na página</string>
     <string name="desktop_site">Versão para computador</string>
     <string name="open_in_another_browser">Abrir em outro navegador</string>
+    <string name="clear_browsing_data">Limpar dados de navegação</string>
+    <string name="clear_browsing_data_title">Limpar dados de navegação?</string>
+    <string name="clear_browsing_data_message">Apaga histórico, cache, dados de sites e logins deste navegador. Os cookies salvos para downloads em Cookies e login continuam.</string>
+    <string name="clear_browsing_data_confirm">Limpar</string>
+    <string name="browsing_data_cleared">Dados de navegação limpos</string>
     <string name="nothing_found_yet">Nada encontrado ainda</string>
     <string name="play_the_video_or_scroll_to">Reproduza o vídeo ou role até onde estão as imagens. A mídia aparece aqui conforme a página a carrega.</string>
     <string name="best_match">Melhor opção</string>

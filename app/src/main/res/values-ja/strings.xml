@@ -775,6 +775,11 @@
     <string name="find_in_page">ページ内を検索</string>
     <string name="desktop_site">PC 版サイト</string>
     <string name="open_in_another_browser">別のブラウザで開く</string>
+    <string name="clear_browsing_data">閲覧データを削除</string>
+    <string name="clear_browsing_data_title">閲覧データを削除しますか？</string>
+    <string name="clear_browsing_data_message">このブラウザの履歴、キャッシュ、サイトデータ、ログインを削除します。「Cookie とログイン」でダウンロード用に保存した Cookie は残ります。</string>
+    <string name="clear_browsing_data_confirm">削除</string>
+    <string name="browsing_data_cleared">閲覧データを削除しました</string>
     <string name="nothing_found_yet">まだ何も見つかりません</string>
     <string name="play_the_video_or_scroll_to">動画を再生するか、画像のある場所までスクロールしてください。ページが読み込むにつれてメディアがここに表示されます。</string>
     <string name="best_match">最も一致</string>

@@ -840,6 +840,11 @@
     <string name="find_in_page">Auf Seite suchen</string>
     <string name="desktop_site">Desktop-Version</string>
     <string name="open_in_another_browser">In anderem Browser öffnen</string>
+    <string name="clear_browsing_data">Browserdaten löschen</string>
+    <string name="clear_browsing_data_title">Browserdaten löschen?</string>
+    <string name="clear_browsing_data_message">Löscht Verlauf, Cache, Websitedaten und Anmeldungen dieses Browsers. Die für Downloads gespeicherten Cookies unter Cookies &amp; Anmeldung bleiben.</string>
+    <string name="clear_browsing_data_confirm">Löschen</string>
+    <string name="browsing_data_cleared">Browserdaten gelöscht</string>
     <string name="nothing_found_yet">Noch nichts gefunden</string>
     <string name="play_the_video_or_scroll_to">Spiel das Video ab oder scroll zu den Bildern. Medien erscheinen hier, sobald die Seite sie lädt.</string>
     <string name="best_match">Bester Treffer</string>

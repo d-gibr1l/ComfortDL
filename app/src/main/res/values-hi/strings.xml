@@ -775,6 +775,11 @@
     <string name="find_in_page">पेज में ढूँढें</string>
     <string name="desktop_site">डेस्कटॉप साइट</string>
     <string name="open_in_another_browser">दूसरे ब्राउज़र में खोलें</string>
+    <string name="clear_browsing_data">ब्राउज़िंग डेटा मिटाएँ</string>
+    <string name="clear_browsing_data_title">ब्राउज़िंग डेटा मिटाएँ?</string>
+    <string name="clear_browsing_data_message">इस ब्राउज़र का इतिहास, कैश, साइट डेटा और साइन-इन मिटाता है। कुकीज़ और लॉगिन में डाउनलोड के लिए सहेजी गई कुकीज़ बनी रहती हैं।</string>
+    <string name="clear_browsing_data_confirm">मिटाएँ</string>
+    <string name="browsing_data_cleared">ब्राउज़िंग डेटा मिटा दिया गया</string>
     <string name="nothing_found_yet">अभी कुछ नहीं मिला</string>
     <string name="play_the_video_or_scroll_to">वीडियो चलाएँ, या वहाँ तक स्क्रॉल करें जहाँ तस्वीरें हैं। पेज जैसे-जैसे लोड करता है, मीडिया यहाँ दिखता है।</string>
     <string name="best_match">सबसे अच्छा मेल</string>

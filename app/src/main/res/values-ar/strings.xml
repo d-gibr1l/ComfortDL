@@ -775,6 +775,11 @@
     <string name="find_in_page">البحث في الصفحة</string>
     <string name="desktop_site">موقع سطح المكتب</string>
     <string name="open_in_another_browser">فتح في متصفح آخر</string>
+    <string name="clear_browsing_data">مسح بيانات التصفح</string>
+    <string name="clear_browsing_data_title">مسح بيانات التصفح؟</string>
+    <string name="clear_browsing_data_message">يمسح سجل هذا المتصفح وذاكرته المؤقتة وبيانات المواقع وتسجيلات الدخول. تبقى ملفات تعريف الارتباط المحفوظة للتنزيلات في ملفات تعريف الارتباط وتسجيل الدخول.</string>
+    <string name="clear_browsing_data_confirm">مسح</string>
+    <string name="browsing_data_cleared">تم مسح بيانات التصفح</string>
     <string name="nothing_found_yet">لم يُعثر على شيء بعد</string>
     <string name="play_the_video_or_scroll_to">شغّل الفيديو، أو مرّر إلى مكان الصور. تظهر الوسائط هنا كلما حمّلتها الصفحة.</string>
     <string name="best_match">أفضل تطابق</string>

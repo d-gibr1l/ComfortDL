@@ -848,6 +848,11 @@
     <string name="find_in_page">Buscar en la página</string>
     <string name="desktop_site">Versión para computadora</string>
     <string name="open_in_another_browser">Abrir en otro navegador</string>
+    <string name="clear_browsing_data">Borrar datos de navegación</string>
+    <string name="clear_browsing_data_title">¿Borrar datos de navegación?</string>
+    <string name="clear_browsing_data_message">Borra el historial, la caché, los datos de sitios y los inicios de sesión de este navegador. Las cookies guardadas para descargas en Cookies e inicio de sesión se conservan.</string>
+    <string name="clear_browsing_data_confirm">Borrar</string>
+    <string name="browsing_data_cleared">Datos de navegación borrados</string>
     <string name="nothing_found_yet">Aún no se encontró nada</string>
     <string name="play_the_video_or_scroll_to">Reproduce el video o desplázate hasta donde están las imágenes. El contenido aparece aquí a medida que la página lo carga.</string>
     <string name="best_match">Mejor coincidencia</string>

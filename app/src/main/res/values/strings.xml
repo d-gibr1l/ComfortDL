@@ -874,6 +874,11 @@
     <string name="find_in_page">Find in page</string>
     <string name="desktop_site">Desktop site</string>
     <string name="open_in_another_browser">Open in another browser</string>
+    <string name="clear_browsing_data">Clear browsing data</string>
+    <string name="clear_browsing_data_title">Clear browsing data?</string>
+    <string name="clear_browsing_data_message">Clears this browser\'s history, cache, site data and sign-ins. The cookies saved for downloads in Cookies &amp; Login stay.</string>
+    <string name="clear_browsing_data_confirm">Clear</string>
+    <string name="browsing_data_cleared">Browsing data cleared</string>
     <string name="nothing_found_yet">Nothing found yet</string>
     <string name="play_the_video_or_scroll_to">Play the video, or scroll to where the pictures are. Media shows up here as the page loads it.</string>
     <string name="best_match">Best match</string>
