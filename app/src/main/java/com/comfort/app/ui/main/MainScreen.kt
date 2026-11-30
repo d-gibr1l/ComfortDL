@@ -302,7 +302,17 @@ fun MainScreen(
     // ran through those frames' page building and jumped.
     var navTab by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selectedTab) { navTab = null }
-    val onTabSelect: (Int) -> Unit = { index ->
+    val onTabSelect: (Int) -> Unit = onTabSelect@{ index ->
+        // The Queue is a page over the tab it was opened on: a tab tapped there leaves it. The tab
+        // under it closes it the way Back does; another tab closes it and opens as usual. Tapping
+        // Settings used to leave the Queue on screen over the Settings tab until its back arrow.
+        if (showQueueScreen && pageSwipe.neighbor == null) {
+            if (index == selectedTab) {
+                queueBack.animateBack(slide = false)
+                return@onTabSelect
+            }
+            showQueueScreen = false
+        }
         if (index == 0 && pageSwipe.neighbor == null && selectedTab != 0) navTab = 0
         when {
             // A swipe still settling would set its own page when it lands, over this tap's.
