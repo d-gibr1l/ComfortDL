@@ -114,9 +114,15 @@ class MediaSniffer(val recorder: MseRecorder) {
                 frames.get(item.url)?.let { return@withPermit it }
                 val retriever = android.media.MediaMetadataRetriever()
                 val frame = runCatching {
+                    // Where the file really is first (open() follows redirects safely): the
+                    // retriever follows them itself, with whatever headers it was given, so it
+                    // only gets the final address and that host's cookies.
+                    val headers = item.headers.filterKeys { it.lowercase() in FORWARDED_HEADERS }
+                    val final = open(item.url, "HEAD", headers).let { c -> try { c.url } finally { c.disconnect() } }
+                    val sameHost = final.host.equals(java.net.URL(item.url).host, ignoreCase = true)
                     retriever.setDataSource(
-                        item.url,
-                        item.headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + cookiesFor(item.url),
+                        final.toString(),
+                        headers.filterKeys { sameHost || !it.equals("authorization", ignoreCase = true) } + cookiesFor(final.toString()),
                     )
                     val at = 1_000_000L
                     val option = android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
@@ -245,7 +251,7 @@ class MediaSniffer(val recorder: MseRecorder) {
      * Media is listed; anything else (an image, a script) is forgotten. */
     private fun probe(url: String, headers: Map<String, String>) {
         val c = runCatching {
-            open(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + cookiesFor(url) + ("Range" to "bytes=0-0"))
+            open(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + ("Range" to "bytes=0-0"))
         }.getOrNull() ?: return
         try {
             if (c.responseCode !in 200..299) return
@@ -273,7 +279,7 @@ class MediaSniffer(val recorder: MseRecorder) {
                 if (item.url.substringBefore('?').lowercase().endsWith(".mpd") || item.contentType?.contains("dash") == true) {
                     return@runCatching -1L to true
                 }
-                val text = open(item.url, "GET", headers + cookiesFor(item.url)).let { c ->
+                val text = open(item.url, "GET", headers).let { c ->
                     try {
                         c.inputStream.use { input ->
                             // Only the start: #EXT-X-STREAM-INF lines come first in a master.
@@ -293,7 +299,7 @@ class MediaSniffer(val recorder: MseRecorder) {
                 -1L to text.contains("#EXT-X-STREAM-INF")
             } else {
                 if (item.bytes >= 0) return@runCatching item.bytes to null
-                val c = open(item.url, "HEAD", headers + cookiesFor(item.url))
+                val c = open(item.url, "HEAD", headers)
                 val length = try { c.contentLengthLong } finally { c.disconnect() }
                 length to null
             }
@@ -307,17 +313,49 @@ class MediaSniffer(val recorder: MseRecorder) {
         runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
             ?.takeIf { it.isNotBlank() }?.let { mapOf("Cookie" to it) }.orEmpty()
 
+    /** [url] with [headers] and the browser's cookies for it. Redirects are followed here, not by
+     * HttpURLConnection: it kept a Cookie header set by hand on a redirect to another host, so a
+     * page reporting a site's open redirect as a "video" sent that site's login cookies to wherever
+     * it pointed. Each hop gets the cookies of its own host, and Authorization only on the first. */
     private fun open(url: String, method: String, headers: Map<String, String>): HttpURLConnection =
-        (URL(url).openConnection() as HttpURLConnection).apply {
-            requestMethod = method
-            connectTimeout = 8_000
-            readTimeout = 8_000
-            instanceFollowRedirects = true
-            headers.forEach { (k, v) -> setRequestProperty(k, v) }
-        }
+        openFollowingRedirects(url, method, headers, ::cookiesFor)
 
     companion object {
         const val JS_NAME = "ComfortSniffer"
+        private const val MAX_REDIRECTS = 5
+
+        /** [open]'s requests, with [cookiesFor] giving each hop's cookies (the browser's, in the app). */
+        internal fun openFollowingRedirects(
+            url: String,
+            method: String,
+            headers: Map<String, String>,
+            cookiesFor: (String) -> Map<String, String>,
+        ): HttpURLConnection {
+            var current = URL(url)
+            val firstHost = current.host
+            repeat(MAX_REDIRECTS + 1) {
+                val c = (current.openConnection() as HttpURLConnection).apply {
+                    requestMethod = method
+                    connectTimeout = 8_000
+                    readTimeout = 8_000
+                    instanceFollowRedirects = false
+                    headers.forEach { (k, v) ->
+                        if (k.equals("authorization", ignoreCase = true) && !current.host.equals(firstHost, ignoreCase = true)) return@forEach
+                        setRequestProperty(k, v)
+                    }
+                    cookiesFor(current.toString()).forEach { (k, v) -> setRequestProperty(k, v) }
+                }
+                if (c.responseCode !in 300..399) return c
+                val location = c.getHeaderField("Location")
+                c.disconnect()
+                val next = location?.let { runCatching { URL(current, it) }.getOrNull() }
+                    ?.takeIf { it.protocol == "https" || it.protocol == "http" }
+                    ?: throw java.io.IOException("Bad redirect")
+                current = next
+            }
+            throw java.io.IOException("Too many redirects")
+        }
+
         private const val MAX_MEDIA = 400
         private const val MAX_IMAGES = 200
         // Extensionless requests checked per page, at most: a page can make thousands.
