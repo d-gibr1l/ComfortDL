@@ -319,7 +319,6 @@
     <string name="e_g_extractor_args_youtube_player">e.g. --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">Passed to gallery-dl only.</string>
     <string name="e_g_write_metadata">e.g. --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader has none: it runs as a library here, not a command line.</string>
     <string name="line_x_missing_colon_between_header">Line %1$s: Missing colon \':\' between header name and value</string>
     <string name="line_x_header_name_cannot_be">Line %1$s: Header name cannot be empty</string>
     <string name="line_x_header_name_cannot_contain">Line %1$s: Header name cannot contain spaces</string>

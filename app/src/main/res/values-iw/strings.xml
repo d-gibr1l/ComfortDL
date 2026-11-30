@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">למשל: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">מועברים ל-gallery-dl בלבד.</string>
     <string name="e_g_write_metadata">למשל: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">ל-Instaloader אין: הוא רץ כאן כספרייה, לא כשורת פקודה.</string>
     <string name="line_x_missing_colon_between_header">שורה %1$s: חסרות נקודתיים \':\' בין שם הכותרת לערך</string>
     <string name="line_x_header_name_cannot_be">שורה %1$s: שם הכותרת לא יכול להיות ריק</string>
     <string name="line_x_header_name_cannot_contain">שורה %1$s: שם הכותרת לא יכול להכיל רווחים</string>

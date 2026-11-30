@@ -310,7 +310,6 @@
     <string name="e_g_extractor_args_youtube_player">ex.: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">Enviados só ao gallery-dl.</string>
     <string name="e_g_write_metadata">ex.: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">O Instaloader não tem: aqui ele roda como biblioteca, não como linha de comando.</string>
     <string name="line_x_missing_colon_between_header">Linha %1$s: falta dois-pontos \':\' entre o nome do cabeçalho e o valor</string>
     <string name="line_x_header_name_cannot_be">Linha %1$s: o nome do cabeçalho não pode ficar vazio</string>
     <string name="line_x_header_name_cannot_contain">Linha %1$s: o nome do cabeçalho não pode conter espaços</string>

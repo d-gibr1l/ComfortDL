@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">مثال: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">تُمرَّر إلى gallery-dl فقط.</string>
     <string name="e_g_write_metadata">مثال: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">لا يوجد لـ Instaloader: إنه يعمل هنا كمكتبة، لا كسطر أوامر.</string>
     <string name="line_x_missing_colon_between_header">السطر %1$s: نقطتان \':\' مفقودتان بين اسم الترويسة وقيمتها</string>
     <string name="line_x_header_name_cannot_be">السطر %1$s: لا يمكن أن يكون اسم الترويسة فارغًا</string>
     <string name="line_x_header_name_cannot_contain">السطر %1$s: لا يمكن أن يحتوي اسم الترويسة على مسافات</string>

@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">例如：--extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">仅传给 gallery-dl。</string>
     <string name="e_g_write_metadata">例如：--write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader 没有：它在这里作为库运行，而不是命令行。</string>
     <string name="line_x_missing_colon_between_header">第 %1$s 行：请求头名称和值之间缺少冒号 \':\'</string>
     <string name="line_x_header_name_cannot_be">第 %1$s 行：请求头名称不能为空</string>
     <string name="line_x_header_name_cannot_contain">第 %1$s 行：请求头名称不能包含空格</string>

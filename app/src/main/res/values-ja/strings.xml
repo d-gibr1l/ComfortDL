@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">例: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">gallery-dl にのみ渡されます。</string>
     <string name="e_g_write_metadata">例: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader にはありません。ここではコマンドラインではなくライブラリとして動作します。</string>
     <string name="line_x_missing_colon_between_header">%1$s 行目: ヘッダー名と値の間にコロン \':\' がありません</string>
     <string name="line_x_header_name_cannot_be">%1$s 行目: ヘッダー名を空にはできません</string>
     <string name="line_x_header_name_cannot_contain">%1$s 行目: ヘッダー名に空白は使えません</string>

@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">es. --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">Passati solo a gallery-dl.</string>
     <string name="e_g_write_metadata">es. --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader non ne ha: qui funziona come libreria, non da riga di comando.</string>
     <string name="line_x_missing_colon_between_header">Riga %1$s: mancano i due punti \':\' tra nome dell\'intestazione e valore</string>
     <string name="line_x_header_name_cannot_be">Riga %1$s: il nome dell\'intestazione non può essere vuoto</string>
     <string name="line_x_header_name_cannot_contain">Riga %1$s: il nome dell\'intestazione non può contenere spazi</string>

@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">مثلاً: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">فقط به gallery-dl فرستاده می‌شود.</string>
     <string name="e_g_write_metadata">مثلاً: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader ندارد: اینجا به‌صورت کتابخانه اجرا می‌شود، نه خط فرمان.</string>
     <string name="line_x_missing_colon_between_header">خط %1$s: دونقطه \':\' بین نام سرآیند و مقدار وجود ندارد</string>
     <string name="line_x_header_name_cannot_be">خط %1$s: نام سرآیند نمی‌تواند خالی باشد</string>
     <string name="line_x_header_name_cannot_contain">خط %1$s: نام سرآیند نمی‌تواند فاصله داشته باشد</string>

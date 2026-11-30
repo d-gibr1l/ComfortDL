@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">जैसे: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">केवल gallery-dl को भेजे जाते हैं।</string>
     <string name="e_g_write_metadata">जैसे: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader के लिए कोई नहीं: यह यहाँ कमांड लाइन नहीं, लाइब्रेरी के रूप में चलता है।</string>
     <string name="line_x_missing_colon_between_header">पंक्ति %1$s: हेडर नाम और मान के बीच कोलन \':\' नहीं है</string>
     <string name="line_x_header_name_cannot_be">पंक्ति %1$s: हेडर नाम ख़ाली नहीं हो सकता</string>
     <string name="line_x_header_name_cannot_contain">पंक्ति %1$s: हेडर नाम में स्पेस नहीं हो सकते</string>

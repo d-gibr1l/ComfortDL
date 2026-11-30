@@ -182,10 +182,13 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                 EngineUserAgentSetting(engine)
             }
         }
-        item {
-            // Moved here from Settings › Advanced: each engine's own, on its page.
-            SettingsSection(title = stringResource(R.string.extra_arguments), icon = Icons.Outlined.Terminal) {
-                EngineExtraArgs(engine)
+        // Moved here from Settings › Advanced: each engine's own, on its page. Instaloader takes
+        // none (it runs as a library), so its page has no such section.
+        if (engine != com.comfort.app.data.DownloadEngine.INSTALOADER) {
+            item {
+                SettingsSection(title = stringResource(R.string.extra_arguments), icon = Icons.Outlined.Terminal) {
+                    EngineExtraArgs(engine)
+                }
             }
         }
     }

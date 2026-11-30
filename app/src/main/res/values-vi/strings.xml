@@ -290,7 +290,6 @@
     <string name="e_g_extractor_args_youtube_player">vd: --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">Chỉ chuyển cho gallery-dl.</string>
     <string name="e_g_write_metadata">vd: --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader không có: ở đây nó chạy dưới dạng thư viện, không phải dòng lệnh.</string>
     <string name="line_x_missing_colon_between_header">Dòng %1$s: Thiếu dấu hai chấm \':\' giữa tên header và giá trị</string>
     <string name="line_x_header_name_cannot_be">Dòng %1$s: Tên header không được để trống</string>
     <string name="line_x_header_name_cannot_contain">Dòng %1$s: Tên header không được chứa khoảng trắng</string>

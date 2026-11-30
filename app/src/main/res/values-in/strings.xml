@@ -302,7 +302,6 @@
     <string name="e_g_extractor_args_youtube_player">mis. --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">Hanya diteruskan ke gallery-dl.</string>
     <string name="e_g_write_metadata">mis. --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader tidak punya: di sini ia berjalan sebagai library, bukan command line.</string>
     <string name="line_x_missing_colon_between_header">Baris %1$s: Tidak ada titik dua \':\' antara nama header dan nilainya</string>
     <string name="line_x_header_name_cannot_be">Baris %1$s: Nama header tidak boleh kosong</string>
     <string name="line_x_header_name_cannot_contain">Baris %1$s: Nama header tidak boleh berisi spasi</string>

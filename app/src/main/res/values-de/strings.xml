@@ -303,7 +303,6 @@
     <string name="e_g_extractor_args_youtube_player">z. B. --extractor-args \"youtube:player_client=web\"</string>
     <string name="passed_to_gallery_dl_only">Wird nur an gallery-dl übergeben.</string>
     <string name="e_g_write_metadata">z. B. --write-metadata</string>
-    <string name="instaloader_has_none_it_runs_as">Instaloader hat keine: Es läuft hier als Bibliothek, nicht als Kommandozeile.</string>
     <string name="line_x_missing_colon_between_header">Zeile %1$s: Doppelpunkt \':\' zwischen Header-Name und Wert fehlt</string>
     <string name="line_x_header_name_cannot_be">Zeile %1$s: Header-Name darf nicht leer sein</string>
     <string name="line_x_header_name_cannot_contain">Zeile %1$s: Header-Name darf keine Leerzeichen enthalten</string>
