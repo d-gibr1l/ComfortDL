@@ -169,6 +169,13 @@
   .demo .phone { position: static; width: 170px; transform: none; }
   .demo h3 { font-size: 20px; margin-bottom: 8px; }
   .demo p { margin: 0; color: var(--muted); }
+  .simple { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 8px 0 20px; }
+  .simple-card { background: var(--surface); border: 1px solid var(--line); border-radius: 28px; padding: 24px; }
+  .simple-card .num { display: inline-grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--primary); color: var(--primary-ink); font-weight: 800; font-size: 18px; margin-bottom: 14px; }
+  .simple-card h3 { margin: 0 0 6px; }
+  .simple-card p { margin: 0; color: var(--muted); }
+  .simple-note { margin: 0 0 36px; color: var(--muted); }
+  @media (max-width: 860px) { .simple { grid-template-columns: 1fr; } }
   .step { display: inline-block; font-size: 12px; font-weight: 800; color: var(--primary); background: var(--primary-soft); border-radius: 999px; padding: 4px 10px; margin-bottom: 12px; }
   @media (max-width: 860px) { .demo-grid { grid-template-columns: 1fr; } }
   @media (max-width: 480px) { .demo { grid-template-columns: 1fr; justify-items: center; text-align: center; } }
@@ -300,7 +307,7 @@
         <h1>Save anything you can <em>share.</em></h1>
         <p class="lead"><b>ComfortDL</b> is a free, open-source Android downloader for videos, photo carousels, music and whole playlists from thousands of sites. Paste a link or share it in from any app, pick what you want, and it lands in your gallery.</p>
         <div class="cta">
-          <a class="btn btn-primary" id="hero-download" href="https://github.com/d-gibr1l/ComfortDL/releases/latest"><svg><use href="#i-download"/></svg>Download for Android</a>
+          <a class="btn btn-primary" id="hero-download" href="https://github.com/d-gibr1l/ComfortDL/releases/latest"><svg><use href="#i-download"/></svg>Download for Android<span class="hero-size" id="hero-size"></span></a>
           <a class="btn btn-tonal" href="https://github.com/d-gibr1l/ComfortDL"><svg><use href="#i-github"/></svg>Source code</a>
         </div>
         <div class="meta">
@@ -330,6 +337,24 @@
     <div class="wrap">
       <div class="eyebrow reveal">How it works</div>
       <h2 class="reveal">Share it. Pick it. Done.</h2>
+      <div class="simple">
+        <div class="simple-card reveal">
+          <span class="num">1</span>
+          <h3>Share a link</h3>
+          <p>In X, Instagram, Reddit, YouTube, Spotify or your browser, tap Share and pick Comfort. Or paste the link on Home.</p>
+        </div>
+        <div class="simple-card reveal">
+          <span class="num">2</span>
+          <h3>Tap Instant</h3>
+          <p>It starts right away. Or tap Configure to choose the quality, the format, or which pictures you want.</p>
+        </div>
+        <div class="simple-card reveal">
+          <span class="num">3</span>
+          <h3>That's it</h3>
+          <p>Videos and pictures land in your gallery, songs in your music app, with proper names, covers and lyrics.</p>
+        </div>
+      </div>
+      <p class="simple-note reveal">No account, no setup and no command lines. Comfort picks the right engine for each site, keeps the engines up to date by itself, and carries on with your downloads even after you close it.</p>
       <div class="demo-grid">
         <div class="demo reveal">
           <div class="phone"><img src="media/instagram_carousel.gif" alt="Sharing an Instagram carousel into Comfort and picking items" loading="lazy"></div>
@@ -576,7 +601,10 @@
         a.href = asset.browser_download_url;
         a.querySelector(".size").textContent = mb(asset.size);
         // The big Download button: the universal APK, which installs on any phone.
-        if (a.dataset.abi === "universal") document.getElementById("hero-download").href = asset.browser_download_url;
+        if (a.dataset.abi === "universal") {
+          document.getElementById("hero-download").href = asset.browser_download_url;
+          document.getElementById("hero-size").textContent = " · " + mb(asset.size);
+        }
       });
     })
     .catch(() => {});

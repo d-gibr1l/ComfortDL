@@ -15,7 +15,14 @@ video, gallery, or song behind it with real quality, format, and trim control.
 Package: `com.comfort.app` · minSdk 24 · targetSdk 36 · Jetpack Compose (Material 3 Expressive)
 
 Download the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/latest), or get updates
-straight from them with Obtainium:
+straight from them with Obtainium. Which one (sizes as of v1.5.0):
+
+| APK | For | Size |
+| :--- | :--- | ---: |
+| `arm64-v8a` | Almost every phone from the last ten years | 29 MB |
+| `armeabi-v7a` | Older 32-bit phones | 24 MB |
+| `universal` | Any phone, if you're not sure | 59 MB |
+| `x86_64` | Emulators and Chromebooks | 25 MB |
 
 <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL"><img src="docs/badge_obtainium.png" alt="Get it on Obtainium" width="161"></a>
 
@@ -25,6 +32,18 @@ straight from them with Obtainium:
   <img src="docs/screenshots/preview_song.png" width="200" alt="Song preview sheet">&nbsp;
   <img src="docs/screenshots/queue.png" width="200" alt="Download queue">
 </p>
+
+## Simple to use
+
+1. **Share a link to Comfort** from X, Instagram, Reddit, YouTube, Spotify or your browser, or paste
+   it on Home.
+2. **Tap Instant** to download it right away, or **Configure** to pick the quality, the format or
+   which pictures you want first.
+3. **That's it.** Videos and pictures land in your gallery, songs in your music app, with proper
+   names, covers and lyrics.
+
+No account, no setup and no command lines: Comfort picks the right engine for each site, keeps the
+engines up to date by itself, and carries on with your downloads even after you close it.
 
 ## See it work
 
