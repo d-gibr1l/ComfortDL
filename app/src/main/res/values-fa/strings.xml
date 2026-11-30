@@ -460,6 +460,7 @@
     <string name="ua_default">پیش‌فرض</string>
     <string name="ua_about_engine">مرورگری که به سایت‌ها گفته می‌شود با آن در ارتباط‌اند. پیش‌فرض آن را به %1$s می‌سپارد که با اتصال خودش هماهنگش نگه می‌دارد؛ امن‌ترین انتخاب برای بیشتر سایت‌ها.</string>
     <string name="ua_default_shown">%1$s برای هر سایت انتخابش می‌کند</string>
+    <string name="ua_overridden">آرگومان‌های اضافی زیر --user-agent را تعیین می‌کنند که به‌جای این استفاده می‌شود. برای استفاده از این انتخاب، آن را آنجا حذف کنید.</string>
     <string name="ig_user_agent_about">مرورگری که به Instagram گفته می‌شود با آن در ارتباط است. مرورگر خود گوشی همان است که ورود در «کوکی‌ها و ورود» با آن انجام شد، پس کوکی‌ها و این درخواست‌ها مثل یک دستگاه به نظر می‌رسند.</string>
     <string name="ig_user_agent_match">مرورگر گوشی</string>
     <string name="ig_user_agent_instaloader">مال Instaloader</string>

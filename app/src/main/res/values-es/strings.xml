@@ -495,6 +495,7 @@
     <string name="ua_default">Predeterminado</string>
     <string name="ua_about_engine">El navegador que los sitios creen que les habla. Predeterminado se lo deja a %1$s, que lo mantiene acorde con su propia conexión: lo más seguro para la mayoría de sitios.</string>
     <string name="ua_default_shown">%1$s lo elige para cada sitio</string>
+    <string name="ua_overridden">Tus argumentos extra de abajo fijan --user-agent, que se usa en lugar de esto. Quítalo ahí para usar esta opción.</string>
     <string name="ig_user_agent_about">El navegador que Instagram cree que le habla. El del teléfono es el que usó el inicio de sesión en Cookies e inicio de sesión, así tus cookies y estas solicitudes parecen de un solo dispositivo.</string>
     <string name="ig_user_agent_match">Navegador del teléfono</string>
     <string name="ig_user_agent_instaloader">El de Instaloader</string>

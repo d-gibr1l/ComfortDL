@@ -500,6 +500,7 @@
     <string name="ua_default">Padrão</string>
     <string name="ua_about_engine">O navegador que os sites acham que está falando com eles. Padrão deixa com o %1$s, que o mantém de acordo com a própria conexão — a escolha mais segura para a maioria dos sites.</string>
     <string name="ua_default_shown">O %1$s escolhe para cada site</string>
+    <string name="ua_overridden">Seus argumentos extras abaixo definem --user-agent, que é usado no lugar disto. Remova-o lá para usar esta opção.</string>
     <string name="ig_user_agent_about">O navegador que o Instagram acha que está falando com ele. O do celular é o usado no login em Cookies e login, então seus cookies e estes pedidos parecem de um só aparelho.</string>
     <string name="ig_user_agent_match">Navegador do celular</string>
     <string name="ig_user_agent_instaloader">O do Instaloader</string>

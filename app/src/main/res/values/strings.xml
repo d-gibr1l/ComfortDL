@@ -512,6 +512,7 @@
     <string name="ua_default">Default</string>
     <string name="ua_about_engine">The browser sites are told they\'re talking to. Default leaves it to %1$s, which keeps it matched to its own connection, the safest choice for most sites.</string>
     <string name="ua_default_shown">%1$s picks it for each site</string>
+    <string name="ua_overridden">Your extra arguments below set --user-agent, which is used instead of this. Remove it there to use this choice.</string>
     <string name="ig_user_agent_about">The browser Instagram is told it\'s talking to. The phone\'s own browser is the one the sign-in in Cookies &amp; Login used, so your cookies and these requests look like one device.</string>
     <string name="ig_user_agent_match">Phone\'s browser</string>
     <string name="ig_user_agent_instaloader">Instaloader\'s own</string>
