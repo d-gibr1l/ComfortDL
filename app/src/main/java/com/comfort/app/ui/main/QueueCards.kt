@@ -542,7 +542,9 @@ fun QueueItemCard(
                         }
                         // The Queue tabs' own names, so the card reads in the app's language (it
                         // showed the status's English code name, "Queued", in every language).
-                        DownloadStatus.QUEUED -> stringResource(R.string.queue_filter_in_queue)
+                        // Or what it's waiting for: a random gap's start time (PacingGate).
+                        DownloadStatus.QUEUED -> com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle().value[item.id]
+                            ?: stringResource(R.string.queue_filter_in_queue)
                         DownloadStatus.SCHEDULED -> stringResource(R.string.queue_filter_scheduled)
                         DownloadStatus.PAUSED -> stringResource(R.string.queue_filter_paused)
                         DownloadStatus.ERRORED -> stringResource(R.string.queue_filter_errored)

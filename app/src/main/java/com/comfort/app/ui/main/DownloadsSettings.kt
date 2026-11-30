@@ -605,7 +605,14 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                             downloadsSettings.setAlarmSchedulingEnabled(it)
                         },
                     )
+
+                    SettingsDivider()
+                    ScheduleRandomGaps()
                 }
+
+                // Any time, Schedule or not: a chosen site's downloads one at a time, spaced out.
+                SettingsDivider()
+                SiteRandomGaps()
             }
         }
 

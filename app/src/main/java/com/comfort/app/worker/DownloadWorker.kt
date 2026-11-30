@@ -488,7 +488,26 @@ class DownloadWorker(
             dao.updateStatusIfIn(downloadId, DownloadStatus.QUEUED, listOf(DownloadStatus.SCHEDULED))
         }
         val gateAcquired = AtomicBoolean(false)
+        // Random gaps (Settings › Downloads › Schedule, see PacingGate): a chosen site's downloads,
+        // or scheduled ones with random gaps on, start one at a time, each a random gap after the
+        // previous one finished. Waited for before the network and a download slot, so it takes no
+        // slot from other sites meanwhile. Start now and "Start at…" skip it.
+        val pacing = PacingGate.groupFor(applicationContext, url, entity?.forceStart == true, entity?.scheduledAt)
+        val pacingClaimed = AtomicBoolean(false)
         try {
+            if (pacing != null) {
+                val go = PacingGate.await(
+                    applicationContext, downloadId, pacing,
+                    queueOrder = entity?.queueOrder ?: 0,
+                    dateAdded = entity?.dateAdded ?: System.currentTimeMillis(),
+                ) { note -> if (note != null) DownloadNotes.set(downloadId, note) else DownloadNotes.clear(downloadId) }
+                if (!go) {
+                    // Its start would come after the window closes: the next window.
+                    DownloadDispatcher.suspendForSchedule(applicationContext, downloadId)
+                    return Result.success()
+                }
+                pacingClaimed.set(true)
+            }
             // Blocks here (not a hard failure) until a concurrency slot is actually free. Every
             // queued download's worker waits here in line (one job per download, see
             // DownloadDispatcher.enqueueWork) — this is what enforces the limit and the order. release() is in
@@ -1739,6 +1758,7 @@ class DownloadWorker(
             }
         }
         } finally {
+            if (pacing != null && pacingClaimed.compareAndSet(true, false)) PacingGate.release(applicationContext, pacing, downloadId)
             com.comfort.app.data.LiveProgress.end(liveRun)
             com.comfort.app.data.DownloadNotes.clearItem(downloadId)
             DownloadNotifications.markForegroundStopped(applicationContext)
