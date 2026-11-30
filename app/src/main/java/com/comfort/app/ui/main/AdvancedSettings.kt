@@ -371,9 +371,12 @@ internal fun EngineExtraArgs(engine: com.comfort.app.data.DownloadEngine) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val ytDlp = engine == com.comfort.app.data.DownloadEngine.YT_DLP
-    // Each engine's own, its own switch too (the set for both is gone: migrateSharedExtraArgs).
-    remember { GalleryDlPreferences.migrateSharedExtraArgs(context) }
-    var enabled by remember { mutableStateOf(GalleryDlPreferences.isExtraArgsEnabled(context, engine)) }
+    // Each engine's own, its own switch too. The set for both is gone: a saved one is moved into
+    // each engine's own first (migrateSharedExtraArgs), before anything below reads them.
+    var enabled by remember {
+        GalleryDlPreferences.migrateSharedExtraArgs(context)
+        mutableStateOf(GalleryDlPreferences.isExtraArgsEnabled(context, engine))
+    }
     var saved by remember { mutableStateOf(if (ytDlp) GalleryDlPreferences.getYtDlpExtraArgs(context) else GalleryDlPreferences.getGalleryDlExtraArgs(context)) }
     var own by remember { mutableStateOf(saved) }
     val ownError = hasUnmatchedQuotes(own)
