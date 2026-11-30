@@ -813,9 +813,12 @@ fun QueueItemCard(
                         value = System.currentTimeMillis()
                     }
                 }
-                // Its own start time ("Start at…"), or the window's.
+                // Its own start time ("Start at…", or a random one in the window), or the window's.
                 val (startsText, windowText) = remember(now, item.scheduledAt) {
-                    item.scheduledAt?.let { ownStartText(context, it) to context.getString(R.string.your_start_time) }
+                    item.scheduledAt?.let {
+                        val random = com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
+                        ownStartText(context, it) to context.getString(if (random) R.string.random_time_in_the_window else R.string.your_start_time)
+                    }
                         ?: scheduleTexts(context)
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

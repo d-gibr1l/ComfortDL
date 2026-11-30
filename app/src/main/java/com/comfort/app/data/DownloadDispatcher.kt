@@ -462,6 +462,7 @@ object DownloadDispatcher {
             val downloadDelay = GalleryDlPreferences.getEffectiveDownloadDelaySeconds(context) * 1000L
             val windowDelay = scheduleDelayMillis(context)
             val now = System.currentTimeMillis()
+            val randomStarts = RandomGaps.randomStartsOn(context)
 
             val requests = mutableListOf<Pair<Dispatch, androidx.work.OneTimeWorkRequest>>()
             val pausedIds = mutableSetOf<String>()
@@ -477,9 +478,28 @@ object DownloadDispatcher {
                         pausedIds += dispatch.id
                         continue
                     }
+                    // Random start times (RandomGaps): a scheduled download without a start time of
+                    // its own gets a random one in the window, used like one set with "Start at…".
+                    // One it already has is kept (a re-dispatch: the window's alarm, a repair), unless
+                    // it belonged to a run that's over (a retry gets a new one).
+                    var startAt = row.scheduledAt
+                    var status = row.status
+                    if (randomStarts && !dispatch.forceImmediate && !row.forceStart) {
+                        val stale = startAt != null && status in DispatchTiming.FINISHED_STATUSES &&
+                            RandomGaps.isRandomStart(context, dispatch.id)
+                        if (startAt == null || stale) {
+                            RandomGaps.randomStartInWindow(context, now)?.let { at ->
+                                dao.setScheduledAt(dispatch.id, at)
+                                RandomGaps.markRandomStart(context, dispatch.id)
+                                startAt = at
+                                // Its new time is for the run about to start, not a finished one.
+                                if (stale) status = DownloadStatus.QUEUED
+                            }
+                        }
+                    }
                     // The window, a start time of its own, Start now and the Download Delay — see
                     // DispatchTiming.timing (unit-tested).
-                    val timing = DispatchTiming.timing(row.status, row.scheduledAt, dispatch.forceImmediate, windowDelay, downloadDelay, now)
+                    val timing = DispatchTiming.timing(status, startAt, dispatch.forceImmediate, windowDelay, downloadDelay, now)
                     if (timing.clearStartAt) dao.clearScheduledAt(dispatch.id)
                     val delayMillis = timing.delayMillis
                     val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
@@ -560,6 +580,12 @@ object DownloadDispatcher {
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             val dao = AppDatabase.getDatabase(context).downloadDao()
             val entity = dao.getById(id) ?: return@withContext
+            // A random start time was for this window: the next one gets a new one (kept, its time
+            // now past would start it at once, outside the window).
+            if (RandomGaps.isRandomStart(context, id)) {
+                dao.clearScheduledAt(id)
+                RandomGaps.unmarkRandomStart(context, id)
+            }
             dao.resetSpeed(id)
             DownloadNotifications.cancel(context, id)
             enqueueWork(context, id, entity.url)
@@ -808,6 +834,16 @@ object DownloadDispatcher {
      * baked in via setInitialDelay() just sits there until that original delay elapses, since
      * WorkManager never re-evaluates a fixed delay on its own (only true Constraints, like
      * network type, are continuously re-checked). */
+    /** Random start times (RandomGaps) are dropped from the downloads still waiting: the window or
+     * the setting changed, so they're picked again (or not at all) by the next dispatch. */
+    suspend fun clearRandomStarts(context: Context) {
+        val dao = AppDatabase.getDatabase(context).downloadDao()
+        RandomGaps.takeRandomStarts(context).forEach { id ->
+            val row = dao.getById(id) ?: return@forEach
+            if (row.status == DownloadStatus.QUEUED || row.status == DownloadStatus.SCHEDULED) dao.clearScheduledAt(id)
+        }
+    }
+
     suspend fun rescheduleQueuedDownloads(context: Context) {
         // During Pause All too: pauseAll() makes every waiting download PAUSED, which isn't
         // re-submitted here, so a waiting one is one the user resumed on its own and should follow
@@ -909,6 +945,8 @@ object DownloadDispatcher {
         // A running one stops first, the way Pause stops it: its staging folder stays, so at its
         // time it picks up where it left off. No "Paused" notification: it's waiting, not paused.
         if (entity.status == DownloadStatus.RUNNING) pauseDownloads(context, listOf(id), notify = false)
+        // The user's own time now, not a random one.
+        RandomGaps.unmarkRandomStart(context, id)
         dao.setScheduledAt(id, at)
         enqueueWork(
             context, id, entity.url, userInitiated = true,

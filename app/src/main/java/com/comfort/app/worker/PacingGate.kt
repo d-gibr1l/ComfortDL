@@ -12,11 +12,13 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
-/** Random gaps between downloads (see [RandomGaps]): a download in a paced group (a chosen site,
- * or scheduled downloads with random gaps on) waits here, before it takes a download slot, until
- * it's first in its group's line, the group's previous download has finished, and the random gap
- * after it is over. One at a time per group; other downloads go straight on to
- * DownloadConcurrencyGate. Start now and a download's own start time ("Start at…") skip it. */
+/** Random timing (see [RandomGaps]): a download in a paced group waits here, before it takes a
+ * download slot, until it's first in its group's line, the group's previous download has
+ * finished, and the random gap after it is over. One at a time per group; other downloads go
+ * straight on to DownloadConcurrencyGate. The groups: a chosen site (its own random gaps), and the
+ * downloads given random start times in the Schedule window (no gap: their times are the
+ * randomness; this only keeps two whose times fall close together from running at once). Start
+ * now and a start time the user picked ("Start at…") skip it. */
 internal object PacingGate {
     /** [site] null: the scheduled downloads' group. */
     class Group(val key: String, val range: RandomGaps.Range, val site: String?)
@@ -34,18 +36,19 @@ internal object PacingGate {
     // Re-checked at least this often: settings may change while waiting.
     private const val RECHECK_MS = 5_000L
 
-    /** The group [url]'s download is paced in, or null to start as usual. A chosen site first;
-     * otherwise, with random gaps on and the Schedule window on, a scheduled download. */
-    fun groupFor(context: Context, url: String, forceStart: Boolean, ownStartTime: Long?): Group? {
-        if (forceStart || ownStartTime != null) return null
+    /** The group download [downloadId] ([url]) is paced in, or null to start as usual. */
+    fun groupFor(context: Context, downloadId: String, url: String, forceStart: Boolean, ownStartTime: Long?): Group? {
+        if (forceStart) return null
+        if (ownStartTime != null) {
+            return if (RandomGaps.isRandomStart(context, downloadId)) Group(RandomGaps.SCHEDULE_GROUP, NO_GAP, null) else null
+        }
         RandomGaps.siteOf(url)?.let { site ->
             RandomGaps.sites(context)[site]?.let { return Group(RandomGaps.siteGroup(site), it, site) }
         }
-        if (GalleryDlPreferences.isScheduleEnabled(context) && RandomGaps.isEnabled(context)) {
-            return Group(RandomGaps.SCHEDULE_GROUP, RandomGaps.range(context), null)
-        }
         return null
     }
+
+    private val NO_GAP = RandomGaps.Range(0, 0)
 
     /** Waits for [downloadId]'s turn in [group]. True: start now (the group is this download's
      * until [release]). False: a scheduled download whose start would come after the Schedule
@@ -70,7 +73,8 @@ internal object PacingGate {
                 val next = RandomGaps.nextStart(context, group.key)
                 val now = System.currentTimeMillis()
                 if (first && !busy) {
-                    if (group.site == null && next > now && !windowOpenAt(context, next)) {
+                    // Held past the window's end (the one before it ran long): the next window.
+                    if (group.site == null && !windowOpenAt(context, maxOf(now, next))) {
                         note(null)
                         return false
                     }

@@ -492,7 +492,7 @@ class DownloadWorker(
         // or scheduled ones with random gaps on, start one at a time, each a random gap after the
         // previous one finished. Waited for before the network and a download slot, so it takes no
         // slot from other sites meanwhile. Start now and "Start at…" skip it.
-        val pacing = PacingGate.groupFor(applicationContext, url, entity?.forceStart == true, entity?.scheduledAt)
+        val pacing = PacingGate.groupFor(applicationContext, downloadId, url, entity?.forceStart == true, entity?.scheduledAt)
         val pacingClaimed = AtomicBoolean(false)
         try {
             if (pacing != null) {
@@ -1759,6 +1759,12 @@ class DownloadWorker(
         }
         } finally {
             if (pacing != null && pacingClaimed.compareAndSet(true, false)) PacingGate.release(applicationContext, pacing, downloadId)
+            // A random start time is used up once its download is over (finished, failed,
+            // cancelled); one sent back to wait keeps the mark until suspendForSchedule clears it.
+            if (pacing?.site == null && pacing != null) {
+                val over = runCatching { dao.getById(downloadId)?.status in com.comfort.app.data.DispatchTiming.FINISHED_STATUSES }.getOrDefault(false)
+                if (over) com.comfort.app.data.RandomGaps.unmarkRandomStart(applicationContext, downloadId)
+            }
             com.comfort.app.data.LiveProgress.end(liveRun)
             com.comfort.app.data.DownloadNotes.clearItem(downloadId)
             DownloadNotifications.markForegroundStopped(applicationContext)

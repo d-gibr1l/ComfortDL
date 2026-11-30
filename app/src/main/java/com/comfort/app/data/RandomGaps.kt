@@ -3,17 +3,19 @@ package com.comfort.app.data
 import android.content.Context
 import org.json.JSONObject
 
-/** Random gaps between downloads (Settings › Downloads › Schedule), to look less like a bot to
- * sites that wall rapid repeat requests (Instagram's rate limits):
+/** Random timing (Settings › Downloads › Schedule), to look less like a bot to sites that wall
+ * rapid repeat requests (Instagram's rate limits):
  *
- * - **Scheduled downloads** ([isEnabled], with the Schedule window on): one at a time, each
- *   starting a random [range] after the previous one finished.
+ * - **Random start times** ([isEnabled], with the Schedule window on): each scheduled download
+ *   gets a random start time anywhere in the window ([randomStartInWindow]), kept as its own start
+ *   time (DownloadEntity.scheduledAt) and marked as random ([isRandomStart]) so it isn't taken for
+ *   one the user picked. They still run one at a time (worker.PacingGate).
  * - **Chosen sites** ([sites]): that site's downloads one at a time, any time (Schedule or not),
  *   each a random gap of its own range after the site's previous one finished. Other sites
  *   aren't held up.
  *
- * The waiting itself is worker.PacingGate's; the next start of each group is kept here so it
- * survives the app being closed. */
+ * The next start of each group and the random-start marks are kept here so they survive the app
+ * being closed. */
 object RandomGaps {
     data class Range(val minMinutes: Int, val maxMinutes: Int) {
         /** Low and high in order, at least 0, at most a day. */
@@ -29,8 +31,6 @@ object RandomGaps {
 
     // Settings (in GalleryDlPrefs, so Backup & restore carries them).
     private const val KEY_ENABLED = "random_gaps_enabled"
-    private const val KEY_MIN = "random_gaps_min_minutes"
-    private const val KEY_MAX = "random_gaps_max_minutes"
     private const val KEY_SITES = "random_gaps_sites"
 
     // When each group may next start: the app's state, not a setting (own file, not backed up).
@@ -44,13 +44,56 @@ object RandomGaps {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
 
-    fun range(context: Context): Range = Range(
-        prefs(context).getInt(KEY_MIN, DEFAULT_RANGE.minMinutes),
-        prefs(context).getInt(KEY_MAX, DEFAULT_RANGE.maxMinutes),
-    ).normalized()
+    /** Random start times are on: the setting, and a Schedule window to put them in. */
+    fun randomStartsOn(context: Context): Boolean =
+        isEnabled(context) && GalleryDlPreferences.isScheduleEnabled(context)
 
-    fun setRange(context: Context, range: Range) {
-        prefs(context).edit().putInt(KEY_MIN, range.minMinutes).putInt(KEY_MAX, range.maxMinutes).apply()
+    /** A random moment in the Schedule window: the rest of it when it's open at [now], else all of
+     * the next one. Null without a window (off, or start and end the same: no restriction). */
+    fun randomStartInWindow(context: Context, now: Long = System.currentTimeMillis(), random: kotlin.random.Random = kotlin.random.Random): Long? {
+        if (!GalleryDlPreferences.isScheduleEnabled(context)) return null
+        val start = GalleryDlPreferences.getScheduleStartMinutes(context).coerceIn(0, 1439)
+        val end = GalleryDlPreferences.getScheduleEndMinutes(context).coerceIn(0, 1439)
+        return randomStartInWindow(start, end, java.util.Calendar.getInstance().apply { timeInMillis = now }, random)
+    }
+
+    internal fun randomStartInWindow(startMin: Int, endMin: Int, now: java.util.Calendar, random: kotlin.random.Random = kotlin.random.Random): Long? {
+        if (startMin == endMin) return null
+        val open = now.timeInMillis + DispatchTiming.windowDelayMillis(startMin, endMin, now)
+        // The window's last minute, to its end: the end time is part of the window.
+        val close = java.util.Calendar.getInstance(now.timeZone).apply {
+            timeInMillis = open
+            set(java.util.Calendar.HOUR_OF_DAY, endMin / 60)
+            set(java.util.Calendar.MINUTE, endMin % 60)
+            set(java.util.Calendar.SECOND, 59)
+            set(java.util.Calendar.MILLISECOND, 0)
+            if (timeInMillis <= open) add(java.util.Calendar.DAY_OF_MONTH, 1)
+        }.timeInMillis
+        return if (close > open) random.nextLong(open, close) else open
+    }
+
+    private const val KEY_RANDOM_STARTS = "random_start_ids"
+
+    /** Whether [downloadId]'s own start time is a random one ([randomStartInWindow]), not one the
+     * user picked with "Start at…". */
+    fun isRandomStart(context: Context, downloadId: String): Boolean =
+        downloadId in state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty()
+
+    fun markRandomStart(context: Context, downloadId: String) = editRandomStarts(context) { it + downloadId }
+
+    fun unmarkRandomStart(context: Context, downloadId: String) = editRandomStarts(context) { it - downloadId }
+
+    /** Every download with a random start time; the marks are cleared. */
+    fun takeRandomStarts(context: Context): Set<String> {
+        val ids = state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
+        state(context).edit().remove(KEY_RANDOM_STARTS).apply()
+        return ids
+    }
+
+    @Synchronized
+    private fun editRandomStarts(context: Context, change: (Set<String>) -> Set<String>) {
+        val now = state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
+        state(context).edit().putStringSet(KEY_RANDOM_STARTS, change(now)).commit()
     }
 
     /** The chosen sites (registrable domains, "instagram.com") with their own ranges, in the

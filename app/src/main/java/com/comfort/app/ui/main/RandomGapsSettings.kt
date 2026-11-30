@@ -1,22 +1,37 @@
 package com.comfort.app.ui.main
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -27,53 +42,50 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.comfort.app.R
 import com.comfort.app.data.RandomGaps
 
-/** Settings › Downloads › Schedule: random gaps for scheduled downloads (shown while the window
- * is on), see [RandomGaps]. */
+/** Settings › Downloads › Schedule, shown while the window is on: random start times anywhere in
+ * the window (see [RandomGaps]). [onChange] goes through the settings' view model, which gives the
+ * waiting downloads their new times (or takes them away). */
 @Composable
-internal fun ColumnScope.ScheduleRandomGaps() {
+internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(RandomGaps.isEnabled(context)) }
-    var range by remember { mutableStateOf(RandomGaps.range(context)) }
     IconToggleRow(
         icon = Icons.Outlined.Shuffle,
-        title = stringResource(R.string.random_gaps_between_downloads),
-        subtitle = stringResource(R.string.random_gaps_between_downloads_summary),
+        title = stringResource(R.string.random_start_times),
+        subtitle = stringResource(R.string.random_start_times_summary),
         checked = enabled,
         onCheckedChange = {
             enabled = it
-            RandomGaps.setEnabled(context, it)
+            onChange(it)
         },
     )
-    ToggleReveal(enabled) {
-        Spacer(Modifier.height(12.dp))
-        GapRangeFields(range) {
-            range = it
-            RandomGaps.setRange(context, it)
-        }
-    }
 }
 
 /** Settings › Downloads › Schedule: the sites whose downloads get random gaps any time. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.SiteRandomGaps() {
     val context = LocalContext.current
     var sites by remember { mutableStateOf(RandomGaps.sites(context)) }
-    // The sheet: null closed, "" adding a site, a site editing it.
+    var picking by remember { mutableStateOf(false) }
+    // The gap sheet: the site being added or changed.
     var editing by remember { mutableStateOf<String?>(null) }
 
     Text(stringResource(R.string.random_gaps_for_these_sites), style = MaterialTheme.typography.titleSmall)
@@ -83,18 +95,19 @@ internal fun ColumnScope.SiteRandomGaps() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
+    Spacer(Modifier.height(4.dp))
     sites.forEach { (site, range) ->
         Row(
-            modifier = Modifier.fillMaxWidth().clickable { editing = site }.padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { editing = site }.padding(vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(Icons.Outlined.Language, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            SiteInitial(site, highlighted = true)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(site, style = MaterialTheme.typography.bodyLarge)
                 Text(
                     stringResource(R.string.x_to_y_minutes, range.minMinutes, range.maxMinutes),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -107,64 +120,160 @@ internal fun ColumnScope.SiteRandomGaps() {
         }
     }
     Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = { editing = "" }, shape = MaterialTheme.shapes.medium) {
+    OutlinedButton(onClick = { picking = true }, shape = MaterialTheme.shapes.medium) {
         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.size(8.dp))
         Text(stringResource(R.string.add_site))
     }
 
+    if (picking) {
+        SitePickerSheet(
+            added = sites.keys,
+            onPick = { site ->
+                picking = false
+                editing = site
+            },
+            onDismiss = { picking = false },
+        )
+    }
     editing?.let { site ->
         SiteGapSheet(
             site = site,
-            start = sites[site] ?: RandomGaps.range(context),
-            onSave = { typed, range ->
-                if (site.isNotEmpty() && typed != site) RandomGaps.removeSite(context, site)
-                val kept = RandomGaps.setSite(context, typed, range)
-                if (kept != null) {
-                    sites = RandomGaps.sites(context)
-                    editing = null
-                }
-                kept != null
+            start = sites[site] ?: RandomGaps.DEFAULT_RANGE,
+            onSave = { range ->
+                RandomGaps.setSite(context, site, range)
+                sites = RandomGaps.sites(context)
+                editing = null
             },
             onDismiss = { editing = null },
         )
     }
 }
 
-/** Adds a site ([site] "") or changes one: the site, and its min and max gap. */
+/** The supported sites, as in Settings › Updates and engines › Sites, searchable; a site that
+ * isn't on the list can be typed in. Sites already added are marked. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SitePickerSheet(added: Set<String>, onPick: (String) -> Unit, onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    var all by remember { mutableStateOf<List<String>?>(null) }
+    LaunchedEffect(Unit) {
+        val engineSites = com.comfort.app.util.EngineSitesRepository.load(context)
+        all = engineSites?.let {
+            com.comfort.app.data.VideoSiteRouter.siteLists(it.galleryDlOnly, it.ytDlpOnly, it.both).values.flatten().distinct().sorted()
+        }.orEmpty()
+    }
+    var query by remember { mutableStateOf("") }
+    val list = all.orEmpty()
+    val shown = remember(query, all) { if (query.isBlank()) list else list.filter { it.contains(query.trim(), ignoreCase = true) } }
+    // What was typed, as a site, when it isn't one of the list's.
+    val typed = remember(query, all) { RandomGaps.siteOf(query)?.takeIf { it !in list } }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberSturdySheetState(),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(Modifier.fillMaxHeight(0.92f).padding(horizontal = 20.dp).imePadding()) {
+            SheetHeader(
+                icon = Icons.Outlined.Shuffle,
+                title = stringResource(R.string.add_site),
+                subtitle = stringResource(R.string.choose_a_site_for_random_gaps),
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Spacer(Modifier.height(12.dp))
+            val focusManager = LocalFocusManager.current
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text(stringResource(R.string.search_sites)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear_search))
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
+            )
+            Spacer(Modifier.height(8.dp))
+            if (all == null) {
+                Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                    typed?.let { site ->
+                        item(key = "typed") {
+                            SitePickRow(site, stringResource(R.string.use_x, site), site in added) { onPick(site) }
+                        }
+                    }
+                    items(shown.size, key = { shown.getOrNull(it) ?: it }) { i ->
+                        val site = shown.getOrNull(i) ?: return@items
+                        SitePickRow(site, site, site in added) { onPick(site) }
+                    }
+                    item { Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SitePickRow(site: String, label: String, added: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SiteInitial(site, highlighted = added)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.bodyLarge)
+            if (added) Text(stringResource(R.string.added_tap_to_change), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+        }
+        if (added) Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+    }
+}
+
+/** A site's first letter in a circle, as in the Sites lists; [highlighted] in the primary colour. */
+@Composable
+private fun SiteInitial(site: String, highlighted: Boolean) {
+    Box(
+        modifier = Modifier.size(36.dp).clip(CircleShape)
+            .background(if (highlighted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            site.firstOrNull()?.uppercase() ?: "",
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (highlighted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+        )
+    }
+}
+
+/** A site's min and max gap. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SiteGapSheet(
     site: String,
     start: RandomGaps.Range,
-    onSave: (site: String, range: RandomGaps.Range) -> Boolean,
+    onSave: (range: RandomGaps.Range) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var typed by remember { mutableStateOf(site) }
     var range by remember { mutableStateOf(start) }
-    var invalid by remember { mutableStateOf(false) }
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             SheetHeader(
                 icon = Icons.Outlined.Shuffle,
-                title = stringResource(if (site.isEmpty()) R.string.add_site else R.string.random_gaps_for_x, site),
+                title = stringResource(R.string.random_gaps_for_x, site),
                 subtitle = stringResource(R.string.random_gaps_site_sheet_summary),
                 modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = typed,
-                onValueChange = { typed = it; invalid = false },
-                modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
-                label = { Text(stringResource(R.string.site)) },
-                placeholder = { Text("instagram.com") },
-                singleLine = true,
-                isError = invalid,
-                supportingText = if (invalid) ({ Text(stringResource(R.string.not_a_site)) }) else null,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                shape = MaterialTheme.shapes.medium,
-            )
-            Spacer(Modifier.height(12.dp))
             GapRangeFields(range) { range = it }
             Spacer(Modifier.height(20.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -174,7 +283,7 @@ private fun SiteGapSheet(
                     shape = MaterialTheme.shapes.medium,
                 ) { Text(stringResource(R.string.action_cancel)) }
                 Button(
-                    onClick = { if (!onSave(typed, range)) invalid = true },
+                    onClick = { onSave(range) },
                     modifier = Modifier.weight(1f).height(50.dp),
                     shape = MaterialTheme.shapes.medium,
                 ) { Text(stringResource(R.string.action_save)) }

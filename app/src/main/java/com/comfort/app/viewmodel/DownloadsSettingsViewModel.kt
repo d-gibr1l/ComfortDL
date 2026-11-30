@@ -124,14 +124,23 @@ class DownloadsSettingsViewModel(application: Application) : AndroidViewModel(ap
     }
 
     private fun scheduleChanged() {
-        rescheduleQueue(delayMs = 250L)
+        rescheduleQueue(delayMs = 250L, newRandomStarts = true)
         DownloadDispatcher.scheduleWindowAlarm(context)
     }
 
-    private fun rescheduleQueue(delayMs: Long = 250L) {
+    /** Random start times (Settings › Downloads › Schedule) turned on or off: the waiting
+     * downloads get new ones, or lose theirs. */
+    fun setRandomStarts(enabled: Boolean) {
+        com.comfort.app.data.RandomGaps.setEnabled(context, enabled)
+        rescheduleQueue(delayMs = 250L, newRandomStarts = true)
+    }
+
+    private fun rescheduleQueue(delayMs: Long = 250L, newRandomStarts: Boolean = false) {
         queueRescheduleJob?.cancel()
         queueRescheduleJob = viewModelScope.launch {
             if (delayMs > 0) delay(delayMs)
+            // The window changed: random start times picked for the old one are picked again.
+            if (newRandomStarts) DownloadDispatcher.clearRandomStarts(context)
             DownloadDispatcher.rescheduleQueuedDownloads(context)
         }
     }
