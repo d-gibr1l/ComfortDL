@@ -807,6 +807,28 @@ fun MediaViewerScreen(
                     }
                 }
             }
+            // The ⓘ sheet, on every page while it's open: it moves with its page as the viewer is
+            // swiped (the next item's is already open), and a swipe across the sheet turns the page
+            // too. Above the toolbar while that shows.
+            if (showInfoCard) {
+                val barHeight = LocalViewerBottomBarHeight.current?.value ?: 0.dp
+                Box(Modifier.fillMaxSize().padding(bottom = if (showUi) barHeight + 4.dp else 0.dp)) {
+                    val animateIn = remember { page == pagerState.currentPage }
+                    if (item.isVideo) {
+                        VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn)
+                    } else {
+                        val pageExif by produceState<DetailedExifData?>(null, item) { value = extractDetailedExif(context, item) }
+                        ExifDetailsSheet(
+                            isOpen = true,
+                            onDismiss = { showInfoCard = false },
+                            galleryItem = item,
+                            exifData = pageExif,
+                            modal = false,
+                            animateIn = animateIn,
+                        )
+                    }
+                }
+            }
         }
         }
 
@@ -907,11 +929,8 @@ fun MediaViewerScreen(
             }
         }
 
-        // A video's ⓘ: what it is (resolution, codecs, frame rate…), not camera EXIF it doesn't have.
+        // A video's ⓘ (a page's own sheet: see the pager) and the ⋮ menu's video details.
         val infoItem = galleryItems.getOrNull(pagerState.currentPage)
-        if (showInfoCard && infoItem?.isVideo == true) {
-            VideoDetailsSheet(uri = infoItem.uri, onDismiss = { showInfoCard = false })
-        }
         if (videoDetailsOpen && infoItem != null) {
             VideoDetailsSheet(uri = infoItem.uri, onDismiss = { videoDetailsOpen = false })
         }
@@ -922,12 +941,6 @@ fun MediaViewerScreen(
                 onDismiss = { videoSettingsOpen = false },
             )
         }
-        ExifDetailsSheet(
-            isOpen = showInfoCard && infoItem?.isVideo != true,
-            onDismiss = { showInfoCard = false },
-            galleryItem = galleryItems.getOrNull(pagerState.currentPage),
-            exifData = currentExif
-        )
 
         val bottomBarHeight = LocalViewerBottomBarHeight.current
         val barDensity = androidx.compose.ui.platform.LocalDensity.current

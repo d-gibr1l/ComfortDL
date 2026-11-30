@@ -472,21 +472,23 @@ fun ExifDetailsSheet(
     isOpen: Boolean,
     onDismiss: () -> Unit,
     galleryItem: GalleryItem?,
-    exifData: DetailedExifData?
+    exifData: DetailedExifData?,
+    // In the page, with no dim (ViewerSheet): the viewer stays swipeable under it.
+    modal: Boolean = true,
+    animateIn: Boolean = true,
 ) {
     if (!isOpen || galleryItem == null) return
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    val sheetState = com.comfort.app.ui.main.rememberSturdySheetState()
     var showDeepMetadataSheet by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
+    ViewerSheet(
+        modal = modal,
+        onDismiss = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         shape = ShapeEdgeTop,
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        animateIn = animateIn,
     ) {
         LazyColumn(
             modifier = Modifier
