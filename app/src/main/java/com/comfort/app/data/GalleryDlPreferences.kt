@@ -303,12 +303,16 @@ object GalleryDlPreferences {
     /** Only [engine]'s own set (typed for that engine on purpose), for the wrappers that take it
      * apart from [getSharedExtraArgs]. */
     fun getOwnExtraArgs(context: Context, engine: DownloadEngine): String {
-        if (!isExtraArgsEnabled(context)) return ""
-        return when (engine) {
+        // The engine's page's user agent, when it isn't the engine's own; Instaloader takes its
+        // own way (instaloader_wrapper's _USER_AGENT).
+        val agent = userAgent(context, engine).takeIf { it.isNotEmpty() && engine != DownloadEngine.INSTALOADER }
+            ?.let { "--user-agent '" + it.replace("'", "") + "'" }
+        val own = if (!isExtraArgsEnabled(context)) "" else when (engine) {
             DownloadEngine.GALLERY_DL -> getGalleryDlExtraArgs(context)
             DownloadEngine.YT_DLP, DownloadEngine.SPOTIFY -> getYtDlpExtraArgs(context)
             DownloadEngine.INSTALOADER -> ""
         }
+        return listOfNotNull(agent, own.takeIf { it.isNotBlank() }).joinToString(" ")
     }
 
     /** The "both" set. Each wrapper keeps from it only what it understands the same way (a yt-dlp
@@ -847,9 +851,9 @@ object GalleryDlPreferences {
     }
 
     /** Instagram's user agent (Instaloader's page): "MATCH" the phone's browser, the one the in-app
-     * sign-in used (the default); "INSTALOADER" for its own; "CUSTOM" for [getInstagramUserAgentCustom]. */
+     * sign-in used (the default); "DEFAULT" for its own ("INSTALOADER", as first saved, reads as it); "CUSTOM" for [getInstagramUserAgentCustom]. */
     fun getInstagramUserAgentMode(context: Context): String =
-        prefs(context).getString("instagram_user_agent_mode", "MATCH") ?: "MATCH"
+        (prefs(context).getString("instagram_user_agent_mode", "MATCH") ?: "MATCH").let { if (it == "INSTALOADER") "DEFAULT" else it }
 
     fun getInstagramUserAgentCustom(context: Context): String =
         prefs(context).getString("instagram_user_agent_custom", "").orEmpty()
@@ -859,10 +863,38 @@ object GalleryDlPreferences {
     }
 
     /** The user agent Instagram requests are sent with ("" for Instaloader's own). */
-    fun instagramUserAgent(context: Context): String = when (getInstagramUserAgentMode(context)) {
-        "INSTALOADER" -> ""
-        "CUSTOM" -> getInstagramUserAgentCustom(context).trim()
-        else -> runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+    fun instagramUserAgent(context: Context): String = userAgent(context, DownloadEngine.INSTALOADER)
+
+    /** [engine]'s user agent choice (its page's User agent): "DEFAULT" leaves it to the engine
+     * (yt-dlp's and gallery-dl's default: yt-dlp's impersonation keeps its own matched to its
+     * connection), "MATCH" the phone's browser, "CUSTOM" the user's. Instaloader's is Instagram's
+     * (getInstagramUserAgentMode, "MATCH" being its default). */
+    fun getUserAgentMode(context: Context, engine: DownloadEngine): String = when (engine) {
+        DownloadEngine.INSTALOADER -> getInstagramUserAgentMode(context)
+        else -> prefs(context).getString("user_agent_mode_${engineKey(engine)}", "DEFAULT") ?: "DEFAULT"
+    }
+
+    fun getUserAgentCustom(context: Context, engine: DownloadEngine): String = when (engine) {
+        DownloadEngine.INSTALOADER -> getInstagramUserAgentCustom(context)
+        else -> prefs(context).getString("user_agent_custom_${engineKey(engine)}", "").orEmpty()
+    }
+
+    fun setUserAgent(context: Context, engine: DownloadEngine, mode: String, custom: String) {
+        if (engine == DownloadEngine.INSTALOADER) return setInstagramUserAgent(context, mode, custom)
+        prefs(context).edit()
+            .putString("user_agent_mode_${engineKey(engine)}", mode)
+            .putString("user_agent_custom_${engineKey(engine)}", custom)
+            .apply()
+    }
+
+    // Spotify downloads through yt-dlp: the same choice.
+    private fun engineKey(engine: DownloadEngine) = if (engine == DownloadEngine.SPOTIFY) DownloadEngine.YT_DLP.name else engine.name
+
+    /** The user agent [engine] sends, or "" for its own. */
+    fun userAgent(context: Context, engine: DownloadEngine): String = when (getUserAgentMode(context, engine)) {
+        "CUSTOM" -> getUserAgentCustom(context, engine).trim()
+        "MATCH" -> runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+        else -> ""
     }
 
     /** The fork an engine's Custom channel installs ("github.com/owner/repo", see

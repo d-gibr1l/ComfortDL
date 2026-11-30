@@ -497,6 +497,9 @@
     <string name="updates_and_engines">Mises à jour et moteurs</string>
     <string name="engine_version_updates">Version et mises à jour</string>
     <string name="ig_user_agent">Agent utilisateur</string>
+    <string name="ua_default">Par défaut</string>
+    <string name="ua_about_engine">Le navigateur que les sites croient avoir en face. Par défaut, %1$s le choisit et le garde accordé à sa propre connexion : le plus sûr pour la plupart des sites.</string>
+    <string name="ua_default_shown">%1$s le choisit pour chaque site</string>
     <string name="ig_user_agent_about">Le navigateur qu\'Instagram croit avoir en face. Celui du téléphone est celui de la connexion dans Cookies et connexion : vos cookies et ces requêtes semblent venir d\'un seul appareil.</string>
     <string name="ig_user_agent_match">Navigateur du téléphone</string>
     <string name="ig_user_agent_instaloader">Celui d\'Instaloader</string>

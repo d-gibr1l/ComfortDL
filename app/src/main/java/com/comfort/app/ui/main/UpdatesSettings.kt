@@ -176,11 +176,9 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                 }
             }
         }
-        if (engine == com.comfort.app.data.DownloadEngine.INSTALOADER) {
-            item {
-                SettingsSection(title = stringResource(R.string.ig_user_agent), icon = Icons.Outlined.Badge) {
-                    InstagramUserAgentSetting()
-                }
+        item {
+            SettingsSection(title = stringResource(R.string.ig_user_agent), icon = Icons.Outlined.Badge) {
+                EngineUserAgentSetting(engine)
             }
         }
         item {
@@ -294,34 +292,35 @@ private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) ->
     }
 }
 
-/** The user agent Instagram requests are sent with: the phone's browser's (the one the in-app
- * sign-in used, so the cookies and the requests come from one device), Instaloader's own, or the
- * user's. */
+/** The user agent [engine] sends: its own, the phone's browser's or the user's. Instagram's
+ * defaults to the phone's browser (the one the in-app sign-in used, so the cookies and the requests
+ * come from one device); yt-dlp's and gallery-dl's to their own (yt-dlp's impersonation keeps it
+ * matched to its connection). */
 @Composable
-private fun InstagramUserAgentSetting() {
+private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var mode by remember { mutableStateOf(GalleryDlPreferences.getInstagramUserAgentMode(context)) }
-    var saved by remember { mutableStateOf(GalleryDlPreferences.getInstagramUserAgentCustom(context)) }
+    val instagram = engine == com.comfort.app.data.DownloadEngine.INSTALOADER
+    var mode by remember { mutableStateOf(GalleryDlPreferences.getUserAgentMode(context, engine)) }
+    var saved by remember { mutableStateOf(GalleryDlPreferences.getUserAgentCustom(context, engine)) }
     var custom by remember { mutableStateOf(saved) }
     val haptics = LocalHapticFeedback.current
     Text(
-        stringResource(R.string.ig_user_agent_about),
+        if (instagram) stringResource(R.string.ig_user_agent_about) else stringResource(R.string.ua_about_engine, engineLabel(engine)),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     Spacer(Modifier.height(10.dp))
+    val own = "DEFAULT" to if (instagram) stringResource(R.string.ig_user_agent_instaloader) else stringResource(R.string.ua_default)
+    val match = "MATCH" to stringResource(R.string.ig_user_agent_match)
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf(
-            "MATCH" to stringResource(R.string.ig_user_agent_match),
-            "INSTALOADER" to stringResource(R.string.ig_user_agent_instaloader),
-            "CUSTOM" to stringResource(R.string.custom),
-        ).forEach { (value, label) ->
+        // Its default first.
+        (if (instagram) listOf(match, own) else listOf(own, match)).plus("CUSTOM" to stringResource(R.string.custom)).forEach { (value, label) ->
             val selected = mode == value
             Surface(
                 modifier = Modifier.weight(1f).selectable(selected = selected, role = Role.RadioButton, onClick = {
                     if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     mode = value
-                    GalleryDlPreferences.setInstagramUserAgent(context, value, saved)
+                    GalleryDlPreferences.setUserAgent(context, engine, value, saved)
                 }),
                 shape = MaterialTheme.shapes.medium,
                 color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -352,17 +351,23 @@ private fun InstagramUserAgentSetting() {
         Button(
             onClick = {
                 saved = custom.trim(); custom = saved
-                GalleryDlPreferences.setInstagramUserAgent(context, "CUSTOM", saved)
+                GalleryDlPreferences.setUserAgent(context, engine, "CUSTOM", saved)
             },
             enabled = custom.trim() != saved && custom.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
         ) { Text(stringResource(R.string.action_save)) }
     } else {
         // What's sent now, so it can be checked (or copied into Custom).
-        val shown = remember(mode) {
-            GalleryDlPreferences.instagramUserAgent(context).ifEmpty { "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/… Safari/537.36" }
+        val sent = remember(mode) { GalleryDlPreferences.userAgent(context, engine) }
+        val shown = sent.ifEmpty {
+            if (instagram) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/… Safari/537.36"
+            else stringResource(R.string.ua_default_shown, engineLabel(engine))
         }
-        Text(shown, style = MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace), color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            shown,
+            style = if (sent.isEmpty() && !instagram) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

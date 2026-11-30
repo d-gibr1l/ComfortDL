@@ -505,6 +505,9 @@
     <string name="updates_and_engines">Обновления и движки</string>
     <string name="engine_version_updates">Версия и обновления</string>
     <string name="ig_user_agent">User-Agent</string>
+    <string name="ua_default">По умолчанию</string>
+    <string name="ua_about_engine">Браузер, за который сайты принимают запросы. «По умолчанию» оставляет выбор %1$s, который согласует его со своим соединением — самый надёжный вариант для большинства сайтов.</string>
+    <string name="ua_default_shown">%1$s выбирает его для каждого сайта</string>
     <string name="ig_user_agent_about">Браузер, за который принимает запросы Instagram. Браузер телефона — тот, через который вы вошли в «Cookies и вход», поэтому cookies и эти запросы выглядят как одно устройство.</string>
     <string name="ig_user_agent_match">Браузер телефона</string>
     <string name="ig_user_agent_instaloader">Свой у Instaloader</string>

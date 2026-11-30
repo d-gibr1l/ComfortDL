@@ -457,6 +457,9 @@
     <string name="updates_and_engines">Cập nhật và công cụ</string>
     <string name="engine_version_updates">Phiên bản và bản cập nhật</string>
     <string name="ig_user_agent">User agent</string>
+    <string name="ua_default">Mặc định</string>
+    <string name="ua_about_engine">Trình duyệt mà các trang được báo là đang kết nối. Mặc định để %1$s tự chọn, giữ khớp với kết nối của nó—lựa chọn an toàn nhất cho hầu hết các trang.</string>
+    <string name="ua_default_shown">%1$s chọn cho từng trang</string>
     <string name="ig_user_agent_about">Trình duyệt mà Instagram được báo là đang kết nối. Trình duyệt của điện thoại là trình duyệt đã dùng để đăng nhập trong Cookie và đăng nhập, nên cookie và các yêu cầu này trông như từ một thiết bị.</string>
     <string name="ig_user_agent_match">Trình duyệt điện thoại</string>
     <string name="ig_user_agent_instaloader">Của Instaloader</string>

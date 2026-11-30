@@ -457,6 +457,9 @@
     <string name="updates_and_engines">Aggiornamenti e motori</string>
     <string name="engine_version_updates">Versione e aggiornamenti</string>
     <string name="ig_user_agent">User agent</string>
+    <string name="ua_default">Predefinito</string>
+    <string name="ua_about_engine">Il browser con cui i siti credono di parlare. Predefinito lo lascia a %1$s, che lo tiene coerente con la propria connessione: la scelta più sicura per la maggior parte dei siti.</string>
+    <string name="ua_default_shown">%1$s lo sceglie per ogni sito</string>
     <string name="ig_user_agent_about">Il browser con cui Instagram crede di parlare. Quello del telefono è quello usato per l\'accesso in Cookie e accesso, così cookie e richieste sembrano dello stesso dispositivo.</string>
     <string name="ig_user_agent_match">Browser del telefono</string>
     <string name="ig_user_agent_instaloader">Quello di Instaloader</string>

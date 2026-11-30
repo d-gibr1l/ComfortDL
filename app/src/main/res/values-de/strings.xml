@@ -486,6 +486,9 @@
     <string name="updates_and_engines">Updates und Engines</string>
     <string name="engine_version_updates">Version und Updates</string>
     <string name="ig_user_agent">User-Agent</string>
+    <string name="ua_default">Standard</string>
+    <string name="ua_about_engine">Der Browser, für den Websites die Anfragen halten. Standard überlässt ihn %1$s, das ihn zur eigenen Verbindung passend hält – für die meisten Websites die sicherste Wahl.</string>
+    <string name="ua_default_shown">%1$s wählt ihn je Website</string>
     <string name="ig_user_agent_about">Der Browser, für den Instagram die Anfragen hält. Der Browser des Telefons ist der, mit dem du dich unter Cookies &amp; Anmeldung angemeldet hast – so wirken Cookies und Anfragen wie ein Gerät.</string>
     <string name="ig_user_agent_match">Browser des Telefons</string>
     <string name="ig_user_agent_instaloader">Von Instaloader</string>

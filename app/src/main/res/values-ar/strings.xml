@@ -457,6 +457,9 @@
     <string name="updates_and_engines">التحديثات والمحركات</string>
     <string name="engine_version_updates">الإصدار والتحديثات</string>
     <string name="ig_user_agent">وكيل المستخدم</string>
+    <string name="ua_default">الافتراضي</string>
+    <string name="ua_about_engine">المتصفح الذي يُقال للمواقع إنها تتحدث معه. الافتراضي يتركه لـ %1$s الذي يُبقيه متوافقًا مع اتصاله، وهو الخيار الأكثر أمانًا لمعظم المواقع.</string>
+    <string name="ua_default_shown">يختاره %1$s لكل موقع</string>
     <string name="ig_user_agent_about">المتصفح الذي يُقال لـ Instagram إنه يتحدث معه. متصفح الهاتف هو الذي استُخدم لتسجيل الدخول في ملفات تعريف الارتباط وتسجيل الدخول، فتبدو ملفات تعريف الارتباط وهذه الطلبات كأنها من جهاز واحد.</string>
     <string name="ig_user_agent_match">متصفح الهاتف</string>
     <string name="ig_user_agent_instaloader">الخاص بـ Instaloader</string>
