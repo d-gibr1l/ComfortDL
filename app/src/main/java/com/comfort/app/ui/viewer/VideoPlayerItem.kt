@@ -161,7 +161,7 @@ fun VideoPlayerItemWithResolvedUri(
     }
 
     var isPlaying by remember { mutableStateOf(true) }
-    var currentPosition by remember { mutableStateOf(0L) }
+    var currentPosition by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var videoDuration by remember { mutableStateOf(0L) }
     var dragPosition by remember { mutableStateOf<Long?>(null) }
     var videoAspectRatio by remember(uri) {
@@ -309,15 +309,18 @@ fun VideoPlayerItemWithResolvedUri(
     // the picture.
     var scrubResume by remember(uri) { mutableStateOf(false) }
     var lastScrubSeek by remember(uri) { mutableStateOf(0L) }
+    // Read every frame, not every 100 ms: the bar stepped (a few pixels at a time on a short
+    // video, twice as far at 2×). The player estimates its position between its own updates from
+    // the playback speed, so a read per frame moves the bar smoothly at any speed.
     LaunchedEffect(isPlaying) {
         while (isPlaying) {
+            androidx.compose.runtime.withFrameMillis { }
             val pos = exoPlayer.currentPosition
             val target = seekTarget
             if (target == null || kotlin.math.abs(pos - target) < 400) {
                 seekTarget = null
                 currentPosition = pos
             }
-            delay(100)
         }
     }
 
