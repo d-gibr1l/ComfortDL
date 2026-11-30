@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -351,13 +352,21 @@ fun Modifier.predictiveBackReveal(state: BackRevealState): Modifier = this
 /** The page revealed underneath, while [active] (a page is actually on top of it): trails the
  * front page from the left and fades in as it goes. Inactive, it's left untouched — it's then
  * simply the visible page. */
-fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modifier =
+fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modifier = composed {
+    val backdrop = androidx.compose.material3.MaterialTheme.colorScheme.background
     if (!active) {
-        this
+        Modifier
     } else {
-        // Around the page while it's shrunk is the window's root, darkened to match the page
-        // (BackBackdrop).
-        this.graphicsLayer {
+        // Around the page while it's shrunk: the page's own colour (the background, darkened as
+        // the page is), opaque, so whatever is under it (a layer's own background, the window's)
+        // doesn't show as a lighter frame. BackBackdrop does the same below the navigation bar.
+        Modifier.drawBehind {
+            if (state.behindScale.value < 1f) {
+                drawRect(backdrop)
+                val dim = state.behindDim.value
+                if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+            }
+        }.graphicsLayer {
             translationX = state.behindX.value * size.width * state.dir
             alpha = state.behindAlpha.value
             scaleX = state.behindScale.value
@@ -372,3 +381,4 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
             if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
         }
     }
+}
