@@ -331,7 +331,8 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
             (if (instagram) listOf(match, own) else listOf(own, match)).plus("CUSTOM" to stringResource(R.string.custom)).forEach { (value, label) ->
                 val selected = mode == value
                 Surface(
-                    modifier = Modifier.weight(1f).selectable(selected = selected, role = Role.RadioButton, onClick = {
+                    // Clipped first: the press highlight follows the pill, not a rectangle.
+                    modifier = Modifier.weight(1f).clip(PillShape).selectable(selected = selected, role = Role.RadioButton, onClick = {
                         if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         mode = value
                         GalleryDlPreferences.setUserAgent(context, engine, value, saved)
@@ -1036,6 +1037,8 @@ private fun EngineChannelPicker(
             Surface(
                 modifier = Modifier
                     .weight(1f)
+                    // Clipped first: the press highlight follows the chip's shape, not a rectangle.
+                    .clip(MaterialTheme.shapes.medium)
                     .selectable(
                         selected = selected,
                         role = Role.RadioButton,
