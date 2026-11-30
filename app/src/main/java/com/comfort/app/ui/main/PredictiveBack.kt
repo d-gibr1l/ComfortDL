@@ -361,10 +361,26 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
         // the page is), opaque, so whatever is under it (a layer's own background, the window's)
         // doesn't show as a lighter frame. BackBackdrop does the same below the navigation bar.
         Modifier.drawBehind {
-            if (state.behindScale.value < 1f) {
+            val scale = state.behindScale.value
+            if (scale < 1f) {
+                // The background under all of it (a page that draws none, Home's, shows it
+                // through, dimmed once by the page's own dim below), and the dim only around the
+                // shrunk page: under it too, it was dimmed twice and looked darker than around it.
                 drawRect(backdrop)
                 val dim = state.behindDim.value
-                if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
+                if (dim > 0f) {
+                    val w = size.width * scale
+                    val h = size.height * scale
+                    val left = (size.width - w) / 2f + state.behindX.value * size.width * state.dir
+                    val top = (size.height - h) / 2f
+                    val r = (28 * state.corner.value.coerceAtLeast(0.5f)).dp.toPx() * scale
+                    val around = androidx.compose.ui.graphics.Path().apply {
+                        fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
+                        addRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
+                        addRoundRect(androidx.compose.ui.geometry.RoundRect(left, top, left + w, top + h, androidx.compose.ui.geometry.CornerRadius(r)))
+                    }
+                    drawPath(around, Color.Black.copy(alpha = dim))
+                }
             }
         }.graphicsLayer {
             translationX = state.behindX.value * size.width * state.dir

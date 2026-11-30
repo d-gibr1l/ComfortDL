@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.zIndex
@@ -635,6 +636,13 @@ fun MainScreen(
                 .fillMaxWidth()
                 .height(navBarClearance())
                 .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
+                // Darkened with the page behind a back swipe (BackBackdrop), or it was a light band
+                // across the bottom of the darkened page.
+                .drawWithContent {
+                    drawContent()
+                    val dim = BackBackdrop.dim
+                    if (dim > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dim))))
+                }
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) awaitPointerEvent().changes.forEach { it.consume() }
