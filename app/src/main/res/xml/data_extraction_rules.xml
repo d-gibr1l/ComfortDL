@@ -5,9 +5,13 @@
 -->
 <data-extraction-rules>
     <cloud-backup>
+        <!-- The in-app browser's logins (its cookie store): like cookies.txt, they never leave the phone. -->
+        <exclude domain="root" path="app_webview/"/>
         <exclude domain="file" path="cookies.txt"/>
     </cloud-backup>
     <device-transfer>
+        <!-- The in-app browser's logins (its cookie store): like cookies.txt, they never leave the phone. -->
+        <exclude domain="root" path="app_webview/"/>
         <exclude domain="file" path="cookies.txt"/>
     </device-transfer>
 </data-extraction-rules>
