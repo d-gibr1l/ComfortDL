@@ -133,6 +133,16 @@ fun MainScreen(
     openDownload: OpenDownloadRequest? = null,
 ) {
     var selectedTab by remember { mutableStateOf(0) }
+    // The tab opened before this one, when it wasn't Home: back returns to it (Settings opened
+    // from the Library goes back to the Library), then to Home. 0 for Home.
+    var previousTab by remember { mutableStateOf(0) }
+    var lastTab by remember { mutableStateOf(0) }
+    var goingBack by remember { mutableStateOf(false) }
+    LaunchedEffect(selectedTab) {
+        previousTab = if (!goingBack && lastTab != 0 && selectedTab != 0 && lastTab != selectedTab) lastTab else 0
+        goingBack = false
+        lastTab = selectedTab
+    }
     var showQueueScreen by remember { mutableStateOf(false) }
     // The app's one snackbar host and its rules (AppSnackbars), with this screen's scope so a
     // delete's Undo outlives the screen it came from. Drawn in exactly one place at a time (below).
@@ -208,8 +218,10 @@ fun MainScreen(
     // Back from a non-Home tab returns to Home first, matching standard bottom-nav behavior,
     // instead of immediately falling through to the empty nav backstack and quitting the app.
     // Disabled while QueueScreen is up — its own predictive-back handler takes over.
+    // Back from a tab: to the tab before it (previousTab), else Home.
     val tabBack = rememberBackRevealState(enabled = !showQueueScreen && selectedTab != 0) {
-        selectedTab = 0
+        goingBack = true
+        selectedTab = previousTab
     }
     val queueBack = rememberBackRevealState(enabled = showQueueScreen) {
         showQueueScreen = false
@@ -229,6 +241,8 @@ fun MainScreen(
     // vanished at once and the screen was empty for ~80ms before the new one came in (Home,
     // the usual page behind, is hidden while another tab is up). Cleared when the switch ends.
     var outgoingTab by remember { mutableStateOf<Int?>(null) }
+    // The tab a back returns to (previousTab), kept behind this one so a back gesture reveals it.
+    val backTab = previousTab.takeIf { it != 0 && selectedTab != 0 && it != selectedTab }
     // Settings stays composed once built, hidden when not shown, instead of being thrown away
     // on every tab switch. Measured on-device: every open cost one ~87ms frame (~47ms
     // composing the page, ~38ms layout+draw) — rebuilt from scratch each time, which also
@@ -305,7 +319,11 @@ fun MainScreen(
             index == selectedTab -> Unit
             // Home is the page every other tab sits on: going there is a back.
             // A plain crossfade between tabs, no slide.
-            index == 0 -> tabBack.animateBack(slide = false)
+            index == 0 -> {
+                // Home itself, not the tab before: Home is the page behind for this one.
+                previousTab = 0
+                tabBack.animateBack(slide = false)
+            }
             // Another tab opens with the push, the page it covers sliding away behind it:
             // Home, or when switching between two tabs, the tab being left (outgoingTab).
             selectedTab == 0 -> enterTab(index) { tabBack.animateEnter(slide = false) { selectedTab = index } }
@@ -494,7 +512,7 @@ fun MainScreen(
                     // A swipe to or from Home: beside the other page, following the finger.
                     pageSwipe.involves(0) -> Modifier.pageSwipeLayer(pageSwipe, 0, selectedTab)
                     // Between two tabs Home stays hidden; the outgoing tab is the page behind instead.
-                    outgoingTab != null -> Modifier.graphicsLayer { alpha = 0f }
+                    outgoingTab != null || backTab != null -> Modifier.graphicsLayer { alpha = 0f }
                     else -> Modifier.predictiveBackBehind(tabBack, active = selectedTab != 0)
                 }
             )
@@ -523,7 +541,7 @@ fun MainScreen(
         // Only the non-Home tabs, on top of the Home above (see its comment) — plus, during a
         // tab-to-tab switch, the tab being left, underneath the new one. Keyed per tab so the
         // outgoing tab keeps its composed instance (rebuilding it would stall the frame).
-        val shownTabs = listOfNotNull(outgoingTab, selectedTab.takeIf { it != 0 }).distinct()
+        val shownTabs = listOfNotNull(outgoingTab, backTab, selectedTab.takeIf { it != 0 }).distinct()
         // The page a swipe is bringing in is built as the swipe starts, if it wasn't already.
         val keptTabs = (
             shownTabs + listOfNotNull(2.takeIf { keepSettings }, 1.takeIf { shouldKeepLibrary }, preparingTab, pageSwipe.neighbor?.takeIf { it != 0 })
@@ -539,8 +557,17 @@ fun MainScreen(
                     // Side by side with the other page, never over it: only the activity's Surface
                     // is under it, the same colour, unless a tab switch is still underneath.
                     Modifier.fillMaxSize().pageSwipeLayer(pageSwipe, tab, selectedTab).pageBackground(pageColor) { outgoingTab != null }
-                } else if (tab == outgoingTab) {
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).predictiveBackBehind(tabBack, active = true)
+                } else if (tab == outgoingTab || tab == backTab) {
+                    Modifier.fillMaxSize()
+                        .zIndex(-0.5f)
+                        // Behind the open tab, out of reach until it's what's shown.
+                        .pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
+                            }
+                        }
+                        .background(MaterialTheme.colorScheme.background)
+                        .predictiveBackBehind(tabBack, active = true)
                 } else {
                     // Kept but not shown: laid out and drawn, invisible and underneath Home, so
                     // showing it is only a change of its layer's alpha. Left unplaced (as it was),
@@ -567,7 +594,7 @@ fun MainScreen(
                         // while the page faded in, hiding Home under a blank screen for ~9 frames
                         // (a flicker on every tap of Library or Settings, recorded on the phone).
                         .predictiveBackReveal(tabBack)
-                        .pageBackground(pageColor) { outgoingTab != null || tabBack.revealing }
+                        .pageBackground(pageColor) { outgoingTab != null || backTab != null || tabBack.revealing }
                         .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
                 }
             ) {
