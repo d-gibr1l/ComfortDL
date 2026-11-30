@@ -460,6 +460,7 @@
     <string name="ua_default">Predefinito</string>
     <string name="ua_about_engine">Il browser con cui i siti credono di parlare. Predefinito lo lascia a %1$s, che lo tiene coerente con la propria connessione: la scelta più sicura per la maggior parte dei siti.</string>
     <string name="ua_default_shown">%1$s lo sceglie per ogni sito</string>
+    <string name="ua_sent_as">Inviato come</string>
     <string name="ua_overridden">I tuoi argomenti extra qui sotto impostano --user-agent, che viene usato al posto di questo. Toglilo lì per usare questa scelta.</string>
     <string name="ig_user_agent_about">Il browser con cui Instagram crede di parlare. Quello di Comfort invia lo stesso usato quando ha salvato i cookie (Cookie e accesso entra in modalità desktop), così cookie e richieste sembrano dello stesso dispositivo.</string>
     <string name="ig_user_agent_match">Browser di Comfort</string>

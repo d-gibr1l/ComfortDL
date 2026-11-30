@@ -486,6 +486,7 @@
     <string name="ua_default">Bawaan</string>
     <string name="ua_about_engine">Peramban yang diberitahukan ke situs. Bawaan menyerahkannya ke %1$s, yang menjaganya cocok dengan koneksinya sendiri—pilihan teraman untuk sebagian besar situs.</string>
     <string name="ua_default_shown">%1$s memilihnya untuk tiap situs</string>
+    <string name="ua_sent_as">Dikirim sebagai</string>
     <string name="ua_overridden">Argumen tambahan Anda di bawah menetapkan --user-agent, yang dipakai sebagai gantinya. Hapus di sana untuk memakai pilihan ini.</string>
     <string name="ig_user_agent_about">Peramban yang diberitahukan ke Instagram. Peramban Comfort mengirim yang sama seperti saat menyimpan cookie Anda (Cookie &amp; Login masuk dalam mode desktop), jadi cookie dan permintaan ini tampak dari satu perangkat.</string>
     <string name="ig_user_agent_match">Peramban Comfort</string>

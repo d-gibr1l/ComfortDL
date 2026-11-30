@@ -33,6 +33,7 @@ import com.comfort.app.data.EngineUpdateChannel
 import com.comfort.app.data.GalleryDlPreferences
 import com.comfort.app.util.AppUpdater
 import com.comfort.app.util.EngineUpdater
+import com.comfort.app.theme.PillShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
@@ -322,32 +323,38 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
     Spacer(Modifier.height(10.dp))
     val own = "DEFAULT" to if (instagram) stringResource(R.string.ig_user_agent_instaloader) else stringResource(R.string.ua_default)
     val match = "MATCH" to stringResource(R.string.ig_user_agent_match)
-    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Its default first.
-        (if (instagram) listOf(match, own) else listOf(own, match)).plus("CUSTOM" to stringResource(R.string.custom)).forEach { (value, label) ->
-            val selected = mode == value
-            Surface(
-                modifier = Modifier.weight(1f).selectable(selected = selected, role = Role.RadioButton, onClick = {
-                    if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                    mode = value
-                    GalleryDlPreferences.setUserAgent(context, engine, value, saved)
-                }),
-                shape = MaterialTheme.shapes.medium,
-                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-            ) {
-                Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Text(
-                        label,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+    // One segmented control on a track of its own, so every choice shows (on the card's colour the
+    // unselected ones vanished).
+    Surface(shape = PillShape, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+        Row(modifier = Modifier.padding(4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            // Its default first.
+            (if (instagram) listOf(match, own) else listOf(own, match)).plus("CUSTOM" to stringResource(R.string.custom)).forEach { (value, label) ->
+                val selected = mode == value
+                Surface(
+                    modifier = Modifier.weight(1f).selectable(selected = selected, role = Role.RadioButton, onClick = {
+                        if (!selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        mode = value
+                        GalleryDlPreferences.setUserAgent(context, engine, value, saved)
+                    }),
+                    shape = PillShape,
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else androidx.compose.ui.graphics.Color.Transparent,
+                ) {
+                    Box(modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }
     }
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(12.dp))
     if (mode == "CUSTOM") {
         OutlinedTextField(
             value = custom,
@@ -373,11 +380,29 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
             if (instagram) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/… Safari/537.36"
             else stringResource(R.string.ua_default_shown, engineLabel(engine))
         }
-        Text(
-            shown,
-            style = if (sent.isEmpty() && !instagram) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        // What's sent, in a box of its own, with a copy button (into Custom, or to compare).
+        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
+            Row(modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.ua_sent_as), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        shown,
+                        style = if (sent.isEmpty() && !instagram) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodySmall.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+                if (sent.isNotEmpty()) {
+                    IconButton(onClick = {
+                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(sent))
+                        haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                    }) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.copy), modifier = Modifier.size(20.dp))
+                    }
+                }
+            }
+        }
     }
 }
 

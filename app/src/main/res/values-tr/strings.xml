@@ -460,6 +460,7 @@
     <string name="ua_default">Varsayılan</string>
     <string name="ua_about_engine">Sitelere bildirilen tarayıcı. Varsayılan bunu %1$s\'e bırakır; o da kendi bağlantısıyla uyumlu tutar—çoğu site için en güvenli seçim.</string>
     <string name="ua_default_shown">%1$s her site için seçer</string>
+    <string name="ua_sent_as">Gönderilen</string>
     <string name="ua_overridden">Aşağıdaki ek bağımsız değişkenleriniz --user-agent ayarlıyor ve bunun yerine o kullanılıyor. Bu seçimi kullanmak için orada kaldırın.</string>
     <string name="ig_user_agent_about">Instagram\'a bildirilen tarayıcı. Comfort\'un tarayıcısı, çerezlerinizi kaydederken kullandığının aynısını gönderir (Çerezler ve Giriş masaüstü modunda oturum açar); böylece çerezler ve istekler tek cihazdan gelmiş gibi görünür.</string>
     <string name="ig_user_agent_match">Comfort\'un tarayıcısı</string>

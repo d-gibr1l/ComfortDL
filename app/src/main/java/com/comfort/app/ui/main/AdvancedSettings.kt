@@ -365,20 +365,24 @@ private fun ExportLogsRow() {
 @Composable
 internal fun EngineExtraArgs(engine: com.comfort.app.data.DownloadEngine) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    if (engine == com.comfort.app.data.DownloadEngine.INSTALOADER) {
+        // Nothing to set: one line saying why, not an intro to fields that aren't there.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                stringResource(R.string.instaloader_has_none_it_runs_as),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
     Text(
         stringResource(R.string.extra_command_line_arguments_added_to),
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
-    if (engine == com.comfort.app.data.DownloadEngine.INSTALOADER) {
-        Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.instaloader_has_none_it_runs_as),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        return
-    }
     val ytDlp = engine == com.comfort.app.data.DownloadEngine.YT_DLP
     var enabled by remember { mutableStateOf(GalleryDlPreferences.isExtraArgsEnabled(context)) }
     var saved by remember { mutableStateOf(if (ytDlp) GalleryDlPreferences.getYtDlpExtraArgs(context) else GalleryDlPreferences.getGalleryDlExtraArgs(context)) }
