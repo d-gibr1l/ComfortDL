@@ -135,6 +135,11 @@ class DownloadsSettingsViewModel(application: Application) : AndroidViewModel(ap
         rescheduleQueue(delayMs = 250L, newRandomStarts = true)
     }
 
+    /** The sites that get random start times changed: the waiting downloads are picked again. */
+    fun randomStartSitesChanged() {
+        rescheduleQueue(delayMs = 250L, newRandomStarts = true)
+    }
+
     private fun rescheduleQueue(delayMs: Long = 250L, newRandomStarts: Boolean = false) {
         queueRescheduleJob?.cancel()
         queueRescheduleJob = viewModelScope.launch {

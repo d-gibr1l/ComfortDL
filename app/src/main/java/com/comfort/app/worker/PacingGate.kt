@@ -12,13 +12,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 import java.util.concurrent.ConcurrentHashMap
 
-/** Random timing (see [RandomGaps]): a download in a paced group waits here, before it takes a
- * download slot, until it's first in its group's line, the group's previous download has
- * finished, and the random gap after it is over. One at a time per group; other downloads go
- * straight on to DownloadConcurrencyGate. The groups: a chosen site (its own random gaps), and the
- * downloads given random start times in the Schedule window (no gap: their times are the
- * randomness; this only keeps two whose times fall close together from running at once). Start
- * now and a start time the user picked ("Start at…") skip it. */
+/** Random start times (see [RandomGaps]): the downloads given a random start time in the Schedule
+ * window run one at a time. One whose time comes while another is still running waits here,
+ * before it takes a download slot, for that one to finish; other downloads go straight on to
+ * DownloadConcurrencyGate. Start now and a start time the user picked ("Start at…") skip it. */
 internal object PacingGate {
     /** [site] null: the scheduled downloads' group. */
     class Group(val key: String, val range: RandomGaps.Range, val site: String?)
@@ -36,16 +33,11 @@ internal object PacingGate {
     // Re-checked at least this often: settings may change while waiting.
     private const val RECHECK_MS = 5_000L
 
-    /** The group download [downloadId] ([url]) is paced in, or null to start as usual. */
-    fun groupFor(context: Context, downloadId: String, url: String, forceStart: Boolean, ownStartTime: Long?): Group? {
-        if (forceStart) return null
-        if (ownStartTime != null) {
-            return if (RandomGaps.isRandomStart(context, downloadId)) Group(RandomGaps.SCHEDULE_GROUP, NO_GAP, null) else null
-        }
-        RandomGaps.siteOf(url)?.let { site ->
-            RandomGaps.sites(context)[site]?.let { return Group(RandomGaps.siteGroup(site), it, site) }
-        }
-        return null
+    /** The group download [downloadId] is paced in (one with a random start time), or null to
+     * start as usual. */
+    fun groupFor(context: Context, downloadId: String, forceStart: Boolean, ownStartTime: Long?): Group? {
+        if (forceStart || ownStartTime == null || !RandomGaps.isRandomStart(context, downloadId)) return null
+        return Group(RandomGaps.SCHEDULE_GROUP, NO_GAP, null)
     }
 
     private val NO_GAP = RandomGaps.Range(0, 0)

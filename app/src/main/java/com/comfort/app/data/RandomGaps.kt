@@ -3,19 +3,13 @@ package com.comfort.app.data
 import android.content.Context
 import org.json.JSONObject
 
-/** Random timing (Settings › Downloads › Schedule), to look less like a bot to sites that wall
- * rapid repeat requests (Instagram's rate limits):
- *
- * - **Random start times** ([isEnabled], with the Schedule window on): each scheduled download
- *   gets a random start time anywhere in the window ([randomStartInWindow]), kept as its own start
- *   time (DownloadEntity.scheduledAt) and marked as random ([isRandomStart]) so it isn't taken for
- *   one the user picked. They still run one at a time (worker.PacingGate).
- * - **Chosen sites** ([sites]): that site's downloads one at a time, any time (Schedule or not),
- *   each a random gap of its own range after the site's previous one finished. Other sites
- *   aren't held up.
- *
- * The next start of each group and the random-start marks are kept here so they survive the app
- * being closed. */
+/** Random start times (Settings › Downloads › Schedule), to look less like a bot to sites that
+ * wall rapid repeat requests (Instagram's rate limits). With the Schedule window on, a scheduled
+ * download gets a random start time anywhere in the window ([randomStartInWindow]): every one
+ * with the switch on ([isEnabled]), else only those from the chosen [sites]. It's kept as the
+ * download's own start time (DownloadEntity.scheduledAt) and marked as random ([isRandomStart]) so
+ * it isn't taken for one the user picked; they still run one at a time (worker.PacingGate). The
+ * marks and the one-at-a-time state are kept here so they survive the app being closed. */
 object RandomGaps {
     data class Range(val minMinutes: Int, val maxMinutes: Int) {
         /** Low and high in order, at least 0, at most a day. */
@@ -27,11 +21,10 @@ object RandomGaps {
     }
 
     const val MAX_MINUTES = 24 * 60
-    val DEFAULT_RANGE = Range(2, 10)
 
     // Settings (in GalleryDlPrefs, so Backup & restore carries them).
     private const val KEY_ENABLED = "random_gaps_enabled"
-    private const val KEY_SITES = "random_gaps_sites"
+    private const val KEY_SITES = "random_start_sites"
 
     // When each group may next start: the app's state, not a setting (own file, not backed up).
     private const val STATE_PREFS = "random_gaps_state"
@@ -43,10 +36,6 @@ object RandomGaps {
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
     }
-
-    /** Random start times are on: the setting, and a Schedule window to put them in. */
-    fun randomStartsOn(context: Context): Boolean =
-        isEnabled(context) && GalleryDlPreferences.isScheduleEnabled(context)
 
     /** A random moment in the Schedule window: the rest of it when it's open at [now], else all of
      * the next one. Null without a window (off, or start and end the same: no restriction). */
@@ -96,37 +85,27 @@ object RandomGaps {
         state(context).edit().putStringSet(KEY_RANDOM_STARTS, change(now)).commit()
     }
 
-    /** The chosen sites (registrable domains, "instagram.com") with their own ranges, in the
-     * order they were added. */
-    fun sites(context: Context): Map<String, Range> {
-        val json = runCatching { JSONObject(prefs(context).getString(KEY_SITES, null) ?: return emptyMap()) }.getOrNull()
-            ?: return emptyMap()
-        return buildMap {
-            json.keys().forEach { site ->
-                val o = json.optJSONObject(site) ?: return@forEach
-                put(site, Range(o.optInt("min", DEFAULT_RANGE.minMinutes), o.optInt("max", DEFAULT_RANGE.maxMinutes)).normalized())
-            }
-        }
-    }
+    /** The chosen sites (registrable domains, "instagram.com"), sorted. */
+    fun sites(context: Context): List<String> =
+        prefs(context).getStringSet(KEY_SITES, emptySet()).orEmpty().sorted()
 
-    private fun saveSites(context: Context, sites: Map<String, Range>) {
-        val json = JSONObject()
-        sites.forEach { (site, r) -> json.put(site, JSONObject().put("min", r.minMinutes).put("max", r.maxMinutes)) }
-        prefs(context).edit().putString(KEY_SITES, json.toString()).apply()
-    }
-
-    /** Adds or changes [site] (typed as "instagram.com", "www.instagram.com" or a whole link).
-     * Returns the site as kept, or null when it isn't one. */
-    fun setSite(context: Context, site: String, range: Range): String? {
+    /** Adds [site] (typed as "instagram.com", "www.instagram.com" or a whole link). Returns the
+     * site as kept, or null when it isn't one. */
+    fun addSite(context: Context, site: String): String? {
         val key = siteOf(site) ?: return null
-        saveSites(context, sites(context) + (key to range.normalized()))
+        prefs(context).edit().putStringSet(KEY_SITES, sites(context).toSet() + key).apply()
         return key
     }
 
     fun removeSite(context: Context, site: String) {
-        saveSites(context, sites(context) - site)
-        state(context).edit().remove(nextKey(siteGroup(site))).apply()
+        prefs(context).edit().putStringSet(KEY_SITES, sites(context).toSet() - site).apply()
     }
+
+    /** Whether [url]'s download gets a random start time when scheduled: the switch, or its site
+     * chosen ([sites] may be given, read once for many). With the window on. */
+    fun randomStartFor(context: Context, url: String, sites: Collection<String> = sites(context)): Boolean =
+        GalleryDlPreferences.isScheduleEnabled(context) &&
+            (isEnabled(context) || siteOf(url)?.let { it in sites } == true)
 
     /** The site of [input], a link or a bare domain: its registrable domain, lowercase. */
     fun siteOf(input: String): String? {
@@ -139,7 +118,6 @@ object RandomGaps {
         return CookieStore.registrableDomain(host.removePrefix("www."))
     }
 
-    fun siteGroup(site: String) = "site:$site"
     const val SCHEDULE_GROUP = "schedule"
 
     private fun state(context: Context) = context.getSharedPreferences(STATE_PREFS, Context.MODE_PRIVATE)

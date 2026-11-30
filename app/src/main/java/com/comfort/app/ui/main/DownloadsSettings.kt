@@ -607,12 +607,11 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                     )
 
                     SettingsDivider()
-                    ScheduleRandomStarts(onChange = downloadsSettings::setRandomStarts)
+                    ScheduleRandomStarts(
+                        onChange = downloadsSettings::setRandomStarts,
+                        onSitesChange = downloadsSettings::randomStartSitesChanged,
+                    )
                 }
-
-                // Any time, Schedule or not: a chosen site's downloads one at a time, spaced out.
-                SettingsDivider()
-                SiteRandomGaps()
             }
         }
 

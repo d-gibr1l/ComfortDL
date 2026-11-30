@@ -20,7 +20,8 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                DownloadDispatcher.rescheduleQueuedDownloads(appContext)
+                // A job already running (it woke at its own start time too) is left to run.
+                DownloadDispatcher.rescheduleQueuedDownloads(appContext, keepRunningJobs = true)
             } finally {
                 pendingResult.finish()
             }

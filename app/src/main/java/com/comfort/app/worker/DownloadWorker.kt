@@ -488,11 +488,11 @@ class DownloadWorker(
             dao.updateStatusIfIn(downloadId, DownloadStatus.QUEUED, listOf(DownloadStatus.SCHEDULED))
         }
         val gateAcquired = AtomicBoolean(false)
-        // Random gaps (Settings › Downloads › Schedule, see PacingGate): a chosen site's downloads,
-        // or scheduled ones with random gaps on, start one at a time, each a random gap after the
-        // previous one finished. Waited for before the network and a download slot, so it takes no
-        // slot from other sites meanwhile. Start now and "Start at…" skip it.
-        val pacing = PacingGate.groupFor(applicationContext, downloadId, url, entity?.forceStart == true, entity?.scheduledAt)
+        // Random start times (Settings › Downloads › Schedule, see PacingGate): downloads given a
+        // random time in the window run one at a time; one whose time comes while another is still
+        // running waits for it here, before the network and a download slot, so it takes no slot
+        // meanwhile. Start now and a time the user picked ("Start at…") skip it.
+        val pacing = PacingGate.groupFor(applicationContext, downloadId, entity?.forceStart == true, entity?.scheduledAt)
         val pacingClaimed = AtomicBoolean(false)
         try {
             if (pacing != null) {
@@ -1761,7 +1761,7 @@ class DownloadWorker(
             if (pacing != null && pacingClaimed.compareAndSet(true, false)) PacingGate.release(applicationContext, pacing, downloadId)
             // A random start time is used up once its download is over (finished, failed,
             // cancelled); one sent back to wait keeps the mark until suspendForSchedule clears it.
-            if (pacing?.site == null && pacing != null) {
+            if (pacing != null) {
                 val over = runCatching { dao.getById(downloadId)?.status in com.comfort.app.data.DispatchTiming.FINISHED_STATUSES }.getOrDefault(false)
                 if (over) com.comfort.app.data.RandomGaps.unmarkRandomStart(applicationContext, downloadId)
             }

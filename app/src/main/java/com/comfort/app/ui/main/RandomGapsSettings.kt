@@ -61,12 +61,15 @@ import com.comfort.app.R
 import com.comfort.app.data.RandomGaps
 
 /** Settings › Downloads › Schedule, shown while the window is on: random start times anywhere in
- * the window (see [RandomGaps]). [onChange] goes through the settings' view model, which gives the
+ * the window (see [RandomGaps]), for every site with the switch on, else for the sites listed
+ * under it. [onChange] and [onSitesChange] go through the settings' view model, which gives the
  * waiting downloads their new times (or takes them away). */
 @Composable
-internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit) {
+internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSitesChange: () -> Unit) {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(RandomGaps.isEnabled(context)) }
+    var sites by remember { mutableStateOf(RandomGaps.sites(context)) }
+    var picking by remember { mutableStateOf(false) }
     IconToggleRow(
         icon = Icons.Outlined.Shuffle,
         title = stringResource(R.string.random_start_times),
@@ -77,75 +80,53 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit) {
             onChange(it)
         },
     )
-}
-
-/** Settings › Downloads › Schedule: the sites whose downloads get random gaps any time. */
-@Composable
-internal fun ColumnScope.SiteRandomGaps() {
-    val context = LocalContext.current
-    var sites by remember { mutableStateOf(RandomGaps.sites(context)) }
-    var picking by remember { mutableStateOf(false) }
-    // The gap sheet: the site being added or changed.
-    var editing by remember { mutableStateOf<String?>(null) }
-
-    Text(stringResource(R.string.random_gaps_for_these_sites), style = MaterialTheme.typography.titleSmall)
-    Spacer(Modifier.height(4.dp))
-    Text(
-        stringResource(R.string.random_gaps_for_these_sites_summary),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(4.dp))
-    sites.forEach { (site, range) ->
-        Row(
-            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { editing = site }.padding(vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            SiteInitial(site, highlighted = true)
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(site, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.x_to_y_minutes, range.minMinutes, range.maxMinutes),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            IconButton(onClick = {
-                RandomGaps.removeSite(context, site)
-                sites = RandomGaps.sites(context)
-            }) {
-                Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.remove_site_x, site))
+    // Off: only these sites get them.
+    ToggleReveal(!enabled) {
+        Spacer(Modifier.height(16.dp))
+        Text(stringResource(R.string.random_start_times_for_these_sites), style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.random_start_times_for_these_sites_summary),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        sites.forEach { site ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SiteInitial(site, highlighted = true)
+                Spacer(Modifier.width(14.dp))
+                Text(site, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                IconButton(onClick = {
+                    RandomGaps.removeSite(context, site)
+                    sites = RandomGaps.sites(context)
+                    onSitesChange()
+                }) {
+                    Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.remove_site_x, site))
+                }
             }
         }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(onClick = { picking = true }, shape = MaterialTheme.shapes.medium) {
+            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.size(8.dp))
+            Text(stringResource(R.string.add_site))
+        }
     }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = { picking = true }, shape = MaterialTheme.shapes.medium) {
-        Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.size(8.dp))
-        Text(stringResource(R.string.add_site))
-    }
-
     if (picking) {
         SitePickerSheet(
-            added = sites.keys,
+            added = sites.toSet(),
             onPick = { site ->
                 picking = false
-                editing = site
+                if (site !in sites) {
+                    RandomGaps.addSite(context, site)
+                    sites = RandomGaps.sites(context)
+                    onSitesChange()
+                }
             },
             onDismiss = { picking = false },
-        )
-    }
-    editing?.let { site ->
-        SiteGapSheet(
-            site = site,
-            start = sites[site] ?: RandomGaps.DEFAULT_RANGE,
-            onSave = { range ->
-                RandomGaps.setSite(context, site, range)
-                sites = RandomGaps.sites(context)
-                editing = null
-            },
-            onDismiss = { editing = null },
         )
     }
 }
@@ -178,7 +159,7 @@ private fun SitePickerSheet(added: Set<String>, onPick: (String) -> Unit, onDism
             SheetHeader(
                 icon = Icons.Outlined.Shuffle,
                 title = stringResource(R.string.add_site),
-                subtitle = stringResource(R.string.choose_a_site_for_random_gaps),
+                subtitle = stringResource(R.string.choose_a_site_for_random_start_times),
                 modifier = Modifier.padding(top = 8.dp),
             )
             Spacer(Modifier.height(12.dp))
@@ -232,7 +213,7 @@ private fun SitePickRow(site: String, label: String, added: Boolean, onClick: ()
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(label, style = MaterialTheme.typography.bodyLarge)
-            if (added) Text(stringResource(R.string.added_tap_to_change), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+            if (added) Text(stringResource(R.string.added), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         }
         if (added) Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
     }
@@ -251,77 +232,6 @@ private fun SiteInitial(site: String, highlighted: Boolean) {
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.Bold,
             color = if (highlighted) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
-        )
-    }
-}
-
-/** A site's min and max gap. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SiteGapSheet(
-    site: String,
-    start: RandomGaps.Range,
-    onSave: (range: RandomGaps.Range) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var range by remember { mutableStateOf(start) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            SheetHeader(
-                icon = Icons.Outlined.Shuffle,
-                title = stringResource(R.string.random_gaps_for_x, site),
-                subtitle = stringResource(R.string.random_gaps_site_sheet_summary),
-                modifier = Modifier.padding(top = 8.dp),
-            )
-            Spacer(Modifier.height(16.dp))
-            GapRangeFields(range) { range = it }
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text(stringResource(R.string.action_cancel)) }
-                Button(
-                    onClick = { onSave(range) },
-                    modifier = Modifier.weight(1f).height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) { Text(stringResource(R.string.action_save)) }
-            }
-        }
-    }
-}
-
-/** Min and max minutes side by side; a blank field counts as 0. */
-@Composable
-private fun GapRangeFields(range: RandomGaps.Range, onChange: (RandomGaps.Range) -> Unit) {
-    var minText by remember { mutableStateOf(range.minMinutes.toString()) }
-    var maxText by remember { mutableStateOf(range.maxMinutes.toString()) }
-    fun minutes(text: String) = text.toIntOrNull()?.coerceIn(0, RandomGaps.MAX_MINUTES) ?: 0
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = minText,
-            onValueChange = { input ->
-                minText = input.filter { it.isDigit() }.take(4)
-                onChange(RandomGaps.Range(minutes(minText), minutes(maxText)))
-            },
-            modifier = Modifier.weight(1f).clearFocusOnKeyboardDismiss(),
-            label = { Text(stringResource(R.string.min_minutes)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-            shape = MaterialTheme.shapes.medium,
-        )
-        OutlinedTextField(
-            value = maxText,
-            onValueChange = { input ->
-                maxText = input.filter { it.isDigit() }.take(4)
-                onChange(RandomGaps.Range(minutes(minText), minutes(maxText)))
-            },
-            modifier = Modifier.weight(1f).clearFocusOnKeyboardDismiss(),
-            label = { Text(stringResource(R.string.max_minutes)) },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            shape = MaterialTheme.shapes.medium,
         )
     }
 }

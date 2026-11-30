@@ -462,7 +462,7 @@ object DownloadDispatcher {
             val downloadDelay = GalleryDlPreferences.getEffectiveDownloadDelaySeconds(context) * 1000L
             val windowDelay = scheduleDelayMillis(context)
             val now = System.currentTimeMillis()
-            val randomStarts = RandomGaps.randomStartsOn(context)
+            val randomSites = RandomGaps.sites(context)
 
             val requests = mutableListOf<Pair<Dispatch, androidx.work.OneTimeWorkRequest>>()
             val pausedIds = mutableSetOf<String>()
@@ -479,12 +479,13 @@ object DownloadDispatcher {
                         continue
                     }
                     // Random start times (RandomGaps): a scheduled download without a start time of
-                    // its own gets a random one in the window, used like one set with "Start at…".
+                    // its own gets a random one in the window (every site's with the switch on, else
+                    // the chosen sites'), used like one set with "Start at…".
                     // One it already has is kept (a re-dispatch: the window's alarm, a repair), unless
                     // it belonged to a run that's over (a retry gets a new one).
                     var startAt = row.scheduledAt
                     var status = row.status
-                    if (randomStarts && !dispatch.forceImmediate && !row.forceStart) {
+                    if (!dispatch.forceImmediate && !row.forceStart && RandomGaps.randomStartFor(context, row.url, randomSites)) {
                         val stale = startAt != null && status in DispatchTiming.FINISHED_STATUSES &&
                             RandomGaps.isRandomStart(context, dispatch.id)
                         if (startAt == null || stale) {
@@ -834,6 +835,11 @@ object DownloadDispatcher {
      * baked in via setInitialDelay() just sits there until that original delay elapses, since
      * WorkManager never re-evaluates a fixed delay on its own (only true Constraints, like
      * network type, are continuously re-checked). */
+    private fun jobRunning(context: Context, workRequestId: String?): Boolean = runCatching {
+        val id = UUID.fromString(workRequestId ?: return false)
+        WorkManager.getInstance(context).getWorkInfoById(id).get(2, TimeUnit.SECONDS)?.state == androidx.work.WorkInfo.State.RUNNING
+    }.getOrDefault(false)
+
     /** Random start times (RandomGaps) are dropped from the downloads still waiting: the window or
      * the setting changed, so they're picked again (or not at all) by the next dispatch. */
     suspend fun clearRandomStarts(context: Context) {
@@ -844,7 +850,10 @@ object DownloadDispatcher {
         }
     }
 
-    suspend fun rescheduleQueuedDownloads(context: Context) {
+    /** [keepRunningJobs]: leave alone a download whose job is already running (the Schedule's
+     * alarm: it wakes at a download's own start time, when WorkManager has often just started that
+     * very job, and replacing it started the download over; seen with a random start time). */
+    suspend fun rescheduleQueuedDownloads(context: Context, keepRunningJobs: Boolean = false) {
         // During Pause All too: pauseAll() makes every waiting download PAUSED, which isn't
         // re-submitted here, so a waiting one is one the user resumed on its own and should follow
         // the new schedule like any other. enqueueWorkMany() parks anything else that's waiting.
@@ -854,7 +863,10 @@ object DownloadDispatcher {
         // forceStart: a download the user jumped with "Up next" must keep that override (same as
         // repairIfJobDead) instead of going back to waiting on a closed schedule window.
         val waiting = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED)
-        enqueueWorkMany(context, dao.getQueuedOnce().map { Dispatch(it.id, it.url, it.forceStart, waiting) })
+        val rows = dao.getQueuedOnce().let { rows ->
+            if (!keepRunningJobs) rows else rows.filterNot { jobRunning(context, it.workRequestId) }
+        }
+        enqueueWorkMany(context, rows.map { Dispatch(it.id, it.url, it.forceStart, waiting) })
     }
 
     /** Kills and immediately re-submits every currently RUNNING download's WorkManager job —
