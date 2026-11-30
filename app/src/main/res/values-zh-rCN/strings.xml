@@ -461,8 +461,8 @@
     <string name="ua_about_engine">告诉网站的浏览器身份。默认交给 %1$s，它会与自己的连接保持一致，对大多数网站最稳妥。</string>
     <string name="ua_default_shown">由 %1$s 为每个网站选择</string>
     <string name="ua_overridden">下方的额外参数设置了 --user-agent，会代替此处的选择。要使用此选择，请在那里删除它。</string>
-    <string name="ig_user_agent_about">告诉 Instagram 的浏览器身份。手机自带浏览器就是在“Cookie 与登录”中登录时用的那个，这样你的 Cookie 和这些请求看起来来自同一台设备。</string>
-    <string name="ig_user_agent_match">手机浏览器</string>
+    <string name="ig_user_agent_about">告诉 Instagram 的浏览器身份。Comfort 浏览器会发送保存 Cookie 时所用的同一个（“Cookie 与登录”以桌面模式登录），这样 Cookie 和这些请求看起来来自同一台设备。</string>
+    <string name="ig_user_agent_match">Comfort 浏览器</string>
     <string name="ig_user_agent_instaloader">Instaloader 自带</string>
     <string name="engine_updates_and_settings">更新与设置</string>
     <string name="fork_repository">GitHub 或 Codeberg 仓库</string>

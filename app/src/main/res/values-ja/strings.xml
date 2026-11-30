@@ -461,8 +461,8 @@
     <string name="ua_about_engine">サイトに伝えるブラウザです。既定では %1$s に任せ、自身の接続と一致したまま保ちます。ほとんどのサイトで最も安全です。</string>
     <string name="ua_default_shown">%1$s がサイトごとに選びます</string>
     <string name="ua_overridden">下の追加引数で --user-agent が指定されており、こちらの代わりに使われます。この設定を使うには、そこから削除してください。</string>
-    <string name="ig_user_agent_about">Instagram に伝えるブラウザです。スマホのブラウザは「Cookie とログイン」でのサインインに使ったものなので、Cookie とこのリクエストが同じ端末からに見えます。</string>
-    <string name="ig_user_agent_match">スマホのブラウザ</string>
+    <string name="ig_user_agent_about">Instagram に伝えるブラウザです。Comfort のブラウザは Cookie を保存したときと同じものを送ります（「Cookie とログイン」はデスクトップモードでサインインします）。Cookie とリクエストが同じ端末からに見えます。</string>
+    <string name="ig_user_agent_match">Comfort のブラウザ</string>
     <string name="ig_user_agent_instaloader">Instaloader 既定</string>
     <string name="engine_updates_and_settings">アップデートと設定</string>
     <string name="fork_repository">GitHub または Codeberg のリポジトリ</string>

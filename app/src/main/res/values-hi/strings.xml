@@ -461,8 +461,8 @@
     <string name="ua_about_engine">साइटों को बताया जाने वाला ब्राउज़र। डिफ़ॉल्ट इसे %1$s पर छोड़ता है, जो इसे अपने कनेक्शन से मेल खाता रखता है—ज़्यादातर साइटों के लिए सबसे सुरक्षित।</string>
     <string name="ua_default_shown">%1$s हर साइट के लिए चुनता है</string>
     <string name="ua_overridden">नीचे दिए आपके अतिरिक्त आर्ग्युमेंट --user-agent सेट करते हैं, जो इसकी जगह इस्तेमाल होता है। यह विकल्प इस्तेमाल करने के लिए उसे वहाँ से हटाएँ।</string>
-    <string name="ig_user_agent_about">Instagram को बताया जाने वाला ब्राउज़र। फ़ोन का अपना ब्राउज़र वही है जिससे कुकीज़ और लॉगिन में साइन-इन हुआ था, इसलिए आपकी कुकीज़ और ये अनुरोध एक ही डिवाइस से लगते हैं।</string>
-    <string name="ig_user_agent_match">फ़ोन का ब्राउज़र</string>
+    <string name="ig_user_agent_about">Instagram को बताया जाने वाला ब्राउज़र। Comfort का ब्राउज़र वही भेजता है जो उसने आपकी कुकीज़ सहेजते समय इस्तेमाल किया था (कुकीज़ और लॉगिन डेस्कटॉप मोड में साइन इन करता है), इसलिए कुकीज़ और ये अनुरोध एक ही डिवाइस से लगते हैं।</string>
+    <string name="ig_user_agent_match">Comfort का ब्राउज़र</string>
     <string name="ig_user_agent_instaloader">Instaloader का अपना</string>
     <string name="engine_updates_and_settings">अपडेट और सेटिंग</string>
     <string name="fork_repository">GitHub या Codeberg रिपॉज़िटरी</string>

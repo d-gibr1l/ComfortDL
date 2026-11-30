@@ -114,10 +114,13 @@ object CookieStore {
     /** What the login browser's "Extract cookies" saves: the cookies CookieManager holds for [url],
      * merged in over that host's previous lines. Returns the new file, or null when there was
      * nothing to save (no host, no cookies). */
-    fun saveFromBrowser(context: Context, url: String, cookieHeader: String?): String? {
+    fun saveFromBrowser(context: Context, url: String, cookieHeader: String?, userAgent: String = ""): String? {
         val host = android.net.Uri.parse(url).host
             ?: runCatching { java.net.URI(url).host }.getOrNull()
         if (host.isNullOrBlank() || cookieHeader.isNullOrBlank()) return null
+        // The browser that made them (its desktop mode, say): the engines send the same one
+        // (GalleryDlPreferences.userAgent's "MATCH"), so the site sees one device.
+        if (userAgent.isNotBlank()) GalleryDlPreferences.setCookieUserAgent(context, registrableDomain(host), userAgent)
         val existing = read(context)
         return mergeNetscapeCookies(existing, host, cookieHeader).also { write(context, it) }
     }

@@ -66,7 +66,8 @@ import kotlinx.coroutines.launch
 
 /** The browser's one main action, shown as the bottom bar's button ("Extract cookies"); gets the
  * URL of the page on screen. */
-data class BrowserAction(val label: String, val icon: ImageVector, val onClick: (url: String) -> Unit)
+// [onClick] gets the page and the user agent the browser is using (desktop mode's or WebView's own).
+data class BrowserAction(val label: String, val icon: ImageVector, val onClick: (url: String, userAgent: String) -> Unit)
 
 /**
  * Comfort's in-app browser, full screen. Used to sign in to a site (CookieLoginDialog) and meant to
@@ -534,7 +535,7 @@ fun WebBrowser(
                             primaryAction != null -> {
                                 {
                                     ExtendedFloatingActionButton(
-                                        onClick = { primaryAction.onClick(currentUrl) },
+                                        onClick = { primaryAction.onClick(currentUrl, webView?.settings?.userAgentString.orEmpty()) },
                                         icon = { Icon(primaryAction.icon, contentDescription = null) },
                                         text = { Text(primaryAction.label, fontFamily = com.comfort.app.theme.HeaderFontFamily) },
                                         shape = com.comfort.app.theme.ContinuousCapsuleShape,
@@ -854,12 +855,12 @@ private suspend fun queueCaught(
         cookieManager.flush()
         if (pageUrl.isNotBlank()) {
             cookieManager.getCookie(pageUrl)?.takeIf { it.isNotBlank() }?.let { pageCookies ->
-                com.comfort.app.data.CookieStore.saveFromBrowser(context, pageUrl, pageCookies)
+                com.comfort.app.data.CookieStore.saveFromBrowser(context, pageUrl, pageCookies, userAgent)
             }
         }
         if (item.url.isNotBlank() && item.url != pageUrl) {
             cookieManager.getCookie(item.url)?.takeIf { it.isNotBlank() }?.let { itemCookies ->
-                com.comfort.app.data.CookieStore.saveFromBrowser(context, item.url, itemCookies)
+                com.comfort.app.data.CookieStore.saveFromBrowser(context, item.url, itemCookies, userAgent)
             }
         }
     }
@@ -1155,5 +1156,6 @@ private fun normalizeBrowserAddress(input: String): String {
     }
 }
 
-private const val DESKTOP_USER_AGENT =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+// Desktop mode's (Cookies & Login signs in with it): GalleryDlPreferences keeps it, as the user
+// agent cookies saved before the browser's own was recorded were most likely made with.
+private val DESKTOP_USER_AGENT = com.comfort.app.data.GalleryDlPreferences.BROWSER_DESKTOP_USER_AGENT

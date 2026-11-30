@@ -667,11 +667,11 @@ fun CookieLoginDialog(
         startUrl = loginUrl,
         onDismiss = onDismiss,
         startDesktop = true,
-        primaryAction = BrowserAction(stringResource(R.string.extract_cookies), Icons.Outlined.Cookie) { url ->
+        primaryAction = BrowserAction(stringResource(R.string.extract_cookies), Icons.Outlined.Cookie) { url, userAgent ->
             scope.launch(Dispatchers.IO) {
                 runCatching { CookieManager.getInstance().flush() }
                 val cookieHeader = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-                val merged = CookieStore.saveFromBrowser(context, url, cookieHeader)
+                val merged = CookieStore.saveFromBrowser(context, url, cookieHeader, userAgent)
                 withContext(Dispatchers.Main) {
                     if (merged != null) onCookiesSaved(merged) else onDismiss()
                 }

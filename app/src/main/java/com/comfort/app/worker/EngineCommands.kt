@@ -51,8 +51,8 @@ internal class EngineCommands(
     // the shared part — the "both" set plus this download's extra commands from the sheet, which
     // may be meant for the other engine. Each wrapper keeps from the shared part only what it reads
     // the same way (yt-dlp's -N or -f mean something else to gallery-dl) and says what it left out.
-    private val galleryDlExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.GALLERY_DL)
-    private val ytDlpExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP)
+    private val galleryDlExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.GALLERY_DL, url)
+    private val ytDlpExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
     private val sharedExtraArgs = listOfNotNull(
         GalleryDlPreferences.getSharedExtraArgs(context).takeIf { it.isNotBlank() },
         entity?.extraCommands?.takeIf { it.isNotBlank() },

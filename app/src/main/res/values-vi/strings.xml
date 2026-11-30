@@ -461,8 +461,8 @@
     <string name="ua_about_engine">Trình duyệt mà các trang được báo là đang kết nối. Mặc định để %1$s tự chọn, giữ khớp với kết nối của nó—lựa chọn an toàn nhất cho hầu hết các trang.</string>
     <string name="ua_default_shown">%1$s chọn cho từng trang</string>
     <string name="ua_overridden">Đối số bổ sung bên dưới đặt --user-agent, và nó được dùng thay cho lựa chọn này. Hãy xóa nó ở đó để dùng lựa chọn này.</string>
-    <string name="ig_user_agent_about">Trình duyệt mà Instagram được báo là đang kết nối. Trình duyệt của điện thoại là trình duyệt đã dùng để đăng nhập trong Cookie và đăng nhập, nên cookie và các yêu cầu này trông như từ một thiết bị.</string>
-    <string name="ig_user_agent_match">Trình duyệt điện thoại</string>
+    <string name="ig_user_agent_about">Trình duyệt mà Instagram được báo là đang kết nối. Trình duyệt Comfort gửi đúng chuỗi đã dùng khi lưu cookie (Cookie và đăng nhập đăng nhập ở chế độ máy tính), nên cookie và các yêu cầu này trông như từ một thiết bị.</string>
+    <string name="ig_user_agent_match">Trình duyệt Comfort</string>
     <string name="ig_user_agent_instaloader">Của Instaloader</string>
     <string name="engine_updates_and_settings">Bản cập nhật và cài đặt</string>
     <string name="fork_repository">Kho GitHub hoặc Codeberg</string>

@@ -302,10 +302,10 @@ object GalleryDlPreferences {
 
     /** Only [engine]'s own set (typed for that engine on purpose), for the wrappers that take it
      * apart from [getSharedExtraArgs]. */
-    fun getOwnExtraArgs(context: Context, engine: DownloadEngine): String {
-        // The engine's page's user agent, when it isn't the engine's own; Instaloader takes its
-        // own way (instaloader_wrapper's _USER_AGENT).
-        val agent = userAgent(context, engine).takeIf { it.isNotEmpty() && engine != DownloadEngine.INSTALOADER }
+    fun getOwnExtraArgs(context: Context, engine: DownloadEngine, url: String? = null): String {
+        // The engine's page's user agent for [url]'s site, when it isn't the engine's own;
+        // Instaloader takes its own way (instaloader_wrapper's _USER_AGENT).
+        val agent = userAgent(context, engine, url).takeIf { it.isNotEmpty() && engine != DownloadEngine.INSTALOADER }
             ?.let { "--user-agent '" + it.replace("'", "") + "'" }
         val own = if (!isExtraArgsEnabled(context)) "" else when (engine) {
             DownloadEngine.GALLERY_DL -> getGalleryDlExtraArgs(context)
@@ -890,11 +890,39 @@ object GalleryDlPreferences {
     // Spotify downloads through yt-dlp: the same choice.
     private fun engineKey(engine: DownloadEngine) = if (engine == DownloadEngine.SPOTIFY) DownloadEngine.YT_DLP.name else engine.name
 
-    /** The user agent [engine] sends, or "" for its own. */
-    fun userAgent(context: Context, engine: DownloadEngine): String = when (getUserAgentMode(context, engine)) {
+    /** The user agent [engine] sends for [url] (Instagram for Instaloader), or "" for its own.
+     * "MATCH" is the one Comfort's browser used when it saved that site's cookies (desktop mode's,
+     * for a sign-in from Cookies & Login), else its own (WebView's). */
+    fun userAgent(context: Context, engine: DownloadEngine, url: String? = null): String = when (getUserAgentMode(context, engine)) {
         "CUSTOM" -> getUserAgentCustom(context, engine).trim()
-        "MATCH" -> runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+        "MATCH" -> {
+            val host = (if (engine == DownloadEngine.INSTALOADER) "instagram.com" else url)
+                ?.let { runCatching { java.net.URI(if (it.contains("://")) it else "https://$it").host }.getOrNull() }
+            host?.let { getCookieUserAgent(context, CookieStore.registrableDomain(it)) }
+                ?: runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+        }
         else -> ""
+    }
+
+    /** The in-app browser's desktop mode user agent (WebBrowser), the one Cookies & Login signs in
+     * with. */
+    const val BROWSER_DESKTOP_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+
+    /** The user agent Comfort's browser used when it saved [domain]'s cookies. Cookies saved before
+     * that was recorded: desktop mode's, the way Cookies & Login signs in. */
+    fun getCookieUserAgent(context: Context, domain: String): String? =
+        prefs(context).getString("cookie_user_agent_$domain", null)?.takeIf { it.isNotBlank() }
+            ?: BROWSER_DESKTOP_USER_AGENT.takeIf { hasCookiesFor(context, domain) }
+
+    private fun hasCookiesFor(context: Context, domain: String): Boolean =
+        CookieStore.read(context).lineSequence().any { line ->
+            val host = line.removePrefix("#HttpOnly_").substringBefore('\t').trimStart('.')
+            !line.startsWith("# ") && host.isNotEmpty() && (host == domain || host.endsWith(".$domain"))
+        }
+
+    fun setCookieUserAgent(context: Context, domain: String, userAgent: String) {
+        prefs(context).edit().putString("cookie_user_agent_$domain", userAgent).apply()
     }
 
     /** The fork an engine's Custom channel installs ("github.com/owner/repo", see

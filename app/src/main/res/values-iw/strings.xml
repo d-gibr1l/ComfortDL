@@ -461,8 +461,8 @@
     <string name="ua_about_engine">הדפדפן שהאתרים חושבים שמדבר איתם. ברירת המחדל משאירה זאת ל-%1$s, ששומר אותו תואם לחיבור שלו – הבחירה הבטוחה ביותר לרוב האתרים.</string>
     <string name="ua_default_shown">%1$s בוחר אותו לכל אתר</string>
     <string name="ua_overridden">הארגומנטים הנוספים שלך למטה קובעים ‎--user-agent, והוא משמש במקום זה. הסר אותו שם כדי להשתמש בבחירה הזו.</string>
-    <string name="ig_user_agent_about">הדפדפן ש-Instagram חושב שמדבר איתו. הדפדפן של הטלפון הוא זה שבו נעשתה ההתחברות בעוגיות והתחברות, כך שהעוגיות והבקשות נראות כמו ממכשיר אחד.</string>
-    <string name="ig_user_agent_match">הדפדפן של הטלפון</string>
+    <string name="ig_user_agent_about">הדפדפן ש-Instagram חושב שמדבר איתו. הדפדפן של Comfort שולח את אותו אחד ששימש לשמירת העוגיות (עוגיות והתחברות מתחבר במצב מחשב), כך שהעוגיות והבקשות נראות כמו ממכשיר אחד.</string>
+    <string name="ig_user_agent_match">הדפדפן של Comfort</string>
     <string name="ig_user_agent_instaloader">של Instaloader</string>
     <string name="engine_updates_and_settings">עדכונים והגדרות</string>
     <string name="fork_repository">מאגר GitHub או Codeberg</string>
