@@ -69,6 +69,11 @@ class PageSwipeState internal constructor(
     var neighbor by mutableStateOf<Int?>(null)
         private set
 
+    /** The page a swipe let go is settling onto, from the moment it's let go (the nav bar moves its
+     * highlight then, as for a tap, not once the page has landed); null otherwise. */
+    var landing by mutableStateOf<Int?>(null)
+        private set
+
     /** Set by a page while it needs sideways drags for itself (Library while selecting). */
     var blocked by mutableStateOf(false)
 
@@ -121,6 +126,7 @@ class PageSwipeState internal constructor(
         val flung = velocity * toward > FLING_WIDTHS_PER_SECOND
         val flungBack = velocity * toward < -FLING_WIDTHS_PER_SECOND
         val commit = !cancelled && !flungBack && (progress > 0.5f || (flung && progress > FLING_MIN_PROGRESS))
+        landing = if (commit) target else null
         val end = {
             settleEnd = null
             // One snapshot, so no frame shows the new page selected but still shifted aside.
@@ -128,6 +134,7 @@ class PageSwipeState internal constructor(
                 if (commit) onSettled.value(target)
                 neighbor = null
                 offset = 0f
+                landing = null
             }
         }
         settleEnd = end

@@ -650,7 +650,8 @@ fun MainScreen(
                 }
         )
         if (!useNavRail) FloatingNavBar(
-            selectedTab = navTab ?: selectedTab,
+            // A tap's tab at once (navTab), and a swipe's as it's let go (pageSwipe.landing).
+            selectedTab = navTab ?: pageSwipe.landing ?: selectedTab,
             activeDownloadsCount = activeDownloadsCount,
             hasEngineUpdate = anyUpdateAvailable,
             onSelect = onTabSelect,
