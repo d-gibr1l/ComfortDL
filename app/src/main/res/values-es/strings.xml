@@ -300,8 +300,6 @@
     <string name="off_keeps_them_saved_but_adds">Desactivado los mantiene guardados, pero no añade ninguno a las descargas.</string>
     <string name="none">Ninguno</string>
     <string name="both">Ambos</string>
-    <string name="passed_to_yt_dlp_and_gallery">Se pasan a yt-dlp y gallery-dl. Solo opciones que ambos entienden.</string>
-    <string name="e_g_no_mtime">p. ej. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Comillas sin cerrar: puede que se ignoren argumentos</string>
     <string name="passed_to_yt_dlp_only">Solo se pasan a yt-dlp.</string>
     <string name="e_g_extractor_args_youtube_player">p. ej. --extractor-args \"youtube:player_client=web\"</string>

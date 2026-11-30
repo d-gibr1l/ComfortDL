@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">عند الإيقاف تبقى محفوظة لكن لا يُضاف شيء منها إلى التنزيلات.</string>
     <string name="none">لا شيء</string>
     <string name="both">كلاهما</string>
-    <string name="passed_to_yt_dlp_and_gallery">تُمرَّر إلى yt-dlp وgallery-dl. فقط الخيارات التي يفهمها كلاهما.</string>
-    <string name="e_g_no_mtime">مثال: --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">علامات اقتباس غير مغلقة — قد يتم تجاهل الوسائط</string>
     <string name="passed_to_yt_dlp_only">تُمرَّر إلى yt-dlp فقط.</string>
     <string name="e_g_extractor_args_youtube_player">مثال: --extractor-args \"youtube:player_client=web\"</string>

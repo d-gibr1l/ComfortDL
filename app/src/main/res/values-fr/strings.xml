@@ -303,8 +303,6 @@
     <string name="off_keeps_them_saved_but_adds">Désactivé, ils restent enregistrés mais ne sont ajoutés à aucun téléchargement.</string>
     <string name="none">Aucun</string>
     <string name="both">Les deux</string>
-    <string name="passed_to_yt_dlp_and_gallery">Transmis à yt-dlp et gallery-dl. Uniquement des flags compris par les deux.</string>
-    <string name="e_g_no_mtime">ex. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Guillemets non fermés — des arguments pourraient être ignorés</string>
     <string name="passed_to_yt_dlp_only">Transmis à yt-dlp uniquement.</string>
     <string name="e_g_extractor_args_youtube_player">ex. --extractor-args \"youtube:player_client=web\"</string>

@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">Se disattivato restano salvati ma non ne viene aggiunto nessuno ai download.</string>
     <string name="none">Nessuno</string>
     <string name="both">Entrambi</string>
-    <string name="passed_to_yt_dlp_and_gallery">Passati a yt-dlp e gallery-dl. Solo flag che capiscono entrambi.</string>
-    <string name="e_g_no_mtime">es. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Virgolette non chiuse — gli argomenti potrebbero essere ignorati</string>
     <string name="passed_to_yt_dlp_only">Passati solo a yt-dlp.</string>
     <string name="e_g_extractor_args_youtube_player">es. --extractor-args \"youtube:player_client=web\"</string>

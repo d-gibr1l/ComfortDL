@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">बंद होने पर वे सहेजे रहते हैं पर डाउनलोड में कुछ नहीं जोड़ा जाता।</string>
     <string name="none">कोई नहीं</string>
     <string name="both">दोनों</string>
-    <string name="passed_to_yt_dlp_and_gallery">yt-dlp और gallery-dl को भेजे जाते हैं। केवल वे फ़्लैग जो दोनों समझते हैं।</string>
-    <string name="e_g_no_mtime">जैसे: --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">बंद न किए गए उद्धरण चिह्न — आर्ग्युमेंट अनदेखे हो सकते हैं</string>
     <string name="passed_to_yt_dlp_only">केवल yt-dlp को भेजे जाते हैं।</string>
     <string name="e_g_extractor_args_youtube_player">जैसे: --extractor-args \"youtube:player_client=web\"</string>

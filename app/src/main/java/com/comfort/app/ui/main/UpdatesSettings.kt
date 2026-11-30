@@ -315,10 +315,10 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
     )
     // A --user-agent in the extra arguments comes later on the command line, so it wins: say so,
     // or this choice looks like it does nothing (an old Chrome/120 one sat in "Both" unnoticed).
-    if (!instagram && GalleryDlPreferences.isExtraArgsEnabled(context)) {
-        val own = if (engine == com.comfort.app.data.DownloadEngine.GALLERY_DL) GalleryDlPreferences.getGalleryDlExtraArgs(context) else GalleryDlPreferences.getYtDlpExtraArgs(context)
+    if (!instagram) {
+        val own = GalleryDlPreferences.getExtraArgsFor(context, engine)
         val inArgs = Regex("""(^|\s)--user-agent(\s|=)""")
-        if (inArgs.containsMatchIn(own) || inArgs.containsMatchIn(GalleryDlPreferences.getExtraArgs(context))) {
+        if (inArgs.containsMatchIn(own)) {
             Spacer(Modifier.height(8.dp))
             SettingsErrorBanner(stringResource(R.string.ua_overridden))
         }

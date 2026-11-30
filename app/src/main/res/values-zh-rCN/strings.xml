@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">关闭时仍会保存，但不会添加到下载中。</string>
     <string name="none">无</string>
     <string name="both">两者</string>
-    <string name="passed_to_yt_dlp_and_gallery">传给 yt-dlp 和 gallery-dl。仅限两者都能识别的参数。</string>
-    <string name="e_g_no_mtime">例如：--no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">引号未闭合 — 参数可能会被忽略</string>
     <string name="passed_to_yt_dlp_only">仅传给 yt-dlp。</string>
     <string name="e_g_extractor_args_youtube_player">例如：--extractor-args \"youtube:player_client=web\"</string>

@@ -295,8 +295,6 @@
     <string name="off_keeps_them_saved_but_adds">Jika mati, argumen tetap tersimpan tapi tidak ditambahkan ke unduhan.</string>
     <string name="none">Tidak ada</string>
     <string name="both">Keduanya</string>
-    <string name="passed_to_yt_dlp_and_gallery">Diteruskan ke yt-dlp dan gallery-dl. Hanya flag yang dipahami keduanya.</string>
-    <string name="e_g_no_mtime">mis. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Tanda kutip belum ditutup — argumen mungkin diabaikan</string>
     <string name="passed_to_yt_dlp_only">Hanya diteruskan ke yt-dlp.</string>
     <string name="e_g_extractor_args_youtube_player">mis. --extractor-args \"youtube:player_client=web\"</string>

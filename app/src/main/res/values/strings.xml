@@ -312,8 +312,6 @@
     <string name="off_keeps_them_saved_but_adds">Off keeps them saved but adds none to downloads.</string>
     <string name="none">None</string>
     <string name="both">Both</string>
-    <string name="passed_to_yt_dlp_and_gallery">Passed to yt-dlp and gallery-dl. Only flags both understand.</string>
-    <string name="e_g_no_mtime">e.g. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Unclosed quotation marks — arguments may be ignored</string>
     <string name="passed_to_yt_dlp_only">Passed to yt-dlp only.</string>
     <string name="e_g_extractor_args_youtube_player">e.g. --extractor-args \"youtube:player_client=web\"</string>

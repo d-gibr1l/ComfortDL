@@ -296,8 +296,6 @@
     <string name="off_keeps_them_saved_but_adds">Aus behält sie gespeichert, fügt Downloads aber keine hinzu.</string>
     <string name="none">Keine</string>
     <string name="both">Beide</string>
-    <string name="passed_to_yt_dlp_and_gallery">Wird an yt-dlp und gallery-dl übergeben. Nur Flags, die beide verstehen.</string>
-    <string name="e_g_no_mtime">z. B. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Nicht geschlossene Anführungszeichen – Argumente werden evtl. ignoriert</string>
     <string name="passed_to_yt_dlp_only">Wird nur an yt-dlp übergeben.</string>
     <string name="e_g_extractor_args_youtube_player">z. B. --extractor-args \"youtube:player_client=web\"</string>

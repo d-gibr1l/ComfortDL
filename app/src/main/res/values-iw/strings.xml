@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">כשכבוי הם נשארים שמורים, אבל לא מתווספים להורדות.</string>
     <string name="none">ללא</string>
     <string name="both">שניהם</string>
-    <string name="passed_to_yt_dlp_and_gallery">מועברים ל-yt-dlp ול-gallery-dl. רק דגלים ששניהם מבינים.</string>
-    <string name="e_g_no_mtime">למשל: --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">מירכאות שלא נסגרו — ייתכן שהארגומנטים יתעלמו</string>
     <string name="passed_to_yt_dlp_only">מועברים ל-yt-dlp בלבד.</string>
     <string name="e_g_extractor_args_youtube_player">למשל: --extractor-args \"youtube:player_client=web\"</string>

@@ -414,9 +414,10 @@ object GalleryDlListing {
     }
 
     private suspend fun listViaGalleryDl(context: Context, url: String, followRedirect: Boolean = true): ListingResult {
-        // Apart, as for a download: the "both" set is checked for flags only yt-dlp reads that way.
+        // gallery-dl's own (its page); nothing shared any more (a download's own extra commands
+        // aren't known to a listing).
         val extraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.GALLERY_DL, url)
-        val sharedExtraArgs = GalleryDlPreferences.getSharedExtraArgs(context)
+        val sharedExtraArgs = ""
 
         val (cookiesArg, tempCookieFile) = effectiveCookiesPath(context)
         try {

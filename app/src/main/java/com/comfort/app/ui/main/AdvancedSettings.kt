@@ -371,14 +371,12 @@ internal fun EngineExtraArgs(engine: com.comfort.app.data.DownloadEngine) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
     val ytDlp = engine == com.comfort.app.data.DownloadEngine.YT_DLP
-    var enabled by remember { mutableStateOf(GalleryDlPreferences.isExtraArgsEnabled(context)) }
+    // Each engine's own, its own switch too (the set for both is gone: migrateSharedExtraArgs).
+    remember { GalleryDlPreferences.migrateSharedExtraArgs(context) }
+    var enabled by remember { mutableStateOf(GalleryDlPreferences.isExtraArgsEnabled(context, engine)) }
     var saved by remember { mutableStateOf(if (ytDlp) GalleryDlPreferences.getYtDlpExtraArgs(context) else GalleryDlPreferences.getGalleryDlExtraArgs(context)) }
-    var savedBoth by remember { mutableStateOf(GalleryDlPreferences.getExtraArgs(context)) }
     var own by remember { mutableStateOf(saved) }
-    var both by remember { mutableStateOf(savedBoth) }
     val ownError = hasUnmatchedQuotes(own)
-    val bothError = hasUnmatchedQuotes(both)
-    val dirty = own.trim() != saved || both.trim() != savedBoth
 
     Spacer(Modifier.height(12.dp))
     IconToggleRow(
@@ -388,7 +386,7 @@ internal fun EngineExtraArgs(engine: com.comfort.app.data.DownloadEngine) {
         checked = enabled,
         onCheckedChange = {
             enabled = it
-            GalleryDlPreferences.setExtraArgsEnabled(context, it)
+            GalleryDlPreferences.setExtraArgsEnabled(context, engine, it)
         },
     )
     ExtraArgsSection(
@@ -400,24 +398,14 @@ internal fun EngineExtraArgs(engine: com.comfort.app.data.DownloadEngine) {
         isError = ownError,
         errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
     )
-    ExtraArgsSection(
-        title = stringResource(R.string.both),
-        subtitle = stringResource(R.string.passed_to_yt_dlp_and_gallery),
-        value = both,
-        onValueChange = { both = it },
-        placeholder = stringResource(R.string.e_g_no_mtime),
-        isError = bothError,
-        errorMessage = stringResource(R.string.unclosed_quotation_marks_arguments_may_be),
-    )
     Spacer(Modifier.height(8.dp))
     Button(
         onClick = {
-            saved = own.trim(); savedBoth = both.trim()
-            own = saved; both = savedBoth
+            saved = own.trim()
+            own = saved
             if (ytDlp) GalleryDlPreferences.setYtDlpExtraArgs(context, saved) else GalleryDlPreferences.setGalleryDlExtraArgs(context, saved)
-            GalleryDlPreferences.setExtraArgs(context, savedBoth)
         },
-        enabled = dirty && !ownError && !bothError,
+        enabled = own.trim() != saved && !ownError,
         modifier = Modifier.fillMaxWidth(),
     ) { Text(stringResource(R.string.action_save)) }
 }

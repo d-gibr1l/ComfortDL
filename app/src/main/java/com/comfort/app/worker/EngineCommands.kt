@@ -54,7 +54,6 @@ internal class EngineCommands(
     private val galleryDlExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.GALLERY_DL, url)
     private val ytDlpExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
     private val sharedExtraArgs = listOfNotNull(
-        GalleryDlPreferences.getSharedExtraArgs(context).takeIf { it.isNotBlank() },
         entity?.extraCommands?.takeIf { it.isNotBlank() },
     ).joinToString(" ")
 

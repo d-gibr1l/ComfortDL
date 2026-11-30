@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">در حالت خاموش ذخیره می‌مانند اما به دانلودها اضافه نمی‌شوند.</string>
     <string name="none">هیچ</string>
     <string name="both">هر دو</string>
-    <string name="passed_to_yt_dlp_and_gallery">به yt-dlp و gallery-dl فرستاده می‌شود. فقط پرچم‌هایی که هر دو می‌فهمند.</string>
-    <string name="e_g_no_mtime">مثلاً: --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">گیومه‌های بسته‌نشده — ممکن است آرگومان‌ها نادیده گرفته شوند</string>
     <string name="passed_to_yt_dlp_only">فقط به yt-dlp فرستاده می‌شود.</string>
     <string name="e_g_extractor_args_youtube_player">مثلاً: --extractor-args \"youtube:player_client=web\"</string>

@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">Kapalıyken kayıtlı kalırlar ama indirmelere hiçbiri eklenmez.</string>
     <string name="none">Yok</string>
     <string name="both">İkisi</string>
-    <string name="passed_to_yt_dlp_and_gallery">yt-dlp ve gallery-dl\'e iletilir. Yalnızca ikisinin de anladığı bayraklar.</string>
-    <string name="e_g_no_mtime">ör. --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Kapatılmamış tırnak işaretleri — argümanlar yok sayılabilir</string>
     <string name="passed_to_yt_dlp_only">Yalnızca yt-dlp\'ye iletilir.</string>
     <string name="e_g_extractor_args_youtube_player">ör. --extractor-args \"youtube:player_client=web\"</string>

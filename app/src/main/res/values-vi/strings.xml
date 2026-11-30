@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">Khi tắt, chúng vẫn được lưu nhưng không thêm vào lượt tải nào.</string>
     <string name="none">Không có</string>
     <string name="both">Cả hai</string>
-    <string name="passed_to_yt_dlp_and_gallery">Chuyển cho yt-dlp và gallery-dl. Chỉ các cờ cả hai đều hiểu.</string>
-    <string name="e_g_no_mtime">vd: --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Dấu ngoặc kép chưa đóng — tham số có thể bị bỏ qua</string>
     <string name="passed_to_yt_dlp_only">Chỉ chuyển cho yt-dlp.</string>
     <string name="e_g_extractor_args_youtube_player">vd: --extractor-args \"youtube:player_client=web\"</string>

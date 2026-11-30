@@ -307,8 +307,6 @@
     <string name="off_keeps_them_saved_but_adds">Если выключено, аргументы сохраняются, но к загрузкам не добавляются.</string>
     <string name="none">Нет</string>
     <string name="both">Оба</string>
-    <string name="passed_to_yt_dlp_and_gallery">Передаются в yt-dlp и gallery-dl. Только флаги, которые понимают оба.</string>
-    <string name="e_g_no_mtime">например, --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">Незакрытые кавычки — аргументы могут быть проигнорированы</string>
     <string name="passed_to_yt_dlp_only">Передаются только в yt-dlp.</string>
     <string name="e_g_extractor_args_youtube_player">например, --extractor-args \"youtube:player_client=web\"</string>

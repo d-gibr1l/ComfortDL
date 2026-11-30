@@ -265,9 +265,8 @@ object GalleryDlPreferences {
         prefs(context).edit().putString(KEY_EXTRA_ARGS, args).apply()
     }
 
-    // Advanced > Extra arguments has three sets: [getExtraArgs] (KEY_EXTRA_ARGS, the original
-    // single field) goes to both engines, and these two to one engine each — the engines take
-    // different flags, so a flag for one used to make the other fail.
+    // Each engine's extra arguments (its page): these two. [getExtraArgs] (KEY_EXTRA_ARGS) was a
+    // set for both engines; migrateSharedExtraArgs moves a saved one into each of these.
     fun getYtDlpExtraArgs(context: Context): String = prefs(context).getString(KEY_EXTRA_ARGS_YT_DLP, "") ?: ""
 
     fun setYtDlpExtraArgs(context: Context, args: String) {
@@ -280,45 +279,55 @@ object GalleryDlPreferences {
         prefs(context).edit().putString(KEY_EXTRA_ARGS_GALLERY_DL, args).apply()
     }
 
-    /** Turns all three sets off without clearing them. On by default, as they always applied. */
-    fun isExtraArgsEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_EXTRA_ARGS_ENABLED, true)
+    /** Whether [engine]'s extra arguments apply (its page's switch), each engine on its own: off
+     * keeps them saved. Starts from the switch they shared before (KEY_EXTRA_ARGS_ENABLED). */
+    fun isExtraArgsEnabled(context: Context, engine: DownloadEngine): Boolean =
+        prefs(context).getBoolean(
+            "${KEY_EXTRA_ARGS_ENABLED}_${extraArgsEngine(engine)}",
+            prefs(context).getBoolean(KEY_EXTRA_ARGS_ENABLED, true),
+        )
 
-    fun setExtraArgsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_EXTRA_ARGS_ENABLED, enabled).apply()
+    fun setExtraArgsEnabled(context: Context, engine: DownloadEngine, enabled: Boolean) {
+        prefs(context).edit().putBoolean("${KEY_EXTRA_ARGS_ENABLED}_${extraArgsEngine(engine)}", enabled).apply()
     }
 
-    /** What one engine gets: the "both" set plus its own, or nothing while switched off. Spotify
-     * downloads through yt-dlp, so it gets yt-dlp's; Instaloader runs as a Python library here,
-     * not a command line, so it never gets any. */
+    // Spotify downloads through yt-dlp: yt-dlp's.
+    private fun extraArgsEngine(engine: DownloadEngine) = if (engine == DownloadEngine.SPOTIFY) DownloadEngine.YT_DLP.name else engine.name
+
+    /** The set both engines shared ([getExtraArgs], "Both") is gone: each engine's are its own. A
+     * saved one is copied in front of each engine's own set once, so downloads go on as before. */
+    fun migrateSharedExtraArgs(context: Context) {
+        val both = getExtraArgs(context).trim()
+        if (both.isEmpty()) return
+        val join = { own: String -> listOf(both, own.trim()).filter { it.isNotEmpty() }.joinToString(" ") }
+        setYtDlpExtraArgs(context, join(getYtDlpExtraArgs(context)))
+        setGalleryDlExtraArgs(context, join(getGalleryDlExtraArgs(context)))
+        setExtraArgs(context, "")
+    }
+
+    /** What one engine gets: its own set, or nothing while its switch is off. Spotify downloads
+     * through yt-dlp, so it gets yt-dlp's; Instaloader runs as a Python library here, not a
+     * command line, so it never gets any. */
     fun getExtraArgsFor(context: Context, engine: DownloadEngine): String {
-        if (!isExtraArgsEnabled(context)) return ""
-        val own = when (engine) {
+        migrateSharedExtraArgs(context)
+        if (!isExtraArgsEnabled(context, engine)) return ""
+        return when (engine) {
             DownloadEngine.GALLERY_DL -> getGalleryDlExtraArgs(context)
             DownloadEngine.YT_DLP, DownloadEngine.SPOTIFY -> getYtDlpExtraArgs(context)
-            DownloadEngine.INSTALOADER -> return ""
+            DownloadEngine.INSTALOADER -> ""
         }
-        return listOf(getExtraArgs(context), own).filter { it.isNotBlank() }.joinToString(" ")
     }
 
     /** Only [engine]'s own set (typed for that engine on purpose), for the wrappers that take it
-     * apart from [getSharedExtraArgs]. */
+     * apart from this download's own extra commands. */
     fun getOwnExtraArgs(context: Context, engine: DownloadEngine, url: String? = null): String {
         // The engine's page's user agent for [url]'s site, when it isn't the engine's own;
         // Instaloader takes its own way (instaloader_wrapper's _USER_AGENT).
         val agent = userAgent(context, engine, url).takeIf { it.isNotEmpty() && engine != DownloadEngine.INSTALOADER }
             ?.let { "--user-agent '" + it.replace("'", "") + "'" }
-        val own = if (!isExtraArgsEnabled(context)) "" else when (engine) {
-            DownloadEngine.GALLERY_DL -> getGalleryDlExtraArgs(context)
-            DownloadEngine.YT_DLP, DownloadEngine.SPOTIFY -> getYtDlpExtraArgs(context)
-            DownloadEngine.INSTALOADER -> ""
-        }
+        val own = getExtraArgsFor(context, engine)
         return listOfNotNull(agent, own.takeIf { it.isNotBlank() }).joinToString(" ")
     }
-
-    /** The "both" set. Each wrapper keeps from it only what it understands the same way (a yt-dlp
-     * flag there means something else, or nothing, to gallery-dl), and says what it left out. */
-    fun getSharedExtraArgs(context: Context): String =
-        if (isExtraArgsEnabled(context)) getExtraArgs(context) else ""
 
     /** yt-dlp CLI-syntax --extractor-args string(s), e.g. "youtube:player_client=android,web".
      * Multiple IE_KEY:ARGS blocks can be whitespace-separated, mirroring how --extractor-args can

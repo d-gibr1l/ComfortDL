@@ -283,8 +283,6 @@
     <string name="off_keeps_them_saved_but_adds">オフでも保存はされますが、ダウンロードには追加されません。</string>
     <string name="none">なし</string>
     <string name="both">両方</string>
-    <string name="passed_to_yt_dlp_and_gallery">yt-dlp と gallery-dl に渡されます。両方が理解できるフラグのみ。</string>
-    <string name="e_g_no_mtime">例: --no-mtime</string>
     <string name="unclosed_quotation_marks_arguments_may_be">引用符が閉じていません — 引数が無視される可能性があります</string>
     <string name="passed_to_yt_dlp_only">yt-dlp にのみ渡されます。</string>
     <string name="e_g_extractor_args_youtube_player">例: --extractor-args \"youtube:player_client=web\"</string>
