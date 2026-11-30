@@ -43,15 +43,14 @@ class VideoSideControls {
     var seekBy: (Long) -> Unit = {}
     var hold: (Boolean) -> Unit = {}
 
-    /** The last skip: which side (-1 back, 1 forward), how many seconds in a row, and a counter
-     * that changes with each so the bubble restarts its fade. */
+    /** The last skip: which side (-1 back, 1 forward), its seconds, and a counter that changes
+     * with each so the bubble restarts its fade. Each tap shows its own skip ("10s" every time),
+     * not a running total of the taps in a row. */
     var skipped by mutableStateOf<Triple<Int, Int, Int>?>(null)
     var holding by mutableStateOf(false)
 
     fun skip(side: Int, seconds: Int) {
-        val last = skipped
-        val total = if (last != null && last.first == side) last.second + seconds else seconds
-        skipped = Triple(side, total, (last?.third ?: 0) + 1)
+        skipped = Triple(side, seconds, (skipped?.third ?: 0) + 1)
         seekBy(side * seconds * 1000L)
     }
 }
@@ -76,10 +75,8 @@ internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float
                 .fillMaxWidth(0.33f)
                 .fillMaxHeight(),
         ) {
-            Box(
-                Modifier.fillMaxWidth().fillMaxHeight().background(Color.White.copy(alpha = 0.08f)),
-                contentAlignment = Alignment.Center,
-            ) {
+            // No wash over the side: just the icon and the seconds.
+            Box(Modifier.fillMaxWidth().fillMaxHeight(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(
                         if (side < 0) Icons.Rounded.FastRewind else Icons.Rounded.FastForward,
