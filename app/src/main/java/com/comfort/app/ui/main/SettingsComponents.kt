@@ -571,7 +571,8 @@ internal fun SettingsSection(title: String, icon: ImageVector? = null, onClick: 
         Spacer(Modifier.height(12.dp))
         Surface(
             modifier = Modifier.fillMaxWidth().then(highlightRowModifier(title)),
-            shape = MaterialTheme.shapes.large,
+            // Less round as it gets taller: a long section with full corners read as a bubble.
+            shape = com.comfort.app.theme.tallCardShape(MaterialTheme.shapes.large as androidx.compose.foundation.shape.CornerBasedShape),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
             onClick = onClick ?: {},
             enabled = onClick != null,

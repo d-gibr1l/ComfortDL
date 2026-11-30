@@ -14,6 +14,31 @@ val Shapes = Shapes(
 
 val PillShape = RoundedCornerShape(50)
 
+/** [base]'s corners on a short card, rounding less as the card gets taller: past [fullUntil] the
+ * radius shrinks in proportion, down to [floor]. A long card with the theme's 32dp corners read as
+ * a bubble (a settings section several engines tall). */
+fun tallCardShape(
+    base: androidx.compose.foundation.shape.CornerBasedShape,
+    floor: androidx.compose.ui.unit.Dp = 20.dp,
+    fullUntil: androidx.compose.ui.unit.Dp = 120.dp,
+): androidx.compose.ui.graphics.Shape = object : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val full = base.topStart.toPx(size, density)
+        val scaled = full * (with(density) { fullUntil.toPx() } / size.height).coerceAtMost(1f)
+        val radius = scaled.coerceAtLeast(minOf(full, with(density) { floor.toPx() }))
+        return androidx.compose.ui.graphics.Outline.Rounded(
+            androidx.compose.ui.geometry.RoundRect(
+                androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, size),
+                androidx.compose.ui.geometry.CornerRadius(radius),
+            ),
+        )
+    }
+}
+
 // Used only when AppTheme.EXPRESSIVE is the active theme (see Theme.kt's GalleryDLTheme) — M3
 // Expressive pushes corners noticeably larger than the app's default scale: medium/large cover
 // the spec's "32dp cards", extraLarge covers "about 40dp dialogs and sheets" (both AlertDialog
