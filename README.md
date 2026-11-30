@@ -1,11 +1,13 @@
 <p align="center">
-  <img src="icon.svg" width="120" alt="Comfort icon">
+  <img src="icon.svg" width="120" alt="ComfortDL icon">
 </p>
 
-<h1 align="center">Comfort</h1>
+<h1 align="center">ComfortDL</h1>
 
-Comfort is a personal, free and open-source video/gallery/music downloader for Android 7.0 and
-above, built on top of [gallery-dl](https://github.com/mikf/gallery-dl),
+<p align="center"><b>Free, open-source video, gallery and music downloader for Android</b></p>
+
+**ComfortDL** is a free and open-source video, photo gallery and music downloader for Android 7.0 and
+above (the app is called **Comfort** on your phone), built on top of [gallery-dl](https://github.com/mikf/gallery-dl),
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Instaloader](https://github.com/instaloader/instaloader),
 with added Spotify link support. Paste a link, or share one in from any app, and download the
 video, gallery, or song behind it with real quality, format, and trim control.
