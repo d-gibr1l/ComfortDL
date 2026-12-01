@@ -393,11 +393,16 @@ class MusicService : MediaSessionService() {
     private fun startCrossfade(main: ExoPlayer, t: ExoPlayer, fadeMs: Long) {
         val startedAt = android.os.SystemClock.elapsedRealtime()
         crossfade = scope.launch {
+            var step = 0
             while (true) {
                 val v = ((android.os.SystemClock.elapsedRealtime() - startedAt).toFloat() / fadeMs).coerceIn(0f, 1f)
                 val a = v * (Math.PI.toFloat() / 2f)
                 main.volume = kotlin.math.sin(a)
                 t.volume = kotlin.math.cos(a)
+                if (step++ % 15 == 0) xlog(
+                    "v=${"%.2f".format(v)} new: vol=${"%.2f".format(main.volume)} state=${main.playbackState} playing=${main.isPlaying} pos=${main.currentPosition}" +
+                        " | old: vol=${"%.2f".format(t.volume)} state=${t.playbackState} playing=${t.isPlaying} pos=${t.currentPosition}",
+                )
                 if (v >= 1f) break
                 kotlinx.coroutines.delay(16)
             }
