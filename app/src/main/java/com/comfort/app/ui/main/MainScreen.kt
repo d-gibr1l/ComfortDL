@@ -808,6 +808,7 @@ fun MainScreen(
                     // Same peel-away as the back gesture, not an instant jump back.
                     onBack = { queueBack.animateBack() },
                     navBarShown = navOverQueue,
+                    asTab = queueInNav,
                 )
                 }
             }

@@ -86,6 +86,8 @@ fun QueueScreen(
     onBack: () -> Unit,
     // The navigation bar over this screen (its Queue tab on, GestureSettings.queueInNavBar).
     navBarShown: Boolean = false,
+    // The Queue as a tab of the navigation bar: no back arrow (the bar's other tabs leave it).
+    asTab: Boolean = false,
 ) {
     val queueItems by viewModel.queueFlow.collectAsStateWithLifecycle()
     val isGloballyPaused by viewModel.isGloballyPaused.collectAsStateWithLifecycle()
@@ -432,6 +434,7 @@ fun QueueScreen(
                         title = stringResource(R.string.queue),
                         topicIcon = Icons.Outlined.DownloadForOffline,
                         onBack = onBack,
+                        showBack = !asTab,
                         topPadding = headerState.topPadding,
                         bottomPadding = headerState.bottomPadding,
                         collapseFraction = headerState.collapseFraction,

@@ -323,7 +323,12 @@ internal fun SettingsSubPageHeader(
     collapseFraction: Float = 0f,
     // Beside the title, at its end (the Queue's ⓘ).
     trailing: (@Composable () -> Unit)? = null,
+    // No back arrow (the Queue as a tab of the navigation bar): neither the row above the title
+    // nor the arrow the topic icon turns into as it collapses.
+    showBack: Boolean = true,
 ) {
+    // How far towards the back arrow the topic icon has turned: never without one.
+    val backFraction = if (showBack) collapseFraction else 0f
     val undoIcon = ImageVector.vectorResource(id = com.comfort.app.R.drawable.ic_undo)
     Column(
         modifier = modifier
@@ -339,7 +344,7 @@ internal fun SettingsSubPageHeader(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(androidx.compose.ui.unit.lerp(40.dp, 0.dp, collapseFraction))
+                .height(if (showBack) androidx.compose.ui.unit.lerp(40.dp, 0.dp, collapseFraction) else 0.dp)
                 .clipToBounds(),
         ) {
             Box(
@@ -373,7 +378,7 @@ internal fun SettingsSubPageHeader(
                     // this is a plain on/off flip on an already-invisible property (hit-testing),
                     // not a visual change, so there's no jump to smooth out here.
                     .then(
-                        if (collapseFraction > 0.5f) {
+                        if (backFraction > 0.5f) {
                             Modifier.clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -392,13 +397,13 @@ internal fun SettingsSubPageHeader(
                     topicIcon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp).graphicsLayer { alpha = 1f - collapseFraction },
+                    modifier = Modifier.size(32.dp).graphicsLayer { alpha = 1f - backFraction },
                 )
                 Icon(
                     undoIcon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(32.dp).graphicsLayer { alpha = collapseFraction },
+                    modifier = Modifier.size(32.dp).graphicsLayer { alpha = backFraction },
                 )
             }
             Spacer(Modifier.width(12.dp))
