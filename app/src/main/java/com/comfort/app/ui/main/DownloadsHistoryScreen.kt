@@ -115,7 +115,8 @@ internal enum class LibrarySort(@androidx.annotation.StringRes val label: Int) {
 @Composable
 fun DownloadsHistoryScreen(
     viewModel: DownloadsViewModel,
-    onOpenQueue: () -> Unit,
+    // Null: no queue button in the header (the Queue has its own tab in the navigation bar).
+    onOpenQueue: (() -> Unit)?,
     isQueueOpen: Boolean = false,
     // Bumped by the "Search Library" shortcut: opens the search, keyboard up.
     openSearchSignal: Int = 0,

@@ -146,7 +146,8 @@ internal fun FloatingNavBar(
             // Real system nav bar inset first (so the pill sits clear of it on every device), then
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
             .navigationBarsPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp)
+            // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
+            .padding(horizontal = if (showQueueTab) 12.dp else 24.dp, vertical = 16.dp)
     ) {
         // Ends that flow into the sides (ContinuousCapsuleShape). Drawn in that shape, not clipped
         // to it (nothing inside reaches the ends): a clip to a path costs a mask every frame.
@@ -209,7 +210,7 @@ internal fun FloatingNavBar(
                             cornerRadius = androidx.compose.ui.geometry.CornerRadius(t.height / 2f),
                         )
                     },
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                horizontalArrangement = if (showQueueTab) FourTabArrangement else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 order.forEach { index ->
@@ -282,5 +283,32 @@ internal fun FloatingNavBar(
                 }
             }
         }
+    }
+}
+
+/** Four tabs (the Queue's in the bar) spaced so the outer ones sit as far from the bar's ends as
+ * three tabs do (Arrangement.SpaceEvenly in a bar 24dp narrower, without the Queue's tab), the
+ * rest of the room shared between them. Too little room for that: the ends give some up first. */
+private object FourTabArrangement : Arrangement.Horizontal {
+    override fun androidx.compose.ui.unit.Density.arrange(
+        totalSize: Int,
+        sizes: IntArray,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        outPositions: IntArray,
+    ) {
+        if (sizes.isEmpty()) return
+        val sum = sizes.sum()
+        // The three-tab bar: 24dp narrower, one closed tab fewer, its four even gaps.
+        val threeTabGap = ((totalSize + 24.dp.toPx()) - (sum - sizes.min())) / 4f
+        val minInner = 4.dp.toPx()
+        val free = (totalSize - sum).toFloat()
+        val end = threeTabGap.coerceAtMost((free - minInner * (sizes.size - 1)) / 2f).coerceAtLeast(0f)
+        val inner = if (sizes.size > 1) (free - end * 2f) / (sizes.size - 1) else 0f
+        var x = end
+        val positions = IntArray(sizes.size)
+        sizes.forEachIndexed { i, w -> positions[i] = kotlin.math.round(x).toInt(); x += w + inner }
+        if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
+            sizes.forEachIndexed { i, w -> outPositions[i] = totalSize - positions[i] - w }
+        } else positions.copyInto(outPositions)
     }
 }

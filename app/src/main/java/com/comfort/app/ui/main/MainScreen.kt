@@ -37,6 +37,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.filled.DownloadForOffline
 import kotlinx.coroutines.launch
 import compose.icons.feathericons.*
 import com.comfort.app.viewmodel.DownloadsViewModel
@@ -47,12 +48,15 @@ internal val CrystalRadioKit = FontFamily(Font(R.font.crystal_radio_kit))
 
 internal data class NavTab(
     @androidx.annotation.StringRes val labelRes: Int,
-    @androidx.annotation.DrawableRes val iconRes: Int,
-    @androidx.annotation.DrawableRes val selectedIconRes: Int,
+    @androidx.annotation.DrawableRes val iconRes: Int = 0,
+    @androidx.annotation.DrawableRes val selectedIconRes: Int = 0,
+    // Instead of the drawables: a Material icon (the Queue's, as on the Library's header).
+    val vector: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    val selectedVector: androidx.compose.ui.graphics.vector.ImageVector? = null,
 ) {
     val label: String @Composable get() = stringResource(labelRes)
-    val icon: androidx.compose.ui.graphics.vector.ImageVector @Composable get() = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id = iconRes)
-    val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector @Composable get() = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id = selectedIconRes)
+    val icon: androidx.compose.ui.graphics.vector.ImageVector @Composable get() = vector ?: androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id = iconRes)
+    val selectedIcon: androidx.compose.ui.graphics.vector.ImageVector @Composable get() = selectedVector ?: androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id = selectedIconRes)
 }
 
 // Material Symbols (res/drawable/ic_nav_*): Home, Photo Library and Settings Heart, outlined, and
@@ -63,10 +67,14 @@ internal val tabs = listOf(
     NavTab(R.string.nav_settings, R.drawable.ic_nav_settings_heart, R.drawable.ic_nav_settings_heart_filled),
 )
 
-/** The Queue's tab, shown when Look & feel › Navigation bar puts it there. Not a page of its own:
- * it opens the Queue over the tab that's open, as the Library tab's second tap does. */
+/** The Queue's tab, shown when Look & feel › Navigation bar puts it there. It opens the Queue over
+ * the tab that's open, the way the other tabs open (a fade, not the Queue's usual slide). */
 internal const val QUEUE_TAB = 3
-internal val queueTab = NavTab(R.string.queue, R.drawable.ic_nav_queue, R.drawable.ic_nav_queue)
+internal val queueTab = NavTab(
+    R.string.queue,
+    vector = androidx.compose.material.icons.Icons.Outlined.DownloadForOffline,
+    selectedVector = androidx.compose.material.icons.Icons.Filled.DownloadForOffline,
+)
 
 /** The tabs in the order the bar shows them: the Queue, when shown, between Library and Settings. */
 internal fun navTabOrder(showQueueTab: Boolean): List<Int> = if (showQueueTab) listOf(0, 1, QUEUE_TAB, 2) else listOf(0, 1, 2)
@@ -240,6 +248,7 @@ fun MainScreen(
     }
     // Opening the Queue plays the push, the mirror of its back (see animateEnter).
     val openQueue = { if (!showQueueScreen) queueBack.animateEnter { showQueueScreen = true } }
+    val openQueueAsTab = { if (!showQueueScreen) queueBack.animateEnter(slide = false) { showQueueScreen = true } }
 
     // A download-in-progress notification tap bumps this (MainActivity.openQueueSignal) — jump
     // straight to Queue regardless of which tab was showing. Keyed on the signal itself (not
@@ -313,12 +322,23 @@ fun MainScreen(
     var navTab by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selectedTab) { navTab = null }
     val queueInNav by com.comfort.app.data.GestureSettings.queueInNavBar.collectAsState()
+    // The Queue's tab: the highlight goes there at the tap (navTab) and stays while it's open; one
+    // leaving it for the tab under it was already where it went.
+    LaunchedEffect(showQueueScreen) {
+        if (showQueueScreen && navTab == QUEUE_TAB) navTab = null
+        if (!showQueueScreen && navTab == selectedTab) navTab = null
+    }
     val onTabSelect: (Int) -> Unit = onTabSelect@{ index ->
         // The Queue's own tab opens it over the tab that's open (and does nothing when it's open).
         if (index == QUEUE_TAB) {
-            if (pageSwipe.neighbor == null) openQueue()
+            if (pageSwipe.neighbor == null && !showQueueScreen) {
+                navTab = QUEUE_TAB
+                openQueueAsTab()
+            }
             return@onTabSelect
         }
+        // Leaving the Queue's tab: the highlight moves at the tap, as between the other tabs.
+        if (queueInNav && showQueueScreen && pageSwipe.neighbor == null) navTab = index
         // The Queue is a page over the tab it was opened on: a tab tapped there leaves it. The tab
         // under it closes it the way Back does; another tab closes it and opens as usual. Tapping
         // Settings used to leave the Queue on screen over the Settings tab until its back arrow.
@@ -335,7 +355,8 @@ fun MainScreen(
             pageSwipe.neighbor != null -> Unit
             // Tapping the already-selected Library tab again jumps to the Queue, matching
             // the "tap again for more" pattern used elsewhere in the app.
-            index == 1 && selectedTab == 1 -> openQueue()
+            // Not with the Queue's own tab in the bar.
+            index == 1 && selectedTab == 1 && !queueInNav -> openQueue()
             // Tapping the already-selected Settings tab again backs all the way out to the
             // main Settings list, instead of leaving whatever subpage was open in place —
             // selectedTab is already 2 here, so a bare `selectedTab = index` wouldn't have
@@ -520,7 +541,7 @@ fun MainScreen(
     ) {
     if (useNavRail) {
         SideNavRail(
-            selectedTab = if (queueInNav && showQueueScreen) QUEUE_TAB else selectedTab,
+            selectedTab = navTab ?: if (queueInNav && showQueueScreen) QUEUE_TAB else selectedTab,
             showQueueTab = queueInNav,
             activeDownloadsCount = activeDownloadsCount,
             hasEngineUpdate = anyUpdateAvailable,
@@ -632,7 +653,8 @@ fun MainScreen(
                         listState = libraryListState,
                         gridState = libraryGridState,
                         viewModel = viewModel,
-                        onOpenQueue = openQueue,
+                        // Its header's queue button only without the Queue's own tab.
+                        onOpenQueue = if (queueInNav) null else openQueue,
                         isQueueOpen = showQueueScreen,
                         openSearchSignal = librarySearchSignal,
                         isVisible = tab == selectedTab || tab == outgoingTab,
@@ -680,7 +702,7 @@ fun MainScreen(
         ) }
         val navBar: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { FloatingNavBar(
             // A tap's tab at once (navTab), and a swipe's as it's let go (pageSwipe.landing).
-            selectedTab = if (queueInNav && showQueueScreen) QUEUE_TAB else navTab ?: pageSwipe.landing ?: selectedTab,
+            selectedTab = navTab ?: (if (queueInNav && showQueueScreen) QUEUE_TAB else null) ?: pageSwipe.landing ?: selectedTab,
             showQueueTab = queueInNav,
             activeDownloadsCount = activeDownloadsCount,
             hasEngineUpdate = anyUpdateAvailable,

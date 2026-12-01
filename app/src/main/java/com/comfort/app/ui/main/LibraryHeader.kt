@@ -117,7 +117,7 @@ internal fun LibraryHeader(
     onToggleGridView: () -> Unit,
     hasActiveDownloads: Boolean,
     activeDownloadsCount: Int,
-    onOpenQueue: () -> Unit,
+    onOpenQueue: (() -> Unit)?,
     reducedMotion: Boolean,
     sortMenuExpanded: Boolean,
     onSortMenuExpandedChange: (Boolean) -> Unit,
@@ -378,7 +378,7 @@ internal fun LibraryCompactBar(
     onToggleGridView: () -> Unit,
     hasActiveDownloads: Boolean,
     activeDownloadsCount: Int,
-    onOpenQueue: () -> Unit,
+    onOpenQueue: (() -> Unit)?,
     headerScrollOffsetPx: () -> Float,
     modifier: Modifier = Modifier,
 ) {
@@ -527,7 +527,7 @@ private fun LibraryHeaderActions(
     onToggleGridView: () -> Unit,
     hasActiveDownloads: Boolean,
     activeDownloadsCount: Int,
-    onOpenQueue: () -> Unit,
+    onOpenQueue: (() -> Unit)?,
 ) {
     // On: a round highlight behind the heart, as the ⋮ buttons have while their menu is open.
     IconToggleButton(
@@ -550,7 +550,8 @@ private fun LibraryHeaderActions(
     // The badge sits beside the button, not inside it: BadgedBox placed it past the icon's edge,
     // and inside the button that part was clipped (a 3-digit count was cut off at the screen
     // edge). Aligned to the button's own top-end corner it always stays within its 48dp area.
-    Box {
+    // Not there with the Queue's own tab in the navigation bar (onOpenQueue null).
+    if (onOpenQueue != null) Box {
         IconButton(onClick = onOpenQueue) {
             Icon(Icons.Outlined.DownloadForOffline, contentDescription = stringResource(R.string.active_downloads))
         }
