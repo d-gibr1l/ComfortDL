@@ -218,10 +218,14 @@ internal fun FloatingNavBar(
                     val selected = selectedTab == index
                     // While dragging, the tab under the finger is lit (colour, filled icon, its name).
                     val lit = (dragTab ?: selectedTab) == index
-                    val tint by animateColorAsState(
-                        targetValue = if (lit) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
-                        animationSpec = tween(200),
-                        label = "navTint",
+                    // How lit the tab is (0 to 1): its colour fades with it, and its icon turns filled
+                    // halfway. Filled at once, the icon was a solid white shape for the first frames
+                    // of the fade, before its colour had turned dark.
+                    val litFraction by animateFloatAsState(if (lit) 1f else 0f, tween(200), label = "navLit")
+                    val tint = androidx.compose.ui.graphics.lerp(
+                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
+                        MaterialTheme.colorScheme.onPrimaryContainer,
+                        litFraction,
                     )
                     Row(
                         modifier = Modifier
@@ -249,7 +253,7 @@ internal fun FloatingNavBar(
                             .padding(horizontal = if (lit) 20.dp else 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        val icon = if (lit) tab.selectedIcon else tab.icon
+                        val icon = if (litFraction > 0.5f) tab.selectedIcon else tab.icon
                         val iconModifier = Modifier.size(22.dp)
                         if (index == downloadsTab && activeDownloadsCount > 0) {
                             BadgedBox(badge = {
