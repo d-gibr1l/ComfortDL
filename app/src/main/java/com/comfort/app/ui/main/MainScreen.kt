@@ -425,14 +425,17 @@ fun MainScreen(
     // Reopened after the app was stopped, the last song comes back paused: the mini player waits on
     // the Library page (where the music is) rather than sitting on every page, until something plays.
     val playedThisRun by com.comfort.app.music.MusicPlayer.playedThisRun.collectAsState()
-    val showMiniPlayer = music.song != null && !showNowPlaying && mediaViewer == null &&
+    // Not hidden under the media viewer (which covers it anyway): hidden there, it came back a
+    // moment after the viewer closed, at once over the Library's last card, and the room the list
+    // keeps for it grew in that frame, so the last cards jumped (the bottom one shrank and dropped).
+    val showMiniPlayer = music.song != null && !showNowPlaying &&
         (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && !showQueueScreen))
     // Shown or hidden by a change of page (the Library-only case above): it fades with the
     // Library page itself, and only the Library keeps room for it. Sliding it down over the navigation pill while the
     // space under every page shrank frame by frame, during the page change itself, stuttered.
     val miniPlayerByPage = !playedThisRun
     // Whether the mini player shows once Now Playing is closed: then its cover goes into it.
-    val miniPlayerNext = music.song != null && mediaViewer == null &&
+    val miniPlayerNext = music.song != null &&
         (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && !showQueueScreen))
     SideEffect { com.comfort.app.ui.music.CoverFlight.miniPlayerNext = miniPlayerNext }
 
@@ -910,7 +913,13 @@ fun MainScreen(
     }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
     mediaViewer?.let { request ->
-        Box(Modifier.fillMaxSize().predictiveBackReveal(viewerBack)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .predictiveBackReveal(viewerBack)
+                // The mini player stays under it now: no touch reaches it through the viewer.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        ) {
             // A new request (a download's notification tapped while the viewer was already up)
             // builds it afresh: kept, its pager stayed on the item it had, and the video playing
             // before went on playing (reported).
