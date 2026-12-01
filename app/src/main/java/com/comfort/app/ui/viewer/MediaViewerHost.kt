@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -96,7 +95,7 @@ fun MediaViewerHost(
         }
     }
 
-    BackHandler(onBack = onClose)
+    // Back is MainScreen's (viewerBack): a predictive back, the viewer following the finger.
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
         val all = resolved

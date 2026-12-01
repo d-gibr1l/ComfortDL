@@ -900,9 +900,16 @@ fun MainScreen(
         }
     }
     }
+    // Back out of the viewer follows the finger, as out of the Queue (predictive back). After the
+    // pages' own handlers, so it's the one back reaches first; the viewer's own sheets and menus
+    // are composed later still and close before it.
+    val viewerBack = rememberBackRevealState(enabled = mediaViewer != null) {
+        mediaViewer = null
+        com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
+    }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
     mediaViewer?.let { request ->
-        Box(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxSize().predictiveBackReveal(viewerBack)) {
             // A new request (a download's notification tapped while the viewer was already up)
             // builds it afresh: kept, its pager stayed on the item it had, and the video playing
             // before went on playing (reported).

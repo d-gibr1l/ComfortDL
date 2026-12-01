@@ -159,9 +159,9 @@ class BackRevealState internal constructor(
         // pages small with round corners, the one in front following the finger, the one behind
         // waiting at the left, darker.
         val p = progress.coerceIn(0f, 1f)
-        frontScale.snapTo(1f - 0.1f * p)
+        frontScale.snapTo(1f - FRONT_SHRINK * p)
         corner.snapTo(p)
-        // 12% of the width early on, as a quick flick sees it, then on to 25% by the end of a long
+        // 12% of the width early on, as a quick flick sees it, then on to 35% by the end of a long
         // swipe (the extra grows with p³, so a flick moves as it did).
         frontX.snapTo(p * FRONT_DRAG + p * p * p * (FRONT_REACH - FRONT_DRAG))
         behindScale.snapTo(0.9f)
@@ -253,7 +253,10 @@ class BackRevealState internal constructor(
 
     private companion object {
         const val FRONT_DRAG = 0.12f
-        const val FRONT_REACH = 0.25f
+        // How far a long swipe takes the page in front, and how much it shrinks (to 85%): raised
+        // from 25% and 90% (user, 2026-12-01) for a back that follows the finger further.
+        const val FRONT_REACH = 0.35f
+        const val FRONT_SHRINK = 0.15f
         const val BEHIND_OFFSET = 0.2f
         const val COMMIT_MS = 300
         const val FADE_MS = 150
