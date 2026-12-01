@@ -399,6 +399,9 @@ class MusicService : MediaSessionService() {
         }
     }
 
+    /** How loud a song fading in is [v] of the way through its fade (0 to 1): the crossfade's sine. */
+    private fun equalPower(v: Float): Float = kotlin.math.sin(v.coerceIn(0f, 1f) * (Math.PI.toFloat() / 2f))
+
     /** A tail for [player]'s song, paused at [at] ms, on the same audio session (so the equalizer
      * and volume levelling apply to it too), speed, pitch and skip silence as the main player. */
     private fun readyTail(player: ExoPlayer, at: Long, openAt: Long) {
@@ -455,12 +458,18 @@ class MusicService : MediaSessionService() {
                 } else {
                     val pos = player.currentPosition
                     val dur = player.duration
+                    // The fade in the song's own time: the crossfade runs fadeMs on the clock, and at
+                    // another speed that's more or less of the song. In clock time against song
+                    // positions, at 2x the old song's tail ran out halfway through the fade (the
+                    // volume dipped), and slower it was cut off before it had faded.
+                    val speed = player.playbackParameters.speed.coerceAtLeast(0.1f)
+                    val fadeSong = (fadeMs * speed).toLong().coerceAtLeast(1L)
                     // Crossfades into a next song (not past the last one, nor a song on repeat, nor
                     // when the sleep timer stops at the end of this one), and only a song longer
                     // than two fades.
-                    val canCross = dur > fadeMs * 2 && player.hasNextMediaItem() &&
+                    val canCross = dur > fadeSong * 2 && player.hasNextMediaItem() &&
                         player.repeatMode != Player.REPEAT_MODE_ONE && !MusicSettings.sleepAtEndOfSong.value
-                    val crossAt = dur - fadeMs
+                    val crossAt = dur - fadeSong
                     val id = player.currentMediaItem?.mediaId
                     if (canCross && tailStartedAt == 0L) {
                         // Readied a few seconds ahead, paused a moment before the crossfade point;
@@ -470,7 +479,7 @@ class MusicService : MediaSessionService() {
                         // behind the main player (measured on a Galaxy S24), and at the switch that
                         // stretch played twice: a stutter. While it's still silent, it's moved on by
                         // what it lags, until it's within ~25 ms (at most three tries).
-                        val preroll = 1500L
+                        val preroll = (1500L * speed).toLong()
                         if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) readyTail(player, (crossAt - preroll).coerceAtLeast(0L), crossAt)
                         val t = tail
                         if (t != null && tailFor == id) {
@@ -521,13 +530,16 @@ class MusicService : MediaSessionService() {
                     }
                     // Not crossfading (the last song, or the tail not ready in time): faded out at
                     // its end only when another song follows.
+                    // Fades in and out on the crossfade's own curve (sine in, cosine out): a crossfade
+                    // cut short (a pause, a call) carries on fading in from where it was, not from a
+                    // straight line's lower point (a step down in volume).
                     val out = if (tailRollingAt == 0L && dur > 0 && pos >= crossAt && (player.hasNextMediaItem() || player.repeatMode == Player.REPEAT_MODE_ONE)) {
-                        ((dur - pos).toFloat() / fadeMs).coerceIn(0f, 1f)
+                        equalPower((dur - pos).toFloat() / fadeSong)
                     } else 1f
                     // The position from before any move on just now: the song that came in starts at 0.
                     val now = if (fadingIn) player.currentPosition else pos
-                    val inn = if (fadingIn) (now.toFloat() / fadeMs).coerceIn(0f, 1f) else 1f
-                    if (fadingIn && now >= fadeMs) fadingIn = false
+                    val inn = if (fadingIn) equalPower(now.toFloat() / fadeSong) else 1f
+                    if (fadingIn && now >= fadeSong) fadingIn = false
                     // During the crossfade its own loop sets the volumes.
                     if (crossfade == null) player.volume = minOf(out, inn)
                 }
