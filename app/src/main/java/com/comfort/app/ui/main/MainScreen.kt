@@ -905,6 +905,7 @@ fun MainScreen(
     // are composed later still and close before it.
     val viewerBack = rememberBackRevealState(enabled = mediaViewer != null) {
         mediaViewer = null
+        // A video with sound paused the music: it plays on once the viewer is gone.
         com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
     }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
@@ -918,11 +919,9 @@ fun MainScreen(
                 request, viewModel,
                 requestDelete = viewerDelete,
                 requestDeleteFromPhone = viewerDeleteFromPhone,
-                onClose = {
-                    mediaViewer = null
-                    // A video with sound paused the music: it plays on once the viewer is gone.
-                    com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
-                },
+                // Its back arrow: the viewer slides out, as a page does from its back button
+                // (viewerBack's onBack closes it, and the music a video paused plays on).
+                onClose = { viewerBack.animateBack() },
                 // Re-download: the viewer closes and the link's configure sheet opens.
                 onRedownload = { url ->
                     mediaViewer = null
