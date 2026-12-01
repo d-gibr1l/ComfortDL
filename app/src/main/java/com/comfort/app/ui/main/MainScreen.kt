@@ -347,6 +347,15 @@ fun MainScreen(
                 queueBack.animateBack(slide = false)
                 return@onTabSelect
             }
+            // The Queue's own tab: one crossfade from the Queue to the tab, that tab put in place
+            // under it first. Removed at once, the Queue showed the page that was under it for a
+            // moment before the tab faded in over that.
+            if (queueInNav) {
+                if (index == 0) previousTab = 0
+                selectedTab = index
+                queueBack.animateBack(slide = false)
+                return@onTabSelect
+            }
             showQueueScreen = false
         }
         if (index == 0 && pageSwipe.neighbor == null && selectedTab != 0) navTab = 0
@@ -428,8 +437,11 @@ fun MainScreen(
     // Not hidden under the media viewer (which covers it anyway): hidden there, it came back a
     // moment after the viewer closed, at once over the Library's last card, and the room the list
     // keeps for it grew in that frame, so the last cards jumped (the bottom one shrank and dropped).
+    // With the Queue's tab, the mini player sits over the Queue (after the bar): Library-only, it
+    // stays while the Queue fades in or out (its alpha below follows the Queue), or it went at the
+    // first frame of the Queue's crossfade and came back only after its last.
     val showMiniPlayer = music.song != null && !showNowPlaying &&
-        (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && !showQueueScreen))
+        (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && (!showQueueScreen || (queueInNav && queueBack.busy))))
     // Shown or hidden by a change of page (the Library-only case above): it fades with the
     // Library page itself, and only the Library keeps room for it. Sliding it down over the navigation pill while the
     // space under every page shrank frame by frame, during the page change itself, stuttered.
@@ -746,7 +758,10 @@ fun MainScreen(
                         selectedTab == 1 -> tabBack.frontAlpha.value
                         outgoingTab == 1 -> 1f - tabBack.frontAlpha.value
                         else -> 0f
-                    }
+                    } * if (showQueueScreen && queueInNav) {
+                        // Out as the Queue comes over the Library, in as it goes (a fade or a slide).
+                        1f - queueBack.frontAlpha.value * (1f - queueBack.frontX.value.coerceIn(0f, 1f))
+                    } else 1f
                 },
         ) {
             com.comfort.app.ui.music.MiniPlayer(onOpen = { showNowPlaying = true })
