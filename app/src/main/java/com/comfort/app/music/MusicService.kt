@@ -381,6 +381,14 @@ class MusicService : MediaSessionService() {
         tail = null
         tailLevelling?.let { runCatching { it.release() } }
         tailLevelling = null
+        if (tailSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            sendBroadcast(
+                Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, tailSessionId)
+            )
+            tailSessionId = C.AUDIO_SESSION_ID_UNSET
+        }
         tailFor = null
         tailRollingAt = 0L
         tailStartedAt = 0L
@@ -444,6 +452,16 @@ class MusicService : MediaSessionService() {
         if (tailSession != android.media.AudioManager.ERROR) {
             runCatching { t.setAudioSessionId(tailSession) }
             if (MusicSettings.volumeLevelling.current) tailLevelling = buildLevelling(tailSession)
+            // The phone's own sound effects (Samsung's Dolby Atmos, Adapt Sound, equalizer) on it
+            // too, as on the main player's session: without them, the old song went quieter the
+            // moment it moved over to this player, at the start of the crossfade.
+            sendBroadcast(
+                Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+                    .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                    .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, tailSession)
+                    .putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+            )
+            tailSessionId = tailSession
         }
         t.playbackParameters = player.playbackParameters
         t.skipSilenceEnabled = player.skipSilenceEnabled
@@ -456,6 +474,8 @@ class MusicService : MediaSessionService() {
     private var levelling: android.media.audiofx.DynamicsProcessing? = null
     // The tail's own (it has a session of its own: see readyTail).
     private var tailLevelling: android.media.audiofx.DynamicsProcessing? = null
+    // The tail's audio session, opened to the phone's sound effects while it's there.
+    private var tailSessionId = C.AUDIO_SESSION_ID_UNSET
 
     /** Follows the music settings as they change, and runs the sleep timer and the fades. */
     private fun applySettings(player: ExoPlayer) {
