@@ -310,7 +310,7 @@ private object FourTabArrangement : Arrangement.Horizontal {
         if (sizes.isEmpty()) return
         val sum = sizes.sum()
         // The three-tab bar: 24dp narrower, one closed tab fewer, its four even gaps.
-        val threeTabGap = ((totalSize + 24.dp.toPx()) - (sum - sizes.min())) / 4f
+        val threeTabGap = ((totalSize - 24.dp.toPx()) - (sum - sizes.min())) / 4f
         val minInner = 4.dp.toPx()
         val free = (totalSize - sum).toFloat()
         val end = threeTabGap.coerceAtMost((free - minInner * (sizes.size - 1)) / 2f).coerceAtLeast(0f)
