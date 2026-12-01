@@ -17,11 +17,9 @@ import kotlin.math.pow
  * enough not to pump), the level it took given back, then a limiter so that never clips.
  *
  * Why not the session effect: it takes over its session's volume, so the crossfade's volumes went
- * through it (one player's volume for both songs while they shared a session), and the crossfade's
- * second player (see TailGate, which this sits in front of) only fed it silence until the crossfade
- * point, so at the handoff its compressor started from nothing (a hiccup, heard on the phone
- * 2026-12-01). In here it hears the song through that silent lead-in, settled by the handoff, and
- * the player's volume (the crossfade's) applies after it.
+ * through it (one player's volume for both songs while they shared a session: the crossfade
+ * dipped, heard on the phone 2026-12-01). In here, the player's volume (the crossfade's) applies
+ * after it, and each of the crossfade's two players levels its own song.
  *
  * Takes 16-bit and float PCM; anything else goes through as it is.
  */
