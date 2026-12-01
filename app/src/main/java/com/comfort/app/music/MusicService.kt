@@ -153,6 +153,7 @@ class MusicService : MediaSessionService() {
                 crossfadeSkip = false
                 fadingIn = false
             } else {
+                if (tail != null) xlog("endTail: song changed, not by the crossfade (reason $reason)")
                 endTail()
                 fadingIn = reason == Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
             }
@@ -163,7 +164,10 @@ class MusicService : MediaSessionService() {
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             // Paused mid-crossfade: the old song's tail stops with it (it isn't picked up again).
             // Not on isPlaying: that's false for a moment as the next song loads, the crossfade's own.
-            if (!playWhenReady) endTail()
+            if (!playWhenReady) {
+                if (tail != null) xlog("endTail: paused (reason $reason)")
+                endTail()
+            }
             // The sleep timer's "End of song" has stopped the music: it's done.
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM && MusicSettings.sleepAtEndOfSong.value) {
                 MusicSettings.clearSleepTimer()
@@ -173,7 +177,10 @@ class MusicService : MediaSessionService() {
         override fun onPlaybackSuppressionReasonChanged(playbackSuppressionReason: Int) {
             // A call or another app's short sound: the player is held quiet with playWhenReady still
             // on, so the tail (which has no audio focus of its own) stops here too.
-            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) endTail()
+            if (playbackSuppressionReason != Player.PLAYBACK_SUPPRESSION_REASON_NONE) {
+                if (tail != null) xlog("endTail: playback suppressed (reason $playbackSuppressionReason)")
+                endTail()
+            }
         }
 
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -184,7 +191,10 @@ class MusicService : MediaSessionService() {
         override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
             // A seek within the song: a tail readied for where it was is dropped (one already playing
             // is the crossfade's own move on, or ended by the change of song).
-            if (reason == Player.DISCONTINUITY_REASON_SEEK && tailStartedAt == 0L) endTail()
+            if (reason == Player.DISCONTINUITY_REASON_SEEK && tailStartedAt == 0L) {
+                if (tail != null) xlog("endTail: seek in the song")
+                endTail()
+            }
         }
         override fun onRepeatModeChanged(repeatMode: Int) = save()
         override fun onAudioSessionIdChanged(audioSessionId: Int) {
@@ -400,6 +410,11 @@ class MusicService : MediaSessionService() {
     }
 
     /** How loud a song fading in is [v] of the way through its fade (0 to 1): the crossfade's sine. */
+    /** What the crossfade did, step by step (adb logcat -s Crossfade), to find why one falls back. */
+    private fun xlog(msg: String) {
+        if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) android.util.Log.d("Crossfade", msg)
+    }
+
     private fun equalPower(v: Float): Float = kotlin.math.sin(v.coerceIn(0f, 1f) * (Math.PI.toFloat() / 2f))
 
     /** A tail for [player]'s song, paused at [at] ms, on the same audio session (so the equalizer
@@ -480,7 +495,10 @@ class MusicService : MediaSessionService() {
                         // stretch played twice: a stutter. While it's still silent, it's moved on by
                         // what it lags, until it's within ~25 ms (at most three tries).
                         val preroll = (1500L * speed).toLong()
-                        if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) readyTail(player, (crossAt - preroll).coerceAtLeast(0L), crossAt)
+                        if (pos >= crossAt - 4000 && pos < crossAt - preroll && tailFor != id) {
+                            readyTail(player, (crossAt - preroll).coerceAtLeast(0L), crossAt)
+                            xlog("tail readied at pos=$pos crossAt=$crossAt dur=$dur")
+                        }
                         val t = tail
                         if (t != null && tailFor == id) {
                             if (tailRollingAt == 0L && pos >= crossAt - preroll && t.playbackState == Player.STATE_READY) {
@@ -489,6 +507,7 @@ class MusicService : MediaSessionService() {
                                 t.volume = 1f
                                 t.play()
                                 tailRollingAt = android.os.SystemClock.elapsedRealtime()
+                                xlog("tail rolling at pos=$pos (crossAt-${crossAt - pos})")
                                 tailAlignedAt = tailRollingAt
                                 tailAligns = 0
                                 tailLastLag = Long.MIN_VALUE
@@ -509,6 +528,7 @@ class MusicService : MediaSessionService() {
                                 // of the main player by, plus the lag left.
                                 if (tailSeekAhead != Long.MIN_VALUE) tailSeekCost = tailSeekAhead + lag
                                 tailSeekAhead = tailSeekCost
+                                xlog("align #${tailAligns + 1}: lag=$lag cost=$tailSeekCost pos=$pos")
                                 t.seekTo(t.currentPosition + lag + tailSeekCost)
                                 tailAligns++
                                 tailAlignedAt = nowMs
@@ -516,6 +536,7 @@ class MusicService : MediaSessionService() {
                             }
                             if (tailRollingAt != 0L && pos >= crossAt && t.isPlaying) {
                                 tailStartedAt = android.os.SystemClock.elapsedRealtime()
+                                xlog("crossfade start pos=$pos late=${pos - crossAt} lag=$lag")
                                 crossfadeSkip = true
                                 player.volume = 0f
                                 t.volume = 1f
@@ -523,6 +544,7 @@ class MusicService : MediaSessionService() {
                                 startCrossfade(player, t, fadeMs)
                             } else if (pos >= crossAt + 300) {
                                 // Not sounding in time: no crossfade this once (it fades out below).
+                                xlog("FALLBACK pos=$pos rolling=${tailRollingAt != 0L} state=${t.playbackState} playing=${t.isPlaying} tailPos=${t.currentPosition}")
                                 endTail()
                                 tailFor = id
                             }
