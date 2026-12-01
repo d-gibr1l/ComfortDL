@@ -66,6 +66,8 @@ fun MediaViewerHost(
     requestDelete: (Set<String>) -> Unit,
     requestDeleteFromPhone: (Set<String>) -> Unit,
     onClose: () -> Unit,
+    /** Swiped down and already slid away: closed at once. */
+    onDismissed: () -> Unit = onClose,
     /** The ⋮ sheet's Re-download: opens the link's configure sheet. */
     onRedownload: ((String) -> Unit)? = null,
 ) {
@@ -97,7 +99,11 @@ fun MediaViewerHost(
 
     // Back is MainScreen's (viewerBack): a predictive back, the viewer following the finger.
 
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    // Opaque only while the files are looked up: then the viewer's own backdrop, which fades as
+    // it's pulled down so the page behind shows through.
+    Box(modifier = Modifier.fillMaxSize().then(
+        if (resolved == null) Modifier.background(MaterialTheme.colorScheme.surfaceContainerLowest) else Modifier
+    )) {
         val all = resolved
         if (all == null) {
             // Comfort: the tapped item's Library thumbnail while its files are looked up (a moment),
@@ -162,6 +168,7 @@ fun MediaViewerHost(
                 },
                 onRedownload = onRedownload?.let { open -> { item -> live[downloadIdOf(item)]?.let { open(it.url) } } },
                 onBack = onClose,
+                onDismissed = onDismissed,
             )
         }
     }

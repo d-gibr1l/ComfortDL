@@ -931,6 +931,11 @@ fun MainScreen(
                 // Its back arrow: the viewer slides out, as a page does from its back button
                 // (viewerBack's onBack closes it, and the music a video paused plays on).
                 onClose = { viewerBack.animateBack() },
+                // Pulled down and away: it's already off the screen.
+                onDismissed = {
+                    mediaViewer = null
+                    com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
+                },
                 // Re-download: the viewer closes and the link's configure sheet opens.
                 onRedownload = { url ->
                     mediaViewer = null

@@ -138,6 +138,8 @@ fun MediaViewerScreen(
     /** The ⋮ sheet's Re-download: the item's download again, from the configure sheet. */
     onRedownload: ((GalleryItem) -> Unit)? = null,
     onBack: () -> Unit,
+    /** A swipe down closed it: it has already slid away, so it goes at once (no back animation). */
+    onDismissed: () -> Unit = onBack,
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -418,6 +420,10 @@ fun MediaViewerScreen(
     }
     val bgAlpha = 1f - dismissProgress          // scrim fades out
     val dismissScale = 1f - dismissProgress * 0.15f // subtle shrink
+    // Pulled down, the whole viewer goes with the finger (the picture, its bars and the video's
+    // controls), shrinking with rounder corners, while the backdrop behind fades and the page it
+    // was opened from shows through.
+    val dismissCorner = 32.dp * dismissProgress
 
     Box(
         modifier = Modifier
@@ -432,7 +438,17 @@ fun MediaViewerScreen(
                 }
                 false
             }
-            .background(backdrop.copy(alpha = bgAlpha)),
+            // Drawn before the layer below: it stays put, full screen, fading; only what's on it moves.
+            .background(backdrop.copy(alpha = bgAlpha))
+            .graphicsLayer {
+                translationY = dismissOffsetY.value.coerceAtLeast(0f)
+                scaleX = dismissScale
+                scaleY = dismissScale
+                if (dismissProgress > 0f) {
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(dismissCorner)
+                    clip = true
+                }
+            },
         contentAlignment = Alignment.Center
     ) {
         if (viewerBlurEffect && currentItem != null) {
@@ -470,10 +486,10 @@ fun MediaViewerScreen(
             userScrollEnabled = currentScale <= 1.05f && dismissOffsetY.value == 0f,
             modifier = Modifier
                 .fillMaxSize()
+                // Up, only the page follows (a little: it opens the info sheet); down, the whole
+                // viewer does (the root Box's layer).
                 .graphicsLayer {
-                    translationY = dismissOffsetY.value
-                    scaleX = dismissScale
-                    scaleY = dismissScale
+                    translationY = dismissOffsetY.value.coerceAtMost(0f)
                 }
                 .pointerInput(currentScale) {
                     // Swipe-to-dismiss: only when not zoomed in.
@@ -491,8 +507,16 @@ fun MediaViewerScreen(
                                 val current = dismissOffsetY.value
                                 // Comfort: down closes, up opens the info sheet (Photon closed on both).
                                 if (current > 0f && (current > dismissThreshold || velocity > velocityThreshold)) {
-                                    // Commit dismiss — trigger existing back transition
-                                    onBack()
+                                    // On down and off the screen from where it was let go, a quick
+                                    // fling faster, then gone.
+                                    val remaining = (size.height - current).coerceAtLeast(0f)
+                                    val ms = (remaining / maxOf(velocity, 2500f) * 1000f).toInt().coerceIn(140, 280)
+                                    dismissOffsetY.animateTo(
+                                        size.height.toFloat(),
+                                        animationSpec = androidx.compose.animation.core.tween(ms, easing = androidx.compose.animation.core.FastOutLinearInEasing),
+                                        initialVelocity = velocity,
+                                    )
+                                    onDismissed()
                                 } else {
                                     if (current < 0f && (current < -INFO_SWIPE_PX || velocity < -velocityThreshold)) {
                                         showInfoCard = true
