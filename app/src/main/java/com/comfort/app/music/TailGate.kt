@@ -16,16 +16,25 @@ import java.nio.ByteBuffer
  * volume said, so lining it up with the main player (a seek) made it heard over the main player
  * for the second before the crossfade, the song doubled — the hiccup heard.
  *
- * Everything before [openAtUs] (media time) is silent; from it, it plays as it is.
+ * Everything before [openAtUs] (media time) is silent; from it, it comes in over [FADE_IN_US] and
+ * then plays as it is. Not at once: the main player only goes quiet a few ms after the crossfade
+ * point, so for a moment both play the old song, ~2 ms apart; opened at full at once, that was a
+ * click on a held chord, worst with volume levelling (louder, and clipping) — heard on the phone
+ * 2026-12-01, a spike in the recording at the switch.
  */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal class TailGate(sink: AudioSink) : ForwardingAudioSink(sink) {
-    private companion object { const val RENDERER_OFFSET_US = 1_000_000_000_000L }
+    private companion object {
+        const val RENDERER_OFFSET_US = 1_000_000_000_000L
+        const val FADE_IN_US = 25_000L
+    }
 
     @Volatile var openAtUs: Long = Long.MAX_VALUE
 
     private var sampleRate = 0
     private var frameSize = 0
+    private var encoding = C.ENCODING_INVALID
+    private var channels = 0
     private var lastBuffer: ByteBuffer? = null
     private var lastTimeUs = C.TIME_UNSET
 
@@ -35,6 +44,8 @@ internal class TailGate(sink: AudioSink) : ForwardingAudioSink(sink) {
             pcm == C.ENCODING_PCM_24BIT || pcm == C.ENCODING_PCM_32BIT
         sampleRate = if (linear) inputFormat.sampleRate else 0
         frameSize = if (linear) Util.getPcmFrameSize(pcm, inputFormat.channelCount) else 0
+        encoding = pcm
+        channels = inputFormat.channelCount
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
     }
 
@@ -63,18 +74,39 @@ internal class TailGate(sink: AudioSink) : ForwardingAudioSink(sink) {
         return done
     }
 
-    /** [buffer]'s audio with what's before [openAtUs] silent, or null if none of it is. */
+    /** [buffer]'s audio with what's before [openAtUs] silent and the next [FADE_IN_US] coming in,
+     * or null if none of it is either. */
     private fun silencedCopy(buffer: ByteBuffer, timeUs: Long): ByteBuffer? {
         val open = openAtUs
-        if (timeUs >= open || frameSize == 0 || sampleRate == 0) return null
+        if (timeUs >= open + FADE_IN_US || frameSize == 0 || sampleRate == 0) return null
         val size = buffer.remaining()
         val copy = scratch?.takeIf { it.capacity() >= size }
             ?: ByteBuffer.allocateDirect(maxOf(size, 16_384)).order(java.nio.ByteOrder.nativeOrder()).also { scratch = it }
         copy.clear()
         copy.put(buffer.duplicate())
         copy.flip()
-        val quiet = minOf((size / frameSize).toLong(), (open - timeUs) * sampleRate / 1_000_000L).toInt()
+        val frames = size / frameSize
+        val quiet = minOf(frames.toLong(), maxOf(0L, (open - timeUs) * sampleRate / 1_000_000L)).toInt()
         for (i in 0 until quiet * frameSize) copy.put(i, 0)
+        // The fade in (16-bit and float; other formats open at once, as before).
+        val fadeFrames = (FADE_IN_US * sampleRate / 1_000_000L).toInt().coerceAtLeast(1)
+        if (encoding == C.ENCODING_PCM_16BIT || encoding == C.ENCODING_PCM_FLOAT) {
+            for (f in quiet until frames) {
+                // Frames since the gate opened.
+                val since = ((timeUs - open) * sampleRate / 1_000_000L + f).toInt()
+                if (since >= fadeFrames) break
+                val g = kotlin.math.sin((since.coerceAtLeast(0).toFloat() / fadeFrames) * (Math.PI.toFloat() / 2f))
+                for (c in 0 until channels) {
+                    if (encoding == C.ENCODING_PCM_FLOAT) {
+                        val at = f * frameSize + c * 4
+                        copy.putFloat(at, copy.getFloat(at) * g)
+                    } else {
+                        val at = f * frameSize + c * 2
+                        copy.putShort(at, (copy.getShort(at) * g).toInt().toShort())
+                    }
+                }
+            }
+        }
         return copy
     }
 
