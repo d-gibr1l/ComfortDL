@@ -14,7 +14,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.interaction.DragInteraction
@@ -556,7 +555,7 @@ internal fun LyricsPanel(
                         modifier = Modifier
                             .blur(blur, BlurredEdgeTreatment.Unbounded)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable { onTap?.invoke() ?: seekTo(line.timeMs) }
+                            .clickable(interactionSource = null, indication = null) { onTap?.invoke() ?: seekTo(line.timeMs) }
                             .padding(GLOW_ROOM)
                             .size(width = GAP_DOT_SIZE * 3 + GAP_DOT_GAP * 2, height = GAP_DOT_SIZE)
                             .graphicsLayer {
@@ -659,7 +658,9 @@ internal fun LyricsPanel(
                     }
                     .blur(blur, BlurredEdgeTreatment.Unbounded)
                     .clip(RoundedCornerShape(10.dp))
-                    .clickable(interactionSource = interaction, indication = LocalIndication.current) { onTap?.invoke() ?: seekTo(line.timeMs) }
+                    // No highlight box: a pressed line answers by shrinking a little (PRESSED_SCALE);
+                    // the box stayed on the line after a tap.
+                    .clickable(interactionSource = interaction, indication = null) { onTap?.invoke() ?: seekTo(line.timeMs) }
                 // The answering voice is on screen only while it is being sung.
                 val backingOpen = line.background?.let { backing ->
                     val due by remember(backing, clock) {
