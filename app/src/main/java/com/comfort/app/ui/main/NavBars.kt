@@ -18,6 +18,10 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -101,9 +105,26 @@ internal fun FloatingNavBar(
     // The tabs left to right (the Queue's between Library and Settings when shown), and where each
     // sits in the row (px), as laid out: the open one widens as its label shows. Laid out afresh
     // when the Queue's tab comes or goes, or a gone tab's place would still be dragged to.
-    val order = navTabOrder(showQueueTab)
+    // The Queue's tab coming or going (Look & feel's switch): it grows in from nothing between
+    // Library and Settings as the bar widens and the tabs make room, or shrinks away. From what
+    // the bar showed last, so a bar drawn afresh (it moves in the layout with the switch) still
+    // animates the change.
+    val queueAppear = remember { androidx.compose.animation.core.Animatable(if (QueueTabMemory.shown ?: showQueueTab) 1f else 0f) }
+    LaunchedEffect(showQueueTab) {
+        queueAppear.animateTo(
+            if (showQueueTab) 1f else 0f,
+            androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 380f),
+        )
+    }
+    SideEffect { QueueTabMemory.shown = showQueueTab }
+    val appear = queueAppear.value
+    val queueShown = showQueueTab || appear > 0.001f
+    val order = navTabOrder(queueShown)
     val downloadsTab = if (showQueueTab) QUEUE_TAB else 1
-    val bounds = remember(showQueueTab) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    // Where each tab sits in the row (px), as laid out. Kept across the Queue's tab coming and
+    // going (only its own entry dropped once it's gone), so the highlight doesn't start over.
+    val bounds = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    if (!queueShown) SideEffect { bounds.remove(QUEUE_TAB) }
     // The pill's two ends, moved apart: the one in front gets there quickly, the one behind follows.
     // Both critically damped. As states, which follow a moving target (the widening tab) without
     // starting over.
@@ -147,7 +168,7 @@ internal fun FloatingNavBar(
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
             .navigationBarsPadding()
             // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
-            .padding(horizontal = if (showQueueTab) 12.dp else 24.dp, vertical = 16.dp)
+            .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp)
     ) {
         // Ends that flow into the sides (ContinuousCapsuleShape). Drawn in that shape, not clipped
         // to it (nothing inside reaches the ends): a clip to a path costs a mask every frame.
@@ -197,20 +218,19 @@ internal fun FloatingNavBar(
                             },
                         )
                     }
-                    // The one highlight pill, under the tabs: a plain rounded rectangle, no layer.
+                    // The one highlight pill, under the tabs, no layer: the bar's own continuous
+                    // capsule (its ends flowing into its sides), not a plain rounded rectangle.
                     .drawBehind {
                         val l = leftState?.value ?: return@drawBehind
                         val r = rightState?.value ?: return@drawBehind
                         val t = bounds[selectedTab] ?: return@drawBehind
                         if (r <= l) return@drawBehind
-                        drawRoundRect(
-                            color = indicatorColor,
-                            topLeft = androidx.compose.ui.geometry.Offset(l, t.top),
-                            size = androidx.compose.ui.geometry.Size(r - l, t.height),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(t.height / 2f),
+                        val outline = com.comfort.app.theme.ContinuousCapsuleShape.createOutline(
+                            androidx.compose.ui.geometry.Size(r - l, t.height), layoutDirection, this,
                         )
+                        translate(left = l, top = t.top) { drawOutline(outline, indicatorColor) }
                     },
-                horizontalArrangement = if (showQueueTab) FourTabArrangement else Arrangement.SpaceEvenly,
+                horizontalArrangement = if (queueShown) QueueTabArrangement(appear.coerceIn(0f, 1f), order.indexOf(QUEUE_TAB)) else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 order.forEach { index ->
@@ -236,6 +256,23 @@ internal fun FloatingNavBar(
                     )
                     Row(
                         modifier = Modifier
+                            // The Queue's tab coming or going: as wide as it's grown, fading and
+                            // growing in its middle.
+                            .then(
+                                if (index != QUEUE_TAB) Modifier else Modifier
+                                    .layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val f = queueAppear.value.coerceIn(0f, 1f)
+                                        val w = (placeable.width * f).toInt()
+                                        layout(w, placeable.height) { placeable.place((w - placeable.width) / 2, 0) }
+                                    }
+                                    .graphicsLayer {
+                                        val f = queueAppear.value.coerceIn(0f, 1f)
+                                        alpha = f
+                                        scaleX = 0.5f + 0.5f * queueAppear.value
+                                        scaleY = scaleX
+                                    }
+                            )
                             .onGloballyPositioned { c ->
                                 val pos = c.positionInParent()
                                 bounds[index] = androidx.compose.ui.geometry.Rect(pos.x, pos.y, pos.x + c.size.width, pos.y + c.size.height)
@@ -279,11 +316,13 @@ internal fun FloatingNavBar(
                         } else {
                             Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier)
                         }
-                        // From its start, next to the icon (the default grew it from its end).
+                        // From its start, next to the icon (the default grew it from its end). Not
+                        // clipped: the name fades in as its room opens; clipped, it seemed to come out
+                        // from under an edge on the right.
                         AnimatedVisibility(
                             visible = lit,
-                            enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start) + androidx.compose.animation.fadeIn(),
-                            exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start) + androidx.compose.animation.fadeOut(),
+                            enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start, clip = false) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)),
+                            exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start, clip = false) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
                         ) {
                             Row {
                                 Spacer(Modifier.width(8.dp))
@@ -297,10 +336,13 @@ internal fun FloatingNavBar(
     }
 }
 
-/** Four tabs (the Queue's in the bar) spaced so the outer ones sit as far from the bar's ends as
- * three tabs do (Arrangement.SpaceEvenly in a bar 24dp narrower, without the Queue's tab), the
- * rest of the room shared between them. Too little room for that: the ends give some up first. */
-private object FourTabArrangement : Arrangement.Horizontal {
+/** The tabs with the Queue's, [appear] grown (0 to 1), at [queueAt] in the row. Grown, the outer
+ * tabs sit as far from the bar's ends as three tabs do (Arrangement.SpaceEvenly in a bar 24dp
+ * narrower, without the Queue's tab) and the rest of the room is shared evenly between the tabs;
+ * not yet grown, it's exactly that three-tab bar, the two gaps beside the Queue's tab making up the
+ * one gap there was: so the tabs move apart as it grows, with no jump at either end. Too little
+ * room: the ends give some up first. */
+private class QueueTabArrangement(private val appear: Float, private val queueAt: Int) : Arrangement.Horizontal {
     override fun androidx.compose.ui.unit.Density.arrange(
         totalSize: Int,
         sizes: IntArray,
@@ -308,18 +350,33 @@ private object FourTabArrangement : Arrangement.Horizontal {
         outPositions: IntArray,
     ) {
         if (sizes.isEmpty()) return
+        val n = sizes.size
         val sum = sizes.sum()
-        // The three-tab bar: 24dp narrower, one closed tab fewer, its four even gaps.
-        val threeTabGap = ((totalSize - 24.dp.toPx()) - (sum - sizes.min())) / 4f
+        val queueWidth = sizes.getOrElse(queueAt) { 0 }
+        // The three-tab bar: narrower by the extra width so far, without the Queue's tab, its gaps even.
+        val threeTabGap = ((totalSize - 24.dp.toPx() * appear) - (sum - queueWidth)) / 4f
+        // The gaps between tabs, each weighed: the two beside the Queue's tab half a gap each at
+        // first, a whole one each once it's grown.
+        val besideQueue = 0.5f + 0.5f * appear
+        val weights = FloatArray(n - 1) { i -> if (i == queueAt - 1 || i == queueAt) besideQueue else 1f }
+        val weightSum = weights.sum().coerceAtLeast(0.0001f)
         val minInner = 4.dp.toPx()
         val free = (totalSize - sum).toFloat()
-        val end = threeTabGap.coerceAtMost((free - minInner * (sizes.size - 1)) / 2f).coerceAtLeast(0f)
-        val inner = if (sizes.size > 1) (free - end * 2f) / (sizes.size - 1) else 0f
+        val end = threeTabGap.coerceAtMost((free - minInner * weightSum) / 2f).coerceAtLeast(0f)
+        val unit = (free - end * 2f) / weightSum
         var x = end
-        val positions = IntArray(sizes.size)
-        sizes.forEachIndexed { i, w -> positions[i] = kotlin.math.round(x).toInt(); x += w + inner }
+        val positions = IntArray(n)
+        sizes.forEachIndexed { i, w ->
+            positions[i] = kotlin.math.round(x).toInt()
+            x += w + if (i < n - 1) unit * weights[i] else 0f
+        }
         if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) {
             sizes.forEachIndexed { i, w -> outPositions[i] = totalSize - positions[i] - w }
         } else positions.copyInto(outPositions)
     }
+}
+
+/** What the navigation bar last showed of the Queue's tab, for a bar drawn afresh to animate from. */
+private object QueueTabMemory {
+    var shown: Boolean? = null
 }
