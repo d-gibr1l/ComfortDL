@@ -715,8 +715,10 @@ fun MainScreen(
             modifier = Modifier.align(Alignment.BottomCenter),
         ) }
         if (!useNavRail && !navOverQueue) { navFloor(); navBar() }
-        // Just above the navigation pill (or the bottom edge, beside a rail), on every page.
-        androidx.compose.animation.AnimatedVisibility(
+        // Just above the navigation pill (or the bottom edge, beside a rail), on every page. Drawn
+        // after the bar and the soft floor behind it, wherever they are (with the Queue's tab, after
+        // the Queue): under the floor, which takes every touch in its strip, it couldn't be tapped.
+        val miniPlayerSlot: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { androidx.compose.animation.AnimatedVisibility(
             // Also under Now Playing while it's dragged down towards it, there as the player fades.
             visible = showMiniPlayer || (showNowPlaying && playerDragged && miniPlayerNext),
             // Shown by the page: it fades in with the page itself (the alpha below), nothing of its own.
@@ -748,7 +750,8 @@ fun MainScreen(
                 },
         ) {
             com.comfort.app.ui.music.MiniPlayer(onOpen = { showNowPlaying = true })
-        }
+        } }
+        if (!navOverQueue) miniPlayerSlot()
 
         // Composed after FloatingNavBar (draws on top of it) and inset by the same
         // navBarClearance() the FAB below already uses to clear the pill — otherwise this
@@ -816,7 +819,7 @@ fun MainScreen(
                 }
             }
         }
-        if (navOverQueue) { navFloor(); navBar() }
+        if (navOverQueue) { navFloor(); navBar(); miniPlayerSlot() }
 
         // A multi-item card's items (its stack button, in the Library or the Queue), over both.
         BatchViewHost(viewModel.historyFlow.collectAsStateWithLifecycle().value)
