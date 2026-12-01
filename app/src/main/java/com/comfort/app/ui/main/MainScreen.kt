@@ -679,8 +679,10 @@ fun MainScreen(
         // Settings): content fades into the page colour instead of meeting the pill at a hard edge.
         // It also takes every touch in that strip, so what's faded out under the pill (a grid
         // tile, a settings row) can't be tapped or dragged by a touch that missed the pill.
-        // With the Queue in the bar, the bar stays over the Queue too: drawn after it, below.
-        val navOverQueue = queueInNav && showQueueScreen && !useNavRail
+        // With the Queue in the bar, the bar stays over the Queue too: drawn after it, below, and
+        // always there (not only while the Queue is open), or moving between the two places made
+        // it a new bar each time, its highlight snapping to the tab instead of sliding.
+        val navOverQueue = queueInNav && !useNavRail
         val navFloor: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
