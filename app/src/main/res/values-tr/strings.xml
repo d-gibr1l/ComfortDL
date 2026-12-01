@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">Kitaplıktaki bir kartı kaldırmak için yana kaydırın.</string>
     <string name="swipe_between_pages">Sayfalar arasında kaydır</string>
     <string name="swipe_between_pages_subtitle">Ana Sayfa, Kitaplık ve Ayarlar arasında ve Kuyruk sekmeleri arasında geçmek için yana kaydırın.</string>
+    <string name="navigation_bar">Gezinme çubuğu</string>
+    <string name="queue_in_nav_bar">Gezinme çubuğunda kuyruk</string>
+    <string name="queue_in_nav_bar_subtitle">Kuyruğu Kitaplık ile Ayarlar arasında ayrı bir sekme olarak gösterir.</string>
     <string name="pictures_folder">Resimler klasörü</string>
     <string name="picture_downloads_land_in_the_folder">bu ayarlanmadıkça resim indirmeleri yukarıdaki klasöre (veya varsayılana) kaydedilir.</string>
     <string name="action_back">Geri</string>

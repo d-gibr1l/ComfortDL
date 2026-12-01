@@ -208,6 +208,9 @@
     <string name="swipe_to_remove_subtitle">Desliza una tarjeta de la biblioteca hacia un lado para quitarla.</string>
     <string name="swipe_between_pages">Deslizar entre páginas</string>
     <string name="swipe_between_pages_subtitle">Desliza hacia los lados para moverte entre Inicio, Biblioteca y Ajustes, y entre las pestañas de la cola.</string>
+    <string name="navigation_bar">Barra de navegación</string>
+    <string name="queue_in_nav_bar">Cola en la barra de navegación</string>
+    <string name="queue_in_nav_bar_subtitle">Muestra la cola como una pestaña propia, entre Biblioteca y Ajustes.</string>
     <string name="pictures_folder">Carpeta de imágenes</string>
     <string name="picture_downloads_land_in_the_folder">las descargas de imágenes van a la carpeta de arriba (o la predeterminada) salvo que se defina esta.</string>
     <string name="action_back">Atrás</string>

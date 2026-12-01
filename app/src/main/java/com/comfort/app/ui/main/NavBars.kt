@@ -40,6 +40,7 @@ import compose.icons.feathericons.*
 @Composable
 internal fun SideNavRail(
     selectedTab: Int,
+    showQueueTab: Boolean,
     activeDownloadsCount: Int,
     hasEngineUpdate: Boolean,
     onSelect: (Int) -> Unit,
@@ -48,13 +49,16 @@ internal fun SideNavRail(
     val updatesAvailableDescription = stringResource(R.string.updates_available)
     NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainer) {
         Spacer(Modifier.weight(1f))
-        tabs.forEachIndexed { index, tab ->
+        // The active downloads' count goes on the Queue's own tab when it's shown.
+        val downloadsTab = if (showQueueTab) QUEUE_TAB else 1
+        navTabOrder(showQueueTab).forEach { index ->
+            val tab = navTab(index)
             NavigationRailItem(
                 selected = selectedTab == index,
                 onClick = { onSelect(index) },
                 icon = {
                     when {
-                        index == 1 && activeDownloadsCount > 0 -> BadgedBox(badge = {
+                        index == downloadsTab && activeDownloadsCount > 0 -> BadgedBox(badge = {
                             Badge(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.semantics {
@@ -86,6 +90,7 @@ internal fun SideNavRail(
 @Composable
 internal fun FloatingNavBar(
     selectedTab: Int,
+    showQueueTab: Boolean,
     activeDownloadsCount: Int,
     hasEngineUpdate: Boolean,
     onSelect: (Int) -> Unit,
@@ -93,13 +98,17 @@ internal fun FloatingNavBar(
 ) {
     val activeDownloadsDescription = pluralStringResource(R.plurals.active_downloads_count, activeDownloadsCount, activeDownloadsCount)
     val updatesAvailableDescription = stringResource(R.string.updates_available)
-    // Where each tab sits in the row (px), as laid out: the open one widens as its label shows.
-    val bounds = remember { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
+    // The tabs left to right (the Queue's between Library and Settings when shown), and where each
+    // sits in the row (px), as laid out: the open one widens as its label shows. Laid out afresh
+    // when the Queue's tab comes or goes, or a gone tab's place would still be dragged to.
+    val order = navTabOrder(showQueueTab)
+    val downloadsTab = if (showQueueTab) QUEUE_TAB else 1
+    val bounds = remember(showQueueTab) { androidx.compose.runtime.mutableStateMapOf<Int, androidx.compose.ui.geometry.Rect>() }
     // The pill's two ends, moved apart: the one in front gets there quickly, the one behind follows.
     // Both critically damped. As states, which follow a moving target (the widening tab) without
     // starting over.
     val previousTab = remember { androidx.compose.runtime.mutableIntStateOf(selectedTab) }
-    val movingRight = remember(selectedTab) { selectedTab > previousTab.intValue }
+    val movingRight = remember(selectedTab) { order.indexOf(selectedTab) > order.indexOf(previousTab.intValue) }
     SideEffect { previousTab.intValue = selectedTab }
     val lead = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 700f)
     val trail = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 260f)
@@ -120,8 +129,8 @@ internal fun FloatingNavBar(
     val home = bounds[dragTab ?: selectedTab]
     val target = home?.let { t ->
         val x = dragX ?: return@let t
-        val first = bounds[0]?.left ?: t.left
-        val last = bounds[tabs.lastIndex]?.right ?: t.right
+        val first = bounds[order.first()]?.left ?: t.left
+        val last = bounds[order.last()]?.right ?: t.right
         val left = (x - t.width / 2f).coerceIn(first, (last - t.width).coerceAtLeast(first))
         androidx.compose.ui.geometry.Rect(left, t.top, left + t.width, t.bottom)
     }
@@ -203,7 +212,8 @@ internal fun FloatingNavBar(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                tabs.forEachIndexed { index, tab ->
+                order.forEach { index ->
+                    val tab = navTab(index)
                     val selected = selectedTab == index
                     // While dragging, the tab under the finger is lit (colour, filled icon, its name).
                     val lit = (dragTab ?: selectedTab) == index
@@ -240,7 +250,7 @@ internal fun FloatingNavBar(
                     ) {
                         val icon = if (lit) tab.selectedIcon else tab.icon
                         val iconModifier = Modifier.size(22.dp)
-                        if (index == 1 && activeDownloadsCount > 0) {
+                        if (index == downloadsTab && activeDownloadsCount > 0) {
                             BadgedBox(badge = {
                                 Badge(
                                     containerColor = MaterialTheme.colorScheme.error,

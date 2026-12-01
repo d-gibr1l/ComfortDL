@@ -211,6 +211,9 @@
     <string name="swipe_to_remove_subtitle">Deslize um card da biblioteca para o lado para removê-lo.</string>
     <string name="swipe_between_pages">Deslizar entre páginas</string>
     <string name="swipe_between_pages_subtitle">Deslize para o lado para ir entre Início, Biblioteca e Configurações, e entre as abas da fila.</string>
+    <string name="navigation_bar">Barra de navegação</string>
+    <string name="queue_in_nav_bar">Fila na barra de navegação</string>
+    <string name="queue_in_nav_bar_subtitle">Mostra a fila como uma aba própria, entre Biblioteca e Configurações.</string>
     <string name="pictures_folder">Pasta de imagens</string>
     <string name="picture_downloads_land_in_the_folder">os downloads de imagens vão para a pasta acima (ou a padrão), a menos que esta seja definida.</string>
     <string name="action_back">Voltar</string>

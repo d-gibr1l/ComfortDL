@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">在资料库中将卡片横向滑动即可移除。</string>
     <string name="swipe_between_pages">在页面间滑动</string>
     <string name="swipe_between_pages_subtitle">横向滑动可在主页、资料库和设置之间，以及队列的各个标签之间切换。</string>
+    <string name="navigation_bar">导航栏</string>
+    <string name="queue_in_nav_bar">在导航栏中显示队列</string>
+    <string name="queue_in_nav_bar_subtitle">将队列作为单独的标签页显示在媒体库和设置之间。</string>
     <string name="pictures_folder">图片文件夹</string>
     <string name="picture_downloads_land_in_the_folder">除非设置此项，否则图片下载会保存到上方的文件夹（或默认位置）。</string>
     <string name="action_back">返回</string>

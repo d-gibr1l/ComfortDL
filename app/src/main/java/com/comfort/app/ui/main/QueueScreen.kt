@@ -83,7 +83,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun QueueScreen(
     viewModel: DownloadsViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    // The navigation bar over this screen (its Queue tab on, GestureSettings.queueInNavBar).
+    navBarShown: Boolean = false,
 ) {
     val queueItems by viewModel.queueFlow.collectAsStateWithLifecycle()
     val isGloballyPaused by viewModel.isGloballyPaused.collectAsStateWithLifecycle()
@@ -253,8 +255,16 @@ fun QueueScreen(
         }
     }
 
+    // With the bar over the Queue, its floating buttons and messages sit above the bar: the
+    // Scaffold places them over its bottom inset, and nothing else here uses that inset (the
+    // list clears the bar with its own padding).
+    val barInset = if (navBarShown) {
+        (navBarClearance() - androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - 16.dp).coerceAtLeast(0.dp)
+    } else 0.dp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        contentWindowInsets = androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
+            .add(androidx.compose.foundation.layout.WindowInsets(bottom = barInset)),
         // No floating bottom nav bar overlaying this screen (it's a full-screen overlay on top of
         // MainScreen, not one of its tabs — see MainScreen's own showQueueScreen handling), so
         // unlike Library's own snackbarHost this needs no extra bottom padding to clear one.

@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">लाइब्रेरी के कार्ड को हटाने के लिए उसे किनारे स्वाइप करें।</string>
     <string name="swipe_between_pages">पेजों के बीच स्वाइप करें</string>
     <string name="swipe_between_pages_subtitle">होम, लाइब्रेरी और सेटिंग्स के बीच, और कतार के टैब के बीच जाने के लिए किनारे स्वाइप करें।</string>
+    <string name="navigation_bar">नेविगेशन बार</string>
+    <string name="queue_in_nav_bar">नेविगेशन बार में कतार</string>
+    <string name="queue_in_nav_bar_subtitle">कतार को लाइब्रेरी और सेटिंग्स के बीच अपने अलग टैब के रूप में दिखाएँ।</string>
     <string name="pictures_folder">चित्र फ़ोल्डर</string>
     <string name="picture_downloads_land_in_the_folder">जब तक यह सेट न हो, चित्र डाउनलोड ऊपर वाले फ़ोल्डर (या डिफ़ॉल्ट) में जाते हैं।</string>
     <string name="action_back">वापस</string>

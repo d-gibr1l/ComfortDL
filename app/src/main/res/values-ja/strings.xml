@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">ライブラリのカードを横にスワイプして削除します。</string>
     <string name="swipe_between_pages">ページ間をスワイプ</string>
     <string name="swipe_between_pages_subtitle">横にスワイプして、ホーム・ライブラリ・設定やキューのタブを切り替えます。</string>
+    <string name="navigation_bar">ナビゲーションバー</string>
+    <string name="queue_in_nav_bar">ナビゲーションバーにキューを表示</string>
+    <string name="queue_in_nav_bar_subtitle">キューをライブラリと設定の間に専用のタブとして表示します。</string>
     <string name="pictures_folder">画像フォルダ</string>
     <string name="picture_downloads_land_in_the_folder">これを設定しない限り、画像のダウンロードは上のフォルダ(または既定)に保存されます。</string>
     <string name="action_back">戻る</string>

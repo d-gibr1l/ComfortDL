@@ -211,6 +211,9 @@
     <string name="swipe_to_remove_subtitle">Balayez une carte de la bibliothèque sur le côté pour la retirer.</string>
     <string name="swipe_between_pages">Balayer entre les pages</string>
     <string name="swipe_between_pages_subtitle">Balayez sur le côté pour passer entre Accueil, Bibliothèque et Paramètres, et entre les onglets de la file.</string>
+    <string name="navigation_bar">Barre de navigation</string>
+    <string name="queue_in_nav_bar">File d\'attente dans la barre de navigation</string>
+    <string name="queue_in_nav_bar_subtitle">Affiche la file d\'attente comme un onglet à part, entre Bibliothèque et Paramètres.</string>
     <string name="pictures_folder">Dossier images</string>
     <string name="picture_downloads_land_in_the_folder">les téléchargements d\'images vont dans le dossier ci-dessus (ou celui par défaut) sauf si celui-ci est défini.</string>
     <string name="action_back">Retour</string>

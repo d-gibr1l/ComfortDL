@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">החליקו כרטיס בספרייה הצידה כדי להסיר אותו.</string>
     <string name="swipe_between_pages">החלקה בין דפים</string>
     <string name="swipe_between_pages_subtitle">החליקו הצידה כדי לעבור בין בית, ספרייה והגדרות, ובין הכרטיסיות של התור.</string>
+    <string name="navigation_bar">סרגל הניווט</string>
+    <string name="queue_in_nav_bar">התור בסרגל הניווט</string>
+    <string name="queue_in_nav_bar_subtitle">הצגת התור כלשונית נפרדת, בין הספרייה להגדרות.</string>
     <string name="pictures_folder">תיקיית תמונות</string>
     <string name="picture_downloads_land_in_the_folder">הורדות של תמונות נשמרות בתיקייה שלמעלה (או בברירת המחדל) אלא אם זו מוגדרת.</string>
     <string name="action_back">חזרה</string>

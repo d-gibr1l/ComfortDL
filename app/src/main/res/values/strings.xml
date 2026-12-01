@@ -217,6 +217,9 @@
     <string name="swipe_to_remove_subtitle">Swipe a Library card sideways to remove it.</string>
     <string name="swipe_between_pages">Swipe between pages</string>
     <string name="swipe_between_pages_subtitle">Swipe sideways to move between Home, Library and Settings, and between the Queue\'s tabs.</string>
+    <string name="navigation_bar">Navigation bar</string>
+    <string name="queue_in_nav_bar">Queue in the navigation bar</string>
+    <string name="queue_in_nav_bar_subtitle">Show the Queue as a tab of its own, between Library and Settings.</string>
     <string name="pictures_folder">Pictures folder</string>
     <string name="picture_downloads_land_in_the_folder">picture downloads land in the folder above (or the default) unless this is set.</string>
     <string name="action_back">Back</string>

@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">کارتی را در کتابخانه به کنار بکشید تا حذف شود.</string>
     <string name="swipe_between_pages">کشیدن بین صفحه‌ها</string>
     <string name="swipe_between_pages_subtitle">برای جابه‌جایی بین خانه، کتابخانه و تنظیمات، و بین زبانه‌های صف، به کنار بکشید.</string>
+    <string name="navigation_bar">نوار پیمایش</string>
+    <string name="queue_in_nav_bar">صف در نوار پیمایش</string>
+    <string name="queue_in_nav_bar_subtitle">صف را به‌صورت یک زبانه جداگانه، بین کتابخانه و تنظیمات نشان می‌دهد.</string>
     <string name="pictures_folder">پوشه تصاویر</string>
     <string name="picture_downloads_land_in_the_folder">دانلودهای تصویر در پوشه بالا (یا پیش‌فرض) ذخیره می‌شوند، مگر اینکه این تنظیم شود.</string>
     <string name="action_back">بازگشت</string>

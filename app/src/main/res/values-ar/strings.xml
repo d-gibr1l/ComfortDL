@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">اسحب بطاقة في المكتبة جانبيًا لإزالتها.</string>
     <string name="swipe_between_pages">السحب بين الصفحات</string>
     <string name="swipe_between_pages_subtitle">اسحب جانبيًا للتنقل بين الرئيسية والمكتبة والإعدادات، وبين علامات تبويب قائمة الانتظار.</string>
+    <string name="navigation_bar">شريط التنقل</string>
+    <string name="queue_in_nav_bar">قائمة الانتظار في شريط التنقل</string>
+    <string name="queue_in_nav_bar_subtitle">إظهار قائمة الانتظار كعلامة تبويب خاصة بها، بين المكتبة والإعدادات.</string>
     <string name="pictures_folder">مجلد الصور</string>
     <string name="picture_downloads_land_in_the_folder">تُحفظ تنزيلات الصور في المجلد أعلاه (أو الافتراضي) ما لم يتم تعيين هذا.</string>
     <string name="action_back">رجوع</string>

@@ -63,6 +63,16 @@ internal val tabs = listOf(
     NavTab(R.string.nav_settings, R.drawable.ic_nav_settings_heart, R.drawable.ic_nav_settings_heart_filled),
 )
 
+/** The Queue's tab, shown when Look & feel › Navigation bar puts it there. Not a page of its own:
+ * it opens the Queue over the tab that's open, as the Library tab's second tap does. */
+internal const val QUEUE_TAB = 3
+internal val queueTab = NavTab(R.string.queue, R.drawable.ic_nav_queue, R.drawable.ic_nav_queue)
+
+/** The tabs in the order the bar shows them: the Queue, when shown, between Library and Settings. */
+internal fun navTabOrder(showQueueTab: Boolean): List<Int> = if (showQueueTab) listOf(0, 1, QUEUE_TAB, 2) else listOf(0, 1, 2)
+
+internal fun navTab(index: Int): NavTab = if (index == QUEUE_TAB) queueTab else tabs[index]
+
 // FloatingNavBar's own footprint: 16dp padding + 68dp pill + 16dp padding. Screens that now
 // overlay it (instead of Scaffold reserving space for it) use this so their own scrollable
 // content and floating buttons can still clear the pill instead of sitting behind it.
@@ -302,7 +312,13 @@ fun MainScreen(
     // ran through those frames' page building and jumped.
     var navTab by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selectedTab) { navTab = null }
+    val queueInNav by com.comfort.app.data.GestureSettings.queueInNavBar.collectAsState()
     val onTabSelect: (Int) -> Unit = onTabSelect@{ index ->
+        // The Queue's own tab opens it over the tab that's open (and does nothing when it's open).
+        if (index == QUEUE_TAB) {
+            if (pageSwipe.neighbor == null) openQueue()
+            return@onTabSelect
+        }
         // The Queue is a page over the tab it was opened on: a tab tapped there leaves it. The tab
         // under it closes it the way Back does; another tab closes it and opens as usual. Tapping
         // Settings used to leave the Queue on screen over the Settings tab until its back arrow.
@@ -504,7 +520,8 @@ fun MainScreen(
     ) {
     if (useNavRail) {
         SideNavRail(
-            selectedTab = selectedTab,
+            selectedTab = if (queueInNav && showQueueScreen) QUEUE_TAB else selectedTab,
+            showQueueTab = queueInNav,
             activeDownloadsCount = activeDownloadsCount,
             hasEngineUpdate = anyUpdateAvailable,
             onSelect = onTabSelect,
@@ -640,7 +657,9 @@ fun MainScreen(
         // Settings): content fades into the page colour instead of meeting the pill at a hard edge.
         // It also takes every touch in that strip, so what's faded out under the pill (a grid
         // tile, a settings row) can't be tapped or dragged by a touch that missed the pill.
-        if (!useNavRail) Box(
+        // With the Queue in the bar, the bar stays over the Queue too: drawn after it, below.
+        val navOverQueue = queueInNav && showQueueScreen && !useNavRail
+        val navFloor: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -658,15 +677,17 @@ fun MainScreen(
                         while (true) awaitPointerEvent().changes.forEach { it.consume() }
                     }
                 }
-        )
-        if (!useNavRail) FloatingNavBar(
+        ) }
+        val navBar: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { FloatingNavBar(
             // A tap's tab at once (navTab), and a swipe's as it's let go (pageSwipe.landing).
-            selectedTab = navTab ?: pageSwipe.landing ?: selectedTab,
+            selectedTab = if (queueInNav && showQueueScreen) QUEUE_TAB else navTab ?: pageSwipe.landing ?: selectedTab,
+            showQueueTab = queueInNav,
             activeDownloadsCount = activeDownloadsCount,
             hasEngineUpdate = anyUpdateAvailable,
             onSelect = onTabSelect,
             modifier = Modifier.align(Alignment.BottomCenter),
-        )
+        ) }
+        if (!useNavRail && !navOverQueue) { navFloor(); navBar() }
         // Just above the navigation pill (or the bottom edge, beside a rail), on every page.
         androidx.compose.animation.AnimatedVisibility(
             // Also under Now Playing while it's dragged down towards it, there as the player fades.
@@ -762,10 +783,12 @@ fun MainScreen(
                     viewModel = viewModel,
                     // Same peel-away as the back gesture, not an instant jump back.
                     onBack = { queueBack.animateBack() },
+                    navBarShown = navOverQueue,
                 )
                 }
             }
         }
+        if (navOverQueue) { navFloor(); navBar() }
 
         // A multi-item card's items (its stack button, in the Library or the Queue), over both.
         BatchViewHost(viewModel.historyFlow.collectAsStateWithLifecycle().value)

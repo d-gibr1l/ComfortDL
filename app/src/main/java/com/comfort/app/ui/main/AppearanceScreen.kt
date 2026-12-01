@@ -270,6 +270,9 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
             LanguageRow()
 
             Spacer(Modifier.height(16.dp))
+            NavigationBarCard()
+
+            Spacer(Modifier.height(16.dp))
             GesturesCard()
 
 
@@ -295,8 +298,31 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
     }
 }
 
-/** Settings › Appearance › Language: the app's own language, apart from the phone's (AppLanguage).
- * Each language is listed in its own language, so it can be found whatever the app is set to. */
+/** Settings › Look & feel › Navigation bar: the Queue as a tab of its own (GestureSettings.queueInNavBar). */
+@Composable
+private fun NavigationBarCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val queueInNav by com.comfort.app.data.GestureSettings.queueInNavBar.collectAsState()
+    Surface(
+        modifier = Modifier.fillMaxWidth().then(highlightRowModifier(stringResource(R.string.navigation_bar))),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.navigation_bar), style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(8.dp))
+            IconToggleRow(
+                icon = Icons.Outlined.Download,
+                title = stringResource(R.string.queue_in_nav_bar),
+                subtitle = stringResource(R.string.queue_in_nav_bar_subtitle),
+                checked = queueInNav,
+                onCheckedChange = { com.comfort.app.data.GestureSettings.setQueueInNavBar(context, it) },
+            )
+        }
+    }
+}
+
+/** Settings › Look & feel › Gestures: swiping between pages (GestureSettings). */
 @Composable
 private fun GesturesCard() {
     val context = androidx.compose.ui.platform.LocalContext.current

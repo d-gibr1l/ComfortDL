@@ -191,6 +191,9 @@
     <string name="swipe_to_remove_subtitle">Vuốt thẻ trong Thư viện sang bên để xóa.</string>
     <string name="swipe_between_pages">Vuốt giữa các trang</string>
     <string name="swipe_between_pages_subtitle">Vuốt sang bên để chuyển giữa Trang chủ, Thư viện và Cài đặt, và giữa các thẻ của Hàng đợi.</string>
+    <string name="navigation_bar">Thanh điều hướng</string>
+    <string name="queue_in_nav_bar">Hàng đợi trên thanh điều hướng</string>
+    <string name="queue_in_nav_bar_subtitle">Hiển thị hàng đợi thành một thẻ riêng, giữa Thư viện và Cài đặt.</string>
     <string name="pictures_folder">Thư mục ảnh</string>
     <string name="picture_downloads_land_in_the_folder">tải xuống ảnh được lưu vào thư mục ở trên (hoặc mặc định) trừ khi cài đặt mục này.</string>
     <string name="action_back">Quay lại</string>

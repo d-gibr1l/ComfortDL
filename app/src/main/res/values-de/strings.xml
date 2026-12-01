@@ -204,6 +204,9 @@
     <string name="swipe_to_remove_subtitle">Eine Karte in der Mediathek zur Seite wischen, um sie zu entfernen.</string>
     <string name="swipe_between_pages">Zwischen Seiten wischen</string>
     <string name="swipe_between_pages_subtitle">Seitwärts wischen, um zwischen Start, Mediathek und Einstellungen sowie den Tabs der Warteschlange zu wechseln.</string>
+    <string name="navigation_bar">Navigationsleiste</string>
+    <string name="queue_in_nav_bar">Warteschlange in der Navigationsleiste</string>
+    <string name="queue_in_nav_bar_subtitle">Zeigt die Warteschlange als eigenen Tab zwischen Mediathek und Einstellungen.</string>
     <string name="pictures_folder">Bilder-Ordner</string>
     <string name="picture_downloads_land_in_the_folder">Bild-Downloads landen im Ordner oben (oder im Standardordner), sofern das hier nicht gesetzt ist.</string>
     <string name="action_back">Zurück</string>
