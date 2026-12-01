@@ -86,11 +86,12 @@ internal class TailGate(sink: AudioSink) : ForwardingAudioSink(sink) {
     }
 }
 
-/** Renderers whose audio goes through [gate]. */
+/** Renderers whose audio is levelled (LevellingSink, before the gate, so it hears the song through
+ * the silent lead-in) and then goes through [gate]. */
 @androidx.annotation.OptIn(markerClass = [androidx.media3.common.util.UnstableApi::class])
 internal class TailRenderersFactory(context: Context, private val onGate: (TailGate) -> Unit) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): AudioSink? {
         val sink = super.buildAudioSink(context, enableFloatOutput, enableAudioTrackPlaybackParams) ?: return null
-        return TailGate(sink).also(onGate)
+        return LevellingSink(TailGate(sink).also(onGate)) { MusicSettings.volumeLevelling.current }
     }
 }

@@ -44,7 +44,8 @@ class MusicService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         MusicSettings.init(this)
-        val player = ExoPlayer.Builder(this)
+        // Volume levelling in the player itself (LevellingSink), not an effect on the audio session.
+        val player = ExoPlayer.Builder(this, LevellingRenderersFactory(this))
             // Music: takes audio focus (pauses for a call, ducks under navigation), and pauses
             // when headphones come out.
             .setAudioAttributes(
@@ -379,8 +380,6 @@ class MusicService : MediaSessionService() {
         }
         tail?.let { runCatching { it.release() } }
         tail = null
-        tailLevelling?.let { runCatching { it.release() } }
-        tailLevelling = null
         if (tailSessionId != C.AUDIO_SESSION_ID_UNSET) {
             sendBroadcast(
                 Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
@@ -432,8 +431,8 @@ class MusicService : MediaSessionService() {
 
     private fun equalPower(v: Float): Float = kotlin.math.sin(v.coerceIn(0f, 1f) * (Math.PI.toFloat() / 2f))
 
-    /** A tail for [player]'s song, paused at [at] ms, on an audio session of its own with the same
-     * volume levelling, and the main player's speed, pitch and skip silence. */
+    /** A tail for [player]'s song, paused at [at] ms, on an audio session of its own, with the main
+     * player's speed, pitch and skip silence (and volume levelling, in its own LevellingSink). */
     private fun readyTail(player: ExoPlayer, at: Long, openAt: Long) {
         val item = player.currentMediaItem ?: return
         endTail()
@@ -442,16 +441,13 @@ class MusicService : MediaSessionService() {
             // Not its own audio focus: it's the same music, and it would take it from the main player.
             .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false)
             .build()
-        // Its own audio session, with its own volume levelling. Levelling (DynamicsProcessing)
-        // takes over the volume of the session it's on: with both players on one session, Android
-        // gave the effect one player's volume for both songs, and the crossfade dipped whenever it
-        // was the quieter one's (seen on the phone 2026-12-01; the screen recorder, which takes the
-        // sound before the effect, heard no dip).
+        // Its own audio session: an equalizer app's effect on the main player's session may take
+        // over that session's volume (as Android's DynamicsProcessing did), and then one player's
+        // volume went to both songs and the crossfade dipped (seen on the phone 2026-12-01).
         val tailSession = runCatching { (getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager).generateAudioSessionId() }
             .getOrDefault(android.media.AudioManager.ERROR)
         if (tailSession != android.media.AudioManager.ERROR) {
             runCatching { t.setAudioSessionId(tailSession) }
-            if (MusicSettings.volumeLevelling.current) tailLevelling = buildLevelling(tailSession)
             // The phone's own sound effects (Samsung's Dolby Atmos, Adapt Sound, equalizer) on it
             // too, as on the main player's session: without them, the old song went quieter the
             // moment it moved over to this player, at the start of the crossfade.
@@ -471,9 +467,6 @@ class MusicService : MediaSessionService() {
         tail = t
         tailFor = item.mediaId
     }
-    private var levelling: android.media.audiofx.DynamicsProcessing? = null
-    // The tail's own (it has a session of its own: see readyTail).
-    private var tailLevelling: android.media.audiofx.DynamicsProcessing? = null
     // The tail's audio session, opened to the phone's sound effects while it's there.
     private var tailSessionId = C.AUDIO_SESSION_ID_UNSET
 
@@ -488,10 +481,6 @@ class MusicService : MediaSessionService() {
                     // A tail already readied plays at the same speed and pitch.
                     tail?.playbackParameters = player.playbackParameters
                 }
-        }
-        scope.launch {
-            kotlinx.coroutines.flow.combine(MusicSettings.volumeLevelling.value, MusicSettings.audioSessionId) { on, id -> on to id }
-                .collect { (on, id) -> setLevelling(on, id) }
         }
         scope.launch { MusicSettings.sleepAtEndOfSong.collect { player.pauseAtEndOfMediaItems = it } }
         // The sleep timer and the fades: often while either has something to do, rarely otherwise.
@@ -613,32 +602,6 @@ class MusicService : MediaSessionService() {
         }
     }
 
-    /** Volume levelling: a gentle compressor on the music's audio session, then a limiter so the
-     * gain it adds back never clips. Android 9 and up (DynamicsProcessing). */
-    private fun setLevelling(on: Boolean, sessionId: Int) {
-        levelling?.let { runCatching { it.release() } }
-        levelling = null
-        if (!on || sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == 0 || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return
-        levelling = buildLevelling(sessionId)
-    }
-
-    /** Volume levelling on [sessionId] (see [setLevelling]); null where it can't be made. */
-    private fun buildLevelling(sessionId: Int): android.media.audiofx.DynamicsProcessing? {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.P) return null
-        return runCatching {
-            val dp = android.media.audiofx.DynamicsProcessing.Config.Builder(
-                android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
-                2, false, 0, true, 1, false, 0, true,
-            ).build().let { android.media.audiofx.DynamicsProcessing(0, sessionId, it) }
-            // One band over everything: above -28 dB squeezed 3:1 (slow enough not to pump), the
-            // level lost given back after it.
-            dp.setMbcBandAllChannelsTo(0, android.media.audiofx.DynamicsProcessing.MbcBand(true, 20000f, 20f, 400f, 3f, -28f, 8f, -90f, 1f, 0f, 9f))
-            dp.setLimiterAllChannelsTo(android.media.audiofx.DynamicsProcessing.Limiter(true, true, 0, 1f, 80f, 10f, -1.5f, 0f))
-            dp.enabled = true
-            dp
-        }.getOrNull()
-    }
-
     /** The player as the session (the notification, headphones, a car, the app) sees it: Previous
      * goes straight to the song before when Music settings › Previous restarts the song is off. */
     private class PreviousSetting(player: Player) : androidx.media3.common.ForwardingPlayer(player) {
@@ -688,8 +651,6 @@ class MusicService : MediaSessionService() {
         endTail()
         save()
         closeAudioEffectSession()
-        levelling?.let { runCatching { it.release() } }
-        levelling = null
         scope.cancel()
         session?.run {
             player.removeListener(listener)

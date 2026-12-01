@@ -218,9 +218,8 @@ internal fun MusicSettingsSheet(lyricLine: Boolean, onLyricLineChange: (Boolean)
                 if (!opened) android.widget.Toast.makeText(context, R.string.no_equalizer, android.widget.Toast.LENGTH_SHORT).show()
             },
         ) {}
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            SettingSwitch(stringResource(R.string.volume_levelling), stringResource(R.string.volume_levelling_subtitle), m.volumeLevelling)
-        }
+        // Every Android version: done in the player (LevellingSink), not by Android 9's DynamicsProcessing.
+        SettingSwitch(stringResource(R.string.volume_levelling), stringResource(R.string.volume_levelling_subtitle), m.volumeLevelling)
 
         SettingsGroup(stringResource(R.string.appearance))
         SettingSwitch(stringResource(R.string.player_background), stringResource(R.string.player_background_subtitle), m.coverBackground)
