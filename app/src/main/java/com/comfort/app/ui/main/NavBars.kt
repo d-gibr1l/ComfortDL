@@ -222,7 +222,14 @@ internal fun FloatingNavBar(
                     // halfway. Filled at once, the icon was a solid white shape for the first frames
                     // of the fade, before its colour had turned dark.
                     val litFraction by animateFloatAsState(if (lit) 1f else 0f, tween(200), label = "navLit")
-                    val tint = androidx.compose.ui.graphics.lerp(
+                    // Under the sliding highlight (it passes over the tabs between, and reaches the
+                    // new tab before that's open, or leaves the old one after), an icon is dark as
+                    // on the highlight: in the light colour it showed white on the pill.
+                    val pillLeft = leftState?.value
+                    val pillRight = rightState?.value
+                    val centre = bounds[index]?.center?.x
+                    val underPill = pillLeft != null && pillRight != null && centre != null && centre in pillLeft..pillRight
+                    val tint = if (underPill) MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.lerp(
                         MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
                         MaterialTheme.colorScheme.onPrimaryContainer,
                         litFraction,
