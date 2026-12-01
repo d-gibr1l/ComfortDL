@@ -418,11 +418,12 @@ fun MediaViewerScreen(
             }
         }
     }
-    val bgAlpha = 1f - dismissProgress          // scrim fades out
+    // The backdrop (and the blurred picture behind it) stays as the viewer is pulled down.
+    val bgAlpha = 1f
     val dismissScale = 1f - dismissProgress * 0.15f // subtle shrink
-    // Pulled down, the whole viewer goes with the finger (the picture, its bars and the video's
-    // controls), shrinking with rounder corners, while the backdrop behind fades and the page it
-    // was opened from shows through.
+    // Pulled down, the whole viewer goes with the finger (the picture, its bars, the video's
+    // controls and its backdrop), shrinking with rounder corners, the page it was opened from
+    // showing around it.
     val dismissCorner = 32.dp * dismissProgress
 
     Box(
@@ -438,8 +439,6 @@ fun MediaViewerScreen(
                 }
                 false
             }
-            // Drawn before the layer below: it stays put, full screen, fading; only what's on it moves.
-            .background(backdrop.copy(alpha = bgAlpha))
             .graphicsLayer {
                 translationY = dismissOffsetY.value.coerceAtLeast(0f)
                 scaleX = dismissScale
@@ -448,7 +447,10 @@ fun MediaViewerScreen(
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(dismissCorner)
                     clip = true
                 }
-            },
+            }
+            // Inside the layer: the backdrop goes down with the rest, a card of the viewer, the
+            // page behind showing around it.
+            .background(backdrop),
         contentAlignment = Alignment.Center
     ) {
         if (viewerBlurEffect && currentItem != null) {
