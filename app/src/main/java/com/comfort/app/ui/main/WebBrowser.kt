@@ -297,6 +297,13 @@ fun WebBrowser(
                                             this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
                                         )
                                     }
+                                    // Desktop site, as Chrome's: the page laid out at a desktop's width.
+                                    // Only the User-Agent changed, a site's mobile viewport (width=device-
+                                    // width, no zooming out) still sized its desktop layout to the phone,
+                                    // and Instagram's sign-up ran off both sides (reported).
+                                    runCatching {
+                                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, DESKTOP_VIEWPORT_SCRIPT, setOf("*"))
+                                    }
                                 }
                                 setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
                                     findTotal = numberOfMatches
@@ -1197,3 +1204,24 @@ private fun clearBrowsingData(context: Context, webView: WebView?) {
         CookieManager.getInstance().flush()
     }
 }
+
+/** Run before every page: with the desktop User-Agent on (no "Android"/"Mobile" in it), a page's
+ * viewport tag becomes a desktop's width, as Chrome's Desktop site does; loadWithOverviewMode then
+ * fits it to the screen. A mobile User-Agent leaves pages alone. */
+private const val DESKTOP_VIEWPORT_SCRIPT = """
+(function () {
+  if (/Android|Mobile/i.test(navigator.userAgent)) return;
+  var WIDTH = 'width=1024';
+  function fix(m) {
+    if (m && m.tagName === 'META' && (m.getAttribute('name') || '').toLowerCase() === 'viewport' &&
+        m.getAttribute('content') !== WIDTH) m.setAttribute('content', WIDTH);
+  }
+  new MutationObserver(function (records) {
+    records.forEach(function (r) {
+      if (r.type === 'attributes') fix(r.target);
+      r.addedNodes && r.addedNodes.forEach(fix);
+    });
+  }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['content', 'name'] });
+  document.querySelectorAll('meta').forEach(fix);
+})();
+"""
