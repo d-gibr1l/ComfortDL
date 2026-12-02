@@ -38,7 +38,9 @@ sealed interface EngineEvent {
     /** A progress note while listing ("Fetching info…") — the preview's loading text. */
     data class Status(val message: String) : EngineEvent
     /** A finished file the engine saved (an absolute path; DownloadWorker checks it's in staging). */
-    data class File(val path: String) : EngineEvent
+    /** A saved file; [fullName]: the name to save it under, when the engine's was shortened to
+     * leave room for its temporary names (custom_names.full_name_for). */
+    data class File(val path: String, val fullName: String? = null) : EngineEvent
     /** An extra command the wrapper left out or changed, and why ([code], see ExtraCommandNotes);
      * the download goes on without it. */
     data class Note(val code: String, val flag: String?, val engine: String?, val detail: String?) : EngineEvent
@@ -96,7 +98,7 @@ object EngineEventParser {
             // yt-dlp's logger also relays the traceback that follows an error as an error of its
             // own: no announcement in it, so it's noise like the text form's continuation lines.
             "error" -> str("message")?.takeUnless { isBareTraceback(it) }?.let { EngineEvent.Error(headline(it)) }
-            "file" -> str("path")?.let { EngineEvent.File(it) }
+            "file" -> str("path")?.let { EngineEvent.File(it, str("full_name")?.takeIf { n -> n.isNotBlank() && '/' !in n }) }
             "status" -> str("message")?.let { EngineEvent.Status(it) }
             "note" -> str("code")?.let { EngineEvent.Note(it, str("flag"), str("engine"), str("detail")) }
             else -> null // "warning", "debug", "exit", or a type from a newer script

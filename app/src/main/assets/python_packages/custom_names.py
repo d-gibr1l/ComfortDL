@@ -40,16 +40,57 @@ def render(fmt, fields):
 # seen live), and the download failed as empty.
 NAME_MAX_BYTES = 165
 
+# The name a file is saved under, though: the engines' temporary names only exist in the staging
+# folder, and Comfort renames a file to this longer version of its name just before copying it
+# into the gallery (DownloadWorker). Under 255 with room for Android's " (1)" on a name already
+# taken and for a sidecar's longer ending (".en-US.vtt" where the video's is ".mp4").
+LONG_NAME_MAX_BYTES = 240
+
+# Each name shortened to NAME_MAX_BYTES, without its extension -> the same name shortened to
+# LONG_NAME_MAX_BYTES (full_name_for).
+_long_stems = {}
+
 # The " [id]" / " [site]" tags a name ends with (and a chapter's " - 001 title" after them): kept
 # whole, so a shortened name still ends like the others.
 _NAME_TAGS = re.compile(r" \[[^\[\]]*\].*$")
+
+
+def _split(name):
+    """[name]'s stem and extension, as [fit_name] tells them apart."""
+    stem, ext = os.path.splitext(name)
+    if len(ext) > 12:  # not a real extension ("… 2.5 hours"), part of the name
+        return name, ""
+    return stem, ext
 
 
 def fit_name(name, max_bytes=NAME_MAX_BYTES):
     """[name] (a file's name with its extension, not its folder) shortened to [max_bytes]: the text
     before its tags is cut, at a character, and marked "…"; the tags and extension stay. A name
     with no tags (or tags too long to keep) is cut at its end instead. A name that's all ASCII (as
-    "Restrict filenames" makes them) is marked "..." instead, keeping it ASCII."""
+    "Restrict filenames" makes them) is marked "..." instead, keeping it ASCII.
+
+    Shortened to the engines' limit, its longer version is remembered for [full_name_for]."""
+    short = _fit(name, max_bytes)
+    if max_bytes == NAME_MAX_BYTES and short != name:
+        _long_stems[_split(short)[0]] = _split(_fit(name, LONG_NAME_MAX_BYTES))[0]
+    return short
+
+
+def full_name_for(path):
+    """The name [path]'s file is saved under: its name with the longer version of a shortened
+    stem ([fit_name]), the rest kept (a chapter's " - 001 title", an extension changed by a merge
+    or a conversion); None if its name wasn't shortened."""
+    stem, ext = _split(os.path.basename(path or ""))
+    best = None
+    for short, long in _long_stems.items():
+        if stem.startswith(short) and (best is None or len(short) > len(best[0])):
+            best = (short, long)
+    if best is None or best[0] == best[1]:
+        return None
+    return _fit(best[1] + stem[len(best[0]):] + ext, LONG_NAME_MAX_BYTES)
+
+
+def _fit(name, max_bytes):
     if len(name.encode("utf-8")) <= max_bytes:
         return name
     mark = "..." if name.isascii() else "…"

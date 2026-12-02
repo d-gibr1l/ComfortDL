@@ -868,10 +868,21 @@ class DownloadWorker(
                 // also on pause or cancel, so nothing finished is lost — or in batches for a big one.
                 // (file, is audio, its 1-based place in the download — SavedFile.position)
                 val heldFiles = java.util.Collections.synchronizedList(mutableListOf<Triple<File, Boolean, Int>>())
+                // Names the engines shortened to leave room for their temporary names, without the
+                // extension -> the longer name to save the file under (EngineEvent.File.fullName):
+                // renamed in the staging folder just before it's copied into the gallery.
+                val savedNames = java.util.concurrent.ConcurrentHashMap<String, String>()
 
                 // [firstOfDownload]: the download's first file, whose thumbnail is the Library's.
                 suspend fun saveFile(original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0) {
-                    val candidate = if (GalleryDlPreferences.isWebpToJpg(applicationContext)) ImageConverter.webpToJpg(original) else original
+                    var candidate = if (GalleryDlPreferences.isWebpToJpg(applicationContext)) ImageConverter.webpToJpg(original) else original
+                    // Saved under its longer name when the engine's was shortened (savedNames); put
+                    // back if it doesn't make it to the gallery, for the sweep's second try.
+                    val shortNamed = candidate
+                    savedNames[original.nameWithoutExtension]?.let { longStem ->
+                        val target = File(candidate.parentFile, if (candidate.extension.isEmpty()) longStem else "$longStem.${candidate.extension}")
+                        if (!target.exists() && candidate.renameTo(target)) candidate = target
+                    }
                     val fileSize = candidate.length()
                     // Lyrics go into the staging file's tags before it's saved;
                     // a synced .lrc lands beside it and is saved after the song.
@@ -899,6 +910,7 @@ class DownloadWorker(
                     // Where it went, in the post's order: what the media viewer pages through.
                     if (savedUri != null) dao.recordSavedFile(com.comfort.app.data.SavedFile(downloadId, savedUri.toString(), position, path = original.name))
                     if (savedUri == null) {
+                        if (candidate !== shortNamed) candidate.renameTo(shortNamed)
                         // Counted when it arrived; it didn't make it to the gallery (storage full,
                         // the chosen folder's permission gone). Counted as missing, not dropped
                         // without a word, and forgotten so a retry saves it (see saveFailures).
@@ -1253,6 +1265,10 @@ class DownloadWorker(
                                         candidate.delete()
                                         return@actualCallback
                                     }
+                                    event.fullName?.let { full ->
+                                        val dotExt = if (candidate.extension.isEmpty()) "" else ".${candidate.extension}"
+                                        savedNames[candidate.nameWithoutExtension] = if (dotExt.isNotEmpty() && full.endsWith(dotExt)) full.dropLast(dotExt.length) else full.substringBeforeLast('.', full)
+                                    }
                                     // Extension-derived, except for Spotify: this app's stripped
                                     // ffmpeg has no ogg/opus muxer, so an opus/vorbis extraction
                                     // lands as a bare .webm — a container AUDIO_EXTENSIONS can't
@@ -1567,7 +1583,14 @@ class DownloadWorker(
                                 )
                         }
                         .forEach { sidecarFile ->
-                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, sidecarFile) }
+                            // Named after a file saved under a longer name: the same longer name
+                            // ("name.en.vtt" beside "name.mp4"), so players still pair them.
+                            val renamed = savedNames.entries
+                                .filter { sidecarFile.name.startsWith(it.key) }
+                                .maxByOrNull { it.key.length }
+                                ?.let { (short, long) -> File(sidecarFile.parentFile, long + sidecarFile.name.substring(short.length)) }
+                                ?.takeIf { it.name.toByteArray().size <= 250 && !it.exists() && sidecarFile.renameTo(it) }
+                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile) }
                         }
                 }
 
