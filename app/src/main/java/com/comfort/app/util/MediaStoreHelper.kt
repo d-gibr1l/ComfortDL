@@ -311,7 +311,10 @@ object MediaStoreHelper {
         // setups (Secure Folder) keep the source's timestamp rather than stamping a new one.
         sourceFile.setLastModified(at)
         val ext = sourceFile.name.substringAfterLast('.', "").lowercase()
-        if (ext == "mp4" || ext == "m4v" || ext == "mov") rewriteMp4CreationTime(sourceFile, at)
+        if (ext == "mp4" || ext == "m4v" || ext == "mov") {
+            remuxIfUnreadable(context, sourceFile)
+            rewriteMp4CreationTime(sourceFile, at)
+        }
         // The app's own list first, then Android's: Android 9's calls .mkv "audio/x-matroska", and a
         // video was saved and indexed as a song (into Music/Comfort, seen on an Android 9 emulator).
         var mimeType = when (ext) {
@@ -664,6 +667,47 @@ object MediaStoreHelper {
 
     private val restampScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val RESTAMP_DELAYS_MS = longArrayOf(1_500, 4_000, 10_000)
+
+    /** An MP4 the phone's own media reader can't read, remuxed by the bundled ffmpeg (a copy:
+     * nothing re-encoded) into one it reads. Seen with X's "GIFs" (its "vork" muxer: a movie clock
+     * of 100 ticks a second, labelled iso5/iso6): Samsung's reader gave nothing for them, so Android
+     * indexed no duration, size or thumbnail, and the Library and the Gallery showed a blank tile
+     * (it played, in Comfort's own player). Any remux fixed it; patching only the brand didn't.
+     * Staging file only, like [rewriteMp4CreationTime]. */
+    private fun remuxIfUnreadable(context: Context, file: File) {
+        val readable = runCatching {
+            android.media.MediaMetadataRetriever().run {
+                try {
+                    setDataSource(file.absolutePath)
+                    extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION) != null
+                } finally {
+                    release()
+                }
+            }
+        }.getOrDefault(true)
+        if (readable) return
+        val ffmpeg = FfmpegRuntime.getExecutablePath(context) ?: return
+        val out = File(file.parentFile, file.nameWithoutExtension + ".remux.mp4")
+        runCatching {
+            val process = ProcessBuilder(
+                ffmpeg, "-hide_banner", "-nostats", "-loglevel", "error", "-y", "-i", file.absolutePath,
+                "-map", "0", "-c", "copy", "-movflags", "+faststart", out.absolutePath,
+            ).redirectErrorStream(true).apply {
+                // Not the app's LD_LIBRARY_PATH: see yt_dlp_wrapper.py's _ffmpeg_env.
+                environment().remove("LD_LIBRARY_PATH")
+            }.start()
+            val log = process.inputStream.bufferedReader().readText()
+            val done = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)
+            if (done && process.exitValue() == 0 && out.length() > 0) {
+                out.copyTo(file, overwrite = true)
+                android.util.Log.i("MediaStoreHelper", "Remuxed ${file.name}: the phone's media reader couldn't read it")
+            } else {
+                if (!done) process.destroy()
+                android.util.Log.w("MediaStoreHelper", "Couldn't remux ${file.name}: $log")
+            }
+        }.onFailure { android.util.Log.w("MediaStoreHelper", "Couldn't remux ${file.name}", it) }
+        out.delete()
+    }
 
     /** Rewrites an MP4/MOV's own creation/modification times (mvhd, tkhd, mdhd) to now, in place.
      * Redgifs and similar videos carry the upload date there, and MediaStore copies it into DATE_TAKEN
