@@ -756,10 +756,9 @@ fun DownloadsHistoryScreen(
                 bottomPadding = navBarClearance(),
                 state = recyclerState,
                 headerContent = fullHeaderContent,
-                onScrollDelta = { dy ->
+                onScrollDelta = { dy, current ->
                     if (!selectionMode && !isScrollingToTop && dy != 0) {
                         val delta = dy.toFloat()
-                        val current = scrollValuePx
                         if (current <= compactBarThresholdPx) {
                             if (delta > 0f || current <= 0f) {
                                 if (nearTopTransformActive) nearTopTransformActive = false

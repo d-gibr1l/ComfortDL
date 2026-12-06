@@ -79,7 +79,15 @@ internal class LibraryRecyclerState {
     }
 
     fun scrollBy(deltaY: Float) {
-        recyclerView?.scrollBy(0, deltaY.toInt())
+        val rv = recyclerView ?: return
+        val dy = deltaY.toInt()
+        if (dy == 0) return
+        // Programmatic auto-scroll during DragSelect must bypass the user-scroll lock.
+        val lm = rv.layoutManager as? LibraryGridLayoutManager
+        val prev = lm?.scrollEnabled ?: true
+        if (lm != null) lm.scrollEnabled = true
+        rv.scrollBy(0, dy)
+        if (lm != null) lm.scrollEnabled = prev
     }
 
     fun scrollToTop(smooth: Boolean = false) {
@@ -152,7 +160,7 @@ internal fun LibraryRecyclerList(
     bottomPadding: Dp,
     state: LibraryRecyclerState,
     headerContent: @Composable () -> Unit,
-    onScrollDelta: (dy: Int) -> Unit,
+    onScrollDelta: (dy: Int, scrollValuePx: Float) -> Unit,
     onTap: (DownloadEntity) -> Unit,
     onLongPress: (DownloadEntity) -> Unit,
     onOpen: (DownloadEntity) -> Unit,
@@ -212,7 +220,7 @@ internal fun LibraryRecyclerList(
     callbacks.onOpenMenu = onOpenMenu
     callbacks.onSwipeDelete = onSwipeDelete
     callbacks.onScrollDelta = onScrollDelta
-    callbacks.headerContent = headerContent
+    callbacks.headerContentState.value = headerContent
 
     AndroidView(
         modifier = modifier,
@@ -253,8 +261,10 @@ internal fun LibraryRecyclerList(
                     val firstPos = lm.findFirstVisibleItemPosition().coerceAtLeast(0)
                     // Only write Compose scroll-offset state while item 0 (header) is visible;
                     // deep in the list, avoid mutating Compose state on every scroll pixel.
+                    var stateChanged = false
                     if (state.firstVisibleItemIndex != firstPos) {
                         state.firstVisibleItemIndex = firstPos
+                        stateChanged = true
                     }
                     val newOffset = if (firstPos == 0) {
                         val firstView = lm.findViewByPosition(0)
@@ -262,9 +272,15 @@ internal fun LibraryRecyclerList(
                     } else 0
                     if (state.firstVisibleItemScrollOffset != newOffset) {
                         state.firstVisibleItemScrollOffset = newOffset
+                        stateChanged = true
                     }
                     if (dy != 0) {
-                        callbacks.onScrollDelta(dy)
+                        callbacks.onScrollDelta(dy, firstPos * 1_000_000f + newOffset)
+                    }
+                    // Flush Compose snapshot notifications immediately while near the header so
+                    // LibraryCompactBar tracks the RecyclerView header in the exact same frame.
+                    if (stateChanged && firstPos == 0) {
+                        androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
                     }
                     adapter.scrollingDown = dy > 0
                     adapter.applyScrollEffects(recyclerView)
@@ -317,8 +333,8 @@ private class LibraryAdapterCallbacks {
     var onOpenBatch: (DownloadEntity) -> Unit = {}
     var onOpenMenu: (DownloadEntity, IntOffset) -> Unit = { _, _ -> }
     var onSwipeDelete: (DownloadEntity) -> Unit = {}
-    var onScrollDelta: (Int) -> Unit = {}
-    var headerContent: @Composable () -> Unit = {}
+    var onScrollDelta: (Int, Float) -> Unit = { _, _ -> }
+    var headerContentState = androidx.compose.runtime.mutableStateOf<@Composable () -> Unit>({})
 }
 
 private class LibraryRecyclerAdapter(
@@ -349,7 +365,6 @@ private class LibraryRecyclerAdapter(
     private var frameLoopScheduled = false
 
     private var models: List<LibraryRowModel> = emptyList()
-    private var headerComposeView: ComposeView? = null
     private val appContext = context.applicationContext
 
     init {
@@ -371,7 +386,6 @@ private class LibraryRecyclerAdapter(
         if (colorsChanged) {
             iconBitmaps = CardIconBitmaps(appContext, density, newColors)
         }
-        headerComposeView?.setContent { callbacks.headerContent() }
         if (colorsChanged || colsChanged) {
             if (models.isNotEmpty()) notifyItemRangeChanged(1, models.size)
         }
@@ -417,10 +431,11 @@ private class LibraryRecyclerAdapter(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent { callbacks.headerContent() }
+                setContent { callbacks.headerContentState.value() }
             }
-            headerComposeView = cv
-            return object : RecyclerView.ViewHolder(cv) {}
+            // Never recycle item 0's ComposeView — recycling/re-calling setContent while detached
+            // could leave the header composition disposed or 0-height on return to top.
+            return object : RecyclerView.ViewHolder(cv) {}.apply { setIsRecyclable(false) }
         }
         return CardViewHolder(parent.context, density, colors, callbacks)
     }
