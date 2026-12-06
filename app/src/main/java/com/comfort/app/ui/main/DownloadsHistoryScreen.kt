@@ -569,6 +569,7 @@ fun DownloadsHistoryScreen(
                         audioOnly = !audioOnly
                         if (audioOnly) { favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false }
                     },
+                    hideTitleRow = { compactBarMounted && nearTopTransformActive },
                     modifier = Modifier,
                 )
                 // Restored downloads saved by another install: closed to this app until allowed.

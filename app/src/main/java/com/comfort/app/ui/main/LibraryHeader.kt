@@ -132,6 +132,10 @@ internal fun LibraryHeader(
     onClearDeleted: () -> Unit,
     audioOnly: Boolean,
     onToggleAudioOnly: () -> Unit,
+    // True while LibraryCompactBar is actively merging down into this header's title/actions
+    // position: hides this header's duplicate title/subtitle/actions (leaving the chips visible)
+    // so the real header's subtitle never peeks out or doubles under the compact bar.
+    hideTitleRow: () -> Boolean = { false },
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -144,7 +148,7 @@ internal fun LibraryHeader(
         // Favorites/Grid-List/Queue, pinned at a fixed top=12dp position independent of the
         // icon+title/search row below, same long-standing spot near the status bar as before.
         // Kept while searching too: favourites and the grid/list switch apply to the results.
-        Box(modifier = Modifier.align(Alignment.TopEnd)) {
+        Box(modifier = Modifier.align(Alignment.TopEnd).graphicsLayer { alpha = if (hideTitleRow()) 0f else 1f }) {
             Row(modifier = Modifier.padding(end = 12.dp, top = 12.dp)) {
                 LibraryHeaderActions(
                     favoritesOnly = favoritesOnly,
@@ -166,6 +170,7 @@ internal fun LibraryHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer { alpha = if (hideTitleRow() && !expanded) 0f else 1f }
                     .padding(start = 20.dp, end = if (landscape) 176.dp else 12.dp, top = if (landscape) 8.dp else 76.dp, bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
