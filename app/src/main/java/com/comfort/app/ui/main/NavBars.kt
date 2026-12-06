@@ -170,9 +170,12 @@ internal fun FloatingNavBar(
             .navigationBarsPadding()
             // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
             .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp)
+            // Cached in an offscreen hardware layer (including its 12dp shadow inside the 16dp
+            // vertical padding) so while the Library/Queue scrolls underneath, RenderThread blits
+            // 1 cached texture instead of re-drawing two 130-vertex paths, shadow, icons, and labels.
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen },
     ) {
-        // Ends that flow into the sides (ContinuousCapsuleShape). Drawn in that shape, not clipped
-        // to it (nothing inside reaches the ends): a clip to a path costs a mask every frame.
+        // Ends that flow into the sides (ContinuousCapsuleShape).
         Box(modifier = Modifier.fillMaxWidth().height(68.dp)) {
             // The bar's own shape, 28dp in from the tabs' space at each end: the tabs stay where
             // they were, the ends close in to about the highlight's gap above and below (11dp)

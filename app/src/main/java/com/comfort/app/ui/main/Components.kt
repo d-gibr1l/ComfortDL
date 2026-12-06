@@ -120,8 +120,16 @@ fun StatusBarScrim(alpha: () -> Float, modifier: Modifier = Modifier) {
                         0f, 0f, 0f, size.height, colors, positions, android.graphics.Shader.TileMode.CLAMP,
                     )
                 }
+                val h = size.height.roundToInt().coerceAtLeast(1)
+                val strip = android.graphics.Bitmap.createBitmap(1, h, android.graphics.Bitmap.Config.ARGB_8888)
+                android.graphics.Canvas(strip).drawRect(0f, 0f, 1f, h.toFloat(), paint)
+                val hwStrip = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    runCatching { strip.copy(android.graphics.Bitmap.Config.HARDWARE, false).also { strip.recycle() } }.getOrDefault(strip)
+                } else strip
+                val dstRect = android.graphics.Rect(0, 0, size.width.roundToInt().coerceAtLeast(1), h)
+                val blitPaint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
                 onDrawBehind {
-                    drawContext.canvas.nativeCanvas.drawRect(0f, 0f, size.width, size.height, paint)
+                    drawContext.canvas.nativeCanvas.drawBitmap(hwStrip, null, dstRect, blitPaint)
                 }
             },
     )

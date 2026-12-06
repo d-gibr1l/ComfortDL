@@ -2,10 +2,12 @@ package com.comfort.app.ui.main
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Outline
 import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
@@ -300,9 +302,11 @@ private class LibraryRecyclerAdapter(
     private val thumbPx = (76f * density).toInt().coerceAtLeast(1)
     private val risePx = 26f * density
     private val bottomTriggerPadPx = 24f * density
+    private var iconBitmaps = CardIconBitmaps(context, density, colors)
 
     private var models: List<LibraryRowModel> = emptyList()
     private var headerComposeView: ComposeView? = null
+    private val appContext = context.applicationContext
 
     init {
         setHasStableIds(true)
@@ -320,6 +324,9 @@ private class LibraryRecyclerAdapter(
         twoColumns = newTwoColumns
         reducedMotion = newReducedMotion
         swipeEnabled = newSwipeEnabled
+        if (colorsChanged) {
+            iconBitmaps = CardIconBitmaps(appContext, density, newColors)
+        }
         headerComposeView?.setContent { callbacks.headerContent() }
         if (colorsChanged || colsChanged) {
             if (models.isNotEmpty()) notifyItemRangeChanged(1, models.size)
@@ -381,6 +388,7 @@ private class LibraryRecyclerAdapter(
         cardHolder.bind(
             model = model,
             colors = colors,
+            icons = iconBitmaps,
             twoColumns = twoColumns,
             thumbPx = thumbPx,
         )
@@ -444,6 +452,41 @@ private class LibraryRecyclerAdapter(
     fun getColors(): LibraryCardColors = colors
 }
 
+/**
+ * Pre-rasterized bitmap drawables for all tiny card icons, built once per theme and shared across
+ * every [CardViewHolder] so Skia blits tiny textures from its atlas instead of drawing dozens of
+ * VectorDrawable paths on every scroll frame.
+ */
+private class CardIconBitmaps(
+    private val context: Context,
+    private val density: Float,
+    colors: LibraryCardColors,
+) {
+    private val res = context.resources
+
+    private fun rasterize(resId: Int, sizeDp: Float, tint: Int): BitmapDrawable? {
+        val d = ContextCompat.getDrawable(context, resId)?.mutate() ?: return null
+        val px = (sizeDp * density).toInt().coerceAtLeast(1)
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        d.setBounds(0, 0, px, px)
+        d.setTint(tint)
+        d.draw(Canvas(bmp))
+        return BitmapDrawable(res, bmp).apply { setBounds(0, 0, px, px) }
+    }
+
+    val play = rasterize(R.drawable.ic_widget_play_dark, 12f, AndroidColor.WHITE)
+    val music = rasterize(R.drawable.ic_widget_music, 12f, AndroidColor.WHITE)
+    val layers = rasterize(R.drawable.ic_nav_photo_library, 12f, AndroidColor.WHITE)
+    val warnSmall = rasterize(R.drawable.ic_notif_error, 12f, 0xFFFFB74D.toInt())
+    val date = rasterize(R.drawable.ic_ms_calendar_month, 13f, colors.onSurfaceVariant)
+    val size = rasterize(R.drawable.ic_ms_folder, 13f, colors.onSurfaceVariant)
+    val warnRow = rasterize(R.drawable.ic_notif_error, 13f, colors.error)
+    val fav = rasterize(R.drawable.ic_ms_favorite, 11f, colors.primary)
+    val check = rasterize(R.drawable.ic_notif_success, 13f, colors.onPrimary)
+    val batch = rasterize(R.drawable.ic_nav_photo_library, 22f, colors.onSurface)
+    val more = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSurface)
+}
+
 private class CardViewHolder(
     private val context: Context,
     private val density: Float,
@@ -454,16 +497,10 @@ private class CardViewHolder(
     private fun dp(value: Float): Int = (value * density).toInt()
     private fun dpf(value: Float): Float = value * density
 
-    private fun sizedDrawable(resId: Int, sizeDp: Float, tint: Int): android.graphics.drawable.Drawable? =
-        ContextCompat.getDrawable(context, resId)?.mutate()?.apply {
-            val s = dp(sizeDp)
-            setBounds(0, 0, s, s)
-            setTint(tint)
-        }
-
     private val cardRow: LinearLayout = itemView as LinearLayout
     private val cardBgDrawable: GradientDrawable
     private val thumbBgDrawable: GradientDrawable
+    private val thumbClip: FrameLayout
     private val thumbImage: ImageView
     private val thumbPlaceholderIcon: ImageView
     private val durationBadge: TextView
@@ -478,21 +515,13 @@ private class CardViewHolder(
     private val batchButton: ImageButton
     private val menuButton: ImageButton
 
-    // Pre-sized drawables reused across binds (zero allocation on scroll)
-    private var playDrawable: android.graphics.drawable.Drawable? = null
-    private var musicDrawable: android.graphics.drawable.Drawable? = null
-    private var layersDrawable: android.graphics.drawable.Drawable? = null
-    private var warnSmallDrawable: android.graphics.drawable.Drawable? = null
-    private var dateDrawable: android.graphics.drawable.Drawable? = null
-    private var sizeDrawable: android.graphics.drawable.Drawable? = null
-    private var warnRowDrawable: android.graphics.drawable.Drawable? = null
-
     var risePending: Boolean = false
     private val parallaxSlackPx = dpf(76f) * 0.09f
     private var parallaxEnabled: Boolean = false
 
     private var currentModel: LibraryRowModel? = null
     private var lastAppliedColors: LibraryCardColors? = null
+    private var lastAppliedIcons: CardIconBitmaps? = null
     private var lastAppliedCardBg: Int = 0
     private var lastAppliedTwoColumns: Boolean? = null
     private var lastThumbKey: String? = null
@@ -535,7 +564,7 @@ private class CardViewHolder(
             clipChildren = false
             clipToPadding = false
         }
-        val thumbClip = FrameLayout(context).apply {
+        thumbClip = FrameLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(thumbSize, thumbSize)
             background = thumbBgDrawable
             outlineProvider = object : ViewOutlineProvider() {
@@ -718,12 +747,6 @@ private class CardViewHolder(
         cardRow.addView(batchButton)
         cardRow.addView(menuButton)
 
-        // Pre-create fixed-tint badge drawables once
-        playDrawable = sizedDrawable(R.drawable.ic_widget_play_dark, 12f, AndroidColor.WHITE)
-        musicDrawable = sizedDrawable(R.drawable.ic_widget_music, 12f, AndroidColor.WHITE)
-        layersDrawable = sizedDrawable(R.drawable.ic_nav_photo_library, 12f, AndroidColor.WHITE)
-        warnSmallDrawable = sizedDrawable(R.drawable.ic_notif_error, 12f, 0xFFFFB74D.toInt())
-
         // Bind click listeners ONCE (zero lambda allocations during scroll)
         cardRow.setOnClickListener {
             val m = currentModel ?: return@setOnClickListener
@@ -751,28 +774,25 @@ private class CardViewHolder(
         }
     }
 
-    private fun applyThemeColors(colors: LibraryCardColors) {
+    private fun applyThemeColors(colors: LibraryCardColors, icons: CardIconBitmaps) {
         lastAppliedColors = colors
+        lastAppliedIcons = icons
         thumbBgDrawable.setColor(colors.thumbBg)
         titleView.setTextColor(colors.onSurface)
         subtitleView.setTextColor(colors.onSurfaceVariant)
         dateText.setTextColor(colors.onSurfaceVariant)
         sizeText.setTextColor(colors.onSurfaceVariant)
         warnText.setTextColor(colors.error)
-        dateDrawable = sizedDrawable(R.drawable.ic_ms_calendar_month, 13f, colors.onSurfaceVariant)
-        sizeDrawable = sizedDrawable(R.drawable.ic_ms_folder, 13f, colors.onSurfaceVariant)
-        warnRowDrawable = sizedDrawable(R.drawable.ic_notif_error, 13f, colors.error)
-        dateText.setCompoundDrawablesRelative(dateDrawable, null, null, null)
-        sizeText.setCompoundDrawablesRelative(sizeDrawable, null, null, null)
-        warnText.setCompoundDrawablesRelative(warnRowDrawable, null, null, null)
-        val iconTint = ColorStateList.valueOf(colors.onSurface)
-        batchButton.imageTintList = iconTint
-        menuButton.imageTintList = iconTint
+        dateText.setCompoundDrawablesRelative(icons.date, null, null, null)
+        sizeText.setCompoundDrawablesRelative(icons.size, null, null, null)
+        warnText.setCompoundDrawablesRelative(icons.warnRow, null, null, null)
+        batchButton.setImageDrawable(icons.batch)
+        menuButton.setImageDrawable(icons.more)
         thumbPlaceholderIcon.imageTintList = ColorStateList.valueOf(colors.onSurfaceVariant)
         (favBadge.background as GradientDrawable).setColor(colors.thumbBg)
-        favBadge.imageTintList = ColorStateList.valueOf(colors.primary)
+        favBadge.setImageDrawable(icons.fav)
         (selectedBadge.background as GradientDrawable).setColor(colors.primary)
-        selectedBadge.imageTintList = ColorStateList.valueOf(colors.onPrimary)
+        selectedBadge.setImageDrawable(icons.check)
     }
 
     fun setParallaxEnabled(enabled: Boolean) {
@@ -796,6 +816,7 @@ private class CardViewHolder(
     fun bind(
         model: LibraryRowModel,
         colors: LibraryCardColors,
+        icons: CardIconBitmaps,
         twoColumns: Boolean,
         thumbPx: Int,
     ) {
@@ -803,8 +824,10 @@ private class CardViewHolder(
         val item = model.item
         val hasThumbnail = !item.thumbnailPath.isNullOrBlank() && item.status != DownloadStatus.DELETED
 
-        if (lastAppliedColors != colors) {
-            applyThemeColors(colors)
+        if (lastAppliedColors != colors || lastAppliedIcons !== icons) {
+            applyThemeColors(colors, icons)
+            lastDurationAudio = null
+            lastCountIncomplete = null
         }
 
         if (lastAppliedTwoColumns != twoColumns) {
@@ -826,13 +849,16 @@ private class CardViewHolder(
             val key = "${item.id}|${item.thumbnailPath}|${item.mediaUri}"
             if (lastThumbKey != key) {
                 lastThumbKey = key
+                thumbClip.background = thumbBgDrawable
                 thumbImage.load(item.thumbnailModel()) {
                     crossfade(false)
                     size(thumbPx, thumbPx)
                     scale(Scale.FILL)
                     memoryCacheKey(thumbnailCacheKey(item.id))
                     listener(
+                        onSuccess = { _, _ -> thumbClip.background = null },
                         onError = { _, _ ->
+                            thumbClip.background = thumbBgDrawable
                             thumbPlaceholderIcon.setImageResource(if (item.isAudio) R.drawable.ic_widget_music else R.drawable.ic_ms_image)
                             thumbPlaceholderIcon.visibility = View.VISIBLE
                         },
@@ -841,6 +867,7 @@ private class CardViewHolder(
             }
         } else {
             lastThumbKey = null
+            thumbClip.background = thumbBgDrawable
             thumbImage.visibility = View.GONE
             thumbPlaceholderIcon.visibility = View.VISIBLE
             thumbPlaceholderIcon.setImageResource(
@@ -857,7 +884,7 @@ private class CardViewHolder(
             durationBadge.visibility = View.VISIBLE
             if (lastDurationAudio != item.isAudio) {
                 lastDurationAudio = item.isAudio
-                durationBadge.setCompoundDrawablesRelative(if (item.isAudio) musicDrawable else playDrawable, null, null, null)
+                durationBadge.setCompoundDrawablesRelative(if (item.isAudio) icons.music else icons.play, null, null, null)
             }
             durationBadge.text = model.durationText ?: ""
         } else {
@@ -873,7 +900,7 @@ private class CardViewHolder(
             countBadge.visibility = View.VISIBLE
             if (lastCountIncomplete != incomplete) {
                 lastCountIncomplete = incomplete
-                countBadge.setCompoundDrawablesRelative(if (incomplete) warnSmallDrawable else layersDrawable, null, null, null)
+                countBadge.setCompoundDrawablesRelative(if (incomplete) icons.warnSmall else icons.layers, null, null, null)
                 countBadge.setTextColor(if (incomplete) 0xFFFFB74D.toInt() else AndroidColor.WHITE)
             }
             val left = (item.downloadedItems - model.deletedCount).coerceAtLeast(0)
