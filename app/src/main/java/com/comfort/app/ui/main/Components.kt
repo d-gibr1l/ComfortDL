@@ -614,6 +614,16 @@ fun menuButtonColors(
     highlight: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.secondaryContainer,
 ): androidx.compose.material3.IconButtonColors {
     val content = androidx.compose.material3.LocalContentColor.current
+    // Don't allocate two animateColorAsState coroutines/Animatables for every scrolled list card
+    // whose menu has never been opened.
+    var everOpened by remember { mutableStateOf(open) }
+    if (open && !everOpened) everOpened = true
+    if (!everOpened) {
+        return androidx.compose.material3.IconButtonDefaults.iconButtonColors(
+            containerColor = highlight.copy(alpha = 0f),
+            contentColor = content,
+        )
+    }
     val container by androidx.compose.animation.animateColorAsState(
         if (open) highlight else highlight.copy(alpha = 0f), label = "menuButtonContainer",
     )

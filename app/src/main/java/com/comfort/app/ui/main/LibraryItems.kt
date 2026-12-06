@@ -209,6 +209,7 @@ internal fun HistoryGridItem(
     item: DownloadEntity,
     height: androidx.compose.ui.unit.Dp,
     shape: com.comfort.app.util.MediaShape?,
+    deletedFilesCount: Int,
     selected: Boolean,
     selectionMode: Boolean,
     onTap: () -> Unit,
@@ -291,7 +292,7 @@ internal fun HistoryGridItem(
             else -> null
         }
         // Files deleted from the phone since: counted out, and it reads as incomplete.
-        val deleted = deletedCount(item)
+        val deleted = deletedFilesCount
         val left = (item.downloadedItems - deleted).coerceAtLeast(0)
         val incomplete = item.missingItems > 0 || deleted > 0
         if (item.status != DownloadStatus.DELETED && (typeIcon != null || item.downloadedItems > 1 || incomplete)) {
@@ -325,14 +326,18 @@ internal fun HistoryGridItem(
                 MediaBadge(icon = Icons.Filled.Favorite, text = null, tint = Color(0xFFFF6B81), modifier = Modifier.padding(top = 4.dp))
             }
             if (!selectionMode) Box {
-                IconButton(onClick = { menuExpanded = true }, modifier = Modifier.size(36.dp)) {
+                var menuEverOpened by remember { mutableStateOf(false) }
+                IconButton(onClick = { menuEverOpened = true; menuExpanded = true }, modifier = Modifier.size(36.dp)) {
                     // The pill fills in while its menu is open (menuButtonColors' look, on a tile).
-                    val pill by androidx.compose.animation.animateColorAsState(
-                        if (menuExpanded) MaterialTheme.colorScheme.secondaryContainer else Color.Black.copy(alpha = 0.5f), label = "tileMenuPill",
-                    )
-                    val dots by androidx.compose.animation.animateColorAsState(
-                        if (menuExpanded) MaterialTheme.colorScheme.onSecondaryContainer else Color.White, label = "tileMenuDots",
-                    )
+                    // Skip allocating two animateColorAsState coroutines until this tile's menu is actually opened.
+                    val pillColor = if (menuExpanded) MaterialTheme.colorScheme.secondaryContainer else Color.Black.copy(alpha = 0.5f)
+                    val dotsColor = if (menuExpanded) MaterialTheme.colorScheme.onSecondaryContainer else Color.White
+                    val pill = if (menuEverOpened) {
+                        androidx.compose.animation.animateColorAsState(pillColor, label = "tileMenuPill").value
+                    } else pillColor
+                    val dots = if (menuEverOpened) {
+                        androidx.compose.animation.animateColorAsState(dotsColor, label = "tileMenuDots").value
+                    } else dotsColor
                     Box(
                         modifier = Modifier.size(24.dp).clip(CircleShape).background(pill),
                         contentAlignment = Alignment.Center,
@@ -343,6 +348,7 @@ internal fun HistoryGridItem(
                 if (menuExpanded) {
                     DownloadActionsMenu(
                         item = item,
+                        deletedFilesCount = deleted,
                         expanded = menuExpanded,
                         onDismiss = { menuExpanded = false },
                         onToggleFavorite = onToggleFavorite,
@@ -362,7 +368,10 @@ internal fun HistoryGridItem(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (item.totalBytes > 0) MediaBadge(icon = null, text = formatFileSize(item.totalBytes))
+            if (item.totalBytes > 0) {
+                val formattedSize = remember(item.totalBytes) { formatFileSize(item.totalBytes) }
+                MediaBadge(icon = null, text = formattedSize)
+            }
             if (item.status == DownloadStatus.ERRORED) StatusBadge(status = item.status)
         }
 
@@ -477,6 +486,7 @@ private fun historyDateFormat(): SimpleDateFormat {
 @Composable
 internal fun HistoryRow(
     item: DownloadEntity,
+    deletedFilesCount: Int,
     selected: Boolean,
     selectionMode: Boolean,
     onTap: () -> Unit,
@@ -603,7 +613,7 @@ internal fun HistoryRow(
                 }
                 // How many items, top-right (asked for there, clear of the length): what's left
                 // when files were deleted or failed, amber with a warning then, as in the grid.
-                val deletedHere = deletedCount(item)
+                val deletedHere = deletedFilesCount
                 val incompleteHere = item.missingItems > 0 || deletedHere > 0
                 // A deleted download (none of its files left): no count, nothing to view.
                 if (item.status != DownloadStatus.DELETED && (item.downloadedItems > 1 || incompleteHere)) {
@@ -694,15 +704,17 @@ internal fun HistoryRow(
             )
             Spacer(Modifier.height(6.dp))
 
-            MetaRow(icon = Icons.Outlined.Event, text = historyDateFormat().format(Date(item.libraryDate)))
+            val formattedDate = remember(item.libraryDate, Locale.getDefault()) { historyDateFormat().format(Date(item.libraryDate)) }
+            val formattedSize = remember(item.totalBytes) { formatFileSize(item.totalBytes) }
+            MetaRow(icon = Icons.Outlined.Event, text = formattedDate)
             Spacer(Modifier.height(2.dp))
-            MetaRow(icon = Icons.Outlined.SdStorage, text = stringResource(R.string.size_x, formatFileSize(item.totalBytes)))
+            MetaRow(icon = Icons.Outlined.SdStorage, text = stringResource(R.string.size_x, formattedSize))
             if (item.missingItems > 0) {
                 Spacer(Modifier.height(2.dp))
                 MetaRow(icon = Icons.Outlined.Warning, text = item.errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error)
             }
             // Some of its files deleted from the phone since (DeletedFiles).
-            val deletedFiles = deletedCount(item)
+            val deletedFiles = deletedFilesCount
             if (deletedFiles > 0) {
                 Spacer(Modifier.height(2.dp))
                 MetaRow(
@@ -727,6 +739,7 @@ internal fun HistoryRow(
             if (menuExpanded) {
                 DownloadActionsMenu(
                     item = item,
+                    deletedFilesCount = deletedFilesCount,
                     expanded = menuExpanded,
                     onDismiss = { menuExpanded = false },
                     onToggleFavorite = onToggleFavorite,
@@ -747,6 +760,7 @@ internal fun HistoryRow(
 @Composable
 private fun DownloadActionsMenu(
     item: DownloadEntity,
+    deletedFilesCount: Int,
     expanded: Boolean,
     onDismiss: () -> Unit,
     onToggleFavorite: () -> Unit,
@@ -788,7 +802,7 @@ private fun DownloadActionsMenu(
             )
         } else {
             // Fetches what failed, or what's been deleted from the phone since (only those).
-            if (item.missingItems > 0 || deletedCount(item) > 0) {
+            if (item.missingItems > 0 || deletedFilesCount > 0) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.download_missing_items)) },
                     leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
@@ -922,11 +936,6 @@ private fun MetaRow(
 
 /** How many of a finished download's items failed while the rest saved — DownloadWorker keeps the
  * note saying so as a FINISHED row's errorMessage. 0 for a complete download. */
-/** How many of [item]'s files have been deleted from the phone since they were saved. */
-@Composable
-private fun deletedCount(item: DownloadEntity): Int =
-    com.comfort.app.data.DeletedFiles.counts.collectAsState().value[item.id] ?: 0
-
 private val DownloadEntity.missingItems: Int
     get() = if (status == DownloadStatus.FINISHED && !errorMessage.isNullOrBlank()) (totalItems - downloadedItems).coerceAtLeast(0) else 0
 
@@ -938,18 +947,23 @@ internal val LIBRARY_CARD_SHAPE = RoundedCornerShape(20.dp)
 /** A Library item's thumbnail: for a song, its cover (AppImageLoader's AudioCover), and a music
  * note when it has none — a song with no cover used to leave an empty tile. */
 @Composable
-internal fun ShapedThumbnail(item: DownloadEntity, shape: Shape, emptyColor: Color, modifier: Modifier = Modifier) {
+internal fun ShapedThumbnail(
+    item: DownloadEntity,
+    shape: Shape,
+    emptyColor: Color,
+    modifier: Modifier = Modifier,
+    thumbnailSize: androidx.compose.ui.unit.Dp = 76.dp,
+) {
     val context = LocalContext.current
-    androidx.compose.foundation.layout.BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-        val width = constraints.maxWidth.coerceAtLeast(1)
-        val height = constraints.maxHeight.coerceAtLeast(1)
-        val request = remember(item.id, item.thumbnailPath, item.mediaUri, item.isAudio, width, height) {
+    val sizePx = with(LocalDensity.current) { thumbnailSize.roundToPx().coerceAtLeast(1) }
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        val request = remember(item.id, item.thumbnailPath, item.mediaUri, item.isAudio, sizePx) {
             coil.request.ImageRequest.Builder(context)
                 .data(item.thumbnailModel())
                 .crossfade(false)
                 // A size of its own: the painter isn't drawn as an image, so it can't take its size
                 // from that. Filled (cropped), as ContentScale.Crop would.
-                .size(width, height)
+                .size(sizePx, sizePx)
                 .scale(coil.size.Scale.FILL)
                 // Drawn through a shader below, which a hardware bitmap can't always be.
                 .allowHardware(false)

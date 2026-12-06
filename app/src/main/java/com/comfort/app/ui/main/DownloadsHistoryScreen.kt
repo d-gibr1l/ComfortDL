@@ -157,6 +157,8 @@ fun DownloadsHistoryScreen(
         onDispose { deletedLifecycle.lifecycle.removeObserver(observer) }
     }
     val deletedItems by viewModel.deletedFlow.collectAsStateWithLifecycle()
+    val deletedCounts by com.comfort.app.data.DeletedFiles.counts.collectAsStateWithLifecycle()
+    val swipeToRemove by com.comfort.app.data.GestureSettings.swipeToRemove.collectAsStateWithLifecycle()
     val hasActiveDownloads by viewModel.hasActiveDownloads.collectAsStateWithLifecycle()
     val activeDownloadsCount by viewModel.activeDownloadsCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -704,12 +706,14 @@ fun DownloadsHistoryScreen(
                 gridItemsIndexed(
                     visibleItems,
                     key = { _, item -> item.id },
+                    contentType = { _, _ -> "tile" },
                     span = { index, _ -> GridItemSpan(cells.getOrNull(index)?.span ?: JUSTIFIED_COLUMNS / 3) },
                 ) { index, item ->
                     HistoryGridItem(
                         item = item,
                         height = (cells.getOrNull(index)?.height ?: (gridWidth / 3)).dp,
                         shape = shapes[item.id],
+                        deletedFilesCount = deletedCounts[item.id] ?: 0,
                         selected = item.id in selectedIds,
                         selectionMode = selectionMode,
                         onTap = {
@@ -758,7 +762,7 @@ fun DownloadsHistoryScreen(
                 ),
             ) {
                 item(key = "library_header", contentType = "header") { fullHeaderContent() }
-                items(rows, key = { it.first().id }) { row ->
+                items(rows, key = { it.first().id }, contentType = { "row" }) { row ->
                     val rowKey = row.first().id
                     // The thumbnail's parallax (LibraryScrollMotion.kt), read as it's drawn.
                     val parallax = remember(rowKey) { { listState.viewportPosition(rowKey) } }
@@ -791,7 +795,6 @@ fun DownloadsHistoryScreen(
                     // Always wrap in SwipeToDeleteCard — just disable it while selecting.
                     // Keeping the wrapper alive and passing enabled = !selectionMode lets the slot
                     // table stay intact; only drag-gesture handling flips on or off.
-                    val swipeToRemove by com.comfort.app.data.GestureSettings.swipeToRemove.collectAsState()
                     SwipeToDeleteCard(
                         onDelete = { if (item.status == DownloadStatus.DELETED) requestDelete(setOf(item.id)) else requestDeleteAsSet(setOf(item.id)) },
                         shape = LIBRARY_CARD_SHAPE,
@@ -809,6 +812,7 @@ fun DownloadsHistoryScreen(
                     ) {
                         HistoryRow(
                             item = item,
+                            deletedFilesCount = deletedCounts[item.id] ?: 0,
                             selected = item.id in selectedIds,
                             selectionMode = selectionMode,
                             onTap = {
