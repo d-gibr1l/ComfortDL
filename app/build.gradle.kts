@@ -156,6 +156,7 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.activity.compose)
   implementation(libs.androidx.core.splashscreen)
+  implementation("androidx.recyclerview:recyclerview:1.3.2")
 
   // Arch Components
   implementation(libs.androidx.lifecycle.runtime.compose)

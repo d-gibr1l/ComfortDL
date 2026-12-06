@@ -440,7 +440,7 @@ private fun qualityLabel(shortSide: Int): String {
 private val QUALITY_STEPS = listOf(144, 240, 360, 480, 540, 720, 1080, 1440, 2160)
 
 /** "0:13", "1:21", "1:02:05" — a thumbnail's duration badge. */
-private fun formatGridDuration(ms: Long): String {
+internal fun formatGridDuration(ms: Long): String {
     val total = (ms + 500) / 1000
     val h = total / 3600
     val m = (total % 3600) / 60
@@ -476,7 +476,7 @@ private fun StatusBadge(status: DownloadStatus, modifier: Modifier = Modifier) {
 // composing, on the main thread.
 private var historyDateFormatCache: Pair<Locale, SimpleDateFormat>? = null
 
-private fun historyDateFormat(): SimpleDateFormat {
+internal fun historyDateFormat(): SimpleDateFormat {
     val locale = Locale.getDefault()
     historyDateFormatCache?.let { (cachedLocale, format) -> if (cachedLocale == locale) return format }
     return SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(locale, "yMMMd"), locale).also { historyDateFormatCache = locale to it }
@@ -758,7 +758,7 @@ internal fun HistoryRow(
  * deleted from the phone gets what still makes sense for it — download it again, open or copy its
  * link, remove it — rather than actions on a file that isn't there. */
 @Composable
-private fun DownloadActionsMenu(
+internal fun DownloadActionsMenu(
     item: DownloadEntity,
     deletedFilesCount: Int,
     expanded: Boolean,
@@ -893,7 +893,7 @@ private fun DownloadActionsMenu(
 }
 
 @Composable
-private fun RenameDialog(
+internal fun RenameDialog(
     currentTitle: String,
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit,

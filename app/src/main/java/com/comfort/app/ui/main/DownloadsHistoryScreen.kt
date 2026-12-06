@@ -219,6 +219,9 @@ fun DownloadsHistoryScreen(
     // the top of the newest-first list, so without this, coming back from Queue silently leaves
     // you scrolled wherever you were before, with the new item off-screen above.
     val scrollTopScope = rememberCoroutineScope()
+    val recyclerState = rememberLibraryRecyclerState()
+    var activeMenuItem by remember { mutableStateOf<Pair<DownloadEntity, androidx.compose.ui.unit.IntOffset>?>(null) }
+    var renameItem by remember { mutableStateOf<DownloadEntity?>(null) }
     // Only when the Queue actually closes, not each time this screen is built (it ran then too,
     // so coming back to the Library always landed at the top).
     // And only when something finished while it was open: otherwise there's nothing new up there,
@@ -230,7 +233,7 @@ fun DownloadsHistoryScreen(
         if (queueWasOpen && !isQueueOpen) {
             val before = idsBeforeQueue
             if (before == null || historyItems.any { it.id !in before }) {
-                listState.scrollToItem(0)
+                recyclerState.scrollToTop(smooth = false)
                 gridState.scrollToItem(0)
             }
             idsBeforeQueue = null
@@ -292,7 +295,7 @@ fun DownloadsHistoryScreen(
             val (index, offset) = if (gridView) {
                 gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
             } else {
-                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                recyclerState.firstVisibleItemIndex to recyclerState.firstVisibleItemScrollOffset
             }
             index * 1_000_000f + offset
         }
@@ -377,7 +380,7 @@ fun DownloadsHistoryScreen(
         val (index, offset) = if (gridView) {
             gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
         } else {
-            listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+            recyclerState.firstVisibleItemIndex to recyclerState.firstVisibleItemScrollOffset
         }
         return if (index > 0) Float.POSITIVE_INFINITY else offset.toFloat()
     }
@@ -390,7 +393,7 @@ fun DownloadsHistoryScreen(
             val (index, offset) = if (gridView) {
                 gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
             } else {
-                listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset
+                recyclerState.firstVisibleItemIndex to recyclerState.firstVisibleItemScrollOffset
             }
             !isScrollingToTop && (scrollValuePx > compactBarThresholdPx || (index == 0 && nearTopTransformActive && offset > 0))
         }
@@ -430,7 +433,7 @@ fun DownloadsHistoryScreen(
             sortOption = LibrarySort.DATE_NEWEST
             sortMenuExpanded = false
             if (listChanges) {
-                listState.scrollToItem(0)
+                recyclerState.scrollToTop(smooth = false)
                 gridState.scrollToItem(0)
             }
         }
@@ -735,98 +738,92 @@ fun DownloadsHistoryScreen(
             }
             }
         } else {
-            // Landscape: two cards a row (one column of cards left most of the width empty). A row
-            // is keyed by its first card's id, and stands for both its cards in the list's
-            // helpers (rise, parallax); a drag picks the card on its side.
+            // Native Android RecyclerView for the Library list (item 0 is a ComposeView hosting
+            // fullHeaderContent, cards are recycled native ViewHolders — avoids Compose per-card
+            // composition/measurement on budget/midrange CPUs during fast flings).
             val twoColumns = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            val rows = remember(visibleItems, twoColumns) { if (twoColumns) visibleItems.chunked(2) else visibleItems.map { listOf(it) } }
-            val rowsByKey = remember(rows) { rows.associateBy { it.first().id } }
-            var listWidth by remember { mutableIntStateOf(0) }
-            val riseClock = rememberRiseClock(listState)
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(top = topPaddingWhileSelecting, bottom = navBarClearance()),
-                // While a drag selects, the list doesn't scroll by the finger (DragSelect.kt).
-                userScrollEnabled = !dragSelect.active,
-                modifier = Modifier.fillMaxSize().onSizeChanged { listWidth = it.width }.dragToSelect(
-                    dragSelect, visibleIds,
-                    itemAt = { point ->
-                        listState.idAt(point)?.let { key ->
-                            val row = rowsByKey[key]
-                            if (row != null && row.size > 1 && point.x >= listWidth / 2f) row[1].id else key
-                        }
-                    },
-                    scrollBy = { listState.scrollBy(it) },
-                    onSelectionChange = { selectedIds = it },
-                    topInset = selectionBarInset,
-                    bottomInset = navBarClearance(),
-                ),
-            ) {
-                item(key = "library_header", contentType = "header") { fullHeaderContent() }
-                items(rows, key = { it.first().id }, contentType = { "row" }) { row ->
-                    val rowKey = row.first().id
-                    val riseSlot = remember(rowKey) { RiseSlot() }
-                    // The thumbnail's parallax (LibraryScrollMotion.kt), read as it's drawn.
-                    val parallax = remember(rowKey, reducedMotion) {
-                        if (reducedMotion) null else ({ listState.viewportPosition(rowKey) })
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(LocalThumbnailParallax provides parallax) {
-                    Row(
-                        Modifier
-                            .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                            // Rises in from the bottom edge (LibraryScrollMotion.kt), pure draw-phase.
-                            .riseIn(riseClock, rowKey, riseSlot, enabled = !reducedMotion)
-                            .fillMaxWidth()
-                            .padding(horizontal = if (twoColumns) 8.dp else 0.dp),
-                    ) {
-                    row.forEach { item ->
-                    // Inset rounded cards (same 16dp side margin and 20dp corners as the
-                    // Queue's cards) rather than edge-to-edge rows on one continuous band.
-                    // Always wrap in SwipeToDeleteCard — just disable it while selecting.
-                    // Keeping the wrapper alive and passing enabled = !selectionMode lets the slot
-                    // table stay intact; only drag-gesture handling flips on or off.
-                    SwipeToDeleteCard(
-                        onDelete = { if (item.status == DownloadStatus.DELETED) requestDelete(setOf(item.id)) else requestDeleteAsSet(setOf(item.id)) },
-                        shape = LIBRARY_CARD_SHAPE,
-                        // Settings › Look & feel › Swipe to remove.
-                        enabled = !selectionMode && swipeToRemove,
-                        modifier = if (twoColumns) {
-                            Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 4.dp)
+            LibraryRecyclerList(
+                items = visibleItems,
+                shapes = shapes,
+                deletedCounts = deletedCounts,
+                selectedIds = selectedIds,
+                selectionMode = selectionMode,
+                swipeToRemove = swipeToRemove,
+                twoColumns = twoColumns,
+                reducedMotion = reducedMotion,
+                bottomPadding = navBarClearance(),
+                state = recyclerState,
+                headerContent = fullHeaderContent,
+                onScrollDelta = { dy ->
+                    if (!selectionMode && !isScrollingToTop && dy != 0) {
+                        val delta = dy.toFloat()
+                        val current = scrollValuePx
+                        if (current <= compactBarThresholdPx) {
+                            if (delta > 0f || current <= 0f) {
+                                if (nearTopTransformActive) nearTopTransformActive = false
+                                if (compactBarReveal.fraction > 0f) compactBarReveal.hide()
+                            } else if (nearTopTransformActive) {
+                                compactBarReveal.scrollBy(delta)
+                            } else if (compactBarReveal.fraction > 0f) {
+                                compactBarReveal.hide()
+                            }
                         } else {
-                            Modifier
-                                .fillMaxWidth()
-                                .wrapContentWidth(Alignment.CenterHorizontally)
-                                .widthIn(max = CONTENT_MAX_WIDTH)
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                        },
-                    ) {
-                        HistoryRow(
-                            item = item,
-                            deletedFilesCount = deletedCounts[item.id] ?: 0,
-                            selected = item.id in selectedIds,
-                            selectionMode = selectionMode,
-                            onTap = {
-                                if (selectionMode) {
-                                    selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
-                                }
-                            },
-                            onLongPress = { selectedIds = dragSelect.start(item.id, selectedIds) },
-                            onOpen = { openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
-                            durationMs = shapes[item.id]?.durationMs,
-                            onDelete = { requestDelete(setOf(item.id)) },
-                            onDeleteFromPhone = { requestDeleteFromPhone(setOf(item.id)) },
-                            onToggleFavorite = { viewModel.setFavorite(item.id, !item.isFavorite) },
-                            onRename = { newTitle -> viewModel.renameDownload(item.id, newTitle) },
-                            onRedownload = { viewModel.redownloadDeleted(item.id) },
-                            onDownloadMissing = { viewModel.downloadMissing(item.id) },
-                        )
+                            // Short-circuit when the compact bar is already fully hidden (scrolling down)
+                            // or fully revealed (scrolling up) so Compose state isn't written every frame.
+                            val alreadyHidden = delta > 0f && compactBarReveal.fraction <= 0f
+                            val alreadyShown = delta < 0f && compactBarReveal.fraction >= 1f
+                            if (!alreadyHidden && !alreadyShown) {
+                                compactBarReveal.scrollBy(delta)
+                            }
+                            if (compactBarReveal.fraction <= 0f) {
+                                if (nearTopTransformActive) nearTopTransformActive = false
+                            } else if (delta < 0f && !nearTopTransformActive) {
+                                nearTopTransformActive = true
+                            }
+                        }
                     }
+                },
+                onTap = { item ->
+                    if (selectionMode) {
+                        selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
                     }
-                    // An odd last card keeps half the width, like the ones above it.
-                    if (twoColumns && row.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                    }
-                }
+                },
+                onLongPress = { item ->
+                    selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                },
+                onOpen = { item -> openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
+                onOpenBatch = { item -> BatchViewRequest.download = item },
+                onOpenMenu = { item, anchor -> activeMenuItem = item to anchor },
+                onSwipeDelete = { item ->
+                    if (item.status == DownloadStatus.DELETED) requestDelete(setOf(item.id))
+                    else requestDeleteAsSet(setOf(item.id))
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Compose DownloadActionsMenu & RenameDialog triggered from the RecyclerView's ⋮ button.
+        renameItem?.let { item ->
+            RenameDialog(
+                currentTitle = item.title.ifBlank { item.url },
+                onDismiss = { renameItem = null },
+                onConfirm = { newTitle -> viewModel.renameDownload(item.id, newTitle); renameItem = null },
+            )
+        }
+        activeMenuItem?.let { (item, anchor) ->
+            Box(modifier = Modifier.offset { anchor }) {
+                DownloadActionsMenu(
+                    item = item,
+                    deletedFilesCount = deletedCounts[item.id] ?: 0,
+                    expanded = true,
+                    onDismiss = { activeMenuItem = null },
+                    onToggleFavorite = { viewModel.setFavorite(item.id, !item.isFavorite) },
+                    onRename = { renameItem = item },
+                    onRedownload = { viewModel.redownloadDeleted(item.id) },
+                    onDownloadMissing = { viewModel.downloadMissing(item.id) },
+                    onDelete = { requestDelete(setOf(item.id)) },
+                    onDeleteFromPhone = { requestDeleteFromPhone(setOf(item.id)) },
+                )
             }
         }
 
@@ -837,7 +834,7 @@ fun DownloadsHistoryScreen(
                 // Index 0 is the header itself now, so a real row's Nth position is index N+1 —
                 // the +1 keeps the FAB appearing after the same number of real rows as before.
                 !selectionMode && !showDuplicatesOnly &&
-                    (if (gridView) gridState.firstVisibleItemIndex else listState.firstVisibleItemIndex) >= 7
+                    (if (gridView) gridState.firstVisibleItemIndex else recyclerState.firstVisibleItemIndex) >= 7
             }
         }
         AnimatedVisibility(
@@ -858,7 +855,7 @@ fun DownloadsHistoryScreen(
                             if (gridView) {
                                 gridState.fastSmoothScrollToTop(density)
                             } else {
-                                listState.fastSmoothScrollToTop(density)
+                                recyclerState.scrollToTop(smooth = true)
                             }
                         } finally {
                             isScrollingToTop = false
