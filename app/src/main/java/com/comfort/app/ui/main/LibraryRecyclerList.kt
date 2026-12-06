@@ -369,7 +369,7 @@ private class LibraryRecyclerAdapter(
             headerComposeView = cv
             return object : RecyclerView.ViewHolder(cv) {}
         }
-        return CardViewHolder(parent.context, density, colors)
+        return CardViewHolder(parent.context, density, colors, callbacks)
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
@@ -381,34 +381,25 @@ private class LibraryRecyclerAdapter(
             colors = colors,
             twoColumns = twoColumns,
             thumbPx = thumbPx,
-            callbacks = callbacks,
         )
-        // Smooth hardware-accelerated rise-in on cards entering from the bottom during scroll.
+        // Pure translationY rise on cards entering from the bottom (no scaleX/scaleY bilinear
+        // texture filtering on Mali GPU, keeping GPU frame time close to flat list rendering).
         val v = cardHolder.itemView
         v.animate().cancel()
         if (!reducedMotion && isScrolling && scrollingDown) {
-            v.scaleX = 0.94f
-            v.scaleY = 0.94f
             v.translationY = risePx
-            v.pivotY = v.height.takeIf { it > 0 }?.toFloat() ?: (92f * density)
             v.animate()
-                .scaleX(1f)
-                .scaleY(1f)
                 .translationY(0f)
-                .setDuration(260L)
+                .setDuration(220L)
                 .setInterpolator(RISE_INTERPOLATOR)
                 .start()
         } else {
-            v.scaleX = 1f
-            v.scaleY = 1f
             v.translationY = 0f
         }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         holder.itemView.animate().cancel()
-        holder.itemView.scaleX = 1f
-        holder.itemView.scaleY = 1f
         holder.itemView.translationY = 0f
         holder.itemView.translationX = 0f
     }
@@ -420,50 +411,54 @@ private class CardViewHolder(
     private val context: Context,
     private val density: Float,
     initialColors: LibraryCardColors,
-) : RecyclerView.ViewHolder(FrameLayout(context)) {
+    private val callbacks: LibraryAdapterCallbacks,
+) : RecyclerView.ViewHolder(LinearLayout(context)) {
 
     private fun dp(value: Float): Int = (value * density).toInt()
     private fun dpf(value: Float): Float = value * density
 
-    private val outer: FrameLayout = itemView as FrameLayout
-    private val cardRow: LinearLayout
+    private fun sizedDrawable(resId: Int, sizeDp: Float, tint: Int): android.graphics.drawable.Drawable? =
+        ContextCompat.getDrawable(context, resId)?.mutate()?.apply {
+            val s = dp(sizeDp)
+            setBounds(0, 0, s, s)
+            setTint(tint)
+        }
+
+    private val cardRow: LinearLayout = itemView as LinearLayout
     private val cardBgDrawable: GradientDrawable
     private val thumbBgDrawable: GradientDrawable
     private val thumbImage: ImageView
     private val thumbPlaceholderIcon: ImageView
-    private val durationBadge: LinearLayout
-    private val durationIcon: ImageView
-    private val durationText: TextView
-    private val countBadge: LinearLayout
-    private val countIcon: ImageView
-    private val countText: TextView
-    private val favBadge: FrameLayout
-    private val favIcon: ImageView
-    private val selectedBadge: FrameLayout
-    private val selectedIcon: ImageView
+    private val durationBadge: TextView
+    private val countBadge: TextView
+    private val favBadge: ImageView
+    private val selectedBadge: ImageView
     private val titleView: TextView
     private val subtitleView: TextView
-    private val dateIcon: ImageView
     private val dateText: TextView
-    private val sizeIcon: ImageView
     private val sizeText: TextView
-    private val warnRow: LinearLayout
-    private val warnIcon: ImageView
     private val warnText: TextView
     private val batchButton: ImageButton
     private val menuButton: ImageButton
 
+    // Pre-sized drawables reused across binds (zero allocation on scroll)
+    private var playDrawable: android.graphics.drawable.Drawable? = null
+    private var musicDrawable: android.graphics.drawable.Drawable? = null
+    private var layersDrawable: android.graphics.drawable.Drawable? = null
+    private var warnSmallDrawable: android.graphics.drawable.Drawable? = null
+    private var dateDrawable: android.graphics.drawable.Drawable? = null
+    private var sizeDrawable: android.graphics.drawable.Drawable? = null
+    private var warnRowDrawable: android.graphics.drawable.Drawable? = null
+
     private var currentModel: LibraryRowModel? = null
+    private var lastAppliedColors: LibraryCardColors? = null
     private var lastAppliedCardBg: Int = 0
     private var lastAppliedTwoColumns: Boolean? = null
+    private var lastThumbKey: String? = null
+    private var lastDurationAudio: Boolean? = null
+    private var lastCountIncomplete: Boolean? = null
 
     init {
-        outer.layoutParams = RecyclerView.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        )
-        outer.setPadding(dp(16f), dp(4f), dp(16f), dp(4f))
-
         cardBgDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dpf(20f)
@@ -471,36 +466,38 @@ private class CardViewHolder(
         }
         val rippleBg = RippleDrawable(ColorStateList.valueOf(initialColors.ripple), cardBgDrawable, null)
 
-        cardRow = LinearLayout(context).apply {
+        cardRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             background = rippleBg
             isClickable = true
             isFocusable = true
             setPadding(dp(12f), dp(8f), dp(8f), dp(8f))
-            layoutParams = FrameLayout.LayoutParams(
+            layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
-            )
+            ).apply {
+                setMargins(dp(16f), dp(4f), dp(16f), dp(4f))
+            }
         }
-        outer.addView(cardRow)
 
-        // 76dp Arch thumbnail box
+        // Single 76dp thumbnail container (no nested FrameLayout)
         val thumbSize = dp(76f)
+        val thumbCornerPx = dpf(18f)
+        thumbBgDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = thumbCornerPx
+            setColor(initialColors.thumbBg)
+        }
         val thumbContainer = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(thumbSize, thumbSize)
+            background = thumbBgDrawable
             clipChildren = false
             clipToPadding = false
         }
-        thumbBgDrawable = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dpf(18f)
-            setColor(initialColors.thumbBg)
-        }
-        val thumbCornerPx = dpf(18f)
-        val thumbFrame = FrameLayout(context).apply {
-            layoutParams = FrameLayout.LayoutParams(thumbSize, thumbSize)
-            background = thumbBgDrawable
+        thumbImage = ImageView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            scaleType = ImageView.ScaleType.CENTER_CROP
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, thumbCornerPx)
@@ -508,28 +505,26 @@ private class CardViewHolder(
             }
             clipToOutline = true
         }
-        thumbImage = ImageView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-        }
         thumbPlaceholderIcon = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(dp(26f), dp(26f), Gravity.CENTER)
             visibility = View.GONE
         }
-        thumbFrame.addView(thumbImage)
-        thumbFrame.addView(thumbPlaceholderIcon)
-        thumbContainer.addView(thumbFrame)
+        thumbContainer.addView(thumbImage)
+        thumbContainer.addView(thumbPlaceholderIcon)
 
-        // Bottom-left duration badge
-        durationBadge = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        // Bottom-left duration badge (single TextView with compound drawable)
+        durationBadge = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
+            setTextColor(AndroidColor.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            compoundDrawablePadding = dp(2f)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dpf(6f)
                 setColor(AndroidColor.argb(115, 0, 0, 0))
             }
-            setPadding(dp(3f), dp(1f), dp(5f), dp(1f))
+            setPadding(dp(4f), dp(1f), dp(5f), dp(1f))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -537,24 +532,14 @@ private class CardViewHolder(
             ).apply { setMargins(dp(6f), 0, 0, dp(6f)) }
             visibility = View.GONE
         }
-        durationIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(12f), dp(12f))
-            imageTintList = ColorStateList.valueOf(AndroidColor.WHITE)
-        }
-        durationText = TextView(context).apply {
-            setTextColor(AndroidColor.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(2f), 0, 0, 0)
-        }
-        durationBadge.addView(durationIcon)
-        durationBadge.addView(durationText)
         thumbContainer.addView(durationBadge)
 
-        // Top-right multi-item / incomplete count badge
-        countBadge = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        // Top-right multi-item / incomplete count badge (single TextView with compound drawable)
+        countBadge = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            typeface = Typeface.DEFAULT_BOLD
+            compoundDrawablePadding = dp(2f)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dpf(12f)
@@ -569,20 +554,10 @@ private class CardViewHolder(
             translationX = dpf(4f)
             visibility = View.GONE
         }
-        countIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(12f), dp(12f))
-        }
-        countText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
-            setPadding(dp(2f), 0, 0, 0)
-        }
-        countBadge.addView(countIcon)
-        countBadge.addView(countText)
         thumbContainer.addView(countBadge)
 
-        // Top-left favorite badge
-        favBadge = FrameLayout(context).apply {
+        // Top-left favorite badge (single ImageView)
+        favBadge = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(dp(18f), dp(18f), Gravity.TOP or Gravity.START).apply {
                 setMargins(dp(5f), dp(5f), 0, 0)
             }
@@ -591,17 +566,14 @@ private class CardViewHolder(
                 setColor(initialColors.thumbBg)
                 alpha = 235
             }
+            setPadding(dp(3.5f), dp(3.5f), dp(3.5f), dp(3.5f))
+            setImageResource(R.drawable.ic_ms_favorite)
             visibility = View.GONE
         }
-        favIcon = ImageView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(11f), dp(11f), Gravity.CENTER)
-            setImageResource(R.drawable.ic_ms_favorite)
-        }
-        favBadge.addView(favIcon)
         thumbContainer.addView(favBadge)
 
-        // Top-left selected check badge
-        selectedBadge = FrameLayout(context).apply {
+        // Top-left selected check badge (single ImageView)
+        selectedBadge = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(dp(22f), dp(22f), Gravity.TOP or Gravity.START).apply {
                 setMargins(dp(4f), dp(4f), 0, 0)
             }
@@ -609,18 +581,15 @@ private class CardViewHolder(
                 shape = GradientDrawable.OVAL
                 setColor(initialColors.primary)
             }
+            setPadding(dp(4.5f), dp(4.5f), dp(4.5f), dp(4.5f))
+            setImageResource(R.drawable.ic_notif_success)
             visibility = View.GONE
         }
-        selectedIcon = ImageView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(dp(13f), dp(13f), Gravity.CENTER)
-            setImageResource(R.drawable.ic_notif_success)
-        }
-        selectedBadge.addView(selectedIcon)
         thumbContainer.addView(selectedBadge)
 
         cardRow.addView(thumbContainer)
 
-        // Text column
+        // Text column (5 TextViews, zero nested LinearLayouts!)
         val textCol = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -638,76 +607,45 @@ private class CardViewHolder(
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }
-        textCol.addView(titleView)
-        textCol.addView(subtitleView)
-
-        val dateRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
+        dateText = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+            compoundDrawablePadding = dp(5f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(6f) }
         }
-        dateIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(13f), dp(13f))
-            setImageResource(R.drawable.ic_ms_calendar_month)
-        }
-        dateText = TextView(context).apply {
+        sizeText = TextView(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(5f), 0, 0, 0)
-        }
-        dateRow.addView(dateIcon)
-        dateRow.addView(dateText)
-        textCol.addView(dateRow)
-
-        val sizeRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = dp(5f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(2f) }
         }
-        sizeIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(13f), dp(13f))
-            setImageResource(R.drawable.ic_ms_folder)
-        }
-        sizeText = TextView(context).apply {
+        warnText = TextView(context).apply {
+            gravity = Gravity.CENTER_VERTICAL
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(5f), 0, 0, 0)
-        }
-        sizeRow.addView(sizeIcon)
-        sizeRow.addView(sizeText)
-        textCol.addView(sizeRow)
-
-        warnRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            compoundDrawablePadding = dp(5f)
             layoutParams = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(2f) }
             visibility = View.GONE
         }
-        warnIcon = ImageView(context).apply {
-            layoutParams = LinearLayout.LayoutParams(dp(13f), dp(13f))
-            setImageResource(R.drawable.ic_notif_error)
-        }
-        warnText = TextView(context).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
-            maxLines = 1
-            ellipsize = TextUtils.TruncateAt.END
-            setPadding(dp(5f), 0, 0, 0)
-        }
-        warnRow.addView(warnIcon)
-        warnRow.addView(warnText)
-        textCol.addView(warnRow)
-
+        textCol.addView(titleView)
+        textCol.addView(subtitleView)
+        textCol.addView(dateText)
+        textCol.addView(sizeText)
+        textCol.addView(warnText)
         cardRow.addView(textCol)
 
         // Trailing action buttons
@@ -734,149 +672,14 @@ private class CardViewHolder(
         }
         cardRow.addView(batchButton)
         cardRow.addView(menuButton)
-    }
 
-    fun bind(
-        model: LibraryRowModel,
-        colors: LibraryCardColors,
-        twoColumns: Boolean,
-        thumbPx: Int,
-        callbacks: LibraryAdapterCallbacks,
-    ) {
-        currentModel = model
-        val item = model.item
-        val hasThumbnail = !item.thumbnailPath.isNullOrBlank() && item.status != DownloadStatus.DELETED
+        // Pre-create fixed-tint badge drawables once
+        playDrawable = sizedDrawable(R.drawable.ic_widget_play_dark, 12f, AndroidColor.WHITE)
+        musicDrawable = sizedDrawable(R.drawable.ic_widget_music, 12f, AndroidColor.WHITE)
+        layersDrawable = sizedDrawable(R.drawable.ic_nav_photo_library, 12f, AndroidColor.WHITE)
+        warnSmallDrawable = sizedDrawable(R.drawable.ic_notif_error, 12f, 0xFFFFB74D.toInt())
 
-        if (lastAppliedTwoColumns != twoColumns) {
-            lastAppliedTwoColumns = twoColumns
-            val side = if (twoColumns) dp(8f) else dp(16f)
-            outer.setPadding(side, dp(4f), side, dp(4f))
-        }
-
-        val bg = if (model.selected) colors.cardSelectedBg else colors.cardBg
-        if (lastAppliedCardBg != bg) {
-            lastAppliedCardBg = bg
-            cardBgDrawable.setColor(bg)
-        }
-
-        thumbBgDrawable.setColor(colors.thumbBg)
-        titleView.setTextColor(colors.onSurface)
-        subtitleView.setTextColor(colors.onSurfaceVariant)
-        val variantTint = ColorStateList.valueOf(colors.onSurfaceVariant)
-        dateIcon.imageTintList = variantTint
-        dateText.setTextColor(colors.onSurfaceVariant)
-        sizeIcon.imageTintList = variantTint
-        sizeText.setTextColor(colors.onSurfaceVariant)
-        warnIcon.imageTintList = ColorStateList.valueOf(colors.error)
-        warnText.setTextColor(colors.error)
-        val iconTint = ColorStateList.valueOf(colors.onSurface)
-        batchButton.imageTintList = iconTint
-        menuButton.imageTintList = iconTint
-
-        // Thumbnail (hardware-backed bitmap, clipped by ViewOutlineProvider's hardware RoundRect)
-        if (hasThumbnail) {
-            thumbImage.visibility = View.VISIBLE
-            thumbPlaceholderIcon.visibility = View.GONE
-            thumbImage.load(item.thumbnailModel()) {
-                crossfade(false)
-                size(thumbPx, thumbPx)
-                scale(Scale.FILL)
-                memoryCacheKey(thumbnailCacheKey(item.id))
-                listener(
-                    onError = { _, _ ->
-                        thumbPlaceholderIcon.setImageResource(if (item.isAudio) R.drawable.ic_widget_music else R.drawable.ic_ms_image)
-                        thumbPlaceholderIcon.imageTintList = variantTint
-                        thumbPlaceholderIcon.visibility = View.VISIBLE
-                    },
-                )
-            }
-        } else {
-            thumbImage.visibility = View.GONE
-            thumbPlaceholderIcon.visibility = View.VISIBLE
-            thumbPlaceholderIcon.setImageResource(
-                when (item.status) {
-                    DownloadStatus.ERRORED -> R.drawable.ic_notif_error
-                    DownloadStatus.DELETED -> R.drawable.ic_ms_delete
-                    else -> R.drawable.ic_ms_image
-                }
-            )
-            thumbPlaceholderIcon.imageTintList = variantTint
-        }
-
-        // Duration badge
-        if (model.durationText != null || item.isAudio) {
-            durationBadge.visibility = View.VISIBLE
-            durationIcon.setImageResource(if (item.isAudio) R.drawable.ic_widget_music else R.drawable.ic_widget_play_dark)
-            if (model.durationText != null) {
-                durationText.visibility = View.VISIBLE
-                durationText.text = model.durationText
-            } else {
-                durationText.visibility = View.GONE
-            }
-        } else {
-            durationBadge.visibility = View.GONE
-        }
-
-        // Multi-item / incomplete count badge
-        val missingItems = if (item.status == DownloadStatus.FINISHED && !item.errorMessage.isNullOrBlank()) {
-            (item.totalItems - item.downloadedItems).coerceAtLeast(0)
-        } else 0
-        val incomplete = missingItems > 0 || model.deletedCount > 0
-        if (item.status != DownloadStatus.DELETED && (item.downloadedItems > 1 || incomplete)) {
-            countBadge.visibility = View.VISIBLE
-            val tint = if (incomplete) 0xFFFFB74D.toInt() else AndroidColor.WHITE
-            countIcon.setImageResource(if (incomplete) R.drawable.ic_notif_error else R.drawable.ic_nav_photo_library)
-            countIcon.imageTintList = ColorStateList.valueOf(tint)
-            countText.setTextColor(tint)
-            val left = (item.downloadedItems - model.deletedCount).coerceAtLeast(0)
-            countText.text = if (incomplete) "$left/${maxOf(item.totalItems, item.downloadedItems)}" else "${item.downloadedItems}"
-        } else {
-            countBadge.visibility = View.GONE
-        }
-
-        // Favorite & selection badges
-        if (item.isFavorite && !model.selected) {
-            favBadge.visibility = View.VISIBLE
-            (favBadge.background as GradientDrawable).setColor(colors.thumbBg)
-            favIcon.imageTintList = ColorStateList.valueOf(colors.primary)
-        } else {
-            favBadge.visibility = View.GONE
-        }
-        if (model.selected) {
-            selectedBadge.visibility = View.VISIBLE
-            (selectedBadge.background as GradientDrawable).setColor(colors.primary)
-            selectedIcon.imageTintList = ColorStateList.valueOf(colors.onPrimary)
-        } else {
-            selectedBadge.visibility = View.GONE
-        }
-
-        // Text fields (pre-formatted in LibraryRowModel)
-        titleView.text = model.displayTitle
-        subtitleView.text = model.subtitle
-        dateText.text = model.dateText
-        sizeText.text = model.sizeText
-
-        if (missingItems > 0) {
-            warnRow.visibility = View.VISIBLE
-            warnText.text = item.errorMessage.orEmpty()
-        } else if (model.deletedCount > 0) {
-            warnRow.visibility = View.VISIBLE
-            warnText.text = context.resources.getQuantityString(
-                R.plurals.x_of_y_deleted_from_phone,
-                model.deletedCount,
-                model.deletedCount,
-                item.downloadedItems,
-            )
-        } else {
-            warnRow.visibility = View.GONE
-        }
-
-        // Trailing buttons
-        batchButton.visibility = if (!model.selectionMode && item.downloadedItems > 1 && item.status != DownloadStatus.DELETED) {
-            View.VISIBLE
-        } else View.GONE
-        menuButton.visibility = if (!model.selectionMode) View.VISIBLE else View.GONE
-
+        // Bind click listeners ONCE (zero lambda allocations during scroll)
         cardRow.setOnClickListener {
             val m = currentModel ?: return@setOnClickListener
             if (m.selectionMode) {
@@ -901,6 +704,151 @@ private class CardViewHolder(
             btn.getLocationInWindow(loc)
             callbacks.onOpenMenu(m.item, IntOffset(loc[0], loc[1] + btn.height))
         }
+    }
+
+    private fun applyThemeColors(colors: LibraryCardColors) {
+        lastAppliedColors = colors
+        thumbBgDrawable.setColor(colors.thumbBg)
+        titleView.setTextColor(colors.onSurface)
+        subtitleView.setTextColor(colors.onSurfaceVariant)
+        dateText.setTextColor(colors.onSurfaceVariant)
+        sizeText.setTextColor(colors.onSurfaceVariant)
+        warnText.setTextColor(colors.error)
+        dateDrawable = sizedDrawable(R.drawable.ic_ms_calendar_month, 13f, colors.onSurfaceVariant)
+        sizeDrawable = sizedDrawable(R.drawable.ic_ms_folder, 13f, colors.onSurfaceVariant)
+        warnRowDrawable = sizedDrawable(R.drawable.ic_notif_error, 13f, colors.error)
+        dateText.setCompoundDrawablesRelative(dateDrawable, null, null, null)
+        sizeText.setCompoundDrawablesRelative(sizeDrawable, null, null, null)
+        warnText.setCompoundDrawablesRelative(warnRowDrawable, null, null, null)
+        val iconTint = ColorStateList.valueOf(colors.onSurface)
+        batchButton.imageTintList = iconTint
+        menuButton.imageTintList = iconTint
+        thumbPlaceholderIcon.imageTintList = ColorStateList.valueOf(colors.onSurfaceVariant)
+        (favBadge.background as GradientDrawable).setColor(colors.thumbBg)
+        favBadge.imageTintList = ColorStateList.valueOf(colors.primary)
+        (selectedBadge.background as GradientDrawable).setColor(colors.primary)
+        selectedBadge.imageTintList = ColorStateList.valueOf(colors.onPrimary)
+    }
+
+    fun bind(
+        model: LibraryRowModel,
+        colors: LibraryCardColors,
+        twoColumns: Boolean,
+        thumbPx: Int,
+    ) {
+        currentModel = model
+        val item = model.item
+        val hasThumbnail = !item.thumbnailPath.isNullOrBlank() && item.status != DownloadStatus.DELETED
+
+        if (lastAppliedColors != colors) {
+            applyThemeColors(colors)
+        }
+
+        if (lastAppliedTwoColumns != twoColumns) {
+            lastAppliedTwoColumns = twoColumns
+            val side = if (twoColumns) dp(8f) else dp(16f)
+            (cardRow.layoutParams as RecyclerView.LayoutParams).setMargins(side, dp(4f), side, dp(4f))
+        }
+
+        val bg = if (model.selected) colors.cardSelectedBg else colors.cardBg
+        if (lastAppliedCardBg != bg) {
+            lastAppliedCardBg = bg
+            cardBgDrawable.setColor(bg)
+        }
+
+        // Thumbnail (hardware-backed bitmap, clipped by ViewOutlineProvider's hardware RoundRect)
+        if (hasThumbnail) {
+            thumbImage.visibility = View.VISIBLE
+            thumbPlaceholderIcon.visibility = View.GONE
+            val key = "${item.id}|${item.thumbnailPath}|${item.mediaUri}"
+            if (lastThumbKey != key) {
+                lastThumbKey = key
+                thumbImage.load(item.thumbnailModel()) {
+                    crossfade(false)
+                    size(thumbPx, thumbPx)
+                    scale(Scale.FILL)
+                    memoryCacheKey(thumbnailCacheKey(item.id))
+                    listener(
+                        onError = { _, _ ->
+                            thumbPlaceholderIcon.setImageResource(if (item.isAudio) R.drawable.ic_widget_music else R.drawable.ic_ms_image)
+                            thumbPlaceholderIcon.visibility = View.VISIBLE
+                        },
+                    )
+                }
+            }
+        } else {
+            lastThumbKey = null
+            thumbImage.visibility = View.GONE
+            thumbPlaceholderIcon.visibility = View.VISIBLE
+            thumbPlaceholderIcon.setImageResource(
+                when (item.status) {
+                    DownloadStatus.ERRORED -> R.drawable.ic_notif_error
+                    DownloadStatus.DELETED -> R.drawable.ic_ms_delete
+                    else -> R.drawable.ic_ms_image
+                }
+            )
+        }
+
+        // Duration badge
+        if (model.durationText != null || item.isAudio) {
+            durationBadge.visibility = View.VISIBLE
+            if (lastDurationAudio != item.isAudio) {
+                lastDurationAudio = item.isAudio
+                durationBadge.setCompoundDrawablesRelative(if (item.isAudio) musicDrawable else playDrawable, null, null, null)
+            }
+            durationBadge.text = model.durationText ?: ""
+        } else {
+            durationBadge.visibility = View.GONE
+        }
+
+        // Multi-item / incomplete count badge
+        val missingItems = if (item.status == DownloadStatus.FINISHED && !item.errorMessage.isNullOrBlank()) {
+            (item.totalItems - item.downloadedItems).coerceAtLeast(0)
+        } else 0
+        val incomplete = missingItems > 0 || model.deletedCount > 0
+        if (item.status != DownloadStatus.DELETED && (item.downloadedItems > 1 || incomplete)) {
+            countBadge.visibility = View.VISIBLE
+            if (lastCountIncomplete != incomplete) {
+                lastCountIncomplete = incomplete
+                countBadge.setCompoundDrawablesRelative(if (incomplete) warnSmallDrawable else layersDrawable, null, null, null)
+                countBadge.setTextColor(if (incomplete) 0xFFFFB74D.toInt() else AndroidColor.WHITE)
+            }
+            val left = (item.downloadedItems - model.deletedCount).coerceAtLeast(0)
+            countBadge.text = if (incomplete) "$left/${maxOf(item.totalItems, item.downloadedItems)}" else "${item.downloadedItems}"
+        } else {
+            countBadge.visibility = View.GONE
+        }
+
+        // Favorite & selection badges
+        favBadge.visibility = if (item.isFavorite && !model.selected) View.VISIBLE else View.GONE
+        selectedBadge.visibility = if (model.selected) View.VISIBLE else View.GONE
+
+        // Text fields (pre-formatted in LibraryRowModel)
+        titleView.text = model.displayTitle
+        subtitleView.text = model.subtitle
+        dateText.text = model.dateText
+        sizeText.text = model.sizeText
+
+        if (missingItems > 0) {
+            warnText.visibility = View.VISIBLE
+            warnText.text = item.errorMessage.orEmpty()
+        } else if (model.deletedCount > 0) {
+            warnText.visibility = View.VISIBLE
+            warnText.text = context.resources.getQuantityString(
+                R.plurals.x_of_y_deleted_from_phone,
+                model.deletedCount,
+                model.deletedCount,
+                item.downloadedItems,
+            )
+        } else {
+            warnText.visibility = View.GONE
+        }
+
+        // Trailing buttons
+        batchButton.visibility = if (!model.selectionMode && item.downloadedItems > 1 && item.status != DownloadStatus.DELETED) {
+            View.VISIBLE
+        } else View.GONE
+        menuButton.visibility = if (!model.selectionMode) View.VISIBLE else View.GONE
     }
 }
 
@@ -950,9 +898,7 @@ private class LibrarySwipeCallback(
         if (dX != 0f) {
             val colors = adapter.getColors()
             bgDrawable.setColor(colors.errorContainer)
-            val padX = v.paddingLeft
-            val padY = v.paddingTop
-            bgDrawable.setBounds(v.left + padX, v.top + padY, v.right - padX, v.bottom - padY)
+            bgDrawable.setBounds(v.left, v.top, v.right, v.bottom)
             bgDrawable.draw(c)
 
             deleteIcon?.let { icon ->
@@ -960,7 +906,7 @@ private class LibrarySwipeCallback(
                 val size = (24f * density).toInt()
                 val margin = (24f * density).toInt()
                 val top = v.top + (v.height - size) / 2
-                val left = if (dX > 0f) v.left + padX + margin else v.right - padX - margin - size
+                val left = if (dX > 0f) v.left + margin else v.right - margin - size
                 icon.setBounds(left, top, left + size, top + size)
                 icon.draw(c)
             }

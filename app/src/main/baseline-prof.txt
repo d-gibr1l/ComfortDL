@@ -9,3 +9,5 @@ HSPLcom/comfort/app/**->**(**)**
 Lcom/comfort/app/**;
 HSPLcoil/**->**(**)**
 Lcoil/**;
+HSPLandroidx/recyclerview/**->**(**)**
+Landroidx/recyclerview/**;

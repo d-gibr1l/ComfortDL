@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
@@ -220,17 +221,27 @@ internal fun FloatingNavBar(
                             },
                         )
                     }
-                    // The one highlight pill, under the tabs, no layer: the bar's own continuous
-                    // capsule (its ends flowing into its sides), not a plain rounded rectangle.
-                    .drawBehind {
-                        val l = leftState?.value ?: return@drawBehind
-                        val r = rightState?.value ?: return@drawBehind
-                        val t = bounds[selectedTab] ?: return@drawBehind
-                        if (r <= l) return@drawBehind
-                        val outline = com.comfort.app.theme.ContinuousCapsuleShape.createOutline(
-                            androidx.compose.ui.geometry.Size(r - l, t.height), layoutDirection, this,
-                        )
-                        translate(left = l, top = t.top) { drawOutline(outline, indicatorColor) }
+                    // The one highlight pill, under the tabs, no layer: cached outline so we don't
+                    // rebuild the 130-vertex ContinuousCapsuleShape Path on every redraw.
+                    .drawWithCache {
+                        var cachedW = -1f
+                        var cachedH = -1f
+                        var cachedOutline: androidx.compose.ui.graphics.Outline? = null
+                        onDrawBehind {
+                            val l = leftState?.value ?: return@onDrawBehind
+                            val r = rightState?.value ?: return@onDrawBehind
+                            val t = bounds[selectedTab] ?: return@onDrawBehind
+                            val w = r - l
+                            if (w <= 0f) return@onDrawBehind
+                            val outline = if (cachedOutline != null && cachedW == w && cachedH == t.height) {
+                                cachedOutline!!
+                            } else {
+                                com.comfort.app.theme.ContinuousCapsuleShape.createOutline(
+                                    androidx.compose.ui.geometry.Size(w, t.height), layoutDirection, this,
+                                ).also { cachedW = w; cachedH = t.height; cachedOutline = it }
+                            }
+                            translate(left = l, top = t.top) { drawOutline(outline, indicatorColor) }
+                        }
                     },
                 horizontalArrangement = if (queueShown) QueueTabArrangement(appear.coerceIn(0f, 1f), order.indexOf(QUEUE_TAB)) else Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
