@@ -70,6 +70,19 @@ internal class LibraryRecyclerState {
         internal set
     internal var recyclerView: RecyclerView? = null
 
+    /** Reads the live pixel scroll offset of item 0 directly from the RecyclerView during Compose's
+     * layout/draw traversal (while still reading [firstVisibleItemScrollOffset] for invalidation),
+     * keeping [LibraryCompactBar] pixel-locked to the RecyclerView header with 0-frame lag. */
+    fun liveHeaderScrollOffsetPx(): Float {
+        // Subscribe Compose's layout/draw scope to scroll changes.
+        val idx = firstVisibleItemIndex
+        val fallback = firstVisibleItemScrollOffset
+        val rv = recyclerView ?: return if (idx > 0) Float.POSITIVE_INFINITY else fallback.toFloat()
+        val lm = rv.layoutManager as? GridLayoutManager ?: return if (idx > 0) Float.POSITIVE_INFINITY else fallback.toFloat()
+        val header = lm.findViewByPosition(0) ?: return Float.POSITIVE_INFINITY
+        return (-header.top).coerceAtLeast(0).toFloat()
+    }
+
     fun idAt(point: Offset): String? {
         val rv = recyclerView ?: return null
         val child = rv.findChildViewUnder(point.x, point.y) ?: return null

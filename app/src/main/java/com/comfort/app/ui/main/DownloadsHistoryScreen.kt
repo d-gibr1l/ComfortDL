@@ -377,12 +377,11 @@ fun DownloadsHistoryScreen(
     // comment on the shared history), so it's never a frame behind the list's own scroll position.
     fun currentHeaderScrollOffsetPx(): Float {
         if (!nearTopTransformActive) return Float.POSITIVE_INFINITY
-        val (index, offset) = if (gridView) {
-            gridState.firstVisibleItemIndex to gridState.firstVisibleItemScrollOffset
+        return if (gridView) {
+            if (gridState.firstVisibleItemIndex > 0) Float.POSITIVE_INFINITY else gridState.firstVisibleItemScrollOffset.toFloat()
         } else {
-            recyclerState.firstVisibleItemIndex to recyclerState.firstVisibleItemScrollOffset
+            recyclerState.liveHeaderScrollOffsetPx()
         }
-        return if (index > 0) Float.POSITIVE_INFINITY else offset.toFloat()
     }
     // Whether LibraryCompactBar composes at all — safe to lag a frame behind (unlike its own
     // transform fraction), since mount/unmount is coarse either way. Stays composed (slid fully
