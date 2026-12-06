@@ -42,19 +42,21 @@ internal fun LazyListState.riseProgress(key: Any, density: androidx.compose.ui.u
 }
 
 /**
- * [key]'s card rising in: it grows from 94% to full size and rises the last 16dp. Not faded: put
- * on each thing drawn (no layer of its own), a fading card showed through itself, a dark blotch
- * on the dark theme; as a layer, it would cost a pass of its own. Follows
- * where it is ([riseProgress]) and, held back by [timed] (0 to 1 over a moment from when it started
- * coming up), never runs ahead of that — a fast fling carried a card through in a frame or two,
- * and the rise wasn't seen.
+ * [key]'s card rising in: it grows from 94% to full size and rises the last 16dp as it comes up
+ * from behind the bottom bar. Pure draw-phase ([graphicsLayer] only — zero per-row coroutines,
+ * snapshotFlows, or Animatable clocks). Not faded: put on each thing drawn (no layer of its own),
+ * a fading card showed through itself, a dark blotch on the dark theme; as a layer, it would cost
+ * a pass of its own.
  */
-internal fun Modifier.riseIn(state: LazyListState, key: Any, timed: () -> Float): Modifier = graphicsLayer {
-    val p = minOf(state.riseProgress(key, this) ?: return@graphicsLayer, timed())
-    if (p >= 1f) return@graphicsLayer
-    val eased = 1f - (1f - p) * (1f - p)
-    scaleX = 0.94f + 0.06f * eased
-    scaleY = scaleX
-    translationY = (1f - eased) * 16.dp.toPx()
-    transformOrigin = TransformOrigin(0.5f, 1f)
+internal fun Modifier.riseIn(state: LazyListState, key: Any, enabled: Boolean = true): Modifier {
+    if (!enabled) return this
+    return graphicsLayer {
+        val p = state.riseProgress(key, this) ?: return@graphicsLayer
+        if (p >= 1f) return@graphicsLayer
+        val eased = 1f - (1f - p) * (1f - p)
+        scaleX = 0.94f + 0.06f * eased
+        scaleY = scaleX
+        translationY = (1f - eased) * 16.dp.toPx()
+        transformOrigin = TransformOrigin(0.5f, 1f)
+    }
 }

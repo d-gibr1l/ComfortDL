@@ -765,27 +765,15 @@ fun DownloadsHistoryScreen(
                 items(rows, key = { it.first().id }, contentType = { "row" }) { row ->
                     val rowKey = row.first().id
                     // The thumbnail's parallax (LibraryScrollMotion.kt), read as it's drawn.
-                    val parallax = remember(rowKey) { { listState.viewportPosition(rowKey) } }
-                    // The rise's own clock: from the moment the row starts coming up, ~0.3 s to full,
-                    // so it's seen however fast the list is flung. A row that's already up when it's
-                    // first composed (the list opened, or scrolled back down to it) starts there.
-                    val rise = remember(rowKey) { androidx.compose.animation.core.Animatable(0f) }
-                    val riseDensity = androidx.compose.ui.platform.LocalDensity.current
-                    LaunchedEffect(rowKey) {
-                        val first = listState.riseProgress(rowKey, riseDensity)
-                        if (first != null && first >= 1f) {
-                            rise.snapTo(1f)
-                            return@LaunchedEffect
-                        }
-                        androidx.compose.runtime.snapshotFlow { (listState.riseProgress(rowKey, riseDensity) ?: 0f) > 0f }.first { it }
-                        rise.animateTo(1f, tween(320, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    val parallax = remember(rowKey, reducedMotion) {
+                        if (reducedMotion) null else ({ listState.viewportPosition(rowKey) })
                     }
                     androidx.compose.runtime.CompositionLocalProvider(LocalThumbnailParallax provides parallax) {
                     Row(
                         Modifier
                             .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                            // Rises in from the bottom edge (LibraryScrollMotion.kt).
-                            .riseIn(listState, rowKey) { rise.value }
+                            // Rises in from the bottom edge (LibraryScrollMotion.kt), pure draw-phase.
+                            .riseIn(listState, rowKey, enabled = !reducedMotion)
                             .fillMaxWidth()
                             .padding(horizontal = if (twoColumns) 8.dp else 0.dp),
                     ) {
