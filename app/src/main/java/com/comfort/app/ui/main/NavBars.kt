@@ -352,19 +352,14 @@ private class QueueTabArrangement(private val appear: Float, private val queueAt
         if (sizes.isEmpty()) return
         val n = sizes.size
         val sum = sizes.sum()
-        val queueWidth = sizes.getOrElse(queueAt) { 0 }
-        // The three-tab bar: narrower by the extra width so far, without the Queue's tab, its gaps even.
-        val threeTabGap = ((totalSize - 24.dp.toPx() * appear) - (sum - queueWidth)) / 4f
-        // The gaps between tabs, each weighed: the two beside the Queue's tab half a gap each at
-        // first, a whole one each once it's grown.
+        // At appear=0 (Queue tab width 0): the two gaps beside it are 0.5 each (summing to 1),
+        // matching 3-tab SpaceEvenly (4 equal gaps). At appear=1: all 5 gaps are equal (4-tab
+        // SpaceEvenly), symmetric across every tab so expanding Queue's label never shifts the ends.
         val besideQueue = 0.5f + 0.5f * appear
         val weights = FloatArray(n - 1) { i -> if (i == queueAt - 1 || i == queueAt) besideQueue else 1f }
-        val weightSum = weights.sum().coerceAtLeast(0.0001f)
-        val minInner = 4.dp.toPx()
-        val free = (totalSize - sum).toFloat()
-        val end = threeTabGap.coerceAtMost((free - minInner * weightSum) / 2f).coerceAtLeast(0f)
-        val unit = (free - end * 2f) / weightSum
-        var x = end
+        val totalWeight = 2f + weights.sum()
+        val unit = ((totalSize - sum).toFloat() / totalWeight).coerceAtLeast(0f)
+        var x = unit
         val positions = IntArray(n)
         sizes.forEachIndexed { i, w ->
             positions[i] = kotlin.math.round(x).toInt()

@@ -88,6 +88,9 @@ fun QueueScreen(
     navBarShown: Boolean = false,
     // The Queue as a tab of the navigation bar: no back arrow (the bar's other tabs leave it).
     asTab: Boolean = false,
+    // False while MainScreen keeps this composed but hidden (keptTabs): no BackHandler, filter
+    // swipe, chip nudge or duplicate SnackbarHost while off-screen.
+    isVisible: Boolean = true,
 ) {
     val queueItems by viewModel.queueFlow.collectAsStateWithLifecycle()
     val isGloballyPaused by viewModel.isGloballyPaused.collectAsStateWithLifecycle()
@@ -153,12 +156,12 @@ fun QueueScreen(
     // system back press/gesture while selecting should clear the selection, not leave Queue
     // entirely) — same pattern already proven in DownloadsHistoryScreen's own multi-select.
     // Reproduced live before this: back while selecting jumped straight out to Library instead.
-    BackHandler(enabled = selectionMode) { selectedIds = emptySet() }
+    BackHandler(enabled = selectionMode && isVisible) { selectedIds = emptySet() }
     // Swiping sideways moves between the filters, in their chips' order (PageSwipe.kt). Not while
     // selecting: a selection belongs to one filter.
     val filterSwipe = rememberPageSwipeState(
         current = filters.indexOf(selectedFilter),
-        allowed = !selectionMode && com.comfort.app.data.GestureSettings.swipeBetweenPages.collectAsState().value,
+        allowed = isVisible && !selectionMode && com.comfort.app.data.GestureSettings.swipeBetweenPages.collectAsState().value,
         pageCount = filters.size,
         // Quick swipes one after another each move a filter on, as swiping songs does.
         quickSwipes = true,
@@ -270,7 +273,7 @@ fun QueueScreen(
         // No floating bottom nav bar overlaying this screen (it's a full-screen overlay on top of
         // MainScreen, not one of its tabs — see MainScreen's own showQueueScreen handling), so
         // unlike Library's own snackbarHost this needs no extra bottom padding to clear one.
-        snackbarHost = { DownloadEventSnackbarHost(snackbars.host) },
+        snackbarHost = { if (isVisible) DownloadEventSnackbarHost(snackbars.host) },
         // Selecting: across the width (the split button at the end, where the Pause/Resume button
         // sits, and the Scheduled tab's Start now at the start).
         floatingActionButtonPosition = if (selectionMode) FabPosition.Center else FabPosition.End,
@@ -386,7 +389,8 @@ fun QueueScreen(
             // Only the first few times the page opens (GalleryDlPreferences.takeQueueChipsHint):
             // on every visit it was more distraction than hint.
             val hintContext = LocalContext.current
-            LaunchedEffect(reducedMotion) {
+            LaunchedEffect(reducedMotion, isVisible) {
+                if (!isVisible) return@LaunchedEffect
                 delay(500)
                 if (!reducedMotion && filterListState.canScrollForward &&
                     com.comfort.app.data.GalleryDlPreferences.takeQueueChipsHint(hintContext)) {

@@ -237,7 +237,20 @@ fun MainScreen(
     // of the back animation (reported live). Now back just removes the page on top.
     // Back from a non-Home tab returns to Home first, matching standard bottom-nav behavior,
     // instead of immediately falling through to the empty nav backstack and quitting the app.
-    // Disabled while QueueScreen is up — its own predictive-back handler takes over.
+    val queueInNav by com.comfort.app.data.GestureSettings.queueInNavBar.collectAsState()
+    val tabOrder = navTabOrder(queueInNav)
+    // If the Queue tab is turned off while on it, fall back to Home; if turned on while the
+    // Queue overlay is up, promote it into the tab slot cleanly.
+    LaunchedEffect(queueInNav) {
+        if (!queueInNav) {
+            if (selectedTab == QUEUE_TAB) selectedTab = 0
+            if (previousTab == QUEUE_TAB) previousTab = 0
+        } else if (showQueueScreen) {
+            showQueueScreen = false
+            selectedTab = QUEUE_TAB
+        }
+    }
+    // Disabled while QueueScreen overlay is up — its own predictive-back handler takes over.
     // Back from a tab: to the tab before it (previousTab), else Home.
     val tabBack = rememberBackRevealState(enabled = !showQueueScreen && selectedTab != 0) {
         goingBack = true
@@ -246,9 +259,16 @@ fun MainScreen(
     val queueBack = rememberBackRevealState(enabled = showQueueScreen) {
         showQueueScreen = false
     }
-    // Opening the Queue plays the push, the mirror of its back (see animateEnter).
-    val openQueue = { if (!showQueueScreen) queueBack.animateEnter { showQueueScreen = true } }
-    val openQueueAsTab = { if (!showQueueScreen) queueBack.animateEnter(slide = false) { showQueueScreen = true } }
+    // Opening the Queue plays the push when it's an overlay; when it's a tab in the bar, switch
+    // to that tab instead.
+    var openQueueViaTab: (() -> Unit)? = null
+    val openQueue = {
+        if (queueInNav) {
+            openQueueViaTab?.invoke() ?: run { selectedTab = QUEUE_TAB }
+        } else if (!showQueueScreen) {
+            queueBack.animateEnter { showQueueScreen = true }
+        }
+    }
 
     // A download-in-progress notification tap bumps this (MainActivity.openQueueSignal) — jump
     // straight to Queue regardless of which tab was showing. Keyed on the signal itself (not
@@ -276,6 +296,7 @@ fun MainScreen(
     var keepSettings by remember { mutableStateOf(false) }
     var keepLibrary by remember { mutableStateOf(false) }
     val shouldKeepLibrary = keepLibrary && activeDownloadsCount == 0
+    val shouldKeepQueue = queueInNav && keepLibrary && activeDownloadsCount == 0
     LaunchedEffect(Unit) {
         // Cold start displays Home instantly; then, while idle, Settings at 1s and Library at
         // 1.2s. Settings was built at 4s, so a tap on it right after launch built it on the spot
@@ -294,7 +315,7 @@ fun MainScreen(
     val tabScope = rememberCoroutineScope()
     fun enterTab(index: Int, enter: () -> Unit) {
         if (preparingTab != null) return
-        if ((index == 2 && keepSettings) || (index == 1 && shouldKeepLibrary)) { enter(); return }
+        if ((index == 2 && keepSettings) || (index == 1 && shouldKeepLibrary) || (index == QUEUE_TAB && shouldKeepQueue)) { enter(); return }
         preparingTab = index
         tabScope.launch {
             // The next frame composes and measures it (hidden); the one after starts the slide.
@@ -308,51 +329,27 @@ fun MainScreen(
     // tap's own transition is still running.
     // Settings › Look & feel › Swipe between pages.
     val swipePages by com.comfort.app.data.GestureSettings.swipeBetweenPages.collectAsState()
+    val currentPos = tabOrder.indexOf(selectedTab).coerceAtLeast(0)
     val pageSwipe = rememberPageSwipeState(
-        current = selectedTab,
+        current = currentPos,
+        pageCount = tabOrder.size,
         // Nor while a back or an open moves the pages: a swipe took them over mid-way (a jump),
         // and the back's selectedTab = 0 then landed under it.
         allowed = swipePages && !showQueueScreen && outgoingTab == null && preparingTab == null && !tabBack.busy && !queueBack.busy,
-        onSettled = { selectedTab = it },
+        onSettled = { selectedTab = tabOrder[it] },
     )
+    val swipeNeighborTab = pageSwipe.neighbor?.let { tabOrder.getOrNull(it) }
+    val swipeLandingTab = pageSwipe.landing?.let { tabOrder.getOrNull(it) }
     // Home as the nav bar's open tab from the moment it's tapped: selectedTab only becomes 0 once
     // the page before it has faded out (~150 ms), and the bar waited for it, showing only the
     // tap's ripple. The other tabs open in two frames (enterTab) — moved at the tap, the highlight
     // ran through those frames' page building and jumped.
     var navTab by remember { mutableStateOf<Int?>(null) }
     LaunchedEffect(selectedTab) { navTab = null }
-    val queueInNav by com.comfort.app.data.GestureSettings.queueInNavBar.collectAsState()
-    // The Queue's tab: the highlight goes there at the tap (navTab) and stays while it's open; one
-    // leaving it for the tab under it was already where it went.
-    LaunchedEffect(showQueueScreen) {
-        if (showQueueScreen && navTab == QUEUE_TAB) navTab = null
-        if (!showQueueScreen && navTab == selectedTab) navTab = null
-    }
     val onTabSelect: (Int) -> Unit = onTabSelect@{ index ->
-        // The Queue's own tab opens it over the tab that's open (and does nothing when it's open).
-        if (index == QUEUE_TAB) {
-            if (pageSwipe.neighbor == null && !showQueueScreen) {
-                navTab = QUEUE_TAB
-                openQueueAsTab()
-            }
-            return@onTabSelect
-        }
-        // Leaving the Queue's tab: the highlight moves at the tap, as between the other tabs.
-        if (queueInNav && showQueueScreen && pageSwipe.neighbor == null) navTab = index
-        // The Queue is a page over the tab it was opened on: a tab tapped there leaves it. The tab
-        // under it closes it the way Back does; another tab closes it and opens as usual. Tapping
-        // Settings used to leave the Queue on screen over the Settings tab until its back arrow.
+        // When Queue is an overlay (queueInNav off): a tab tapped closes it.
         if (showQueueScreen && pageSwipe.neighbor == null) {
             if (index == selectedTab) {
-                queueBack.animateBack(slide = false)
-                return@onTabSelect
-            }
-            // The Queue's own tab: one crossfade from the Queue to the tab, that tab put in place
-            // under it first. Removed at once, the Queue showed the page that was under it for a
-            // moment before the tab faded in over that.
-            if (queueInNav) {
-                if (index == 0) previousTab = 0
-                selectedTab = index
                 queueBack.animateBack(slide = false)
                 return@onTabSelect
             }
@@ -396,6 +393,7 @@ fun MainScreen(
             }
         }
     }
+    openQueueViaTab = { onTabSelect(QUEUE_TAB) }
 
     // The launcher icon's shortcuts (MainActivity.SHORTCUT_*): straight to their page. Paste &
     // download and Search hand over to Home and Library, which act on their signal.
@@ -441,7 +439,7 @@ fun MainScreen(
     // stays while the Queue fades in or out (its alpha below follows the Queue), or it went at the
     // first frame of the Queue's crossfade and came back only after its last.
     val showMiniPlayer = music.song != null && !showNowPlaying &&
-        (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && (!showQueueScreen || (queueInNav && queueBack.busy))))
+        (playedThisRun || ((selectedTab == 1 || outgoingTab == 1) && !showQueueScreen))
     // Shown or hidden by a change of page (the Library-only case above): it fades with the
     // Library page itself, and only the Library keeps room for it. Sliding it down over the navigation pill while the
     // space under every page shrank frame by frame, during the page change itself, stuttered.
@@ -556,7 +554,7 @@ fun MainScreen(
     ) {
     if (useNavRail) {
         SideNavRail(
-            selectedTab = navTab ?: if (queueInNav && showQueueScreen) QUEUE_TAB else selectedTab,
+            selectedTab = navTab ?: swipeLandingTab ?: selectedTab,
             showQueueTab = queueInNav,
             activeDownloadsCount = activeDownloadsCount,
             hasEngineUpdate = anyUpdateAvailable,
@@ -575,7 +573,7 @@ fun MainScreen(
             modifier = Modifier.fillMaxSize().then(
                 when {
                     // A swipe to or from Home: beside the other page, following the finger.
-                    pageSwipe.involves(0) -> Modifier.pageSwipeLayer(pageSwipe, 0, selectedTab)
+                    pageSwipe.involves(0) -> Modifier.pageSwipeLayer(pageSwipe, 0, currentPos)
                     // Between two tabs Home stays hidden; the outgoing tab is the page behind instead.
                     outgoingTab != null || backTab != null -> Modifier.graphicsLayer { alpha = 0f }
                     else -> Modifier.predictiveBackBehind(tabBack, active = selectedTab != 0)
@@ -609,19 +607,27 @@ fun MainScreen(
         val shownTabs = listOfNotNull(outgoingTab, backTab, selectedTab.takeIf { it != 0 }).distinct()
         // The page a swipe is bringing in is built as the swipe starts, if it wasn't already.
         val keptTabs = (
-            shownTabs + listOfNotNull(2.takeIf { keepSettings }, 1.takeIf { shouldKeepLibrary }, preparingTab, pageSwipe.neighbor?.takeIf { it != 0 })
+            shownTabs + listOfNotNull(
+                2.takeIf { keepSettings },
+                1.takeIf { shouldKeepLibrary },
+                QUEUE_TAB.takeIf { shouldKeepQueue },
+                preparingTab,
+                swipeNeighborTab?.takeIf { it != 0 },
+            )
         ).distinct()
         val pageColor = MaterialTheme.colorScheme.background
         for (tab in keptTabs) key(tab) {
+            val pos = tabOrder.indexOf(tab)
+            val inSwipe = pos >= 0 && pageSwipe.involves(pos)
             Box(
                 // Opaque so a centered, width-capped page (Home/Settings on a wide window) doesn't
                 // show whatever's underneath in the gutters either side of it.
-                modifier = if (pageSwipe.involves(tab)) {
+                modifier = if (inSwipe) {
                     // Moved by a swipe: its background moves with it (inside the layer), or it
                     // would stay put and cover the page coming in beside it.
                     // Side by side with the other page, never over it: only the activity's Surface
                     // is under it, the same colour, unless a tab switch is still underneath.
-                    Modifier.fillMaxSize().pageSwipeLayer(pageSwipe, tab, selectedTab).pageBackground(pageColor) { outgoingTab != null }
+                    Modifier.fillMaxSize().pageSwipeLayer(pageSwipe, pos, currentPos).pageBackground(pageColor) { outgoingTab != null }
                 } else if (tab == outgoingTab || tab == backTab) {
                     Modifier.fillMaxSize()
                         .zIndex(-0.5f)
@@ -670,10 +676,19 @@ fun MainScreen(
                         viewModel = viewModel,
                         // Its header's queue button only without the Queue's own tab.
                         onOpenQueue = if (queueInNav) null else openQueue,
-                        isQueueOpen = showQueueScreen,
+                        isQueueOpen = showQueueScreen || selectedTab == QUEUE_TAB,
                         openSearchSignal = librarySearchSignal,
                         isVisible = tab == selectedTab || tab == outgoingTab,
                     )
+                    QUEUE_TAB -> ConstrainedWidth {
+                        QueueScreen(
+                            viewModel = viewModel,
+                            onBack = { tabBack.animateBack() },
+                            navBarShown = !useNavRail,
+                            asTab = true,
+                            isVisible = tab == selectedTab,
+                        )
+                    }
                     2 -> CompositionLocalProvider(LocalMiniPlayerInset provides if (miniPlayerByPage) 0.dp else LocalMiniPlayerInset.current) { ConstrainedWidth {
                     val onNavigateSettings = remember { { route: SettingsRoute, key: String? -> settingsRoute = route; settingsHighlightKey = key } }
                     MoreScreen(
@@ -697,40 +712,38 @@ fun MainScreen(
         // With the Queue in the bar, the bar stays over the Queue too: drawn after it, below, and
         // always there (not only while the Queue is open), or moving between the two places made
         // it a new bar each time, its highlight snapping to the tab instead of sliding.
-        val navOverQueue = queueInNav && !useNavRail
-        val navFloor: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(navBarClearance())
-                .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
-                // Darkened with the page behind a back swipe (BackBackdrop), or it was a light band
-                // across the bottom of the darkened page.
-                .drawWithContent {
-                    drawContent()
-                    val dim = BackBackdrop.dim
-                    if (dim > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dim))))
-                }
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+        if (!useNavRail) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height(navBarClearance())
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
+                    // Darkened with the page behind a back swipe (BackBackdrop), or it was a light band
+                    // across the bottom of the darkened page.
+                    .drawWithContent {
+                        drawContent()
+                        val dim = BackBackdrop.dim
+                        if (dim > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dim))))
                     }
-                }
-        ) }
-        val navBar: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { FloatingNavBar(
-            // A tap's tab at once (navTab), and a swipe's as it's let go (pageSwipe.landing).
-            selectedTab = navTab ?: (if (queueInNav && showQueueScreen) QUEUE_TAB else null) ?: pageSwipe.landing ?: selectedTab,
-            showQueueTab = queueInNav,
-            activeDownloadsCount = activeDownloadsCount,
-            hasEngineUpdate = anyUpdateAvailable,
-            onSelect = onTabSelect,
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) }
-        if (!useNavRail && !navOverQueue) { navFloor(); navBar() }
-        // Just above the navigation pill (or the bottom edge, beside a rail), on every page. Drawn
-        // after the bar and the soft floor behind it, wherever they are (with the Queue's tab, after
-        // the Queue): under the floor, which takes every touch in its strip, it couldn't be tapped.
-        val miniPlayerSlot: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = { androidx.compose.animation.AnimatedVisibility(
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                        }
+                    }
+            )
+            FloatingNavBar(
+                // A tap's tab at once (navTab), and a swipe's as it's let go (swipeLandingTab).
+                selectedTab = navTab ?: swipeLandingTab ?: selectedTab,
+                showQueueTab = queueInNav,
+                activeDownloadsCount = activeDownloadsCount,
+                hasEngineUpdate = anyUpdateAvailable,
+                onSelect = onTabSelect,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
+        // Just above the navigation pill (or the bottom edge, beside a rail), on every page.
+        androidx.compose.animation.AnimatedVisibility(
             // Also under Now Playing while it's dragged down towards it, there as the player fades.
             visible = showMiniPlayer || (showNowPlaying && playerDragged && miniPlayerNext),
             // Shown by the page: it fades in with the page itself (the alpha below), nothing of its own.
@@ -758,15 +771,11 @@ fun MainScreen(
                         selectedTab == 1 -> tabBack.frontAlpha.value
                         outgoingTab == 1 -> 1f - tabBack.frontAlpha.value
                         else -> 0f
-                    } * if (showQueueScreen && queueInNav) {
-                        // Out as the Queue comes over the Library, in as it goes (a fade or a slide).
-                        1f - queueBack.frontAlpha.value * (1f - queueBack.frontX.value.coerceIn(0f, 1f))
-                    } else 1f
+                    }
                 },
         ) {
             com.comfort.app.ui.music.MiniPlayer(onOpen = { showNowPlaying = true })
-        } }
-        if (!navOverQueue) miniPlayerSlot()
+        }
 
         // Composed after FloatingNavBar (draws on top of it) and inset by the same
         // navBarClearance() the FAB below already uses to clear the pill — otherwise this
@@ -780,7 +789,7 @@ fun MainScreen(
         // live copies showed every snackbar twice, and TalkBack read each one twice). The media
         // viewer has none: a snackbar waits until it's closed (a delete's Undo too, its time
         // counted from then), since one over the photos and videos was in the way.
-        if (!showQueueScreen && mediaViewer == null) {
+        if (!showQueueScreen && selectedTab != QUEUE_TAB && mediaViewer == null) {
             // Above a floating button showing at the bottom (Paste, scroll to top), not over it.
             val fabClearance by androidx.compose.animation.core.animateDpAsState(FabInset.current, label = "snackbarOverFab")
             DownloadEventSnackbarHost(
@@ -828,13 +837,12 @@ fun MainScreen(
                     viewModel = viewModel,
                     // Same peel-away as the back gesture, not an instant jump back.
                     onBack = { queueBack.animateBack() },
-                    navBarShown = navOverQueue,
-                    asTab = queueInNav,
+                    navBarShown = false,
+                    asTab = false,
                 )
                 }
             }
         }
-        if (navOverQueue) { navFloor(); navBar(); miniPlayerSlot() }
 
         // A multi-item card's items (its stack button, in the Library or the Queue), over both.
         BatchViewHost(viewModel.historyFlow.collectAsStateWithLifecycle().value)
