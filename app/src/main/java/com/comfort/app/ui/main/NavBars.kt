@@ -180,7 +180,9 @@ internal fun FloatingNavBar(
                 Modifier
                     .matchParentSize()
                     .padding(horizontal = 28.dp)
-                    .shadow(12.dp, com.comfort.app.theme.ContinuousCapsuleShape, clip = false)
+                    // CircleShape for the 12dp blur shadow (visually identical to ContinuousCapsuleShape
+                    // at 12dp blur, without Skia allocating a StencilAttachment for a generic Path shadow).
+                    .shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false)
                     .background(MaterialTheme.colorScheme.primary, com.comfort.app.theme.ContinuousCapsuleShape)
             )
             Row(
