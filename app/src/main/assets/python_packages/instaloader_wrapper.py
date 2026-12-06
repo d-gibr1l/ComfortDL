@@ -386,10 +386,10 @@ def _media_items(post):
     return [(1, post.is_video, post.video_url if post.is_video else post.url, post.url)]
 
 
-def _clean(text, limit):
+def _clean(text, limit=None):
     text = _BAD_FILENAME_CHARS.sub(" ", text or "")
     text = re.sub(r"\s+", " ", text).strip().rstrip(".")
-    if len(text) > limit:
+    if limit is not None and len(text) > limit:
         text = text[:limit].rstrip()
     return text
 
@@ -487,12 +487,12 @@ def _download_post(loader, post, from_cache, items, url, download_dir, cookies_p
         user set their own, else "poster - caption [id]". Kept unique within the post."""
         name = None
         if filename_format:
-            caption = _caption_line(post)
+            caption = _clean(post.caption)
             name = custom_names.render(filename_format, {
                 "category": "instagram", "subcategory": "post",
                 "poster_name": post.owner_username or "", "username": post.owner_username or "",
                 "author": post.owner_username or "",
-                "title": _clean(caption, 150), "content": _clean(caption, 150),
+                "title": caption, "content": caption,
                 "description": post.caption or "",
                 "id": shortcode, "shortcode": shortcode, "post_shortcode": shortcode,
                 "filename": key, "short_id": key, "num": num, "count": len(items),

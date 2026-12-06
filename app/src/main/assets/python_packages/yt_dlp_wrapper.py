@@ -1399,13 +1399,15 @@ class _CaptionPP(PostProcessor):
 
     def run(self, info):
         poster = str(info.get("uploader") or info.get("channel") or info.get("creator") or "").strip()
-        caption = _caption(info)
+        raw_caption = _caption(info)
+        caption = raw_caption
         if self._trim and len(caption.encode("utf-8")) > 150:
             caption = caption.encode("utf-8")[:150].decode("utf-8", "ignore").rstrip() + "…"
         info["comfort_name"] = " - ".join(p for p in (poster, caption) if p) or "Unknown"
         info["comfort_id"] = short_id(info.get("id"))
         if self._custom_format:
-            info["comfort_custom_name"] = custom_names.render(self._custom_format, self._fields(info, poster, caption)) \
+            # Custom formats control their own length (the capped default carries "[:150]" itself).
+            info["comfort_custom_name"] = custom_names.render(self._custom_format, self._fields(info, poster, raw_caption)) \
                 or f"{info['comfort_name']} [{info['comfort_id']}]"
         return [], info
 

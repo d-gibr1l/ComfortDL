@@ -144,8 +144,9 @@ internal object CommandPreview {
             a.filenameFormat.contains("%(") -> o += "-o ${quote(a.filenameFormat)}"
             a.filenameFormat.isNotEmpty() -> notes += Note(R.string.command_note_filename, listOf(a.filenameFormat))
         }
-        // _CaptionPP caps the caption at 150 bytes; the default format shows it as "[:150]".
-        if (a.trimFilenames && !a.filenameFormat.contains("%(") && !a.filenameFormat.contains("[:150]")) {
+        // _CaptionPP caps the fallback default caption at 150 bytes when no format is set;
+        // the default format with Trim filenames on already shows "[:150]".
+        if (a.trimFilenames && a.filenameFormat.isEmpty()) {
             notes += Note(R.string.command_note_trim)
         }
         if (a.overrideTitle.isNotEmpty()) notes += Note(R.string.command_note_title, listOf(a.overrideTitle))

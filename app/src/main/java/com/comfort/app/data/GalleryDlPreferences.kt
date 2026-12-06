@@ -231,7 +231,11 @@ object GalleryDlPreferences {
     // short_id: the file's id as a 6-character code when it's long (see gallery_dl_wrapper.py).
     // [{category}]: the site it came from, last ("<poster> - <caption> [<id>] [instagram].jpg").
     // yt-dlp and Instaloader fill this same format in too (custom_names.py).
-    const val DEFAULT_FILENAME_FORMAT = "{poster_name|category}{title|content[:150]!W:? - //} [{short_id|filename}] [{category}].{extension}"
+    const val DEFAULT_FILENAME_FORMAT = "{poster_name|category}{title|content!W:? - //} [{short_id|filename}] [{category}].{extension}"
+    // The same default with the caption cut at 150 characters, used while Trim filenames is on
+    // (EngineCommands). Names are still kept within 240 bytes either way (custom_names).
+    const val DEFAULT_FILENAME_FORMAT_CAPPED = "{poster_name|category}{title|content[:150]!W:? - //} [{short_id|filename}] [{category}].{extension}"
+    private const val LEGACY_DEFAULT_FILENAME_FORMAT_7 = DEFAULT_FILENAME_FORMAT_CAPPED
     private const val LEGACY_DEFAULT_FILENAME_FORMAT_6 = "{poster_name|category}{title|content[:150]!W:? - //} [{short_id|filename}].{extension}"
     private const val LEGACY_DEFAULT_FILENAME_FORMAT_5 = "{poster_name|category}{title|content[:150]!W:? - //} [{filename}].{extension}"
     private const val DEFAULT_FILENAME_TEMPLATES = """%(title)s.%(ext)s
@@ -249,7 +253,8 @@ object GalleryDlPreferences {
         val stored = prefs(context).getString(KEY_FILENAME_FORMAT, null)?.takeIf { it.isNotBlank() }
         if (stored == null || stored == LEGACY_DEFAULT_FILENAME_FORMAT || stored == LEGACY_DEFAULT_FILENAME_FORMAT_2 ||
             stored == LEGACY_DEFAULT_FILENAME_FORMAT_3 || stored == LEGACY_DEFAULT_FILENAME_FORMAT_4 ||
-            stored == LEGACY_DEFAULT_FILENAME_FORMAT_5 || stored == LEGACY_DEFAULT_FILENAME_FORMAT_6) return DEFAULT_FILENAME_FORMAT
+            stored == LEGACY_DEFAULT_FILENAME_FORMAT_5 || stored == LEGACY_DEFAULT_FILENAME_FORMAT_6 ||
+            stored == LEGACY_DEFAULT_FILENAME_FORMAT_7) return DEFAULT_FILENAME_FORMAT
         return stored
     }
 
@@ -1564,11 +1569,12 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_RESTRICT_FILENAMES, enabled).apply()
     }
 
-    /** Whether [DEFAULT_FILENAME_FORMAT]'s title field is capped at 150 bytes (the default,
-     * keeping filenames from an overlong caption unreasonably long) or left uncapped. Only
-     * affects the *default* template — a custom saved template's own length is never touched. */
+    /** Whether the *default* template's caption is capped at 150 characters
+     * ([DEFAULT_FILENAME_FORMAT_CAPPED]) or left uncapped ([DEFAULT_FILENAME_FORMAT], the default —
+     * names are still kept within 240 bytes by custom_names.LONG_NAME_MAX_BYTES). A custom saved
+     * template's own length is never touched. */
     fun isTrimFilenames(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_TRIM_FILENAMES, true)
+        return prefs(context).getBoolean(KEY_TRIM_FILENAMES, false)
     }
 
     fun setTrimFilenames(context: Context, enabled: Boolean) {

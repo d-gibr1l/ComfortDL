@@ -40,10 +40,10 @@ internal class EngineCommands(
     private val filenameFormat = entity?.filenameTemplate?.takeIf { it.isNotBlank() }
         ?: GalleryDlPreferences.getFilenameFormat(context)
     // yt-dlp, Spotify and Instaloader fill the same format in through gallery-dl's formatter
-    // (custom_names.py), so every download is named alike, the site included. "Trim filenames" off
-    // lifts the default's 150-character caption cap, as it did for their own naming.
+    // (custom_names.py), so every download is named alike, the site included. The default is
+    // uncapped; "Trim filenames" on puts its 150-character caption cap back.
     private val customFilenameFormat by lazy {
-        if (!trimFilenames && filenameFormat == GalleryDlPreferences.DEFAULT_FILENAME_FORMAT) filenameFormat.replace("[:150]", "")
+        if (trimFilenames && filenameFormat == GalleryDlPreferences.DEFAULT_FILENAME_FORMAT) GalleryDlPreferences.DEFAULT_FILENAME_FORMAT_CAPPED
         else filenameFormat
     }
 
@@ -175,7 +175,7 @@ internal class EngineCommands(
         url = url, downloadDir = stagingDir.absolutePath, cookies = cookiesArg,
         // A comic chapter's pages (packed into one .cbz): named by their page number, as their own
         // names can all be the same (MangaFire's are all "p"), and gallery-dl skips a name it has.
-        filenameFormat = if (com.comfort.app.data.ComicSites.packs(context, url)) COMIC_FILENAME_FORMAT else filenameFormat,
+        filenameFormat = if (com.comfort.app.data.ComicSites.packs(context, url)) COMIC_FILENAME_FORMAT else customFilenameFormat,
         extraArgs = galleryDlExtraArgs, archive = galleryArchivePath, limitRate = limitRate,
         itemFilter = entity?.itemFilter.orEmpty(), excludeVideo = excludeVideo,
         retries = networkRetries, maxFilesize = maxFilesize, writeInfoFiles = writeInfoFiles, proxy = proxyUrl,

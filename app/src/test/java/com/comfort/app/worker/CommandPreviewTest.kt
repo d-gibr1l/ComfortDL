@@ -63,11 +63,12 @@ class CommandPreviewTest {
 
     @Test
     fun ytDlpTrimNote() {
-        // _CaptionPP's 150-byte cap: a note unless the format itself shows it ("[:150]").
-        val custom = base.copy(filenameFormat = "{title}.{extension}", trimFilenames = true)
-        assertTrue(Note(R.string.command_note_trim) in yt(custom).notes)
-        assertFalse(Note(R.string.command_note_trim) in yt(custom.copy(trimFilenames = false)).notes)
-        assertFalse(Note(R.string.command_note_trim) in yt(custom.copy(filenameFormat = "{title|content[:150]}.{extension}")).notes)
+        // _CaptionPP's 150-byte cap applies only to the fallback default (no format set);
+        // custom formats aren't trimmed, and the capped default already shows "[:150]".
+        assertTrue(Note(R.string.command_note_trim) in yt(base.copy(trimFilenames = true)).notes)
+        assertFalse(Note(R.string.command_note_trim) in yt(base.copy(trimFilenames = false)).notes)
+        assertFalse(Note(R.string.command_note_trim) in yt(base.copy(filenameFormat = "{title}.{extension}", trimFilenames = true)).notes)
+        assertFalse(Note(R.string.command_note_trim) in yt(base.copy(filenameFormat = "{title|content[:150]}.{extension}", trimFilenames = true)).notes)
     }
 
     @Test
