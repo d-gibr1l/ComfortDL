@@ -194,6 +194,10 @@
     <string name="navigation_bar">नेविगेशन बार</string>
     <string name="queue_in_nav_bar">नेविगेशन बार में कतार</string>
     <string name="queue_in_nav_bar_subtitle">कतार को लाइब्रेरी और सेटिंग्स के बीच अपने अलग टैब के रूप में दिखाएँ।</string>
+    <string name="queue_swipe_title">कतार में स्वाइप करना</string>
+    <string name="queue_swipe_subtitle">चुनें कि कतार में बगल में स्वाइप करने से ऐप के पेज बदलें या कतार के टैब।</string>
+    <string name="queue_swipe_pages">पेज</string>
+    <string name="queue_swipe_tabs">कतार के टैब</string>
     <string name="pictures_folder">चित्र फ़ोल्डर</string>
     <string name="picture_downloads_land_in_the_folder">जब तक यह सेट न हो, चित्र डाउनलोड ऊपर वाले फ़ोल्डर (या डिफ़ॉल्ट) में जाते हैं।</string>
     <string name="action_back">वापस</string>

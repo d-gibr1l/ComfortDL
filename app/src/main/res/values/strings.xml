@@ -220,6 +220,10 @@
     <string name="navigation_bar">Navigation bar</string>
     <string name="queue_in_nav_bar">Queue in the navigation bar</string>
     <string name="queue_in_nav_bar_subtitle">Show the Queue as a tab of its own, between Library and Settings.</string>
+    <string name="queue_swipe_title">Swiping in the Queue</string>
+    <string name="queue_swipe_subtitle">Choose whether swiping sideways in the Queue switches app pages or Queue tabs.</string>
+    <string name="queue_swipe_pages">Pages</string>
+    <string name="queue_swipe_tabs">Queue tabs</string>
     <string name="pictures_folder">Pictures folder</string>
     <string name="picture_downloads_land_in_the_folder">picture downloads land in the folder above (or the default) unless this is set.</string>
     <string name="action_back">Back</string>

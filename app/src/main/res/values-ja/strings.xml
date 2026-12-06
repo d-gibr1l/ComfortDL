@@ -194,6 +194,10 @@
     <string name="navigation_bar">ナビゲーションバー</string>
     <string name="queue_in_nav_bar">ナビゲーションバーにキューを表示</string>
     <string name="queue_in_nav_bar_subtitle">キューをライブラリと設定の間に専用のタブとして表示します。</string>
+    <string name="queue_swipe_title">キューでのスワイプ</string>
+    <string name="queue_swipe_subtitle">キューで左右にスワイプしたときに、アプリ画面とキューのタブのどちらを切り替えるか選びます。</string>
+    <string name="queue_swipe_pages">ページ</string>
+    <string name="queue_swipe_tabs">キューのタブ</string>
     <string name="pictures_folder">画像フォルダ</string>
     <string name="picture_downloads_land_in_the_folder">これを設定しない限り、画像のダウンロードは上のフォルダ(または既定)に保存されます。</string>
     <string name="action_back">戻る</string>

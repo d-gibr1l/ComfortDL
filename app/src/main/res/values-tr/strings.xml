@@ -194,6 +194,10 @@
     <string name="navigation_bar">Gezinme çubuğu</string>
     <string name="queue_in_nav_bar">Gezinme çubuğunda kuyruk</string>
     <string name="queue_in_nav_bar_subtitle">Kuyruğu Kitaplık ile Ayarlar arasında ayrı bir sekme olarak gösterir.</string>
+    <string name="queue_swipe_title">Kuyrukta kaydırma</string>
+    <string name="queue_swipe_subtitle">Kuyrukta yana kaydırmanın uygulama sayfaları mı yoksa kuyruk sekmeleri arasında mı geçiş yapacağını seçin.</string>
+    <string name="queue_swipe_pages">Sayfalar</string>
+    <string name="queue_swipe_tabs">Kuyruk sekmeleri</string>
     <string name="pictures_folder">Resimler klasörü</string>
     <string name="picture_downloads_land_in_the_folder">bu ayarlanmadıkça resim indirmeleri yukarıdaki klasöre (veya varsayılana) kaydedilir.</string>
     <string name="action_back">Geri</string>

@@ -194,6 +194,10 @@
     <string name="navigation_bar">Thanh điều hướng</string>
     <string name="queue_in_nav_bar">Hàng đợi trên thanh điều hướng</string>
     <string name="queue_in_nav_bar_subtitle">Hiển thị hàng đợi thành một thẻ riêng, giữa Thư viện và Cài đặt.</string>
+    <string name="queue_swipe_title">Vuốt trong hàng đợi</string>
+    <string name="queue_swipe_subtitle">Chọn vuốt ngang trong hàng đợi sẽ chuyển trang ứng dụng hay chuyển thẻ hàng đợi.</string>
+    <string name="queue_swipe_pages">Trang</string>
+    <string name="queue_swipe_tabs">Thẻ hàng đợi</string>
     <string name="pictures_folder">Thư mục ảnh</string>
     <string name="picture_downloads_land_in_the_folder">tải xuống ảnh được lưu vào thư mục ở trên (hoặc mặc định) trừ khi cài đặt mục này.</string>
     <string name="action_back">Quay lại</string>

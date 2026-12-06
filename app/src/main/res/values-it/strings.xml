@@ -194,6 +194,10 @@
     <string name="navigation_bar">Barra di navigazione</string>
     <string name="queue_in_nav_bar">Coda nella barra di navigazione</string>
     <string name="queue_in_nav_bar_subtitle">Mostra la coda come una scheda a sé, tra Libreria e Impostazioni.</string>
+    <string name="queue_swipe_title">Scorrimento nella coda</string>
+    <string name="queue_swipe_subtitle">Scegli se scorrere di lato nella coda cambia pagina dell\'app o scheda della coda.</string>
+    <string name="queue_swipe_pages">Pagine</string>
+    <string name="queue_swipe_tabs">Schede della coda</string>
     <string name="pictures_folder">Cartella immagini</string>
     <string name="picture_downloads_land_in_the_folder">i download di immagini vanno nella cartella sopra (o quella predefinita) a meno che non sia impostata questa.</string>
     <string name="action_back">Indietro</string>

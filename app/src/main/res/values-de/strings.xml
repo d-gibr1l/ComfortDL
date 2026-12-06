@@ -207,6 +207,10 @@
     <string name="navigation_bar">Navigationsleiste</string>
     <string name="queue_in_nav_bar">Warteschlange in der Navigationsleiste</string>
     <string name="queue_in_nav_bar_subtitle">Zeigt die Warteschlange als eigenen Tab zwischen Mediathek und Einstellungen.</string>
+    <string name="queue_swipe_title">Wischen in der Warteschlange</string>
+    <string name="queue_swipe_subtitle">Wähle, ob seitliches Wischen in der Warteschlange zwischen App-Seiten oder Warteschlangen-Tabs wechselt.</string>
+    <string name="queue_swipe_pages">Seiten</string>
+    <string name="queue_swipe_tabs">Warteschlangen-Tabs</string>
     <string name="pictures_folder">Bilder-Ordner</string>
     <string name="picture_downloads_land_in_the_folder">Bild-Downloads landen im Ordner oben (oder im Standardordner), sofern das hier nicht gesetzt ist.</string>
     <string name="action_back">Zurück</string>

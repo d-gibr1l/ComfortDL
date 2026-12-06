@@ -211,6 +211,10 @@
     <string name="navigation_bar">Barra de navegación</string>
     <string name="queue_in_nav_bar">Cola en la barra de navegación</string>
     <string name="queue_in_nav_bar_subtitle">Muestra la cola como una pestaña propia, entre Biblioteca y Ajustes.</string>
+    <string name="queue_swipe_title">Deslizar en la cola</string>
+    <string name="queue_swipe_subtitle">Elige si deslizar hacia los lados en la cola cambia de página o de pestaña de la cola.</string>
+    <string name="queue_swipe_pages">Páginas</string>
+    <string name="queue_swipe_tabs">Pestañas de la cola</string>
     <string name="pictures_folder">Carpeta de imágenes</string>
     <string name="picture_downloads_land_in_the_folder">las descargas de imágenes van a la carpeta de arriba (o la predeterminada) salvo que se defina esta.</string>
     <string name="action_back">Atrás</string>

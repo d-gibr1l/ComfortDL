@@ -11,6 +11,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -19,11 +20,14 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -58,6 +62,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -303,6 +309,8 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
 private fun NavigationBarCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val queueInNav by com.comfort.app.data.GestureSettings.queueInNavBar.collectAsState()
+    val swipePages by com.comfort.app.data.GestureSettings.swipeBetweenPages.collectAsState()
+    val queueSwipePages by com.comfort.app.data.GestureSettings.queueSwipePages.collectAsState()
     Surface(
         modifier = Modifier.fillMaxWidth().then(highlightRowModifier(stringResource(R.string.navigation_bar))),
         shape = MaterialTheme.shapes.large,
@@ -318,6 +326,66 @@ private fun NavigationBarCard() {
                 checked = queueInNav,
                 onCheckedChange = { com.comfort.app.data.GestureSettings.setQueueInNavBar(context, it) },
             )
+            ToggleReveal(queueInNav && swipePages) {
+                Spacer(Modifier.height(12.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        Icons.Outlined.SwipeRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(28.dp),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            stringResource(R.string.queue_swipe_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            stringResource(R.string.queue_swipe_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                val options = listOf(
+                    false to stringResource(R.string.queue_swipe_tabs),
+                    true to stringResource(R.string.queue_swipe_pages),
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .selectableGroup(),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    options.forEachIndexed { index, (value, label) ->
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val selected = queueSwipePages == value
+                        FilterChip(
+                            selected = selected,
+                            onClick = { com.comfort.app.data.GestureSettings.setQueueSwipePages(context, value) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .semantics { role = Role.RadioButton },
+                            interactionSource = interactionSource,
+                            shape = rememberMorphingChipShape(index, options.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
+                            label = {
+                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            },
+                        )
+                    }
+                }
+            }
         }
     }
 }

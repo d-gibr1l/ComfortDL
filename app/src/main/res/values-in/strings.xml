@@ -206,6 +206,10 @@
     <string name="navigation_bar">Bilah navigasi</string>
     <string name="queue_in_nav_bar">Antrean di bilah navigasi</string>
     <string name="queue_in_nav_bar_subtitle">Tampilkan antrean sebagai tab tersendiri, di antara Pustaka dan Setelan.</string>
+    <string name="queue_swipe_title">Geser di antrean</string>
+    <string name="queue_swipe_subtitle">Pilih apakah menggeser ke samping di antrean berpindah halaman aplikasi atau tab antrean.</string>
+    <string name="queue_swipe_pages">Halaman</string>
+    <string name="queue_swipe_tabs">Tab antrean</string>
     <string name="pictures_folder">Folder gambar</string>
     <string name="picture_downloads_land_in_the_folder">unduhan gambar masuk ke folder di atas (atau default) kecuali ini diatur.</string>
     <string name="action_back">Kembali</string>

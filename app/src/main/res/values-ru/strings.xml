@@ -218,6 +218,10 @@
     <string name="navigation_bar">Панель навигации</string>
     <string name="queue_in_nav_bar">Очередь на панели навигации</string>
     <string name="queue_in_nav_bar_subtitle">Показывать очередь отдельной вкладкой между Библиотекой и Настройками.</string>
+    <string name="queue_swipe_title">Свайп в очереди</string>
+    <string name="queue_swipe_subtitle">Выберите, что переключает свайп в очереди: страницы приложения или вкладки очереди.</string>
+    <string name="queue_swipe_pages">Страницы</string>
+    <string name="queue_swipe_tabs">Вкладки очереди</string>
     <string name="pictures_folder">Папка изображений</string>
     <string name="picture_downloads_land_in_the_folder">загрузки изображений сохраняются в папку выше (или по умолчанию), если эта не задана.</string>
     <string name="action_back">Назад</string>

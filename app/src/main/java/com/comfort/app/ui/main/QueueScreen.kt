@@ -157,11 +157,14 @@ fun QueueScreen(
     // entirely) — same pattern already proven in DownloadsHistoryScreen's own multi-select.
     // Reproduced live before this: back while selecting jumped straight out to Library instead.
     BackHandler(enabled = selectionMode && isVisible) { selectedIds = emptySet() }
+    val swipePages by com.comfort.app.data.GestureSettings.swipeBetweenPages.collectAsState()
+    val queueSwipePages by com.comfort.app.data.GestureSettings.queueSwipePages.collectAsState()
+    val swipeQueueTabs = !(asTab && queueSwipePages)
     // Swiping sideways moves between the filters, in their chips' order (PageSwipe.kt). Not while
-    // selecting: a selection belongs to one filter.
+    // selecting, or when Queue is in the nav bar and set to swipe between app pages instead.
     val filterSwipe = rememberPageSwipeState(
         current = filters.indexOf(selectedFilter),
-        allowed = isVisible && !selectionMode && com.comfort.app.data.GestureSettings.swipeBetweenPages.collectAsState().value,
+        allowed = isVisible && !selectionMode && swipePages && swipeQueueTabs,
         pageCount = filters.size,
         // Quick swipes one after another each move a filter on, as swiping songs does.
         quickSwipes = true,
@@ -587,7 +590,8 @@ fun QueueScreen(
                 listOf(selectedFilter) +
                     listOfNotNull(filters.getOrNull(currentIndex - 1), filters.getOrNull(currentIndex + 1), filterSwipe.neighbor?.let { filters[it] })
             ).distinct()
-            CompositionLocalProvider(LocalPageSwipe provides filterSwipe) {
+            val outerPageSwipe = LocalPageSwipe.current
+            CompositionLocalProvider(LocalPageSwipe provides if (swipeQueueTabs) filterSwipe else outerPageSwipe) {
             for (filter in shownFilters) key(filter) {
                 val pageIndex = filters.indexOf(filter)
                 val pageItems = remember(queueItems, filter) { itemsFor(filter) }

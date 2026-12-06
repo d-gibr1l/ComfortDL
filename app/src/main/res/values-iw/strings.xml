@@ -194,6 +194,10 @@
     <string name="navigation_bar">סרגל הניווט</string>
     <string name="queue_in_nav_bar">התור בסרגל הניווט</string>
     <string name="queue_in_nav_bar_subtitle">הצגת התור כלשונית נפרדת, בין הספרייה להגדרות.</string>
+    <string name="queue_swipe_title">החלקה בתור</string>
+    <string name="queue_swipe_subtitle">בחר אם החלקה לצדדים בתור עוברת בין דפי האפליקציה או בין לשוניות התור.</string>
+    <string name="queue_swipe_pages">דפים</string>
+    <string name="queue_swipe_tabs">לשוניות התור</string>
     <string name="pictures_folder">תיקיית תמונות</string>
     <string name="picture_downloads_land_in_the_folder">הורדות של תמונות נשמרות בתיקייה שלמעלה (או בברירת המחדל) אלא אם זו מוגדרת.</string>
     <string name="action_back">חזרה</string>

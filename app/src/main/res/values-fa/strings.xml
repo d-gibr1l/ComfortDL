@@ -194,6 +194,10 @@
     <string name="navigation_bar">نوار پیمایش</string>
     <string name="queue_in_nav_bar">صف در نوار پیمایش</string>
     <string name="queue_in_nav_bar_subtitle">صف را به‌صورت یک زبانه جداگانه، بین کتابخانه و تنظیمات نشان می‌دهد.</string>
+    <string name="queue_swipe_title">کشیدن در صف</string>
+    <string name="queue_swipe_subtitle">انتخاب کنید کشیدن به طرفین در صف بین صفحات برنامه یا زبانه‌های صف جابه‌جا شود.</string>
+    <string name="queue_swipe_pages">صفحات</string>
+    <string name="queue_swipe_tabs">زبانه‌های صف</string>
     <string name="pictures_folder">پوشه تصاویر</string>
     <string name="picture_downloads_land_in_the_folder">دانلودهای تصویر در پوشه بالا (یا پیش‌فرض) ذخیره می‌شوند، مگر اینکه این تنظیم شود.</string>
     <string name="action_back">بازگشت</string>

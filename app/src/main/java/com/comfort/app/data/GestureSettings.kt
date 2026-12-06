@@ -19,6 +19,7 @@ object GestureSettings {
     private const val KEY_SWIPE_TO_REMOVE = "swipe_to_remove"
     private const val KEY_SWIPE_BETWEEN_PAGES = "swipe_between_pages"
     private const val KEY_QUEUE_IN_NAV_BAR = "queue_in_nav_bar"
+    private const val KEY_QUEUE_SWIPE_PAGES = "queue_swipe_pages"
 
     private val _swipeToRemove = MutableStateFlow(true)
     val swipeToRemove: StateFlow<Boolean> = _swipeToRemove.asStateFlow()
@@ -26,6 +27,10 @@ object GestureSettings {
     val swipeBetweenPages: StateFlow<Boolean> = _swipeBetweenPages.asStateFlow()
     private val _queueInNavBar = MutableStateFlow(false)
     val queueInNavBar: StateFlow<Boolean> = _queueInNavBar.asStateFlow()
+    // When the Queue is in the navigation bar: false (default) = swiping sideways moves between
+    // the Queue's tabs; true = swiping moves between app pages (Home <-> Library <-> Queue <-> Settings).
+    private val _queueSwipePages = MutableStateFlow(false)
+    val queueSwipePages: StateFlow<Boolean> = _queueSwipePages.asStateFlow()
 
     @Volatile private var loaded = false
 
@@ -35,6 +40,7 @@ object GestureSettings {
         _swipeToRemove.value = p.getBoolean(KEY_SWIPE_TO_REMOVE, true)
         _swipeBetweenPages.value = p.getBoolean(KEY_SWIPE_BETWEEN_PAGES, true)
         _queueInNavBar.value = p.getBoolean(KEY_QUEUE_IN_NAV_BAR, false)
+        _queueSwipePages.value = p.getBoolean(KEY_QUEUE_SWIPE_PAGES, false)
         loaded = true
     }
 
@@ -51,5 +57,10 @@ object GestureSettings {
     fun setQueueInNavBar(context: Context, on: Boolean) {
         _queueInNavBar.value = on
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_QUEUE_IN_NAV_BAR, on).apply()
+    }
+
+    fun setQueueSwipePages(context: Context, on: Boolean) {
+        _queueSwipePages.value = on
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_QUEUE_SWIPE_PAGES, on).apply()
     }
 }

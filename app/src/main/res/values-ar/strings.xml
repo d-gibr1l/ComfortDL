@@ -194,6 +194,10 @@
     <string name="navigation_bar">شريط التنقل</string>
     <string name="queue_in_nav_bar">قائمة الانتظار في شريط التنقل</string>
     <string name="queue_in_nav_bar_subtitle">إظهار قائمة الانتظار كعلامة تبويب خاصة بها، بين المكتبة والإعدادات.</string>
+    <string name="queue_swipe_title">التمرير في قائمة الانتظار</string>
+    <string name="queue_swipe_subtitle">اختر ما إذا كان التمرير الجانبي في قائمة الانتظار يبدّل بين صفحات التطبيق أو علامات تبويب القائمة.</string>
+    <string name="queue_swipe_pages">الصفحات</string>
+    <string name="queue_swipe_tabs">تبويبات القائمة</string>
     <string name="pictures_folder">مجلد الصور</string>
     <string name="picture_downloads_land_in_the_folder">تُحفظ تنزيلات الصور في المجلد أعلاه (أو الافتراضي) ما لم يتم تعيين هذا.</string>
     <string name="action_back">رجوع</string>
