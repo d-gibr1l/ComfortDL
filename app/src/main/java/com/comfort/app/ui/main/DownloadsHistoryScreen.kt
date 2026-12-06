@@ -748,9 +748,11 @@ fun DownloadsHistoryScreen(
                 deletedCounts = deletedCounts,
                 selectedIds = selectedIds,
                 selectionMode = selectionMode,
+                activeMenuItemId = activeMenuItem?.first?.id,
                 swipeToRemove = swipeToRemove,
                 twoColumns = twoColumns,
                 reducedMotion = reducedMotion,
+                userScrollEnabled = !dragSelect.active,
                 bottomPadding = navBarClearance(),
                 state = recyclerState,
                 headerContent = fullHeaderContent,
@@ -789,7 +791,7 @@ fun DownloadsHistoryScreen(
                     }
                 },
                 onLongPress = { item ->
-                    selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                    selectedIds = dragSelect.start(item.id, selectedIds)
                 },
                 onOpen = { item -> openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
                 onOpenBatch = { item -> BatchViewRequest.download = item },
@@ -798,7 +800,14 @@ fun DownloadsHistoryScreen(
                     if (item.status == DownloadStatus.DELETED) requestDelete(setOf(item.id))
                     else requestDeleteAsSet(setOf(item.id))
                 },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().dragToSelect(
+                    dragSelect, visibleIds,
+                    itemAt = { point -> recyclerState.idAt(point) },
+                    scrollBy = { delta -> recyclerState.scrollBy(delta) },
+                    onSelectionChange = { selectedIds = it },
+                    topInset = selectionBarInset,
+                    bottomInset = navBarClearance(),
+                ),
             )
         }
 

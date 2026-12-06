@@ -5,19 +5,20 @@ import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
-import android.graphics.Outline
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.ViewOutlineProvider
-import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageButton
 import android.widget.ImageView
@@ -31,6 +32,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
@@ -54,6 +56,7 @@ import com.comfort.app.util.thumbnailCacheKey
 import com.comfort.app.util.thumbnailModel
 import java.net.URI
 import java.util.Date
+import kotlin.math.abs
 
 /**
  * Scroll-state bridge between the native [RecyclerView] and [DownloadsHistoryScreen]'s Compose
@@ -66,6 +69,18 @@ internal class LibraryRecyclerState {
     var firstVisibleItemScrollOffset by mutableIntStateOf(0)
         internal set
     internal var recyclerView: RecyclerView? = null
+
+    fun idAt(point: Offset): String? {
+        val rv = recyclerView ?: return null
+        val child = rv.findChildViewUnder(point.x, point.y) ?: return null
+        val pos = rv.getChildAdapterPosition(child)
+        val adapter = rv.adapter as? LibraryRecyclerAdapter ?: return null
+        return adapter.modelAtAdapterPosition(pos)?.item?.id
+    }
+
+    fun scrollBy(deltaY: Float) {
+        recyclerView?.scrollBy(0, deltaY.toInt())
+    }
 
     fun scrollToTop(smooth: Boolean = false) {
         val rv = recyclerView ?: return
@@ -94,6 +109,8 @@ internal data class LibraryCardColors(
     val onSurfaceVariant: Int,
     val primary: Int,
     val onPrimary: Int,
+    val secondaryContainer: Int,
+    val onSecondaryContainer: Int,
     val error: Int,
     val errorContainer: Int,
     val onErrorContainer: Int,
@@ -110,6 +127,7 @@ internal data class LibraryRowModel(
     val deletedCount: Int,
     val selected: Boolean,
     val selectionMode: Boolean,
+    val menuOpen: Boolean,
 )
 
 /**
@@ -126,9 +144,11 @@ internal fun LibraryRecyclerList(
     deletedCounts: Map<String, Int>,
     selectedIds: Set<String>,
     selectionMode: Boolean,
+    activeMenuItemId: String?,
     swipeToRemove: Boolean,
     twoColumns: Boolean,
     reducedMotion: Boolean,
+    userScrollEnabled: Boolean,
     bottomPadding: Dp,
     state: LibraryRecyclerState,
     headerContent: @Composable () -> Unit,
@@ -151,6 +171,8 @@ internal fun LibraryRecyclerList(
             onSurfaceVariant = scheme.onSurfaceVariant.toArgb(),
             primary = scheme.primary.toArgb(),
             onPrimary = scheme.onPrimary.toArgb(),
+            secondaryContainer = scheme.secondaryContainer.toArgb(),
+            onSecondaryContainer = scheme.onSecondaryContainer.toArgb(),
             error = scheme.error.toArgb(),
             errorContainer = scheme.errorContainer.toArgb(),
             onErrorContainer = scheme.onErrorContainer.toArgb(),
@@ -162,7 +184,7 @@ internal fun LibraryRecyclerList(
     val unknownSite = remember(context) { context.getString(R.string.unknown_site) }
     // Pre-format strings once per item change so onBindViewHolder does zero URI parsing,
     // regex matching, or SimpleDateFormat formatting during flings.
-    val rowModels = remember(items, shapes, deletedCounts, selectedIds, selectionMode) {
+    val rowModels = remember(items, shapes, deletedCounts, selectedIds, selectionMode, activeMenuItemId) {
         val df = historyDateFormat()
         items.map { item ->
             val domain = runCatching { URI(item.url).host?.removePrefix("www.") }.getOrNull() ?: unknownSite
@@ -177,6 +199,7 @@ internal fun LibraryRecyclerList(
                 deletedCount = deletedCounts[item.id] ?: 0,
                 selected = item.id in selectedIds,
                 selectionMode = selectionMode,
+                menuOpen = item.id == activeMenuItemId,
             )
         }
     }
@@ -200,7 +223,7 @@ internal fun LibraryRecyclerList(
                 itemAnimator = null
                 setItemViewCacheSize(10)
             }
-            val lm = GridLayoutManager(context, if (twoColumns) 2 else 1)
+            val lm = LibraryGridLayoutManager(context, if (twoColumns) 2 else 1)
             lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
                 override fun getSpanSize(position: Int): Int = if (position == 0) lm.spanCount else 1
             }
@@ -209,9 +232,21 @@ internal fun LibraryRecyclerList(
             val adapter = LibraryRecyclerAdapter(context, colors, twoColumns, reducedMotion, callbacks)
             rv.adapter = adapter
 
-            val swipeHelper = ItemTouchHelper(LibrarySwipeCallback(context, adapter, callbacks))
+            val swipeCallback = LibrarySwipeCallback(context, adapter, callbacks)
+            val swipeHelper = ItemTouchHelper(swipeCallback)
             swipeHelper.attachToRecyclerView(rv)
-            rv.tag = swipeHelper
+            rv.tag = swipeCallback
+
+            // Record touch-down X so ItemTouchHelper yields the outer 80dp strips to PageSwipe
+            // (matching SwipeToDeleteCard's pageSwipeEdges behavior).
+            rv.addOnItemTouchListener(object : RecyclerView.SimpleOnItemTouchListener() {
+                override fun onInterceptTouchEvent(rv: RecyclerView, e: MotionEvent): Boolean {
+                    if (e.actionMasked == MotionEvent.ACTION_DOWN) {
+                        swipeCallback.lastDownX = e.x
+                    }
+                    return false
+                }
+            })
 
             rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
@@ -247,11 +282,13 @@ internal fun LibraryRecyclerList(
             rv
         },
         update = { rv ->
-            val lm = rv.layoutManager as GridLayoutManager
+            val lm = rv.layoutManager as LibraryGridLayoutManager
             val targetSpan = if (twoColumns) 2 else 1
             if (lm.spanCount != targetSpan) {
                 lm.spanCount = targetSpan
             }
+            // Disable RecyclerView's own vertical scroll while DragSelect owns the finger.
+            lm.scrollEnabled = userScrollEnabled
             if (rv.paddingBottom != bottomPaddingPx) {
                 rv.setPadding(0, 0, 0, bottomPaddingPx)
             }
@@ -266,6 +303,11 @@ internal fun LibraryRecyclerList(
             state.recyclerView = rv
         },
     )
+}
+
+private class LibraryGridLayoutManager(context: Context, spanCount: Int) : GridLayoutManager(context, spanCount) {
+    var scrollEnabled = true
+    override fun canScrollVertically(): Boolean = scrollEnabled && super.canScrollVertically()
 }
 
 private class LibraryAdapterCallbacks {
@@ -290,7 +332,7 @@ private class LibraryRecyclerAdapter(
     companion object {
         private const val VIEW_TYPE_HEADER = 0
         private const val VIEW_TYPE_CARD = 1
-        private val RISE_INTERPOLATOR = DecelerateInterpolator(2f)
+        private const val RISE_DURATION_NANOS = 320_000_000L
     }
 
     var swipeEnabled: Boolean = true
@@ -300,9 +342,11 @@ private class LibraryRecyclerAdapter(
 
     private val density = context.resources.displayMetrics.density
     private val thumbPx = (76f * density).toInt().coerceAtLeast(1)
-    private val risePx = 26f * density
+    private val riseTravelPx = 16f * density
+    private val riseDistancePx = 140f * density
     private val bottomTriggerPadPx = 24f * density
     private var iconBitmaps = CardIconBitmaps(context, density, colors)
+    private var frameLoopScheduled = false
 
     private var models: List<LibraryRowModel> = emptyList()
     private var headerComposeView: ComposeView? = null
@@ -392,16 +436,24 @@ private class LibraryRecyclerAdapter(
             twoColumns = twoColumns,
             thumbPx = thumbPx,
         )
-        // Mark newly bound cards during downward scroll as pending rise-in; the animation triggers
-        // in applyScrollEffects() right as the card clears the bottom nav bar (not off-screen
-        // during RecyclerView prefetch).
+        // Continuous smooth rise-in matching the original LibraryScrollMotion: cards entering from
+        // the bottom start scaled/offset below the bottom bar (no sudden snap) and smoothly settle
+        // with both scroll position (140dp) and a 320ms floor for fast flings.
         val v = cardHolder.itemView
-        v.animate().cancel()
-        v.scaleX = 1f
-        v.scaleY = 1f
-        v.translationY = 0f
         cardHolder.setParallaxEnabled(!reducedMotion)
-        cardHolder.risePending = !reducedMotion && isScrolling && scrollingDown
+        if (!reducedMotion && isScrolling && scrollingDown) {
+            cardHolder.riseStartNanos = CardViewHolder.RISE_PENDING
+            v.pivotX = v.width.takeIf { it > 0 }?.div(2f) ?: (180f * density)
+            v.pivotY = v.height.takeIf { it > 0 }?.toFloat() ?: (92f * density)
+            v.scaleX = 0.94f
+            v.scaleY = 0.94f
+            v.translationY = riseTravelPx
+        } else {
+            cardHolder.riseStartNanos = CardViewHolder.RISE_DONE
+            v.scaleX = 1f
+            v.scaleY = 1f
+            v.translationY = 0f
+        }
     }
 
     fun applyScrollEffects(recyclerView: RecyclerView) {
@@ -410,41 +462,67 @@ private class LibraryRecyclerAdapter(
         if (rvHeight <= 0) return
         val half = rvHeight / 2f
         val edge = rvHeight - recyclerView.paddingBottom + bottomTriggerPadPx
+        val now = System.nanoTime()
+        var anyRising = false
+
         for (i in 0 until recyclerView.childCount) {
             val child = recyclerView.getChildAt(i)
             val holder = recyclerView.getChildViewHolder(child) as? CardViewHolder ?: continue
-            // Thumbnail parallax: image slides gently against its clipped frame.
+            // Thumbnail parallax: image slides gently against its clipped Arch frame.
             val centerY = child.top + child.height / 2f
             val viewportPos = ((centerY - half) / half).coerceIn(-1f, 1f)
             holder.applyParallax(viewportPos)
-            // Card rise-in: starts right when the card crosses above the bottom bar.
-            if (holder.risePending && child.top < edge) {
-                holder.risePending = false
-                child.animate().cancel()
+
+            // Smooth continuous rise-in (posP capped by 320ms timedP, zero snap).
+            if (holder.riseStartNanos == CardViewHolder.RISE_DONE) continue
+            val posP = ((edge - child.top) / riseDistancePx).coerceIn(0f, 1f)
+            if (holder.riseStartNanos == CardViewHolder.RISE_PENDING) {
+                if (posP > 0f) {
+                    holder.riseStartNanos = now
+                } else {
+                    child.pivotX = child.width / 2f
+                    child.pivotY = child.height.toFloat()
+                    child.scaleX = 0.94f
+                    child.scaleY = 0.94f
+                    child.translationY = riseTravelPx
+                    continue
+                }
+            }
+            val elapsed = (now - holder.riseStartNanos).coerceAtLeast(0L)
+            val timedP = (elapsed.toFloat() / RISE_DURATION_NANOS).coerceIn(0f, 1f)
+            val p = minOf(posP, timedP)
+            if (p >= 1f) {
+                holder.riseStartNanos = CardViewHolder.RISE_DONE
+                child.scaleX = 1f
+                child.scaleY = 1f
+                child.translationY = 0f
+            } else {
+                val eased = 1f - (1f - p) * (1f - p)
+                val scale = 0.94f + 0.06f * eased
                 child.pivotX = child.width / 2f
                 child.pivotY = child.height.toFloat()
-                child.scaleX = 0.94f
-                child.scaleY = 0.94f
-                child.translationY = risePx
-                child.animate()
-                    .scaleX(1f)
-                    .scaleY(1f)
-                    .translationY(0f)
-                    .setDuration(280L)
-                    .setInterpolator(RISE_INTERPOLATOR)
-                    .start()
+                child.scaleX = scale
+                child.scaleY = scale
+                child.translationY = (1f - eased) * riseTravelPx
+                if (timedP < 1f) anyRising = true
+            }
+        }
+        if (anyRising && !frameLoopScheduled) {
+            frameLoopScheduled = true
+            recyclerView.postOnAnimation {
+                frameLoopScheduled = false
+                applyScrollEffects(recyclerView)
             }
         }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
-        holder.itemView.animate().cancel()
         holder.itemView.scaleX = 1f
         holder.itemView.scaleY = 1f
         holder.itemView.translationY = 0f
         holder.itemView.translationX = 0f
         (holder as? CardViewHolder)?.let {
-            it.risePending = false
+            it.riseStartNanos = CardViewHolder.RISE_DONE
             it.resetParallax()
         }
     }
@@ -485,6 +563,32 @@ private class CardIconBitmaps(
     val check = rasterize(R.drawable.ic_notif_success, 13f, colors.onPrimary)
     val batch = rasterize(R.drawable.ic_nav_photo_library, 22f, colors.onSurface)
     val more = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSurface)
+    val moreOpen = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSecondaryContainer)
+}
+
+/**
+ * Clips its child image to the Arch silhouette (semicircle top, softly rounded bottom) using a
+ * single cached RRect Path rebuilt only on size change — Skia detects `addRoundRect` as an
+ * analytical `SkRRect` fast-path clip without allocating generic-path StencilAttachments.
+ */
+private class ArchClipFrameLayout(context: Context, private val rTop: Float, private val rBot: Float) : FrameLayout(context) {
+    private val clipPath = Path()
+    private val rect = RectF()
+    private val radii = floatArrayOf(rTop, rTop, rTop, rTop, rBot, rBot, rBot, rBot)
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        rect.set(0f, 0f, w.toFloat(), h.toFloat())
+        clipPath.reset()
+        clipPath.addRoundRect(rect, radii, Path.Direction.CW)
+    }
+
+    override fun dispatchDraw(canvas: Canvas) {
+        val save = canvas.save()
+        canvas.clipPath(clipPath)
+        super.dispatchDraw(canvas)
+        canvas.restoreToCount(save)
+    }
 }
 
 private class CardViewHolder(
@@ -500,7 +604,7 @@ private class CardViewHolder(
     private val cardRow: LinearLayout = itemView as LinearLayout
     private val cardBgDrawable: GradientDrawable
     private val thumbBgDrawable: GradientDrawable
-    private val thumbClip: FrameLayout
+    private val thumbClip: ArchClipFrameLayout
     private val thumbImage: ImageView
     private val thumbPlaceholderIcon: ImageView
     private val durationBadge: TextView
@@ -514,8 +618,15 @@ private class CardViewHolder(
     private val warnText: TextView
     private val batchButton: ImageButton
     private val menuButton: ImageButton
+    private val menuOpenBgDrawable: GradientDrawable
+    private val menuIdleBgResId: Int
 
-    var risePending: Boolean = false
+    companion object {
+        const val RISE_PENDING = -1L
+        const val RISE_DONE = -2L
+    }
+
+    var riseStartNanos: Long = RISE_DONE
     private val parallaxSlackPx = dpf(76f) * 0.09f
     private var parallaxEnabled: Boolean = false
 
@@ -527,6 +638,7 @@ private class CardViewHolder(
     private var lastThumbKey: String? = null
     private var lastDurationAudio: Boolean? = null
     private var lastCountIncomplete: Boolean? = null
+    private var lastMenuOpen: Boolean? = null
 
     init {
         cardBgDrawable = GradientDrawable().apply {
@@ -551,12 +663,13 @@ private class CardViewHolder(
             }
         }
 
-        // Single 76dp thumbnail container (no nested FrameLayout)
+        // Single 76dp Arch thumbnail container
         val thumbSize = dp(76f)
-        val thumbCornerPx = dpf(18f)
+        val rTop = dpf(38f)
+        val rBot = dpf(13.7f)
         thumbBgDrawable = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = thumbCornerPx
+            cornerRadii = floatArrayOf(rTop, rTop, rTop, rTop, rBot, rBot, rBot, rBot)
             setColor(initialColors.thumbBg)
         }
         val thumbContainer = FrameLayout(context).apply {
@@ -564,15 +677,9 @@ private class CardViewHolder(
             clipChildren = false
             clipToPadding = false
         }
-        thumbClip = FrameLayout(context).apply {
+        thumbClip = ArchClipFrameLayout(context, rTop, rBot).apply {
             layoutParams = FrameLayout.LayoutParams(thumbSize, thumbSize)
             background = thumbBgDrawable
-            outlineProvider = object : ViewOutlineProvider() {
-                override fun getOutline(view: View, outline: Outline) {
-                    outline.setRoundRect(0, 0, view.width, view.height, thumbCornerPx)
-                }
-            }
-            clipToOutline = true
         }
         thumbImage = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
@@ -726,10 +833,15 @@ private class CardViewHolder(
         val btnSize = dp(40f)
         val rippleAttr = TypedValue()
         context.theme.resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, rippleAttr, true)
+        menuIdleBgResId = rippleAttr.resourceId
+        menuOpenBgDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(initialColors.secondaryContainer)
+        }
 
         batchButton = ImageButton(context).apply {
             layoutParams = LinearLayout.LayoutParams(btnSize, btnSize)
-            setBackgroundResource(rippleAttr.resourceId)
+            setBackgroundResource(menuIdleBgResId)
             setImageResource(R.drawable.ic_nav_photo_library)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
@@ -738,7 +850,7 @@ private class CardViewHolder(
         }
         menuButton = ImageButton(context).apply {
             layoutParams = LinearLayout.LayoutParams(btnSize, btnSize)
-            setBackgroundResource(rippleAttr.resourceId)
+            setBackgroundResource(menuIdleBgResId)
             setImageResource(R.drawable.ic_ms_more_vert)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
             setPadding(dp(9f), dp(9f), dp(9f), dp(9f))
@@ -787,7 +899,8 @@ private class CardViewHolder(
         sizeText.setCompoundDrawablesRelative(icons.size, null, null, null)
         warnText.setCompoundDrawablesRelative(icons.warnRow, null, null, null)
         batchButton.setImageDrawable(icons.batch)
-        menuButton.setImageDrawable(icons.more)
+        menuOpenBgDrawable.setColor(colors.secondaryContainer)
+        lastMenuOpen = null
         thumbPlaceholderIcon.imageTintList = ColorStateList.valueOf(colors.onSurfaceVariant)
         (favBadge.background as GradientDrawable).setColor(colors.thumbBg)
         favBadge.setImageDrawable(icons.fav)
@@ -939,6 +1052,16 @@ private class CardViewHolder(
             View.VISIBLE
         } else View.GONE
         menuButton.visibility = if (!model.selectionMode) View.VISIBLE else View.GONE
+        if (lastMenuOpen != model.menuOpen) {
+            lastMenuOpen = model.menuOpen
+            if (model.menuOpen) {
+                menuButton.background = menuOpenBgDrawable
+                menuButton.setImageDrawable(icons.moreOpen)
+            } else {
+                menuButton.setBackgroundResource(menuIdleBgResId)
+                menuButton.setImageDrawable(icons.more)
+            }
+        }
     }
 }
 
@@ -949,18 +1072,31 @@ private class LibrarySwipeCallback(
 ) : ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.START or ItemTouchHelper.END) {
 
     private val density = context.resources.displayMetrics.density
+    private val edgeZonePx = 80f * density
     private val bgDrawable = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
         cornerRadius = 20f * density
     }
     private val deleteIcon = ContextCompat.getDrawable(context, R.drawable.ic_ms_delete)?.mutate()
+    var lastDownX: Float = -1f
+    private var crossedThreshold: Boolean = false
 
     override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
         if (!adapter.swipeEnabled || viewHolder.bindingAdapterPosition == 0) return 0
+        // Outer 80dp strips belong to PageSwipe (matching SwipeToDeleteCard's pageSwipeEdges).
+        val w = recyclerView.width.toFloat()
+        if (w > 0f && lastDownX >= 0f && (lastDownX < edgeZonePx || lastDownX > w - edgeZonePx)) {
+            return 0
+        }
         return super.getSwipeDirs(recyclerView, viewHolder)
     }
 
     override fun getSwipeThreshold(viewHolder: RecyclerView.ViewHolder): Float = 0.4f
+
+    override fun clearView(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder) {
+        super.clearView(recyclerView, viewHolder)
+        crossedThreshold = false
+    }
 
     override fun onMove(
         recyclerView: RecyclerView,
@@ -971,6 +1107,7 @@ private class LibrarySwipeCallback(
     override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
         val pos = viewHolder.bindingAdapterPosition
         val model = adapter.modelAtAdapterPosition(pos) ?: return
+        crossedThreshold = false
         viewHolder.itemView.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
         callbacks.onSwipeDelete(model.item)
     }
@@ -985,6 +1122,18 @@ private class LibrarySwipeCallback(
         isCurrentlyActive: Boolean,
     ) {
         val v = viewHolder.itemView
+        if (isCurrentlyActive && v.width > 0) {
+            val over = abs(dX) >= v.width * 0.4f
+            if (over != crossedThreshold) {
+                crossedThreshold = over
+                val feedback = if (over) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) HapticFeedbackConstants.GESTURE_START else HapticFeedbackConstants.VIRTUAL_KEY
+                } else {
+                    HapticFeedbackConstants.CLOCK_TICK
+                }
+                v.performHapticFeedback(feedback)
+            }
+        }
         if (dX != 0f) {
             val colors = adapter.getColors()
             bgDrawable.setColor(colors.errorContainer)
