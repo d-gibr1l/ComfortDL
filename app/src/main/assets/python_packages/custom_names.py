@@ -42,9 +42,10 @@ NAME_MAX_BYTES = 165
 
 # The name a file is saved under, though: the engines' temporary names only exist in the staging
 # folder, and Comfort renames a file to this longer version of its name just before copying it
-# into the gallery (DownloadWorker). Under 255 with room for Android's " (1)" on a name already
-# taken and for a sidecar's longer ending (".en-US.vtt" where the video's is ".mp4").
-LONG_NAME_MAX_BYTES = 240
+# into the gallery (DownloadWorker). Android's MediaStore prepends ".pending-<10-digit-epoch>-"
+# (20 bytes) while IS_PENDING=1, trimming anything over 235 bytes by cutting the middle with "...";
+# 225 leaves room for that prefix plus " (1)" on a taken name and a sidecar's longer ending.
+LONG_NAME_MAX_BYTES = 225
 
 # Each name shortened to NAME_MAX_BYTES, without its extension -> the same name shortened to
 # LONG_NAME_MAX_BYTES (full_name_for).

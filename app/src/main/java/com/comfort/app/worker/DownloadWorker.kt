@@ -1589,7 +1589,7 @@ class DownloadWorker(
                                 .filter { sidecarFile.name.startsWith(it.key) }
                                 .maxByOrNull { it.key.length }
                                 ?.let { (short, long) -> File(sidecarFile.parentFile, long + sidecarFile.name.substring(short.length)) }
-                                ?.takeIf { it.name.toByteArray().size <= 250 && !it.exists() && sidecarFile.renameTo(it) }
+                                ?.takeIf { it.name.toByteArray().size <= 235 && !it.exists() && sidecarFile.renameTo(it) }
                             runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile) }
                         }
                 }

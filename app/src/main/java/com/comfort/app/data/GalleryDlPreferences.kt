@@ -233,7 +233,7 @@ object GalleryDlPreferences {
     // yt-dlp and Instaloader fill this same format in too (custom_names.py).
     const val DEFAULT_FILENAME_FORMAT = "{poster_name|category}{title|content!W:? - //} [{short_id|filename}] [{category}].{extension}"
     // The same default with the caption cut at 150 characters, used while Trim filenames is on
-    // (EngineCommands). Names are still kept within 240 bytes either way (custom_names).
+    // (EngineCommands). Names are still kept within 225 bytes either way (custom_names).
     const val DEFAULT_FILENAME_FORMAT_CAPPED = "{poster_name|category}{title|content[:150]!W:? - //} [{short_id|filename}] [{category}].{extension}"
     private const val LEGACY_DEFAULT_FILENAME_FORMAT_7 = DEFAULT_FILENAME_FORMAT_CAPPED
     private const val LEGACY_DEFAULT_FILENAME_FORMAT_6 = "{poster_name|category}{title|content[:150]!W:? - //} [{short_id|filename}].{extension}"
@@ -1571,7 +1571,7 @@ object GalleryDlPreferences {
 
     /** Whether the *default* template's caption is capped at 150 characters
      * ([DEFAULT_FILENAME_FORMAT_CAPPED]) or left uncapped ([DEFAULT_FILENAME_FORMAT], the default —
-     * names are still kept within 240 bytes by custom_names.LONG_NAME_MAX_BYTES). A custom saved
+     * names are still kept within 225 bytes by custom_names.LONG_NAME_MAX_BYTES). A custom saved
      * template's own length is never touched. */
     fun isTrimFilenames(context: Context): Boolean {
         return prefs(context).getBoolean(KEY_TRIM_FILENAMES, false)
