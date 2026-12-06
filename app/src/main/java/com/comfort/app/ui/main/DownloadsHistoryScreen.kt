@@ -742,6 +742,7 @@ fun DownloadsHistoryScreen(
             val rows = remember(visibleItems, twoColumns) { if (twoColumns) visibleItems.chunked(2) else visibleItems.map { listOf(it) } }
             val rowsByKey = remember(rows) { rows.associateBy { it.first().id } }
             var listWidth by remember { mutableIntStateOf(0) }
+            val riseClock = rememberRiseClock(listState)
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(top = topPaddingWhileSelecting, bottom = navBarClearance()),
@@ -764,6 +765,7 @@ fun DownloadsHistoryScreen(
                 item(key = "library_header", contentType = "header") { fullHeaderContent() }
                 items(rows, key = { it.first().id }, contentType = { "row" }) { row ->
                     val rowKey = row.first().id
+                    val riseSlot = remember(rowKey) { RiseSlot() }
                     // The thumbnail's parallax (LibraryScrollMotion.kt), read as it's drawn.
                     val parallax = remember(rowKey, reducedMotion) {
                         if (reducedMotion) null else ({ listState.viewportPosition(rowKey) })
@@ -773,7 +775,7 @@ fun DownloadsHistoryScreen(
                         Modifier
                             .animateItem(fadeInSpec = null, fadeOutSpec = null)
                             // Rises in from the bottom edge (LibraryScrollMotion.kt), pure draw-phase.
-                            .riseIn(listState, rowKey, enabled = !reducedMotion)
+                            .riseIn(riseClock, rowKey, riseSlot, enabled = !reducedMotion)
                             .fillMaxWidth()
                             .padding(horizontal = if (twoColumns) 8.dp else 0.dp),
                     ) {

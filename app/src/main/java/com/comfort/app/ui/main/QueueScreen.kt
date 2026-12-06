@@ -587,6 +587,7 @@ fun QueueScreen(
                 val pageIndex = filters.indexOf(filter)
                 val pageItems = remember(queueItems, filter) { itemsFor(filter) }
                 val pageListState = listStateFor(filter)
+                val pageRiseClock = rememberRiseClock(pageListState)
                 // Brought in by a swipe: from its top, as a tap on its chip shows it.
                 LaunchedEffect(Unit) { if (filter != selectedFilter) pageListState.scrollToItem(0) }
                 Box(
@@ -675,6 +676,7 @@ fun QueueScreen(
                             key = { it.id },
                             contentType = { if (it.status == DownloadStatus.CANCELLED || it.status == DownloadStatus.PAUSED) "stopped" else "card" },
                         ) { item ->
+                            val riseSlot = remember(item.id) { RiseSlot() }
                             val isSelected = item.id in selectedIds
                             val stopped = item.status == DownloadStatus.CANCELLED || item.status == DownloadStatus.PAUSED
                             // No swipe-to-remove on Queue cards: a sideways swipe anywhere here moves
@@ -690,7 +692,7 @@ fun QueueScreen(
                             Box(
                                 Modifier
                                     .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                    .riseIn(pageListState, item.id, enabled = !reducedMotion)
+                                    .riseIn(pageRiseClock, item.id, riseSlot, enabled = !reducedMotion)
                                     .padding(horizontal = 16.dp)
                                     .clip(if (stopped) MaterialTheme.shapes.large else MaterialTheme.shapes.medium)
                                     .combinedClickable(
