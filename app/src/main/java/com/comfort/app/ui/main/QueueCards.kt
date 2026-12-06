@@ -115,6 +115,7 @@ private fun QueueThumbnail(item: DownloadEntity, modifier: Modifier = Modifier) 
         val safeReferer = runCatching { android.net.Uri.encode(item.url, ":/?#[]@!$&'()*+,;=") }.getOrNull() ?: item.url
         ImageRequest.Builder(context)
             .data(item.thumbnailPath)
+            .crossfade(false)
             .addHeader(
                 "User-Agent",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
@@ -122,27 +123,29 @@ private fun QueueThumbnail(item: DownloadEntity, modifier: Modifier = Modifier) 
             .addHeader("Referer", safeReferer)
             .build()
     }
-    SubcomposeAsyncImage(
-        model = imageRequest,
-        contentDescription = item.title,
-        contentScale = ContentScale.Crop,
-        modifier = modifier,
-        loading = {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
-        },
-        error = {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Icon(
-                    Icons.Outlined.Image,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        },
-    )
+    var loading by remember(item.id, item.thumbnailPath) { mutableStateOf(true) }
+    var failed by remember(item.id, item.thumbnailPath) { mutableStateOf(false) }
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+        coil.compose.AsyncImage(
+            model = imageRequest,
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            onLoading = { loading = true; failed = false },
+            onSuccess = { loading = false; failed = false },
+            onError = { loading = false; failed = true },
+            modifier = Modifier.fillMaxSize(),
+        )
+        if (loading) {
+            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+        } else if (failed) {
+            Icon(
+                Icons.Outlined.Image,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
 }
 
 /** A card's thumbnail, which turns into a round checkbox while selecting (and back), like a mail
@@ -376,40 +379,42 @@ internal fun StoppedRow(
                     IconButton(onClick = { menuExpanded = true }, colors = menuButtonColors(menuExpanded)) {
                         Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.more_options))
                     }
-                    DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
-                        // Resume waits for a free slot and a closed schedule window; Start now, like
-                        // on a waiting card, starts it right away (making room if every slot is busy).
-                        if (isPaused) {
+                    if (menuExpanded) {
+                        DropdownMenu(expanded = menuExpanded, onDismissRequest = { menuExpanded = false }) {
+                            // Resume waits for a free slot and a closed schedule window; Start now, like
+                            // on a waiting card, starts it right away (making room if every slot is busy).
+                            if (isPaused) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.up_next)) },
+                                    leadingIcon = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
+                                    onClick = { menuExpanded = false; onStartNow() },
+                                )
+                                // Or later, at a time picked for it (StartAtDialog).
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.start_at)) },
+                                    leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down), contentDescription = null) },
+                                    onClick = { menuExpanded = false; onStartAt() },
+                                )
+                            }
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.up_next)) },
-                                leadingIcon = { Icon(Icons.Outlined.PlayArrow, contentDescription = null) },
-                                onClick = { menuExpanded = false; onStartNow() },
+                                text = { Text(stringResource(R.string.copy_link)) },
+                                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    scope.launch {
+                                        clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), item.url)))
+                                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                            Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
+                                        }
+                                    }
+                                },
                             )
-                            // Or later, at a time picked for it (StartAtDialog).
                             DropdownMenuItem(
-                                text = { Text(stringResource(R.string.start_at)) },
-                                leadingIcon = { Icon(ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down), contentDescription = null) },
-                                onClick = { menuExpanded = false; onStartAt() },
+                                text = { Text(stringResource(R.string.sponsorblock_remove)) },
+                                leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
+                                onClick = { menuExpanded = false; onDelete() },
                             )
                         }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.copy_link)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                            onClick = {
-                                menuExpanded = false
-                                scope.launch {
-                                    clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), item.url)))
-                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                        Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
-                                    }
-                                }
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.sponsorblock_remove)) },
-                            leadingIcon = { Icon(Icons.Outlined.Delete, contentDescription = null) },
-                            onClick = { menuExpanded = false; onDelete() },
-                        )
                     }
                 }
             }
@@ -422,6 +427,9 @@ internal fun StoppedRow(
 fun QueueItemCard(
     item: DownloadEntity,
     isNetworkAvailable: Boolean = true,
+    reducedMotion: Boolean = false,
+    currentItemName: String? = null,
+    downloadNote: String? = null,
     onCancel: () -> Unit,
     onDelete: () -> Unit,
     onPauseResume: () -> Unit,
@@ -439,10 +447,6 @@ fun QueueItemCard(
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
-    // better-interface review: the wavy progress indicator below animated its wave motion
-    // unconditionally. Flattening amplitude to 0 under reduced motion keeps the progress *level*
-    // itself moving (functional feedback, not decorative) while dropping the continuous undulation.
-    val reducedMotion = rememberIsReducedMotionEnabled()
     // Plain Card, not ElevatedCard-with-elevation-zeroed-out — MD3 communicates elevation
     // through tonal surface color (surfaceContainer below), not shadow; choosing the Elevated
     // variant only to strip its own elevation back to 0dp was self-contradictory. shapes.medium
@@ -521,9 +525,9 @@ fun QueueItemCard(
                         DownloadStatus.RUNNING -> {
                             // A playlist: the song (or video) on its way now, after the word —
                             // ahead of "Extracting audio", which an audio playlist always is.
-                            val current = com.comfort.app.data.DownloadNotes.items.collectAsStateWithLifecycle().value[item.id]
+                            val current = currentItemName
                             // What it's doing besides downloading (finding lyrics, packing a comic).
-                            val note = com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle().value[item.id]
+                            val note = downloadNote
                             if (note != null) {
                                 note
                             } else if (current != null) {
@@ -543,7 +547,7 @@ fun QueueItemCard(
                         // The Queue tabs' own names, so the card reads in the app's language (it
                         // showed the status's English code name, "Queued", in every language).
                         // Or what it's waiting for: a random gap's start time (PacingGate).
-                        DownloadStatus.QUEUED -> com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle().value[item.id]
+                        DownloadStatus.QUEUED -> downloadNote
                             ?: stringResource(R.string.queue_filter_in_queue)
                         DownloadStatus.SCHEDULED -> stringResource(R.string.queue_filter_scheduled)
                         DownloadStatus.PAUSED -> stringResource(R.string.queue_filter_paused)
@@ -602,7 +606,7 @@ fun QueueItemCard(
                 // A playlist (its song downloading now is known): the bar is that song's own
                 // progress, filling once per song — "4 of 47" beside it says how far the whole
                 // run is. Asked for: the run's bar barely moved, 47 songs long.
-                val currentSong = com.comfort.app.data.DownloadNotes.items.collectAsStateWithLifecycle().value[item.id]
+                val currentSong = currentItemName
                 val songProgress = currentSong != null && item.expectedBytes > 0
                 val itemProgress = if (item.totalItems > 1 && !songProgress) {
                     (item.downloadedItems.toFloat() / item.totalItems).coerceIn(0f, 1f)

@@ -94,6 +94,8 @@ fun QueueScreen(
 ) {
     val queueItems by viewModel.queueFlow.collectAsStateWithLifecycle()
     val isGloballyPaused by viewModel.isGloballyPaused.collectAsStateWithLifecycle()
+    val downloadItemNames by com.comfort.app.data.DownloadNotes.items.collectAsStateWithLifecycle()
+    val downloadNotes by com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle()
     // Only watched here for the finished-download toast below — the Queue's own list is
     // everything NOT finished/saved/deleted (see DownloadDao.getQueueFlow), so a finished item is
     // only ever visible via historyFlow, never queueItems itself.
@@ -116,19 +118,8 @@ fun QueueScreen(
     // Downloads held only for a connection (see the Running tab's empty state).
     val waitingForNetwork = if (isNetworkAvailable) 0 else queueItems.count { it.status == DownloadStatus.QUEUED }
     val queueContext = LocalContext.current
-    // Hoisted here, not inside each card's own `remember(item.id)` below — a LazyColumn destroys
-    // and recreates an item's composable as it scrolls off-screen and back on, which reset a
-    // purely-local remember back to its initial "not yet animated" state every time. Reproduced
-    // live: the whole visible list kept re-playing its slide-up entrance animation on every scroll
-    // up/down, not just once when a card was genuinely new. This map, owned by the screen instead
-    // of the item, remembers which ids have already played their entrance once and never resets —
-    // Modifier.animateItem() below already handles the smooth reflow/removal animation on its own,
-    // so this only ever needs to gate the one-time entrance.
-    val alreadyAnimatedIds = remember { mutableSetOf<String>() }
-    MarkShownAfterFirstFrame(alreadyAnimatedIds, queueItems) { it.id }
-    // better-interface review: the entrance slide below (and the wavy progress indicator's wave
-    // motion in QueueItemCard) animated unconditionally, with nothing checking the OS-level
-    // reduce-motion setting.
+    // better-interface review: the scroll rise motion and the wavy progress indicator's wave
+    // motion in QueueItemCard respect the OS-level reduce-motion setting.
     val reducedMotion = rememberIsReducedMotionEnabled()
     var selectedFilter by remember { mutableStateOf("Running") }
     val filters = listOf("Running", "In Queue", "Paused", "Scheduled", "Errored", "Cancelled")
@@ -675,27 +666,45 @@ fun QueueScreen(
                     // jumped straight to 1 — reported live as the header snapping into its compact form.
                     // This spacer is always taller than that range. Minus the 12dp item spacing that
                     // follows it, so the first card still starts exactly topReserve + 8dp down.
-                    item(key = "queue-header-space") {
+                    item(key = "queue-header-space", contentType = "header") {
                         // Clamped: topReserve is 0 until the header's first measure.
                         Spacer(Modifier.height((topReserve + 8.dp - 12.dp).coerceAtLeast(0.dp)))
                     }
-                        items(pageItems, key = { it.id }) { item ->
-                            // Slide-up + fade-in on first appearance (a newly queued download, or one
-                            // scrolling into view for the first time) — targetState flips true right
-                            // after this item enters composition, MutableTransitionState's own initial
-                            // "false" giving Compose something to animate *from*. Never flips back to
-                            // false again from here — a finished/removed item just leaves
-                            // pageItems and this composable is disposed outright, so the "crossfade
-                            // out and slide the rest up to fill the gap" half of this is entirely
-                            // animateItem()'s own built-in fade-out + placement animation below, not
-                            // this AnimatedVisibility's exit (deliberately ExitTransition.None).
-                            val visibleState = remember(item.id) {
-                                MutableTransitionState(alreadyAnimatedIds.contains(item.id)).apply { targetState = true }
-                            }
-                            SideEffect { alreadyAnimatedIds.add(item.id) }
+                        items(
+                            pageItems,
+                            key = { it.id },
+                            contentType = { if (it.status == DownloadStatus.CANCELLED || it.status == DownloadStatus.PAUSED) "stopped" else "card" },
+                        ) { item ->
                             val isSelected = item.id in selectedIds
-                            val row = @Composable {
-                                if (item.status == DownloadStatus.CANCELLED || item.status == DownloadStatus.PAUSED) {
+                            val stopped = item.status == DownloadStatus.CANCELLED || item.status == DownloadStatus.PAUSED
+                            // No swipe-to-remove on Queue cards: a sideways swipe anywhere here moves
+                            // between the filters (PageSwipe.kt). On a card it went to the card's own
+                            // swipe, and the card's page-turning edge strips sit in Android's
+                            // back-gesture zone, so fast swipes almost never turned the page. Every
+                            // card has its own delete/Cancel button.
+                            // The card's selecting: a long-press anywhere on it starts (or extends)
+                            // the selection, a tap while selecting ticks it, and TalkBack hears it as
+                            // a checkbox. Here, not in the card, so a selection change recomposes
+                            // only this. A tap on one of the card's own buttons is theirs (the
+                            // deepest element takes a tap first), so they keep working outside it.
+                            Box(
+                                Modifier
+                                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
+                                    .riseIn(pageListState, item.id, enabled = !reducedMotion)
+                                    .padding(horizontal = 16.dp)
+                                    .clip(if (stopped) MaterialTheme.shapes.large else MaterialTheme.shapes.medium)
+                                    .combinedClickable(
+                                        onClick = { if (selectionMode) toggleSelected(item.id) },
+                                        onLongClick = { selectedIds = dragSelect.start(item.id, selectedIds) },
+                                    )
+                                    .semantics {
+                                        if (selectionMode) {
+                                            selected = isSelected
+                                            role = Role.Checkbox
+                                        }
+                                    }
+                            ) {
+                                if (stopped) {
                                     StoppedRow(
                                         item = item,
                                         onResume = { viewModel.retryDownload(item.id) },
@@ -711,6 +720,9 @@ fun QueueScreen(
                                     QueueItemCard(
                                         item = item,
                                         isNetworkAvailable = isNetworkAvailable,
+                                        reducedMotion = reducedMotion,
+                                        currentItemName = downloadItemNames[item.id],
+                                        downloadNote = downloadNotes[item.id],
                                         onCancel = { viewModel.cancelDownload(item.id) },
                                         onDelete = { requestDelete(setOf(item.id)) },
                                         onPauseResume = { viewModel.pauseDownload(item.id) },
@@ -729,44 +741,6 @@ fun QueueScreen(
                                         onToggleSelect = { toggleSelected(item.id) },
                                     )
                                 }
-                            }
-
-                            AnimatedVisibility(
-                                visibleState = visibleState,
-                                // Reduced motion drops the slide (a vestibular-trigger-shaped movement)
-                                // but keeps the fade — brief functional feedback that a new item just
-                                // appeared, same as better-accessibility's own guidance distinguishes.
-                                enter = if (reducedMotion) fadeIn(tween(350)) else fadeIn(tween(350)) + slideInVertically(tween(350)) { it / 6 },
-                                exit = ExitTransition.None,
-                                modifier = Modifier.animateItem().padding(horizontal = 16.dp),
-                            ) {
-                            // No swipe-to-remove on Queue cards: a sideways swipe anywhere here moves
-                            // between the filters (PageSwipe.kt). On a card it went to the card's own
-                            // swipe, and the card's page-turning edge strips sit in Android's
-                            // back-gesture zone, so fast swipes almost never turned the page. Every
-                            // card has its own delete/Cancel button.
-                            // The card's selecting: a long-press anywhere on it starts (or extends)
-                            // the selection, a tap while selecting ticks it, and TalkBack hears it as
-                            // a checkbox. Here, not in the card, so a selection change recomposes
-                            // only this. A tap on one of the card's own buttons is theirs (the
-                            // deepest element takes a tap first), so they keep working outside it.
-                            val stopped = item.status == DownloadStatus.CANCELLED || item.status == DownloadStatus.PAUSED
-                            Box(
-                                Modifier
-                                    .clip(if (stopped) MaterialTheme.shapes.large else MaterialTheme.shapes.medium)
-                                    .combinedClickable(
-                                        onClick = { if (selectionMode) toggleSelected(item.id) },
-                                        onLongClick = { selectedIds = dragSelect.start(item.id, selectedIds) },
-                                    )
-                                    .semantics {
-                                        if (selectionMode) {
-                                            selected = isSelected
-                                            role = Role.Checkbox
-                                        }
-                                    }
-                            ) {
-                                row()
-                            }
                             }
                         }
                 }
