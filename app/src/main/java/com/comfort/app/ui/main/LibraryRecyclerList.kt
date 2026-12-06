@@ -230,6 +230,7 @@ internal fun LibraryRecyclerList(
                         callbacks.onScrollDelta(dy)
                     }
                     adapter.scrollingDown = dy > 0
+                    adapter.applyScrollEffects(recyclerView)
                 }
 
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -297,7 +298,8 @@ private class LibraryRecyclerAdapter(
 
     private val density = context.resources.displayMetrics.density
     private val thumbPx = (76f * density).toInt().coerceAtLeast(1)
-    private val risePx = 20f * density
+    private val risePx = 26f * density
+    private val bottomTriggerPadPx = 24f * density
 
     private var models: List<LibraryRowModel> = emptyList()
     private var headerComposeView: ComposeView? = null
@@ -382,26 +384,61 @@ private class LibraryRecyclerAdapter(
             twoColumns = twoColumns,
             thumbPx = thumbPx,
         )
-        // Pure translationY rise on cards entering from the bottom (no scaleX/scaleY bilinear
-        // texture filtering on Mali GPU, keeping GPU frame time close to flat list rendering).
+        // Mark newly bound cards during downward scroll as pending rise-in; the animation triggers
+        // in applyScrollEffects() right as the card clears the bottom nav bar (not off-screen
+        // during RecyclerView prefetch).
         val v = cardHolder.itemView
         v.animate().cancel()
-        if (!reducedMotion && isScrolling && scrollingDown) {
-            v.translationY = risePx
-            v.animate()
-                .translationY(0f)
-                .setDuration(220L)
-                .setInterpolator(RISE_INTERPOLATOR)
-                .start()
-        } else {
-            v.translationY = 0f
+        v.scaleX = 1f
+        v.scaleY = 1f
+        v.translationY = 0f
+        cardHolder.setParallaxEnabled(!reducedMotion)
+        cardHolder.risePending = !reducedMotion && isScrolling && scrollingDown
+    }
+
+    fun applyScrollEffects(recyclerView: RecyclerView) {
+        if (reducedMotion) return
+        val rvHeight = recyclerView.height
+        if (rvHeight <= 0) return
+        val half = rvHeight / 2f
+        val edge = rvHeight - recyclerView.paddingBottom + bottomTriggerPadPx
+        for (i in 0 until recyclerView.childCount) {
+            val child = recyclerView.getChildAt(i)
+            val holder = recyclerView.getChildViewHolder(child) as? CardViewHolder ?: continue
+            // Thumbnail parallax: image slides gently against its clipped frame.
+            val centerY = child.top + child.height / 2f
+            val viewportPos = ((centerY - half) / half).coerceIn(-1f, 1f)
+            holder.applyParallax(viewportPos)
+            // Card rise-in: starts right when the card crosses above the bottom bar.
+            if (holder.risePending && child.top < edge) {
+                holder.risePending = false
+                child.animate().cancel()
+                child.pivotX = child.width / 2f
+                child.pivotY = child.height.toFloat()
+                child.scaleX = 0.94f
+                child.scaleY = 0.94f
+                child.translationY = risePx
+                child.animate()
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .translationY(0f)
+                    .setDuration(280L)
+                    .setInterpolator(RISE_INTERPOLATOR)
+                    .start()
+            }
         }
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         holder.itemView.animate().cancel()
+        holder.itemView.scaleX = 1f
+        holder.itemView.scaleY = 1f
         holder.itemView.translationY = 0f
         holder.itemView.translationX = 0f
+        (holder as? CardViewHolder)?.let {
+            it.risePending = false
+            it.resetParallax()
+        }
     }
 
     fun getColors(): LibraryCardColors = colors
@@ -450,6 +487,10 @@ private class CardViewHolder(
     private var sizeDrawable: android.graphics.drawable.Drawable? = null
     private var warnRowDrawable: android.graphics.drawable.Drawable? = null
 
+    var risePending: Boolean = false
+    private val parallaxSlackPx = dpf(76f) * 0.09f
+    private var parallaxEnabled: Boolean = false
+
     private var currentModel: LibraryRowModel? = null
     private var lastAppliedColors: LibraryCardColors? = null
     private var lastAppliedCardBg: Int = 0
@@ -491,13 +532,12 @@ private class CardViewHolder(
         }
         val thumbContainer = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(thumbSize, thumbSize)
-            background = thumbBgDrawable
             clipChildren = false
             clipToPadding = false
         }
-        thumbImage = ImageView(context).apply {
-            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            scaleType = ImageView.ScaleType.CENTER_CROP
+        val thumbClip = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(thumbSize, thumbSize)
+            background = thumbBgDrawable
             outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) {
                     outline.setRoundRect(0, 0, view.width, view.height, thumbCornerPx)
@@ -505,12 +545,17 @@ private class CardViewHolder(
             }
             clipToOutline = true
         }
+        thumbImage = ImageView(context).apply {
+            layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+        }
         thumbPlaceholderIcon = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(dp(26f), dp(26f), Gravity.CENTER)
             visibility = View.GONE
         }
-        thumbContainer.addView(thumbImage)
-        thumbContainer.addView(thumbPlaceholderIcon)
+        thumbClip.addView(thumbImage)
+        thumbClip.addView(thumbPlaceholderIcon)
+        thumbContainer.addView(thumbClip)
 
         // Bottom-left duration badge (single TextView with compound drawable)
         durationBadge = TextView(context).apply {
@@ -728,6 +773,24 @@ private class CardViewHolder(
         favBadge.imageTintList = ColorStateList.valueOf(colors.primary)
         (selectedBadge.background as GradientDrawable).setColor(colors.primary)
         selectedBadge.imageTintList = ColorStateList.valueOf(colors.onPrimary)
+    }
+
+    fun setParallaxEnabled(enabled: Boolean) {
+        if (parallaxEnabled == enabled) return
+        parallaxEnabled = enabled
+        val scale = if (enabled) 1.18f else 1f
+        thumbImage.scaleX = scale
+        thumbImage.scaleY = scale
+        if (!enabled) thumbImage.translationY = 0f
+    }
+
+    fun applyParallax(viewportPos: Float) {
+        if (!parallaxEnabled) return
+        thumbImage.translationY = -viewportPos * parallaxSlackPx
+    }
+
+    fun resetParallax() {
+        thumbImage.translationY = 0f
     }
 
     fun bind(
