@@ -10,11 +10,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.getValue
@@ -41,7 +50,7 @@ import kotlin.math.roundToInt
  * itself with no dim (its dim caught every touch): drawn on every page of the pager, it moves
  * with its item as the viewer is swiped. Dragged down by its handle, or Back, closes it. Sits at
  * the bottom of the box it's drawn in. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ViewerSheet(
     modal: Boolean,
@@ -107,11 +116,24 @@ internal fun ViewerSheet(
             }
         }
     }
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+    // Leave room for the viewer's top bar (back + ⓘ buttons) so the sheet can grow tall enough to
+    // show all of ExifDetailsSheet's cards without hiding its bottom rows behind a 60% cap, while
+    // still keeping the top bar clear and tappable in both portrait and landscape.
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(
+                WindowInsets.displayCutout
+                    .union(WindowInsets.statusBarsIgnoringVisibility)
+                    .only(WindowInsetsSides.Top)
+            )
+            .padding(top = 64.dp),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = maxHeight * 0.6f)
+                .heightIn(max = maxHeight)
                 .onSizeChanged { sheetHeight = it.height.toFloat() }
                 .offset { IntOffset(0, offset.value.roundToInt().coerceAtLeast(0)) }
                 // Any part that doesn't scroll drags it; the scrolling content hands over through

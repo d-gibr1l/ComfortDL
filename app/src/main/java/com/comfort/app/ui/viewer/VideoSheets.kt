@@ -317,7 +317,7 @@ internal fun VideoDetailsSheet(uri: Uri, onDismiss: () -> Unit, modal: Boolean =
                     }
                 }
             }
-            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            if (modal) Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
         }
     }
 }
