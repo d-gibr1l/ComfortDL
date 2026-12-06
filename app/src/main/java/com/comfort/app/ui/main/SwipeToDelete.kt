@@ -154,20 +154,23 @@ internal fun SwipeToDeleteCard(
     }
     stateRef[0] = dismissState
     // A tick the moment a drag crosses the delete threshold (and a lighter one if it's dragged
-    // back under it), so the point of no return is felt, not just seen. targetValue is what flips
-    // at that threshold mid-drag; drop(1) skips its initial Settled emission.
-    LaunchedEffect(dismissState) {
-        snapshotFlow { dismissState.targetValue }
-            .drop(1)
-            .collect { target ->
-                haptics.performHapticFeedback(
-                    if (target != SwipeToDismissBoxValue.Settled) {
-                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
-                    } else {
-                        androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick
-                    }
-                )
-            }
+    // back under it), so the point of no return is felt, not just seen. Only observed while this
+    // card is actually being dragged — launching a snapshotFlow per card during list flings added
+    // a coroutine and snapshot observer for every card entering the viewport.
+    if (enabled && dismissState.dismissDirection != SwipeToDismissBoxValue.Settled) {
+        LaunchedEffect(dismissState) {
+            snapshotFlow { dismissState.targetValue }
+                .drop(1)
+                .collect { target ->
+                    haptics.performHapticFeedback(
+                        if (target != SwipeToDismissBoxValue.Settled) {
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate
+                        } else {
+                            androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick
+                        }
+                    )
+                }
+        }
     }
     // Under the main pages, the card's outer strips (thumbnail, ⋮) turn the page instead
     // (PageSwipe.kt); the Queue's cards have no pages to turn.
@@ -208,7 +211,10 @@ internal fun SwipeToDeleteCard(
         },
     ) {
         // The card's row takes the swipe as a TalkBack action (Modifier.swipeRemoveAction).
-        androidx.compose.runtime.CompositionLocalProvider(LocalSwipeRemove provides if (enabled) ({ latestOnDelete() }) else null) {
+        // Remembered so staticCompositionLocalOf doesn't invalidate the entire card subtree on
+        // every recomposition.
+        val removeAction = remember(enabled) { if (enabled) ({ latestOnDelete() }) else null }
+        androidx.compose.runtime.CompositionLocalProvider(LocalSwipeRemove provides removeAction) {
             content()
         }
     }

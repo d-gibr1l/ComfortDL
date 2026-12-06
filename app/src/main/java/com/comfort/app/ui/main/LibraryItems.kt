@@ -519,7 +519,6 @@ internal fun HistoryRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(LIBRARY_CARD_SHAPE)
             // "background" is the top-level scaffold/page role, not a role for a row sitting on
             // top of it as its own distinct surface — this row now reads as a real MD3 surface
             // (surfaceContainerHigh, the same as Settings' rows) instead of blending
@@ -530,7 +529,8 @@ internal fun HistoryRow(
             // strength it read too deep (reported).
             .background(
                 if (selected) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.45f)
-                else MaterialTheme.colorScheme.surfaceContainerHigh
+                else MaterialTheme.colorScheme.surfaceContainerHigh,
+                LIBRARY_CARD_SHAPE,
             )
             .swipeRemoveAction()
             .then(
@@ -624,7 +624,7 @@ internal fun HistoryRow(
                             // Out at the corner, a little past the thumbnail's edge.
                             .offset(x = 6.dp, y = 4.dp)
                             // The nav bar's continuous capsule: its ends flow into the sides.
-                            .background(Color.Black.copy(alpha = 0.55f), com.comfort.app.theme.ContinuousCapsuleShape)
+                            .background(Color.Black.copy(alpha = 0.55f), CircleShape)
                             .padding(start = 6.dp, end = 8.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -956,69 +956,43 @@ internal fun ShapedThumbnail(
 ) {
     val context = LocalContext.current
     val sizePx = with(LocalDensity.current) { thumbnailSize.roundToPx().coerceAtLeast(1) }
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
-        val request = remember(item.id, item.thumbnailPath, item.mediaUri, item.isAudio, sizePx) {
-            coil.request.ImageRequest.Builder(context)
-                .data(item.thumbnailModel())
-                .crossfade(false)
-                // A size of its own: the painter isn't drawn as an image, so it can't take its size
-                // from that. Filled (cropped), as ContentScale.Crop would.
-                .size(sizePx, sizePx)
-                .scale(coil.size.Scale.FILL)
-                // Drawn through a shader below, which a hardware bitmap can't always be.
-                .allowHardware(false)
-                // Under the file's key, so the media viewer can show it at once while it loads.
-                .memoryCacheKey(com.comfort.app.util.thumbnailCacheKey(item.id))
-                .build()
-        }
-        val painter = coil.compose.rememberAsyncImagePainter(request, contentScale = ContentScale.Crop)
-        val state = painter.state
-        // Already in memory (scrolled away and back): drawn from there in the card's first frame.
-        // The loader only hands it back a frame or more later, and the card showed empty until it
-        // did — thumbnails blinking out on a quick scroll down and back up.
-        val cached = remember(item.id, item.thumbnailPath, item.mediaUri) {
-            runCatching {
-                coil.Coil.imageLoader(context).memoryCache?.get(coil.memory.MemoryCache.Key(com.comfort.app.util.thumbnailCacheKey(item.id)))?.bitmap
-            }.getOrNull()
-        }
-        val bitmap = ((state as? coil.compose.AsyncImagePainter.State.Success)?.result?.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap ?: cached
-        // In the Library list: the picture slides a little against its card as it scrolls.
-        val parallax = LocalThumbnailParallax.current
-        androidx.compose.foundation.layout.Spacer(
-            Modifier
+    val parallax = LocalThumbnailParallax.current
+    var failed by remember(item.id, item.thumbnailPath, item.mediaUri) { mutableStateOf(false) }
+    val request = remember(item.id, item.thumbnailPath, item.mediaUri, item.isAudio, sizePx) {
+        coil.request.ImageRequest.Builder(context)
+            .data(item.thumbnailModel())
+            .crossfade(false)
+            .size(sizePx, sizePx)
+            .scale(coil.size.Scale.FILL)
+            // Hardware bitmaps stay in GPU memory (no per-frame RenderThread upload or BitmapShader).
+            .memoryCacheKey(com.comfort.app.util.thumbnailCacheKey(item.id))
+            .build()
+    }
+    Box(
+        modifier = modifier.clip(shape).background(emptyColor),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(
+            model = request,
+            contentDescription = item.title,
+            contentScale = ContentScale.Crop,
+            onError = { failed = true },
+            onSuccess = { failed = false },
+            modifier = Modifier
                 .fillMaxSize()
-                .semantics { contentDescription = item.title }
-                .drawWithCache {
-                    val outline = shape.createOutline(size, layoutDirection, this)
-                    val path = when (outline) {
-                        is androidx.compose.ui.graphics.Outline.Generic -> outline.path
-                        is androidx.compose.ui.graphics.Outline.Rounded -> androidx.compose.ui.graphics.Path().apply { addRoundRect(outline.roundRect) }
-                        is androidx.compose.ui.graphics.Outline.Rectangle -> androidx.compose.ui.graphics.Path().apply { addRect(outline.rect) }
-                    }
-                    // Centre-cropped to fill, as ContentScale.Crop; with parallax, a little larger,
-                    // so there's picture to slide over.
-                    val b = bitmap
-                    val scale = if (b == null) 1f else maxOf(size.width / b.width, size.height / b.height) * (if (parallax != null) 1.18f else 1f)
-                    val slack = if (b == null) 0f else (b.height * scale - size.height) / 2f
-                    val shader = b?.let { android.graphics.BitmapShader(it, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP) }
-                    val brush = shader?.let { androidx.compose.ui.graphics.ShaderBrush(it) }
-                    val matrix = android.graphics.Matrix()
-                    onDrawBehind {
-                        if (b != null && shader != null && brush != null) {
-                            // Lower on screen, the picture sits higher in its window: moving up, it
-                            // lags behind the card.
-                            val shift = -(parallax?.invoke() ?: 0f) * slack
-                            matrix.setScale(scale, scale)
-                            matrix.postTranslate((size.width - b.width * scale) / 2f, (size.height - b.height * scale) / 2f + shift)
-                            shader.setLocalMatrix(matrix)
-                            drawPath(path, brush)
-                        } else {
-                            drawPath(path, emptyColor)
+                .then(
+                    if (parallax != null) {
+                        Modifier.graphicsLayer {
+                            // Slightly scaled so the picture can slide within its clipped arch window.
+                            scaleX = 1.18f
+                            scaleY = 1.18f
+                            val slack = size.height * 0.09f
+                            translationY = -parallax() * slack
                         }
-                    }
-                },
+                    } else Modifier
+                ),
         )
-        if (state is coil.compose.AsyncImagePainter.State.Error) {
+        if (failed) {
             Icon(
                 if (item.isAudio) Icons.Outlined.MusicNote else Icons.Outlined.Image,
                 contentDescription = null,
