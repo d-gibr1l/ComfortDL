@@ -704,7 +704,8 @@ internal fun HistoryRow(
             )
             Spacer(Modifier.height(6.dp))
 
-            val formattedDate = remember(item.libraryDate, Locale.getDefault()) { historyDateFormat().format(Date(item.libraryDate)) }
+            val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+            val formattedDate = remember(item.libraryDate, locale) { historyDateFormat().format(Date(item.libraryDate)) }
             val formattedSize = remember(item.totalBytes) { formatFileSize(item.totalBytes) }
             MetaRow(icon = Icons.Outlined.Event, text = formattedDate)
             Spacer(Modifier.height(2.dp))
