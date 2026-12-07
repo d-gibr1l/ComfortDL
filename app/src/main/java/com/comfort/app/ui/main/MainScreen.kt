@@ -752,7 +752,7 @@ fun MainScreen(
                 else androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
             // Gone at once: it has already faded with the page (the alpha below). A fade of its own,
             // started as the page change ended, brought it back at full for a moment first.
-            exit = if (miniPlayerByPage) androidx.compose.animation.ExitTransition.None
+            exit = if (miniPlayerByPage || showNowPlaying) androidx.compose.animation.ExitTransition.None
                 else androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -987,11 +987,12 @@ fun MainScreen(
     LaunchedEffect(playerTargetOpen) {
         if (playerTargetOpen) {
             playerClosingWithFlight = false
-            val wasWarm = playerPrewarmed
             playerPrewarmed = true
-            // If this is the very first open before pre-warm finished, let one frame compose &
-            // measure the player before starting the slide so it launches smoothly from the bottom.
-            if (!wasWarm) androidx.compose.runtime.withFrameNanos { }
+            // Let the placement + first RenderThread draw/shader frame complete while the sheet
+            // sits off-screen at translationY = height, THEN start the slide clock so the steep
+            // emphasized-decelerate curve never skips its first 50% behind a frame-0 spike.
+            androidx.compose.runtime.withFrameNanos { }
+            androidx.compose.runtime.withFrameNanos { }
             playerOpenProgress.animateTo(
                 1f,
                 androidx.compose.animation.core.tween(
