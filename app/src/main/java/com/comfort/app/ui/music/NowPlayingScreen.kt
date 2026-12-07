@@ -461,6 +461,10 @@ private fun NowPlayingContent(
                                     compact = landscape,
                                     // Portrait: down to the title, the lines to come fading there.
                                     reachBelow = if (landscape) 0.dp else 28.dp,
+                                    // Portrait: up exactly to the cover's edge (the 22 dp gap below),
+                                    // so a line done with its course has faded out by the time it
+                                    // slides under the cover.
+                                    reachAbove = if (landscape) 28.dp else 22.dp,
                                     // Clear of the cover above and the title below. Portrait leaves
                                     // room under the cover for the line just sung.
                                     modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 22.dp, bottom = if (landscape) 0.dp else 28.dp),

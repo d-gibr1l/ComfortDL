@@ -90,7 +90,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
  */
 @Composable
 /** [compact]: smaller lines, for the room under the cover in landscape. */
-internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, reachBelow: Dp = 0.dp) {
+internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, reachAbove: Dp = PREVIEW_FADE_ROOM, reachBelow: Dp = 0.dp) {
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
@@ -115,14 +115,14 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         // reaches up behind the cover is hidden. [reachBelow]: the same down over the room above
         // the title, so the lines to come fade away there instead of stopping at a hard edge.
         modifier = modifier.height(height).layout { measurable, constraints ->
-            val up = PREVIEW_FADE_ROOM.roundToPx()
+            val up = reachAbove.roundToPx()
             val down = reachBelow.roundToPx()
             val placeable = measurable.measure(constraints.copy(minHeight = constraints.minHeight + up + down, maxHeight = constraints.maxHeight + up + down))
             layout(placeable.width, placeable.height - up - down) { placeable.place(0, -up) }
         },
         textSize = size,
         lineHeight = leading,
-        topPadding = 10.dp + PREVIEW_FADE_ROOM,
+        topPadding = 10.dp + reachAbove,
         bottomFade = 28.dp + reachBelow,
         onTap = onClick,
     )
