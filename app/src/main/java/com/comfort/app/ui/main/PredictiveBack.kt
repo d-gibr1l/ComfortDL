@@ -287,11 +287,15 @@ class BackRevealState internal constructor(
 object BackBackdrop {
     internal val states = androidx.compose.runtime.mutableStateListOf<BackRevealState>()
 
+    /** The active shrinking back-swipe state, if any (read in a draw phase). */
+    internal val activeState: BackRevealState?
+        get() = states.firstOrNull { it.behindScale.value < 1f }
+
     /** How dark the page behind a back swipe is while it's shrunk, 0 when none is (read in a
      * draw phase, it redraws as that changes): the root around it is darkened as much, so it's the
      * page's colour. */
     val dim: Float
-        get() = states.firstOrNull { it.behindScale.value < 1f }?.behindDim?.value ?: 0f
+        get() = activeState?.behindDim?.value ?: 0f
 }
 
 @Composable

@@ -23,7 +23,9 @@ import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -538,7 +540,8 @@ fun MainScreen(
         val eventHistory by viewModel.historyFlow.collectAsStateWithLifecycle()
         DownloadEventSnackbars(historyItems = eventHistory, queueItems = eventQueue, holdWhile = { mediaViewer != null })
     }
-    Box(modifier = Modifier.fillMaxSize()) {
+    var rootHeightPx by remember { mutableFloatStateOf(0f) }
+    Box(modifier = Modifier.fillMaxSize().onSizeChanged { rootHeightPx = it.height.toFloat() }) {
     // No background of its own: MainActivity's Surface paints it, and every page paints its own
     // over that — a third full-screen fill under each frame for nothing.
     // Clear of a navigation bar (or camera cutout) on the side, as 3-button navigation has in
@@ -714,18 +717,59 @@ fun MainScreen(
         // it a new bar each time, its highlight snapping to the tab instead of sliding.
         if (!useNavRail) {
             val navScrimBg = MaterialTheme.colorScheme.background
+            val scrimClipPath = remember { androidx.compose.ui.graphics.Path() }
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(navBarClearance())
-                    // Fade out the bottom scrim while a predictive-back swipe is shrinking a page
-                    // (BackBackdrop.dim > 0), so it neither paints a bright strip over the dimmed
-                    // backdrop nor a grey band across the bottom of the bright swiping page.
+                    // Keep the bottom fade visible during predictive back without changing colour
+                    // over the bright swiping page or leaving a light band over the dimmed backdrop:
+                    // draw un-dimmed inside the swiping page's rounded rect and dimmed outside it.
                     .drawBehind {
-                        val scrimAlpha = (1f - BackBackdrop.dim / 0.15f).coerceIn(0f, 1f)
-                        if (scrimAlpha > 0f) {
-                            drawRect(Brush.verticalGradient(listOf(Color.Transparent, navScrimBg.copy(alpha = scrimAlpha))))
+                        val state = BackBackdrop.activeState
+                        val dim = state?.behindDim?.value ?: 0f
+                        val normalBrush = Brush.verticalGradient(listOf(Color.Transparent, navScrimBg))
+                        if (state == null || dim <= 0f || rootHeightPx <= 0f) {
+                            drawRect(normalBrush)
+                        } else {
+                            val scale = state.frontScale.value
+                            val fw = size.width * scale
+                            val fh = rootHeightPx * scale
+                            val fLeft = (size.width - fw) / 2f + state.frontX.value * size.width * state.dir
+                            val fTop = (rootHeightPx - fh) / 2f - (rootHeightPx - size.height)
+                            val fr = (28 * state.corner.value).dp.toPx() * scale
+                            scrimClipPath.reset()
+                            scrimClipPath.addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(
+                                    fLeft, fTop, fLeft + fw, fTop + fh,
+                                    androidx.compose.ui.geometry.CornerRadius(fr),
+                                )
+                            )
+                            val dimmedBg = androidx.compose.ui.graphics.Color.Black.copy(alpha = dim)
+                                .let { c ->
+                                    // compositeOver(navScrimBg): exact match for dimmed backdrop
+                                    val a = c.alpha
+                                    androidx.compose.ui.graphics.Color(
+                                        red = c.red * a + navScrimBg.red * (1f - a),
+                                        green = c.green * a + navScrimBg.green * (1f - a),
+                                        blue = c.blue * a + navScrimBg.blue * (1f - a),
+                                        alpha = 1f,
+                                    )
+                                }
+                            val dimmedBrush = Brush.verticalGradient(listOf(Color.Transparent, dimmedBg))
+                            clipPath(
+                                scrimClipPath,
+                                clipOp = androidx.compose.ui.graphics.ClipOp.Intersect,
+                            ) {
+                                drawRect(normalBrush)
+                            }
+                            clipPath(
+                                scrimClipPath,
+                                clipOp = androidx.compose.ui.graphics.ClipOp.Difference,
+                            ) {
+                                drawRect(dimmedBrush)
+                            }
                         }
                     }
                     .pointerInput(Unit) {
