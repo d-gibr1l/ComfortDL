@@ -110,6 +110,8 @@ fun NowPlayingScreen(
     onClose: () -> Unit,
     // Whether it's (being) shown: false while it slides out after closing.
     showing: Boolean = true,
+    // Whether it's on screen (open or animating in/out); false while pre-warmed & hidden.
+    active: Boolean = true,
     // Whether it's being dragged away from its place (what's under it then shows).
     onDragged: (Boolean) -> Unit = {},
 ) {
@@ -117,7 +119,7 @@ fun NowPlayingScreen(
     val coverBackdropOn by com.comfort.app.music.MusicSettings.coverBackground.value.collectAsState()
     val playerLight = !coverBackdropOn && MaterialTheme.colorScheme.background.luminance() > 0.5f
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLight provides playerLight) {
-        NowPlayingContent(onClose, showing, onDragged)
+        NowPlayingContent(onClose, showing, active, onDragged)
     }
 }
 
@@ -126,15 +128,16 @@ fun NowPlayingScreen(
 private fun NowPlayingContent(
     onClose: () -> Unit,
     showing: Boolean,
+    active: Boolean,
     onDragged: (Boolean) -> Unit,
 ) {
     val state by MusicPlayer.state.collectAsState()
     val song = state.song
     // Back closes it as the chevron does (closeToMini, below).
     val closeToMiniRef = remember { arrayOfNulls<() -> Unit>(1) }
-    BackHandler(onBack = { (closeToMiniRef[0] ?: onClose)() })
+    BackHandler(enabled = active, onBack = { (closeToMiniRef[0] ?: onClose)() })
     // Declared after the player's own, so it runs first while the queue is open.
-    LightSystemBars(dark = LocalPlayerLight.current)
+    if (active) LightSystemBars(dark = LocalPlayerLight.current)
 
     // The song's lyrics (from its own tags), and whether they're shown in place of the cover.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -182,7 +185,8 @@ private fun NowPlayingContent(
     // Synced lyrics move on line by line (the full view, or the two lines under the cover), so
     // the position is read more often for them.
     val followLyrics = lyrics?.synced == true
-    LaunchedEffect(state.isPlaying, song?.id, followLyrics, state.seekId) {
+    LaunchedEffect(active, state.isPlaying, song?.id, followLyrics, state.seekId) {
+        if (!active) return@LaunchedEffect
         position = MusicPlayer.position()
         while (state.isPlaying) {
             delay(if (followLyrics) 100 else 250)
@@ -201,9 +205,16 @@ private fun NowPlayingContent(
     // As it closes, the cover's own way down (see closeToMini): it eases into the mini player's
     // over the same time the player takes to go all the way down.
     var coverClosing by remember { mutableStateOf<androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>?>(null) }
-    LaunchedEffect(showing) {
+    LaunchedEffect(showing, active) {
         if (showing) coverClosing = null
         if (showing && dragY.value != 0f) dragY.snapTo(0f)
+        if (!active) {
+            coverClosing = null
+            showQueue = false
+            showLyrics = false
+            lyricsTiming = false
+            if (dragY.value != 0f) dragY.snapTo(0f)
+        }
     }
     // Dragged down, the cover comes away from the player towards the mini player (CoverFlight).
     androidx.compose.runtime.SideEffect { CoverFlight.song = song }
@@ -252,9 +263,9 @@ private fun NowPlayingContent(
     // Landscape: the cover on the left, the controls (or the queue, in their place) on the right.
     val landscapeLayout = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // Back: the queue first, then the full lyrics, then the player (the last one declared runs first).
-    BackHandler(enabled = lyricsShown) { showLyrics = false }
-    BackHandler(enabled = lyricsTiming) { cancelTiming() }
-    BackHandler(enabled = showQueue) { showQueue = false }
+    BackHandler(enabled = active && lyricsShown) { showLyrics = false }
+    BackHandler(enabled = active && lyricsTiming) { cancelTiming() }
+    BackHandler(enabled = active && showQueue) { showQueue = false }
 
     Box(
         modifier = Modifier
@@ -477,6 +488,7 @@ private fun NowPlayingContent(
                                 // into the mini player as the player closes (CoverFlight).
                                 // Kept at rest: without the drag's push down, which CoverFlight adds.
                                 .onGloballyPositioned {
+                                    if (!active) return@onGloballyPositioned
                                     val pushed = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
                                     // Its corners, not boundsInWindow: that's cut to the window, and
                                     // shrank to nothing as the player went off the bottom (the cover
@@ -568,7 +580,7 @@ private fun NowPlayingContent(
                         WavySeekBar(
                             position = dragPosition?.let { (it * state.duration).toLong() } ?: shownPosition,
                             duration = state.duration,
-                            playing = state.isPlaying,
+                            playing = active && state.isPlaying,
                             onDrag = { dragPosition = it },
                             onDragEnd = {
                                 dragPosition?.let { fraction ->
