@@ -695,6 +695,10 @@ internal fun LyricsPanel(
                     animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                     label = "leadLift",
                 )
+                // Under the cover, a sung line's answering voice fades out where it rests, rather
+                // than closing down out of view. Only if it was open as the line was done: one
+                // that never opened keeps closed (no room appearing for it).
+                val backingFadeOnly = remember(keepSung) { keepSung && (backingOpen?.value ?: 0f) > 0.5f }
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Column(modifier = shape) {
                         PanelVoice(
@@ -710,14 +714,19 @@ internal fun LyricsPanel(
                             laneLocked = duet,
                             ink = ink,
                             modifier = Modifier.fillMaxWidth().then(
-                                if (liftFinished > 0.dp) Modifier.graphicsLayer { translationY = -lift.value.toPx() } else Modifier
+                                if (liftFinished > 0.dp) Modifier.graphicsLayer {
+                                    translationY = -lift.value.toPx()
+                                    // Gone once fully up behind the cover (unseen while it covers it): the
+                                    // cover shrinks on pause and its sides showed the line's ends.
+                                    alpha = if (sung && lift.value >= liftFinished) 0f else 1f
+                                } else Modifier
                             ),
                         )
                         line.background?.let { backing ->
                             Column(
                                 Modifier
                                     .fillMaxWidth()
-                                    .then(backingOpen?.let { Modifier.revealBacking(it, alignEnd) } ?: Modifier),
+                                    .then(backingOpen?.let { Modifier.revealBacking(it, alignEnd, fadeOnly = backingFadeOnly) } ?: Modifier),
                             ) {
                                 PanelVoice(
                                     line = backing.withoutBracketPunctuation(),
@@ -799,10 +808,17 @@ private fun PanelVoice(
 }
 
 /** Opens the answering voice under its lead as [progress] runs from 0 to 1. */
-private fun Modifier.revealBacking(progress: State<Float>, alignEnd: Boolean): Modifier = this
+private fun Modifier.revealBacking(progress: State<Float>, alignEnd: Boolean, fadeOnly: Boolean = false): Modifier = this
     .layout { measurable, constraints ->
         val placeable = measurable.measure(constraints)
         val open = progress.value
+        // Just fading where it is: keeps its room, no slide or shrink (a sung line's answering
+        // voice under the cover).
+        if (fadeOnly) {
+            return@layout layout(placeable.width, placeable.height) {
+                placeable.placeWithLayer(0, 0) { alpha = open }
+            }
+        }
         val rise = BACKING_RISE.toPx()
         layout(placeable.width, (placeable.height * open).roundToInt()) {
             placeable.placeWithLayer(0, 0) {
