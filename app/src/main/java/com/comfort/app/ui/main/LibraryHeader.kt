@@ -447,30 +447,27 @@ internal fun LibraryCompactBar(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        // Fades in whole rather than being uncovered: its layout height still grows
-                        // with the transform below (that's what lands the title on the real
-                        // header's), but the text itself is no longer clipped to that growing
-                        // height — clipping it read as a sliced, half-height line (reported
-                        // live). Alpha only starts rising halfway through, so the line isn't
-                        // visible yet while its slot is still too short and it's overlapping.
+                        // Layout height grows with the transform so the title lands on the real
+                        // header's exact Y. Placed BEFORE graphicsLayer so the offscreen alpha
+                        // layer uses the full text height instead of clipping/slicing the line
+                        // to currentHeight while alpha < 1f.
+                        .layout { measurable, constraints ->
+                            val maxTranslatePx = (76.dp - 4.dp).toPx()
+                            val rawOffset = headerScrollOffsetPx()
+                            val offset = if (rawOffset == Float.POSITIVE_INFINITY) maxTranslatePx else rawOffset.coerceIn(0f, maxTranslatePx)
+                            val fraction = offset / maxTranslatePx
+                            val placeable = measurable.measure(constraints)
+                            val currentHeight = (placeable.height * (1f - fraction)).toInt()
+                            layout(placeable.width, currentHeight) {
+                                placeable.place(0, 0)
+                            }
+                        }
                         .graphicsLayer {
                             val maxTranslatePx = (76.dp - 4.dp).toPx()
                             val rawOffset = headerScrollOffsetPx()
                             val offset = if (rawOffset == Float.POSITIVE_INFINITY) maxTranslatePx else rawOffset.coerceIn(0f, maxTranslatePx)
                             val progress = 1f - (offset / maxTranslatePx)
                             alpha = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
-                        }
-                        .layout { measurable, constraints ->
-                            val maxTranslatePx = (76.dp - 4.dp).toPx()
-                            val rawOffset = headerScrollOffsetPx()
-                            val offset = if (rawOffset == Float.POSITIVE_INFINITY) maxTranslatePx else rawOffset.coerceIn(0f, maxTranslatePx)
-                            val fraction = offset / maxTranslatePx
-                            
-                            val placeable = measurable.measure(constraints)
-                            val currentHeight = (placeable.height * (1f - fraction)).toInt()
-                            layout(placeable.width, currentHeight) {
-                                placeable.place(0, 0)
-                            }
                         }
                 )
             }

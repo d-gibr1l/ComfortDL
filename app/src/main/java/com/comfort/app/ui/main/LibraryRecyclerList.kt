@@ -201,7 +201,8 @@ internal fun LibraryRecyclerList(
         )
     }
     val context = androidx.compose.ui.platform.LocalContext.current
-    val bottomPaddingPx = with(LocalDensity.current) { bottomPadding.roundToPx() }
+    val outerDensity = LocalDensity.current
+    val bottomPaddingPx = with(outerDensity) { bottomPadding.roundToPx() }
     val unknownSite = remember(context) { context.getString(R.string.unknown_site) }
     // Pre-format strings once per item change so onBindViewHolder does zero URI parsing,
     // regex matching, or SimpleDateFormat formatting during flings.
@@ -234,6 +235,7 @@ internal fun LibraryRecyclerList(
     callbacks.onSwipeDelete = onSwipeDelete
     callbacks.onScrollDelta = onScrollDelta
     callbacks.headerContentState.value = headerContent
+    callbacks.densityState.value = outerDensity
 
     AndroidView(
         modifier = modifier,
@@ -348,6 +350,7 @@ private class LibraryAdapterCallbacks {
     var onSwipeDelete: (DownloadEntity) -> Unit = {}
     var onScrollDelta: (Int, Float) -> Unit = { _, _ -> }
     var headerContentState = androidx.compose.runtime.mutableStateOf<@Composable () -> Unit>({})
+    var densityState = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.Density?>(null)
 }
 
 private class LibraryRecyclerAdapter(
@@ -444,7 +447,16 @@ private class LibraryRecyclerAdapter(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                 )
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-                setContent { callbacks.headerContentState.value() }
+                setContent {
+                    // ComposeView creates a new AndroidComposeView whose root ProvideAndroidCompositionLocals
+                    // resets LocalDensity to the unscaled system density, overriding GalleryDlTheme's
+                    // UI-scale Density. Re-provide the outer Density so LibraryHeader matches
+                    // LibraryCompactBar pixel-for-pixel during the near-top merge.
+                    val d = callbacks.densityState.value ?: LocalDensity.current
+                    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides d) {
+                        callbacks.headerContentState.value()
+                    }
+                }
             }
             // Never recycle item 0's ComposeView — recycling/re-calling setContent while detached
             // could leave the header composition disposed or 0-height on return to top.
