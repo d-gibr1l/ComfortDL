@@ -436,19 +436,10 @@ private fun NowPlayingContent(
                     val landscape = landscapeLayout
                     // Spotify's lyric line under the cover, as two (the line and the next);
                     // a tap opens the full lyrics. Not while those are up.
-                    val linesShown = lyrics?.synced == true && !lyricsShown && lyricLine && !linesHidden
-                    // Portrait with the lines up: the cover sits a little higher (6 dp over it, none
-                    // under it) and the title a little lower (8 dp, not 16, over the bar), giving the
-                    // lines room for the one just sung and a soft fade above the title. Eased, so
-                    // turning the lines on or off doesn't make the cover jump.
-                    val roomyLines = !landscape && linesShown
-                    val coverTopPad by androidx.compose.animation.core.animateDpAsState(if (roomyLines) 6.dp else 12.dp, label = "coverTopPad")
-                    val coverBottomPad by androidx.compose.animation.core.animateDpAsState(if (roomyLines) 0.dp else 12.dp, label = "coverBottomPad")
-                    val titleGap by androidx.compose.animation.core.animateDpAsState(if (roomyLines) 8.dp else 16.dp, label = "titleGap")
                     val lyricLines: @Composable () -> Unit = {
                         val previewLyrics = lyrics
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = linesShown,
+                            visible = previewLyrics?.synced == true && !lyricsShown && lyricLine && !linesHidden,
                             // Unclipped: the lines reach up behind the cover, and a clip here cut
                             // a leaving line along a hard edge just under the cover.
                             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(clip = false),
@@ -462,14 +453,12 @@ private fun NowPlayingContent(
                                     onClick = { showLyrics = true },
                                     compact = landscape,
                                     // Portrait: down to the title, the lines to come fading there.
-                                    reachBelow = if (landscape) 0.dp else 28.dp,
-                                    // Portrait: the 22 dp gap below the cover (the padding below), so
-                                    // a line done with its course fades out across it and is gone
-                                    // by the cover's edge.
-                                    gapAbove = if (landscape) 0.dp else 22.dp,
-                                    // Clear of the cover above and the title below. Portrait leaves
-                                    // room under the cover for the line just sung.
-                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 22.dp, bottom = if (landscape) 0.dp else 28.dp),
+                                    reachBelow = if (landscape) 0.dp else 20.dp,
+                                    // Portrait: the room between the cover and these lines (the
+                                    // cover slot's 12 dp and the 4 dp below).
+                                    gapAbove = if (landscape) 0.dp else 16.dp,
+                                    // Clear of the cover above and the title below.
+                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp),
                                 )
                             }
                         }
@@ -552,7 +541,7 @@ private fun NowPlayingContent(
                         Box(
                             // Drawn over the lyric lines below: lines leaving the top go behind the
                             // cover instead of showing through it.
-                            modifier = Modifier.weight(1f).fillMaxWidth().zIndex(1f).padding(start = 24.dp, end = 24.dp, top = coverTopPad, bottom = coverBottomPad).swipeToSkip(coverSkip),
+                            modifier = Modifier.weight(1f).fillMaxWidth().zIndex(1f).padding(horizontal = 24.dp, vertical = 12.dp).swipeToSkip(coverSkip),
                             contentAlignment = Alignment.Center,
                         ) { coverContent() }
                     } else {
@@ -615,7 +604,7 @@ private fun NowPlayingContent(
                             )
                         }
 
-                        Spacer(Modifier.height(titleGap))
+                        Spacer(Modifier.height(16.dp))
                         WavySeekBar(
                             position = dragPosition?.let { (it * state.duration).toLong() } ?: shownPosition,
                             duration = state.duration,
