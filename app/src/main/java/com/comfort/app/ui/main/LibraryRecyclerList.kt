@@ -476,24 +476,20 @@ private class LibraryRecyclerAdapter(
             twoColumns = twoColumns,
             thumbPx = thumbPx,
         )
-        // Continuous smooth rise-in matching the original LibraryScrollMotion: cards entering from
-        // the bottom start scaled/offset below the bottom bar (no sudden snap) and smoothly settle
-        // with both scroll position (140dp) and a 320ms floor for fast flings.
+        // Continuous smooth rise-in matching the original LibraryScrollMotion: mark newly bound
+        // cards RISE_PENDING during scroll without pre-shrinking them before layout (so cards
+        // entering from the top on a direction reversal or carried past the bottom rise zone in a
+        // fast fling never dip inward on the sides).
         val v = cardHolder.itemView
         cardHolder.setParallaxEnabled(!reducedMotion)
-        if (!reducedMotion && isScrolling && scrollingDown) {
-            cardHolder.riseStartNanos = CardViewHolder.RISE_PENDING
-            v.pivotX = v.width.takeIf { it > 0 }?.div(2f) ?: (180f * density)
-            v.pivotY = v.height.takeIf { it > 0 }?.toFloat() ?: (92f * density)
-            v.scaleX = 0.94f
-            v.scaleY = 0.94f
-            v.translationY = riseTravelPx
+        cardHolder.riseStartNanos = if (!reducedMotion && isScrolling) {
+            CardViewHolder.RISE_PENDING
         } else {
-            cardHolder.riseStartNanos = CardViewHolder.RISE_DONE
-            v.scaleX = 1f
-            v.scaleY = 1f
-            v.translationY = 0f
+            CardViewHolder.RISE_DONE
         }
+        v.scaleX = 1f
+        v.scaleY = 1f
+        v.translationY = 0f
     }
 
     fun applyScrollEffects(recyclerView: RecyclerView) {
@@ -513,11 +509,19 @@ private class LibraryRecyclerAdapter(
             val viewportPos = ((centerY - half) / half).coerceIn(-1f, 1f)
             holder.applyParallax(viewportPos)
 
-            // Smooth continuous rise-in (posP capped by 320ms timedP, zero snap).
+            // Smooth continuous rise-in matching original Comfort: only cards genuinely entering
+            // through the bottom rise zone (0 < posP < 1) rise; cards already past it (entering
+            // from the top or carried past in a single fast-fling frame) stay full width.
             if (holder.riseStartNanos == CardViewHolder.RISE_DONE) continue
             val posP = ((edge - child.top) / riseDistancePx).coerceIn(0f, 1f)
             if (holder.riseStartNanos == CardViewHolder.RISE_PENDING) {
-                if (posP > 0f) {
+                if (posP >= 1f) {
+                    holder.riseStartNanos = CardViewHolder.RISE_DONE
+                    child.scaleX = 1f
+                    child.scaleY = 1f
+                    child.translationY = 0f
+                    continue
+                } else if (posP > 0f) {
                     holder.riseStartNanos = now
                 } else {
                     child.pivotX = child.width / 2f
@@ -529,7 +533,10 @@ private class LibraryRecyclerAdapter(
                 }
             }
             val elapsed = (now - holder.riseStartNanos).coerceAtLeast(0L)
-            val timedP = (elapsed.toFloat() / RISE_DURATION_NANOS).coerceIn(0f, 1f)
+            val rawTimed = (elapsed.toFloat() / RISE_DURATION_NANOS).coerceIn(0f, 1f)
+            // Ease-out on the 320ms floor (matching original FastOutSlowInEasing) so rising cards
+            // reach full width near the bottom instead of lingering narrower mid-screen on flings.
+            val timedP = 1f - (1f - rawTimed) * (1f - rawTimed)
             val p = minOf(posP, timedP)
             if (p >= 1f) {
                 holder.riseStartNanos = CardViewHolder.RISE_DONE
@@ -544,7 +551,7 @@ private class LibraryRecyclerAdapter(
                 child.scaleX = scale
                 child.scaleY = scale
                 child.translationY = (1f - eased) * riseTravelPx
-                if (timedP < 1f) anyRising = true
+                if (rawTimed < 1f) anyRising = true
             }
         }
         if (anyRising && !frameLoopScheduled) {
