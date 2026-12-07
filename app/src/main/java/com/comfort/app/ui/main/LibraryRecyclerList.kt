@@ -563,6 +563,24 @@ private class LibraryRecyclerAdapter(
         }
     }
 
+    override fun onViewAttachedToWindow(holder: RecyclerView.ViewHolder) {
+        val cardHolder = holder as? CardViewHolder ?: return
+        // Re-arm riseIn on attach (not just onBindViewHolder) so views returning from
+        // RecyclerView's offscreen cache (setItemViewCacheSize(10)) also rise smoothly when
+        // re-entering from the bottom.
+        if (!reducedMotion && isScrolling) {
+            cardHolder.riseStartNanos = CardViewHolder.RISE_PENDING
+        }
+    }
+
+    override fun onViewDetachedFromWindow(holder: RecyclerView.ViewHolder) {
+        val cardHolder = holder as? CardViewHolder ?: return
+        cardHolder.itemView.scaleX = 1f
+        cardHolder.itemView.scaleY = 1f
+        cardHolder.itemView.translationY = 0f
+        cardHolder.riseStartNanos = CardViewHolder.RISE_DONE
+    }
+
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
         holder.itemView.scaleX = 1f
         holder.itemView.scaleY = 1f
