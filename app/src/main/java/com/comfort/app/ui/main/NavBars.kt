@@ -165,12 +165,13 @@ internal fun FloatingNavBar(
     Box(
         modifier = modifier
             .fillMaxWidth()
+            // Cached in an offscreen hardware layer BEFORE navigationBarsPadding() and vertical
+            // padding so the layer extends all the way to the screen bottom and the 12dp drop
+            // shadow fades smoothly into the system gesture bar area without any hard cutoff.
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             // Real system nav bar inset first (so the pill sits clear of it on every device), then
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
             .navigationBarsPadding()
-            // Cached in an offscreen hardware layer BEFORE the 16dp vertical padding so the layer
-            // bounds include the full 12dp drop shadow underneath the pill (zero hard bottom clip).
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
             .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp),
     ) {
