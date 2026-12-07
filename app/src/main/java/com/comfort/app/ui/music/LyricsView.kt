@@ -38,13 +38,11 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.comfort.app.music.Lyrics
@@ -91,7 +89,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
  */
 @Composable
 /** [compact]: smaller lines, for the room under the cover in landscape. */
-internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, gapAbove: Dp = PREVIEW_FADE_ROOM) {
+internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
@@ -117,15 +115,6 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
             val up = PREVIEW_FADE_ROOM.roundToPx()
             val placeable = measurable.measure(constraints.copy(minHeight = constraints.minHeight + up, maxHeight = constraints.maxHeight + up))
             layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
-        }.drawWithContent {
-            // The fade reaches higher than the gap ([gapAbove]) under the cover, so a leaving line
-            // was drawn faintly over the cover's bottom: it goes out of sight at the cover's edge
-            // instead, everything else as it was. Open sideways and below for the glow.
-            val hidden = (PREVIEW_FADE_ROOM - gapAbove).coerceAtLeast(0.dp).toPx()
-            val area = this.size
-            clipRect(left = -area.width, top = hidden, right = area.width * 2, bottom = area.height * 2) {
-                this@drawWithContent.drawContent()
-            }
         },
         textSize = size,
         lineHeight = leading,

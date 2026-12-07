@@ -449,7 +449,6 @@ private fun NowPlayingContent(
                                     positionMs = position - lyricsOffset,
                                     onClick = { showLyrics = true },
                                     compact = landscape,
-                                    gapAbove = if (landscape) 10.dp else 4.dp,
                                     // Clear of the cover above and the title below.
                                     modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp),
                                 )
