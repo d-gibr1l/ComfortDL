@@ -577,6 +577,7 @@ private fun ThemeToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .then(highlightRowModifier(title))
+            .clip(MaterialTheme.shapes.medium)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
