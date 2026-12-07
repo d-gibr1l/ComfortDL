@@ -187,17 +187,19 @@ internal fun FloatingNavBar(
             // Real system nav bar inset first (so the pill sits clear of it on every device), then
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
             .navigationBarsPadding()
-            // Same outer width whether the Queue tab is shown or not (12dp + 8dp pill inset = 20dp
-            // from the screen edges).
-            .padding(horizontal = 12.dp, vertical = 16.dp),
+            // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
+            .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp),
     ) {
         // Ends that flow into the sides (ContinuousCapsuleShape).
         Box(modifier = Modifier.fillMaxWidth().height(68.dp)) {
-            // Constant 8dp inset so the 3-tab bar keeps the same width and end clearance as 4-tab.
+            // 28dp inset keeps the 3-tab bar compact; expands smoothly to 8dp when the 4th
+            // (Queue) tab appears. Both the dark pill and the tab Row share this exact inset so
+            // left-of-Home and right-of-Settings end clearance stays identical in 3-tab and 4-tab.
+            val barInset = androidx.compose.ui.unit.lerp(28.dp, 8.dp, appear.coerceIn(0f, 1f))
             Box(
                 Modifier
                     .matchParentSize()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = barInset)
                     // CircleShape for the 12dp blur shadow (visually identical to ContinuousCapsuleShape
                     // at 12dp blur, without Skia allocating a StencilAttachment for a generic Path shadow).
                     .shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false)
@@ -206,7 +208,7 @@ internal fun FloatingNavBar(
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = barInset)
                     .pointerInput(Unit) {
                         detectDragGesturesAfterLongPress(
                             onDragStart = { pos ->
@@ -383,7 +385,7 @@ private class NavTabArrangement(private val appear: Float, private val queueAt: 
         val n = sizes.size
         val sum = sizes.sum()
         val slack = (totalSize - sum).toFloat().coerceAtLeast(0f)
-        val endGap = minOf(11.dp.toPx(), slack / (n + 1))
+        val endGap = minOf(11.dp.toPx(), slack / n)
         val innerSlack = (slack - 2f * endGap).coerceAtLeast(0f)
         val besideQueue = 0.5f + 0.5f * appear
         val weights = FloatArray(n - 1) { i ->
