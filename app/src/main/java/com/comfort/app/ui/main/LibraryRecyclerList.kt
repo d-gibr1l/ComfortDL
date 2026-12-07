@@ -629,30 +629,55 @@ private class CardIconBitmaps(
     val batch = rasterize(R.drawable.ic_nav_photo_library, 22f, colors.onSurface)
     val more = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSurface)
     val moreOpen = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSecondaryContainer)
+
+    // Pre-rasterized Arch corner masks (card background outside the Arch silhouette, transparent
+    // inside) drawn as a single textured quad over thumbImage — replaces canvas.clipPath() so
+    // Skia's RenderThread never allocates StencilAttachments per thumbnail during scrolls.
+    private fun rasterizeArchMask(bgColor: Int): Bitmap {
+        val px = (76f * density).toInt().coerceAtLeast(1)
+        val rTop = 38f * density
+        val rBot = 13.7f * density
+        val bmp = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        c.drawColor(bgColor)
+        val path = Path().apply {
+            addRoundRect(
+                RectF(0f, 0f, px.toFloat(), px.toFloat()),
+                floatArrayOf(rTop, rTop, rTop, rTop, rBot, rBot, rBot, rBot),
+                Path.Direction.CW,
+            )
+        }
+        val clearPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR)
+        }
+        c.drawPath(path, clearPaint)
+        return bmp
+    }
+
+    val archMaskNormal: Bitmap = rasterizeArchMask(colors.cardBg)
+    val archMaskSelected: Bitmap = rasterizeArchMask(colors.cardSelectedBg)
 }
 
 /**
- * Clips its child image to the Arch silhouette (semicircle top, softly rounded bottom) using a
- * single cached RRect Path rebuilt only on size change — Skia detects `addRoundRect` as an
- * analytical `SkRRect` fast-path clip without allocating generic-path StencilAttachments.
+ * Masks [maskedChild] into the Arch silhouette using a pre-rasterized 1-quad corner bitmap
+ * instead of `canvas.clipPath()` (eliminating RenderThread StencilAttachment overhead on Mali
+ * GPUs while keeping thumbnail parallax and smooth anti-aliased Arch curves).
  */
-private class ArchClipFrameLayout(context: Context, private val rTop: Float, private val rBot: Float) : FrameLayout(context) {
-    private val clipPath = Path()
-    private val rect = RectF()
-    private val radii = floatArrayOf(rTop, rTop, rTop, rTop, rBot, rBot, rBot, rBot)
+private class ArchClipFrameLayout(context: Context) : FrameLayout(context) {
+    var maskBitmap: Bitmap? = null
+    var maskedChild: View? = null
 
-    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
-        super.onSizeChanged(w, h, oldw, oldh)
-        rect.set(0f, 0f, w.toFloat(), h.toFloat())
-        clipPath.reset()
-        clipPath.addRoundRect(rect, radii, Path.Direction.CW)
+    init {
+        clipChildren = true
+        clipToPadding = true
     }
 
-    override fun dispatchDraw(canvas: Canvas) {
-        val save = canvas.save()
-        canvas.clipPath(clipPath)
-        super.dispatchDraw(canvas)
-        canvas.restoreToCount(save)
+    override fun drawChild(canvas: Canvas, child: View, drawingTime: Long): Boolean {
+        val res = super.drawChild(canvas, child, drawingTime)
+        if (child === maskedChild) {
+            maskBitmap?.let { canvas.drawBitmap(it, 0f, 0f, null) }
+        }
+        return res
     }
 }
 
@@ -742,7 +767,7 @@ private class CardViewHolder(
             clipChildren = false
             clipToPadding = false
         }
-        thumbClip = ArchClipFrameLayout(context, rTop, rBot).apply {
+        thumbClip = ArchClipFrameLayout(context).apply {
             layoutParams = FrameLayout.LayoutParams(thumbSize, thumbSize)
             background = thumbBgDrawable
         }
@@ -750,6 +775,7 @@ private class CardViewHolder(
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             scaleType = ImageView.ScaleType.CENTER_CROP
         }
+        thumbClip.maskedChild = thumbImage
         thumbPlaceholderIcon = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(dp(26f), dp(26f), Gravity.CENTER)
             visibility = View.GONE
@@ -1018,6 +1044,10 @@ private class CardViewHolder(
         if (lastAppliedCardBg != bg) {
             lastAppliedCardBg = bg
             cardBgDrawable.setColor(bg)
+        }
+        val targetMask = if (model.selected) icons.archMaskSelected else icons.archMaskNormal
+        if (thumbClip.maskBitmap !== targetMask) {
+            thumbClip.maskBitmap = targetMask
         }
 
         // Thumbnail (hardware-backed bitmap, clipped by ViewOutlineProvider's hardware RoundRect)
