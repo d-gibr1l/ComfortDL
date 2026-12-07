@@ -363,12 +363,12 @@ private fun keepScrollInList(listState: LazyListState) = object : NestedScrollCo
 }
 
 /** Softens the list where it meets what's above and below it. */
-private fun Modifier.fadingEdges(): Modifier = this
+private fun Modifier.fadingEdges(topFade: Dp): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
         val fade = 28.dp.toPx()
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = topFade.toPx()), blendMode = BlendMode.DstIn)
         drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - fade, endY = size.height), blendMode = BlendMode.DstIn)
     }
 
@@ -411,6 +411,8 @@ internal fun LyricsPanel(
     lineHeight: androidx.compose.ui.unit.TextUnit = 41.sp,
     /** Room above the line being sung. */
     topPadding: Dp = 40.dp,
+    /** How tall the fade is where the list meets what's above it. */
+    topFade: Dp = 28.dp,
     /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
      * (opens the full lyrics) rather than playing from that line. */
     onTap: (() -> Unit)? = null,
@@ -500,7 +502,7 @@ internal fun LyricsPanel(
         modifier = modifier
             .bleedHorizontally(GLOW_ROOM)
             .nestedScroll(keepScroll)
-            .fadingEdges(),
+            .fadingEdges(topFade),
         // Each row carries GLOW_ROOM of its own inset for the halo; the list hands it back.
         contentPadding = PaddingValues(
             top = topPadding - GLOW_ROOM,

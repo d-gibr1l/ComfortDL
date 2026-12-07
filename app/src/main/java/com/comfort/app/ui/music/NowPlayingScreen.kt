@@ -449,8 +449,11 @@ private fun NowPlayingContent(
                                     positionMs = position - lyricsOffset,
                                     onClick = { showLyrics = true },
                                     compact = landscape,
-                                    // Clear of the cover above and the title below.
-                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp),
+                                    gapAbove = if (landscape) 10.dp else 16.dp,
+                                    // Clear of the cover above and the title below. Portrait's
+                                    // lines sit 12 dp lower than they did (4/20 → 16/8), the cover
+                                    // and title unmoved, leaving room for the top fade.
+                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 16.dp, bottom = if (landscape) 0.dp else 8.dp),
                                 )
                             }
                         }
