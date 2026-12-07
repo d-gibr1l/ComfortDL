@@ -520,14 +520,17 @@ internal fun LyricsPanel(
             val isActive = index in activeRows
             val falloff = LINE_FALLOFF_ALPHA_PHONE
             val step = distance.coerceAtMost(falloff.lastIndex)
+            // Under the cover, a sung line keeps its sung look (no dimming, blur or shrinking)
+            // and goes straight on behind the cover.
+            val keepSung = liftFinished > 0.dp && offset < 0
             val blur by animateDpAsState(
-                targetValue = if (browsing || isActive) 0.dp else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
+                targetValue = if (browsing || isActive || keepSung) 0.dp else LINE_FALLOFF_BLUR[step.coerceAtMost(LINE_FALLOFF_BLUR.lastIndex)],
                 animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                 label = "lyricBlur",
             )
             val lineAlpha by animateFloatAsState(
                 targetValue = when {
-                    isActive -> 1f
+                    isActive || keepSung -> 1f
                     browsing -> BROWSING_ALPHA
                     else -> falloff[step]
                 },
@@ -631,7 +634,7 @@ internal fun LyricsPanel(
                 val scale by animateFloatAsState(
                     targetValue = when {
                         pressed -> PRESSED_SCALE
-                        isActive -> 1f
+                        isActive || keepSung -> 1f
                         else -> INACTIVE_SCALE
                     },
                     animationSpec = tween(durationMillis = if (pressed) 120 else LYRIC_SETTLE_MS, easing = LYRIC_EASING),
