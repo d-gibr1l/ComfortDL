@@ -987,7 +987,11 @@ fun MainScreen(
     LaunchedEffect(playerTargetOpen) {
         if (playerTargetOpen) {
             playerClosingWithFlight = false
+            val wasWarm = playerPrewarmed
             playerPrewarmed = true
+            // If this is the very first open before pre-warm finished, let one frame compose &
+            // measure the player before starting the slide so it launches smoothly from the bottom.
+            if (!wasWarm) androidx.compose.runtime.withFrameNanos { }
             playerOpenProgress.animateTo(
                 1f,
                 androidx.compose.animation.core.tween(
@@ -1013,6 +1017,9 @@ fun MainScreen(
     val settledNow by remember {
         derivedStateOf { (showNowPlaying && music.song != null) && playerOpenProgress.value >= 1f }
     }
+    val playerSliding by remember {
+        derivedStateOf { playerActive && !settledNow && !playerClosingWithFlight }
+    }
     SideEffect { playerSettled = settledNow }
     if (music.song != null && (playerPrewarmed || playerActive)) {
         Box(
@@ -1028,6 +1035,14 @@ fun MainScreen(
                 }
                 .graphicsLayer {
                     val p = playerOpenProgress.value
+                    // Cache the static player into a single GPU texture while sliding so
+                    // RenderThread blits 1 quad per frame instead of re-rasterizing the backdrop,
+                    // gradient, 24dp cover shadow, and controls over the live Library every frame.
+                    compositingStrategy = if (playerSliding) {
+                        androidx.compose.ui.graphics.CompositingStrategy.Offscreen
+                    } else {
+                        androidx.compose.ui.graphics.CompositingStrategy.Auto
+                    }
                     if (playerClosingWithFlight) {
                         alpha = p
                         translationY = 0f
@@ -1045,6 +1060,7 @@ fun MainScreen(
                 },
                 showing = playerTargetOpen,
                 active = playerActive,
+                settled = settledNow,
                 onDragged = { playerDragged = it },
             )
         }

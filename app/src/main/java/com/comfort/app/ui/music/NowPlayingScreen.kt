@@ -112,6 +112,9 @@ fun NowPlayingScreen(
     showing: Boolean = true,
     // Whether it's on screen (open or animating in/out); false while pre-warmed & hidden.
     active: Boolean = true,
+    // Whether the open/close slide has finished: pauses 100ms position polling and wave ticks
+    // during the 400ms slide so the player translates as one static cached layer with zero jank.
+    settled: Boolean = true,
     // Whether it's being dragged away from its place (what's under it then shows).
     onDragged: (Boolean) -> Unit = {},
 ) {
@@ -119,7 +122,7 @@ fun NowPlayingScreen(
     val coverBackdropOn by com.comfort.app.music.MusicSettings.coverBackground.value.collectAsState()
     val playerLight = !coverBackdropOn && MaterialTheme.colorScheme.background.luminance() > 0.5f
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLight provides playerLight) {
-        NowPlayingContent(onClose, showing, active, onDragged)
+        NowPlayingContent(onClose, showing, active, settled, onDragged)
     }
 }
 
@@ -129,6 +132,7 @@ private fun NowPlayingContent(
     onClose: () -> Unit,
     showing: Boolean,
     active: Boolean,
+    settled: Boolean,
     onDragged: (Boolean) -> Unit,
 ) {
     val state by MusicPlayer.state.collectAsState()
@@ -185,9 +189,10 @@ private fun NowPlayingContent(
     // Synced lyrics move on line by line (the full view, or the two lines under the cover), so
     // the position is read more often for them.
     val followLyrics = lyrics?.synced == true
-    LaunchedEffect(active, state.isPlaying, song?.id, followLyrics, state.seekId) {
+    LaunchedEffect(active, settled, state.isPlaying, song?.id, followLyrics, state.seekId) {
         if (!active) return@LaunchedEffect
         position = MusicPlayer.position()
+        if (!settled) return@LaunchedEffect
         while (state.isPlaying) {
             delay(if (followLyrics) 100 else 250)
             position = MusicPlayer.position()
@@ -580,7 +585,7 @@ private fun NowPlayingContent(
                         WavySeekBar(
                             position = dragPosition?.let { (it * state.duration).toLong() } ?: shownPosition,
                             duration = state.duration,
-                            playing = active && state.isPlaying,
+                            playing = active && settled && state.isPlaying,
                             onDrag = { dragPosition = it },
                             onDragEnd = {
                                 dragPosition?.let { fraction ->
