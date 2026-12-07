@@ -156,11 +156,26 @@ internal fun FloatingNavBar(
         val left = (x - t.width / 2f).coerceIn(first, (last - t.width).coerceAtLeast(first))
         androidx.compose.ui.geometry.Rect(left, t.top, left + t.width, t.bottom)
     }
-    // Under the finger, both ends follow it quickly.
+    // Under the finger, both ends follow it quickly. While the Queue tab is growing/shrinking in
+    // place (same selected tab), target.left/right are already driven smoothly by queueAppear's
+    // spring — snap directly to them so the active pill never lags behind or pokes outside the bar.
     val follow = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 1500f)
+    val queueResizing = queueAppear.isRunning || appear != (if (showQueueTab) 1f else 0f)
+    val leftSpec = when {
+        dragX != null -> follow
+        queueResizing && selectedTab == previousTab.intValue -> androidx.compose.animation.core.snap()
+        movingRight -> trail
+        else -> lead
+    }
+    val rightSpec = when {
+        dragX != null -> follow
+        queueResizing && selectedTab == previousTab.intValue -> androidx.compose.animation.core.snap()
+        movingRight -> lead
+        else -> trail
+    }
     // Only once laid out, so they start where the tab is rather than sliding in from the edge.
-    val leftState = if (target != null) androidx.compose.animation.core.animateFloatAsState(target.left, if (dragX != null) follow else if (movingRight) trail else lead, label = "navLeft") else null
-    val rightState = if (target != null) androidx.compose.animation.core.animateFloatAsState(target.right, if (dragX != null) follow else if (movingRight) lead else trail, label = "navRight") else null
+    val leftState = if (target != null) androidx.compose.animation.core.animateFloatAsState(target.left, leftSpec, label = "navLeft") else null
+    val rightState = if (target != null) androidx.compose.animation.core.animateFloatAsState(target.right, rightSpec, label = "navRight") else null
     val indicatorColor = MaterialTheme.colorScheme.primaryContainer
     Box(
         modifier = modifier
@@ -252,6 +267,7 @@ internal fun FloatingNavBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 order.forEach { index ->
+                    key(index) {
                     val tab = navTab(index)
                     val selected = selectedTab == index
                     // While dragging, the tab under the finger is lit (colour, filled icon, its name).
@@ -347,6 +363,7 @@ internal fun FloatingNavBar(
                                 Text(tab.label, color = tint, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
+                    }
                     }
                 }
             }
