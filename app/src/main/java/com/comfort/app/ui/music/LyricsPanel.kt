@@ -694,10 +694,13 @@ internal fun LyricsPanel(
                         label = "backingOpen",
                     )
                 }
-                // Moves with the list's own scroll (same length and easing), read in the draw phase.
+                // Moves with the list's own scroll (same moment, length and easing), read in the draw
+                // phase: started as the list heads on past this line (the lead), not once its singing
+                // ends, which stopped it under the cover for a beat before it went on behind it.
+                val passed = index < focusLine
                 val lift = animateDpAsState(
-                    targetValue = if (sung) liftFinished else 0.dp,
-                    animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                    targetValue = if (passed) liftFinished else 0.dp,
+                    animationSpec = tween(if (passed) run.durationMs.toInt() else LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                     label = "leadLift",
                 )
                 // Under the cover, a sung line's answering voice fades out where it rests, rather
@@ -723,7 +726,7 @@ internal fun LyricsPanel(
                                     translationY = -lift.value.toPx()
                                     // Gone once fully up behind the cover (unseen while it covers it): the
                                     // cover shrinks on pause and its sides showed the line's ends.
-                                    alpha = if (sung && lift.value >= liftFinished) 0f else 1f
+                                    alpha = if (passed && lift.value >= liftFinished) 0f else 1f
                                 } else Modifier
                             ),
                         )
