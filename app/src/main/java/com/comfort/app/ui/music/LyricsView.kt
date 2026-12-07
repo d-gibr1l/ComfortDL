@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
@@ -90,7 +91,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
  */
 @Composable
 /** [compact]: smaller lines, for the room under the cover in landscape. */
-internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, gapAbove: Dp = 0.dp) {
+internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, gapAbove: Dp = PREVIEW_FADE_ROOM) {
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
@@ -109,23 +110,32 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         isPlaying = playing,
         zoom = 1f,
         onSeekToLine = {},
-        // Reaching up over the gap below the cover ([gapAbove]), laid out at its own height: a line
-        // (or a break's dots) leaving the top slides up and fades there, as in the full lyrics,
-        // rather than being cut off at the edge. Only as far as the gap: reaching further (it was
-        // a fixed 28 dp over a 4 dp gap) drew the leaving line faintly over the cover's bottom.
+        // Reaching a fade's height up over the gap below the cover, laid out at its own height: a
+        // line (or a break's dots) leaving the top slides up and fades there, as in the full
+        // lyrics, rather than being cut off at the edge.
         modifier = modifier.height(height).layout { measurable, constraints ->
-            val up = gapAbove.roundToPx()
+            val up = PREVIEW_FADE_ROOM.roundToPx()
             val placeable = measurable.measure(constraints.copy(minHeight = constraints.minHeight + up, maxHeight = constraints.maxHeight + up))
             layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+        }.drawWithContent {
+            // The fade reaches higher than the gap ([gapAbove]) under the cover, so a leaving line
+            // was drawn faintly over the cover's bottom: it goes out of sight at the cover's edge
+            // instead, everything else as it was. Open sideways and below for the glow.
+            val hidden = (PREVIEW_FADE_ROOM - gapAbove).coerceAtLeast(0.dp).toPx()
+            val area = this.size
+            clipRect(left = -area.width, top = hidden, right = area.width * 2, bottom = area.height * 2) {
+                this@drawWithContent.drawContent()
+            }
         },
         textSize = size,
         lineHeight = leading,
-        topPadding = 10.dp + gapAbove,
-        // Gone by the cover's edge, clear again just above the line being sung.
-        topFade = gapAbove + 8.dp,
+        topPadding = 10.dp + PREVIEW_FADE_ROOM,
         onTap = onClick,
     )
 }
+
+/** How far the lyrics under the cover reach up into the gap below it, for lines leaving the top. */
+private val PREVIEW_FADE_ROOM = 28.dp
 
 /**
  * What the lyrics view keeps its place and clock by: the song playing, not its lyrics. A song's
