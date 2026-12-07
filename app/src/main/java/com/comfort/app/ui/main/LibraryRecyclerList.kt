@@ -352,6 +352,7 @@ internal fun LibraryRecyclerList(
                 newSwipeEnabled = !selectionMode && swipeToRemove,
             )
             adapter.submitModels(rowModels)
+            rv.post { adapter.applyScrollEffects(rv) }
             state.recyclerView = rv
         },
     )
@@ -640,14 +641,14 @@ private class CardIconBitmaps(
 
     val play = rasterize(R.drawable.ic_widget_play_dark, 12f, AndroidColor.WHITE)
     val music = rasterize(R.drawable.ic_widget_music, 12f, AndroidColor.WHITE)
-    val layers = rasterize(R.drawable.ic_nav_photo_library, 12f, AndroidColor.WHITE)
-    val warnSmall = rasterize(R.drawable.ic_notif_error, 12f, 0xFFFFB74D.toInt())
+    val layers = rasterize(R.drawable.ic_ms_layers, 12f, AndroidColor.WHITE)
+    val warnSmall = rasterize(R.drawable.ic_ms_warning, 12f, 0xFFFFB74D.toInt())
     val date = rasterize(R.drawable.ic_ms_calendar_month, 13f, colors.onSurfaceVariant)
-    val size = rasterize(R.drawable.ic_ms_folder, 13f, colors.onSurfaceVariant)
-    val warnRow = rasterize(R.drawable.ic_notif_error, 13f, colors.error)
+    val size = rasterize(R.drawable.ic_ms_sd_storage, 13f, colors.onSurfaceVariant)
+    val warnRow = rasterize(R.drawable.ic_ms_warning, 13f, colors.error)
     val fav = rasterize(R.drawable.ic_ms_favorite, 11f, colors.primary)
     val check = rasterize(R.drawable.ic_notif_success, 13f, colors.onPrimary)
-    val batch = rasterize(R.drawable.ic_nav_photo_library, 22f, colors.onSurface)
+    val batch = rasterize(R.drawable.ic_ms_layers, 24f, colors.onSurface)
     val more = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSurface)
     val moreOpen = rasterize(R.drawable.ic_ms_more_vert, 22f, colors.onSecondaryContainer)
 
@@ -738,7 +739,8 @@ private class CardViewHolder(
     }
 
     var riseStartNanos: Long = RISE_DONE
-    private val parallaxSlackPx = dpf(76f) * 0.09f
+    private val parallaxMatrix = android.graphics.Matrix()
+    private var lastViewportPos: Float = 0f
     private var parallaxEnabled: Boolean = false
 
     private var currentModel: LibraryRowModel? = null
@@ -794,7 +796,10 @@ private class CardViewHolder(
         }
         thumbImage = ImageView(context).apply {
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-            scaleType = ImageView.ScaleType.CENTER_CROP
+            // ScaleType.MATRIX matches original ShapedThumbnail: keeps the full uncropped portrait
+            // bitmap height available for parallax slack instead of pre-cropping to 76dp.
+            scaleType = ImageView.ScaleType.MATRIX
+            addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updateThumbMatrix() }
         }
         thumbClip.maskedChild = thumbImage
         thumbPlaceholderIcon = ImageView(context).apply {
@@ -838,13 +843,13 @@ private class CardViewHolder(
                 cornerRadius = dpf(12f)
                 setColor(AndroidColor.argb(140, 0, 0, 0))
             }
-            setPadding(dp(6f), dp(2f), dp(7f), dp(2f))
+            setPadding(dp(6f), dp(2f), dp(8f), dp(2f))
             layoutParams = FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.END,
             ).apply { setMargins(0, dp(4f), 0, 0) }
-            translationX = dpf(4f)
+            translationX = dpf(6f)
             visibility = View.GONE
         }
         thumbContainer.addView(countBadge)
@@ -1020,22 +1025,39 @@ private class CardViewHolder(
         selectedBadge.setImageDrawable(icons.check)
     }
 
+    private fun updateThumbMatrix() {
+        val d = thumbImage.drawable ?: return
+        val bw = d.intrinsicWidth.toFloat()
+        val bh = d.intrinsicHeight.toFloat()
+        val vw = thumbImage.width.toFloat().takeIf { it > 0f } ?: dpf(76f)
+        val vh = thumbImage.height.toFloat().takeIf { it > 0f } ?: dpf(76f)
+        if (bw <= 0f || bh <= 0f) return
+        // Exact original ShapedThumbnail parallax math: centre-crop to fill, 1.18x when parallax
+        // is enabled, and slide across the full uncropped vertical slack (large on portrait videos).
+        val scale = maxOf(vw / bw, vh / bh) * (if (parallaxEnabled) 1.18f else 1f)
+        val slack = ((bh * scale - vh) / 2f).coerceAtLeast(0f)
+        val shift = if (parallaxEnabled) -lastViewportPos * slack else 0f
+        parallaxMatrix.setScale(scale, scale)
+        parallaxMatrix.postTranslate((vw - bw * scale) / 2f, (vh - bh * scale) / 2f + shift)
+        thumbImage.imageMatrix = parallaxMatrix
+    }
+
     fun setParallaxEnabled(enabled: Boolean) {
         if (parallaxEnabled == enabled) return
         parallaxEnabled = enabled
-        val scale = if (enabled) 1.18f else 1f
-        thumbImage.scaleX = scale
-        thumbImage.scaleY = scale
-        if (!enabled) thumbImage.translationY = 0f
+        if (!enabled) lastViewportPos = 0f
+        updateThumbMatrix()
     }
 
     fun applyParallax(viewportPos: Float) {
+        lastViewportPos = viewportPos
         if (!parallaxEnabled) return
-        thumbImage.translationY = -viewportPos * parallaxSlackPx
+        updateThumbMatrix()
     }
 
     fun resetParallax() {
-        thumbImage.translationY = 0f
+        lastViewportPos = 0f
+        updateThumbMatrix()
     }
 
     fun bind(
@@ -1085,7 +1107,10 @@ private class CardViewHolder(
                     scale(Scale.FILL)
                     memoryCacheKey(thumbnailCacheKey(item.id))
                     listener(
-                        onSuccess = { _, _ -> thumbClip.background = null },
+                        onSuccess = { _, _ ->
+                            thumbClip.background = null
+                            updateThumbMatrix()
+                        },
                         onError = { _, _ ->
                             thumbClip.background = thumbBgDrawable
                             thumbPlaceholderIcon.setImageResource(if (item.isAudio) R.drawable.ic_widget_music else R.drawable.ic_ms_image)
@@ -1101,7 +1126,7 @@ private class CardViewHolder(
             thumbPlaceholderIcon.visibility = View.VISIBLE
             thumbPlaceholderIcon.setImageResource(
                 when (item.status) {
-                    DownloadStatus.ERRORED -> R.drawable.ic_notif_error
+                    DownloadStatus.ERRORED -> R.drawable.ic_ms_warning
                     DownloadStatus.DELETED -> R.drawable.ic_ms_delete
                     else -> R.drawable.ic_ms_image
                 }
@@ -1115,6 +1140,7 @@ private class CardViewHolder(
                 lastDurationAudio = item.isAudio
                 durationBadge.setCompoundDrawablesRelative(if (item.isAudio) icons.music else icons.play, null, null, null)
             }
+            durationBadge.compoundDrawablePadding = if (model.durationText != null) dp(2f) else 0
             durationBadge.text = model.durationText ?: ""
         } else {
             durationBadge.visibility = View.GONE
