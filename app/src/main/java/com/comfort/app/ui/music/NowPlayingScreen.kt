@@ -80,6 +80,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
 import coil.compose.AsyncImage
 import com.comfort.app.music.MusicPlayer
@@ -435,10 +436,19 @@ private fun NowPlayingContent(
                     val landscape = landscapeLayout
                     // Spotify's lyric line under the cover, as two (the line and the next);
                     // a tap opens the full lyrics. Not while those are up.
+                    val linesShown = lyrics?.synced == true && !lyricsShown && lyricLine && !linesHidden
+                    // Portrait with the lines up: the cover sits a little higher (6 dp over it, none
+                    // under it) and the title a little lower (8 dp, not 16, over the bar), giving the
+                    // lines room for the one just sung and a soft fade above the title. Eased, so
+                    // turning the lines on or off doesn't make the cover jump.
+                    val roomyLines = !landscape && linesShown
+                    val coverTopPad by androidx.compose.animation.core.animateDpAsState(if (roomyLines) 6.dp else 12.dp, label = "coverTopPad")
+                    val coverBottomPad by androidx.compose.animation.core.animateDpAsState(if (roomyLines) 0.dp else 12.dp, label = "coverBottomPad")
+                    val titleGap by androidx.compose.animation.core.animateDpAsState(if (roomyLines) 8.dp else 16.dp, label = "titleGap")
                     val lyricLines: @Composable () -> Unit = {
                         val previewLyrics = lyrics
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = previewLyrics?.synced == true && !lyricsShown && lyricLine && !linesHidden,
+                            visible = linesShown,
                             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
                             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
                         ) {
@@ -449,8 +459,11 @@ private fun NowPlayingContent(
                                     positionMs = position - lyricsOffset,
                                     onClick = { showLyrics = true },
                                     compact = landscape,
-                                    // Clear of the cover above and the title below.
-                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp),
+                                    // Portrait: down to the title, the lines to come fading there.
+                                    reachBelow = if (landscape) 0.dp else 28.dp,
+                                    // Clear of the cover above and the title below. Portrait leaves
+                                    // room under the cover for the line just sung.
+                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 22.dp, bottom = if (landscape) 0.dp else 28.dp),
                                 )
                             }
                         }
@@ -531,7 +544,9 @@ private fun NowPlayingContent(
                     }
                     if (!landscape) {
                         Box(
-                            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).swipeToSkip(coverSkip),
+                            // Drawn over the lyric lines below: lines leaving the top go behind the
+                            // cover instead of showing through it.
+                            modifier = Modifier.weight(1f).fillMaxWidth().zIndex(1f).padding(start = 24.dp, end = 24.dp, top = coverTopPad, bottom = coverBottomPad).swipeToSkip(coverSkip),
                             contentAlignment = Alignment.Center,
                         ) { coverContent() }
                     } else {
@@ -539,7 +554,7 @@ private fun NowPlayingContent(
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxHeight().padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
                             val side = (maxHeight - LANDSCAPE_LYRICS_SPACE).coerceAtLeast(120.dp)
                             Column(Modifier.width(side)) {
-                                Box(Modifier.size(side).swipeToSkip(coverSkip), contentAlignment = Alignment.Center) { coverContent() }
+                                Box(Modifier.size(side).zIndex(1f).swipeToSkip(coverSkip), contentAlignment = Alignment.Center) { coverContent() }
                                 Box(Modifier.fillMaxWidth().height(LANDSCAPE_LYRICS_SPACE), contentAlignment = Alignment.TopCenter) { lyricLines() }
                             }
                         }
@@ -594,7 +609,7 @@ private fun NowPlayingContent(
                             )
                         }
 
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(titleGap))
                         WavySeekBar(
                             position = dragPosition?.let { (it * state.duration).toLong() } ?: shownPosition,
                             duration = state.duration,

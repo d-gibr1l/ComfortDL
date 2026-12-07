@@ -43,6 +43,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.comfort.app.music.Lyrics
@@ -89,7 +90,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
  */
 @Composable
 /** [compact]: smaller lines, for the room under the cover in landscape. */
-internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false) {
+internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, reachBelow: Dp = 0.dp) {
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
@@ -110,15 +111,19 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         onSeekToLine = {},
         // Reaching a fade's height up over the gap below the cover, laid out at its own height: a
         // line (or a break's dots) leaving the top slides up and fades there, as in the full
-        // lyrics, rather than being cut off at the edge.
+        // lyrics, rather than being cut off at the edge. The cover is drawn over it, so what
+        // reaches up behind the cover is hidden. [reachBelow]: the same down over the room above
+        // the title, so the lines to come fade away there instead of stopping at a hard edge.
         modifier = modifier.height(height).layout { measurable, constraints ->
             val up = PREVIEW_FADE_ROOM.roundToPx()
-            val placeable = measurable.measure(constraints.copy(minHeight = constraints.minHeight + up, maxHeight = constraints.maxHeight + up))
-            layout(placeable.width, placeable.height - up) { placeable.place(0, -up) }
+            val down = reachBelow.roundToPx()
+            val placeable = measurable.measure(constraints.copy(minHeight = constraints.minHeight + up + down, maxHeight = constraints.maxHeight + up + down))
+            layout(placeable.width, placeable.height - up - down) { placeable.place(0, -up) }
         },
         textSize = size,
         lineHeight = leading,
         topPadding = 10.dp + PREVIEW_FADE_ROOM,
+        bottomFade = 28.dp + reachBelow,
         onTap = onClick,
     )
 }
