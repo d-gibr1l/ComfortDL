@@ -767,6 +767,8 @@ private class CardViewHolder(
             background = rippleBg
             isClickable = true
             isFocusable = true
+            // Allow thumbContainer's countBadge (translationX = +6dp) to overhang into the 16dp gap.
+            clipChildren = false
             setPadding(dp(12f), dp(8f), dp(8f), dp(8f))
             layoutParams = RecyclerView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
