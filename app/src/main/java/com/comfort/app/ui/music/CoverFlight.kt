@@ -35,7 +35,7 @@ import kotlin.math.roundToInt
 internal object CoverFlight {
     /** Where Now Playing's big cover is at rest (not dragged), while it shows: not with the
      * lyrics or the queue up. */
-    var sheetCover: Rect? = null
+    var sheetCover by mutableStateOf<Rect?>(null)
 
     /** Where the mini player's cover is (the last place it was seen): read as the moving cover is
      * drawn, so it lands where the mini player really is. */
@@ -138,7 +138,10 @@ internal fun CoverFlightOverlay() {
     }
     // Kept loaded (and hidden, on the big cover) while there's a song, not only while it's out:
     // made as a drag started, it was blank for a frame or two while its picture loaded (a flicker).
+    // Wait until sheetCover (or an active flight) has a real size — otherwise Coil would load at
+    // 1x1 px while NowPlayingScreen is pre-warmed off-screen and stretch 1 pixel to 500x500 on drag.
     val song = CoverFlight.song ?: return
+    if (CoverFlight.sheetCover == null && CoverFlight.flight == null) return
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
