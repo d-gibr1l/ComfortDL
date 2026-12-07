@@ -586,6 +586,28 @@ def _parse_extractor_args(raw):
             result[ie_key] = args
     return result or None
 
+def _is_audio_only_format(info):
+    """Whether the format being fetched carries no video track.
+
+    yt-dlp's convention: vcodec "none" means "no video"; a missing vcodec means "unknown". Many
+    extractors never fill it in (RedGifs, generic direct links, ...), so treating a missing
+    vcodec as "none" labelled a plain silent RedGifs mp4 "Extracting audio" for its whole
+    download. Unknown → decided from the other fields: any picture dimension means video; an
+    audio container or yt-dlp's own "audio only" resolution means audio; otherwise video, the
+    safe default (a wrong "Downloading" is harmless, a wrong "Extracting audio" is misleading)."""
+    vcodec = info.get("vcodec")
+    if vcodec:
+        return vcodec == "none"
+    if info.get("height") or info.get("width") or info.get("fps"):
+        return False
+    if (info.get("resolution") or "").lower() == "audio only":
+        return True
+    acodec = info.get("acodec")
+    if (info.get("ext") or "").lower() in _AUDIO_EXTS | {"weba"}:
+        return True
+    # Only an audio codec named and nothing hinting at a picture: an audio stream.
+    return bool(acodec and acodec != "none" and info.get("abr") and not info.get("vbr"))
+
 _SUBTITLE_EXTENSIONS = ("vtt", "srt", "ass", "ssa", "ttml", "srv1", "srv2", "srv3", "json3")
 # Listed as subtitles by some sites but are chat replays, not captions.
 _NOT_SUBTITLES = {"live_chat", "rechat"}
@@ -2645,9 +2667,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 # Tells the UI which sub-file is actually downloading right now — the audio track
                 # of a video+audio merge looks, from the user's side, like a second download
                 # starting out of nowhere with its own (much smaller) size, easy to mistake for a
-                # stuck/wrong progress bar rather than what it actually is. vcodec == "none" is the
-                # same signal yt-dlp itself uses to mean "this format carries no video at all".
-                is_audio_track = (info.get("vcodec") or "none") == "none"
+                # stuck/wrong progress bar rather than what it actually is. See
+                # _is_audio_only_format: a *missing* vcodec is "unknown", not "no video".
+                is_audio_track = _is_audio_only_format(info)
                 callback(event("phase", phase="audio" if is_audio_track else "video"))
                 # A quick "exactly what did it pick" readout beside the site badge — resolution/
                 # fps/container for a video track, bitrate+codec for an audio one. Every field
@@ -2742,7 +2764,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             # DownloadWorker/QueueScreen already use elsewhere; the real, correct size still shows
             # immediately afterward from the finished file's own size on disk (DownloadWorker's
             # fileSize = candidate.length()), never from this pre-extraction estimate.
-            skip_size = audio_only and (info.get("vcodec") or "none") != "none"
+            skip_size = audio_only and not _is_audio_only_format(info)
             now = time.monotonic()
             if now - last_progress_emit[0] >= 0.5:
                 # total_bytes_estimate (used by the HLS-native downloader whenever there's no

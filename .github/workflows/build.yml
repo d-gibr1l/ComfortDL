@@ -111,3 +111,5 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
       - name: Resume and conversion tests
         run: python -B tools/test_wrapper_resume.py
+      - name: Audio phase detection tests
+        run: python -B tools/test_audio_phase.py
