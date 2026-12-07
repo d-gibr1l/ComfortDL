@@ -15,10 +15,13 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
@@ -139,6 +142,14 @@ internal fun FloatingNavBar(
     var dragX by remember { mutableStateOf<Float?>(null) }
     // The tab under the finger while dragging.
     var dragTab by remember { mutableStateOf<Int?>(null) }
+    // Last horizontal drag direction, for subtle trailing-edge elasticity while dragging.
+    var dragMovingRight by remember { mutableStateOf(true) }
+    // Low-CPU jelly physics channels (read exclusively inside onDrawBehind as GPU scale factors:
+    // zero extra recompositions and zero per-frame Path tessellation).
+    val jellyScope = rememberCoroutineScope()
+    val dragLift = remember { androidx.compose.animation.core.Animatable(0f) }
+    val dragStretch = remember { androidx.compose.animation.core.Animatable(0f) }
+    val tabPulse = remember { androidx.compose.animation.core.Animatable(0f) }
     // A tab's own tap still lands when a hold is let go without moving: this drops it, the release
     // having opened the tab already.
     var swallowClick by remember { mutableStateOf(false) }
@@ -156,19 +167,21 @@ internal fun FloatingNavBar(
         val left = (x - t.width / 2f).coerceIn(first, (last - t.width).coerceAtLeast(first))
         androidx.compose.ui.geometry.Rect(left, t.top, left + t.width, t.bottom)
     }
-    // Under the finger, both ends follow it quickly. While the Queue tab is growing/shrinking in
-    // place (same selected tab), target.left/right are already driven smoothly by queueAppear's
-    // spring — snap directly to them so the active pill never lags behind or pokes outside the bar.
-    val follow = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 1500f)
+    // Under the finger, the leading edge stays snappy while the trailing edge has subtle elastic
+    // give. While the Queue tab is growing/shrinking in place (same selected tab), target.left/right
+    // are already driven smoothly by queueAppear's spring — snap directly to them so the active
+    // pill never lags behind or pokes outside the bar.
+    val dragLead = androidx.compose.animation.core.spring<Float>(dampingRatio = 1f, stiffness = 1700f)
+    val dragTrail = androidx.compose.animation.core.spring<Float>(dampingRatio = 0.88f, stiffness = 950f)
     val queueResizing = queueAppear.isRunning || appear != (if (showQueueTab) 1f else 0f)
     val leftSpec = when {
-        dragX != null -> follow
+        dragX != null -> if (dragMovingRight) dragTrail else dragLead
         queueResizing && selectedTab == previousTab.intValue -> androidx.compose.animation.core.snap()
         movingRight -> trail
         else -> lead
     }
     val rightSpec = when {
-        dragX != null -> follow
+        dragX != null -> if (dragMovingRight) dragLead else dragTrail
         queueResizing && selectedTab == previousTab.intValue -> androidx.compose.animation.core.snap()
         movingRight -> lead
         else -> trail
@@ -210,20 +223,51 @@ internal fun FloatingNavBar(
                     .fillMaxSize()
                     .padding(horizontal = barInset)
                     .pointerInput(Unit) {
+                        var stretchJob: kotlinx.coroutines.Job? = null
+                        var pulseJob: kotlinx.coroutines.Job? = null
+                        val stretchNormPx = 18.dp.toPx().coerceAtLeast(1f)
+                        fun releaseJelly() {
+                            stretchJob?.cancel()
+                            jellyScope.launch {
+                                dragLift.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.72f, stiffness = 420f))
+                            }
+                            stretchJob = jellyScope.launch {
+                                dragStretch.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.52f, stiffness = 380f))
+                            }
+                        }
                         detectDragGesturesAfterLongPress(
                             onDragStart = { pos ->
                                 swallowClick = true
                                 dragX = pos.x
                                 dragTab = tabAt(pos.x)
                                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                jellyScope.launch {
+                                    dragLift.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 480f))
+                                }
                             },
-                            onDrag = { change, _ ->
+                            onDrag = { change, dragAmount ->
                                 change.consume()
                                 dragX = change.position.x
+                                if (kotlin.math.abs(dragAmount.x) > 0.5f) {
+                                    dragMovingRight = dragAmount.x > 0f
+                                }
+                                val rawStretch = (kotlin.math.abs(dragAmount.x) / stretchNormPx).coerceIn(0f, 1f)
+                                stretchJob?.cancel()
+                                stretchJob = jellyScope.launch {
+                                    val blended = (dragStretch.value * 0.65f + rawStretch * 0.35f).coerceAtLeast(rawStretch * 0.85f).coerceIn(0f, 1f)
+                                    dragStretch.snapTo(blended)
+                                    kotlinx.coroutines.delay(32L)
+                                    dragStretch.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.52f, stiffness = 380f))
+                                }
                                 val over = tabAt(change.position.x)
                                 if (over != dragTab) {
                                     dragTab = over
                                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                                    pulseJob?.cancel()
+                                    pulseJob = jellyScope.launch {
+                                        tabPulse.snapTo(1f)
+                                        tabPulse.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = 0.48f, stiffness = 460f))
+                                    }
                                 }
                             },
                             onDragEnd = {
@@ -231,12 +275,14 @@ internal fun FloatingNavBar(
                                 dragX = null
                                 dragTab = null
                                 swallowClick = false
+                                releaseJelly()
                                 if (over != null && over != currentTab) currentOnSelect(over)
                             },
                             onDragCancel = {
                                 dragX = null
                                 dragTab = null
                                 swallowClick = false
+                                releaseJelly()
                             },
                         )
                     }
@@ -259,7 +305,20 @@ internal fun FloatingNavBar(
                                     androidx.compose.ui.geometry.Size(w, t.height), layoutDirection, this,
                                 ).also { cachedW = w; cachedH = t.height; cachedOutline = it }
                             }
-                            translate(left = l, top = t.top) { drawOutline(outline, indicatorColor) }
+                            val lift = dragLift.value
+                            val stretch = dragStretch.value
+                            val pulse = tabPulse.value
+                            val sx = 1f + 0.04f * lift + 0.11f * stretch - 0.03f * pulse
+                            val sy = 1f + 0.06f * lift - 0.07f * stretch + 0.04f * pulse
+                            translate(left = l, top = t.top) {
+                                if (sx != 1f || sy != 1f) {
+                                    scale(scaleX = sx, scaleY = sy, pivot = Offset(w / 2f, t.height / 2f)) {
+                                        drawOutline(outline, indicatorColor)
+                                    }
+                                } else {
+                                    drawOutline(outline, indicatorColor)
+                                }
+                            }
                         }
                     },
                 horizontalArrangement = NavTabArrangement(appear.coerceIn(0f, 1f), if (queueShown) order.indexOf(QUEUE_TAB) else -1),
