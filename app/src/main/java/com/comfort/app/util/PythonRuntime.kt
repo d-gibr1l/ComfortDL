@@ -529,6 +529,7 @@ object PythonRuntime {
                 interpreter, "-m", "compileall", "-q", dir.absolutePath,
             )
         }
+        var output = ""
         val result = runCatching {
             val process = ProcessBuilder(cmd)
                 .redirectErrorStream(true)
@@ -538,11 +539,19 @@ object PythonRuntime {
                     environment()["PYTHONPATH"] = sitePackagesDir(context).absolutePath
                 }
                 .start()
-            process.inputStream.bufferedReader().use { it.readText() }
+            output = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
         }
-        val ok = result.getOrNull() == 0
-        android.util.Log.i("PythonRuntime", "precompile ${dir.name}: ok=$ok in ${System.currentTimeMillis() - started}ms")
+        val code = result.getOrNull()
+        val ok = code == 0
+        if (ok) {
+            android.util.Log.i("PythonRuntime", "precompile ${dir.name}: ok=true in ${System.currentTimeMillis() - started}ms")
+        } else {
+            android.util.Log.w(
+                "PythonRuntime",
+                "precompile ${dir.name}: ok=false code=$code err=${result.exceptionOrNull()} in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
+            )
+        }
         ok
     }
 

@@ -183,7 +183,9 @@ internal fun FloatingNavBar(
             Box(
                 Modifier
                     .matchParentSize()
-                    .padding(horizontal = 28.dp)
+                    // 28dp inset fits 3 tabs (SpaceEvenly); widen smoothly to 8dp when the 4th
+                    // (Queue) tab appears so the outer active pill never pokes past the bar's end.
+                    .padding(horizontal = androidx.compose.ui.unit.lerp(28.dp, 8.dp, appear.coerceIn(0f, 1f)))
                     // CircleShape for the 12dp blur shadow (visually identical to ContinuousCapsuleShape
                     // at 12dp blur, without Skia allocating a StencilAttachment for a generic Path shadow).
                     .shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false)
