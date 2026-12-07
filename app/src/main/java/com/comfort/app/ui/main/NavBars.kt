@@ -168,12 +168,11 @@ internal fun FloatingNavBar(
             // Real system nav bar inset first (so the pill sits clear of it on every device), then
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
             .navigationBarsPadding()
+            // Cached in an offscreen hardware layer BEFORE the 16dp vertical padding so the layer
+            // bounds include the full 12dp drop shadow underneath the pill (zero hard bottom clip).
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
-            .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp)
-            // Cached in an offscreen hardware layer (including its 12dp shadow inside the 16dp
-            // vertical padding) so while the Library/Queue scrolls underneath, RenderThread blits
-            // 1 cached texture instead of re-drawing two 130-vertex paths, shadow, icons, and labels.
-            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen },
+            .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp),
     ) {
         // Ends that flow into the sides (ContinuousCapsuleShape).
         Box(modifier = Modifier.fillMaxWidth().height(68.dp)) {
