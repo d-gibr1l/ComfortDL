@@ -363,11 +363,11 @@ private fun keepScrollInList(listState: LazyListState) = object : NestedScrollCo
 }
 
 /** Softens the list where it meets what's above and below it. */
-private fun Modifier.fadingEdges(bottomFade: Dp): Modifier = this
+private fun Modifier.fadingEdges(topFade: Dp, bottomFade: Dp): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
-        val fade = 28.dp.toPx()
+        val fade = topFade.toPx()
         val bottom = bottomFade.toPx()
         drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
         drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - bottom, endY = size.height), blendMode = BlendMode.DstIn)
@@ -417,6 +417,9 @@ internal fun LyricsPanel(
     /** How much further up a sung line's lead voice travels (the lines under the cover: on behind
      * the cover, unfaded, while its answering voice stays under the cover until it closes). */
     liftFinished: Dp = 0.dp,
+    /** The line being sung a third of the way down (the full lyrics), in place of [topPadding]; the
+     * lines already sung fade out softly over the room above it rather than at a hard top edge. */
+    anchorThird: Boolean = false,
     /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
      * (opens the full lyrics) rather than playing from that line. */
     onTap: (() -> Unit)? = null,
@@ -500,16 +503,18 @@ internal fun LyricsPanel(
     }
 
     val density = LocalDensity.current
+    val shownTopPadding = if (anchorThird && viewportHeight > 0) with(density) { (viewportHeight / 3).toDp() } else topPadding
+    val topFade = if (anchorThird) shownTopPadding * 0.8f else 28.dp
     LazyColumn(
         state = listState,
         userScrollEnabled = onTap == null,
         modifier = modifier
             .bleedHorizontally(GLOW_ROOM)
             .nestedScroll(keepScroll)
-            .fadingEdges(bottomFade),
+            .fadingEdges(topFade, bottomFade),
         // Each row carries GLOW_ROOM of its own inset for the halo; the list hands it back.
         contentPadding = PaddingValues(
-            top = topPadding - GLOW_ROOM,
+            top = shownTopPadding - GLOW_ROOM,
             bottom = with(density) { viewportHeight.toDp() } * 0.8f,
         ),
         verticalArrangement = Arrangement.spacedBy(0.dp),

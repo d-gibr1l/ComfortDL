@@ -77,7 +77,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
         androidx.compose.runtime.produceState(flow.value.isPlaying, flow) { flow.collect { value = it.isPlaying } }
     }
-    LyricsPanel(panelLines, rememberSongKey(lyrics), positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom))
+    LyricsPanel(panelLines, rememberSongKey(lyrics), positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom), anchorThird = true)
 }
 
 
