@@ -186,7 +186,13 @@ object BackupRestore {
                 historyCount = insertRows(db, "downloads", history.optJSONArray("downloads"), restoredIds, idColumn = "id")
                 // A backup from before finishedAt: filled in as MIGRATION_30_31 does.
                 db.execSQL("UPDATE downloads SET finishedAt = erroredAt WHERE finishedAt IS NULL AND status IN ('FINISHED', 'SAVED', 'DELETED') AND erroredAt IS NOT NULL")
-                insertRows(db, "saved_files", history.optJSONArray("saved_files"), idColumn = "downloadId")
+                // Only insert saved_files for downloads newly restored in this run: re-restoring
+                // the same backup must not re-insert stale pre-relink URIs alongside a download's
+                // already-relinked saved_files rows.
+                val newlyRestored = restoredIds.toSet()
+                if (newlyRestored.isNotEmpty()) {
+                    insertRows(db, "saved_files", history.optJSONArray("saved_files"), idColumn = "downloadId", allowedIds = newlyRestored)
+                }
             }
             dropOtherPhonesFiles(context, room, restoredIds)
         }
@@ -294,7 +300,10 @@ object BackupRestore {
             if (relinked.isNotEmpty()) {
                 room.runInTransaction {
                     for ((old, new) in relinked) {
-                        db.execSQL("UPDATE saved_files SET uri = ? WHERE downloadId = ? AND uri = ?", arrayOf(new, id, old))
+                        if (old != new) {
+                            db.execSQL("UPDATE OR IGNORE saved_files SET uri = ? WHERE downloadId = ? AND uri = ?", arrayOf(new, id, old))
+                            db.execSQL("DELETE FROM saved_files WHERE downloadId = ? AND uri = ?", arrayOf(id, old))
+                        }
                         db.execSQL("UPDATE downloads SET thumbnailPath = ? WHERE id = ? AND thumbnailPath = ?", arrayOf(new, id, old))
                         db.execSQL("UPDATE downloads SET mediaUri = ? WHERE id = ? AND mediaUri = ?", arrayOf(new, id, old))
                     }
@@ -364,6 +373,7 @@ object BackupRestore {
         rows: JSONArray?,
         insertedIds: MutableList<String>? = null,
         idColumn: String? = null,
+        allowedIds: Set<String>? = null,
     ): Int {
         if (rows == null) return 0
         val columns = db.query("PRAGMA table_info($table)").use { c ->
@@ -373,7 +383,11 @@ object BackupRestore {
         var inserted = 0
         for (i in 0 until rows.length()) {
             val row = rows.optJSONObject(i) ?: continue
-            if (idColumn != null && !DOWNLOAD_ID.matches(row.optString(idColumn))) continue
+            if (idColumn != null) {
+                val idVal = row.optString(idColumn)
+                if (!DOWNLOAD_ID.matches(idVal)) continue
+                if (allowedIds != null && idVal !in allowedIds) continue
+            }
             val values = ContentValues()
             row.keys().forEach { key ->
                 if (key !in columns) return@forEach

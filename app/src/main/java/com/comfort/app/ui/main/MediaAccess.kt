@@ -112,16 +112,23 @@ object MediaAccess {
                 val uri = runCatching { Uri.parse(old) }.getOrNull() ?: continue
                 if (uri.authority != MediaStore.AUTHORITY || !com.comfort.app.util.MediaStoreHelper.reallyGone(context, uri)) continue
                 val name = c.getString(1).substringAfterLast('/').takeIf { it.isNotBlank() } ?: continue
-                com.comfort.app.data.BackupRestore.relinkByName(context, old, name)?.takeIf { it != old && it !in taken }?.let { moves[old] = it }
+                com.comfort.app.data.BackupRestore.relinkByName(context, old, name)?.takeIf { it != old && it !in taken }?.let {
+                    moves[old] = it
+                    taken += it
+                }
             }
         }
         // In Room's own transaction, so the Library's lists see the change at once (written
         // straight to the database, they kept the old links until the app restarted).
         if (moves.isNotEmpty()) room.runInTransaction {
             for ((old, n) in moves) {
+                if (old == n) continue
                 db.execSQL("UPDATE downloads SET mediaUri = ? WHERE mediaUri = ?", arrayOf(n, old))
                 db.execSQL("UPDATE downloads SET thumbnailPath = ? WHERE thumbnailPath = ?", arrayOf(n, old))
-                db.execSQL("UPDATE saved_files SET uri = ? WHERE uri = ?", arrayOf(n, old))
+                // UPDATE OR IGNORE + DELETE deduplicates if a second backup restore left a stale
+                // old-URI row alongside an already-relinked (downloadId, n) primary key.
+                db.execSQL("UPDATE OR IGNORE saved_files SET uri = ? WHERE uri = ?", arrayOf(n, old))
+                db.execSQL("DELETE FROM saved_files WHERE uri = ?", arrayOf(old))
             }
         }
         // The music player's queue, if a song in it was on one of these links.
