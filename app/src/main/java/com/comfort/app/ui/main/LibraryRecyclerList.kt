@@ -203,6 +203,27 @@ internal fun LibraryRecyclerList(
     val context = androidx.compose.ui.platform.LocalContext.current
     val outerDensity = LocalDensity.current
     val bottomPaddingPx = with(outerDensity) { bottomPadding.roundToPx() }
+    // Pre-warm the first 30 Library thumbnails into Coil's memory cache shortly after startup
+    // (while the user is still on Home) so the very first scroll after a cold start hits RAM
+    // cache instead of competing with RenderThread for disk I/O and JPEG/WebP decoding.
+    val preloadThumbPx = remember(context) {
+        (76f * context.resources.displayMetrics.density).toInt().coerceAtLeast(1)
+    }
+    androidx.compose.runtime.LaunchedEffect(items.firstOrNull()?.id, items.size) {
+        if (items.isEmpty()) return@LaunchedEffect
+        kotlinx.coroutines.delay(250)
+        val loader = coil.Coil.imageLoader(context)
+        for (item in items.take(30)) {
+            if (item.thumbnailPath.isNullOrBlank() || item.status == DownloadStatus.DELETED) continue
+            val req = coil.request.ImageRequest.Builder(context)
+                .data(item.thumbnailModel())
+                .size(preloadThumbPx, preloadThumbPx)
+                .scale(Scale.FILL)
+                .memoryCacheKey(thumbnailCacheKey(item.id))
+                .build()
+            loader.enqueue(req)
+        }
+    }
     val unknownSite = remember(context) { context.getString(R.string.unknown_site) }
     // Pre-format strings once per item change so onBindViewHolder does zero URI parsing,
     // regex matching, or SimpleDateFormat formatting during flings.
