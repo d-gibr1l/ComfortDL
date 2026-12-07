@@ -141,7 +141,9 @@ private fun NowPlayingContent(
     val closeToMiniRef = remember { arrayOfNulls<() -> Unit>(1) }
     BackHandler(enabled = active, onBack = { (closeToMiniRef[0] ?: onClose)() })
     // Declared after the player's own, so it runs first while the queue is open.
-    if (active) LightSystemBars(dark = LocalPlayerLight.current)
+    // Gated on `settled` (not `active`) so opening doesn't trigger a WindowManager insets
+    // relayout on frame 0 while the sheet is still at the bottom of the screen.
+    if (settled) LightSystemBars(dark = LocalPlayerLight.current)
 
     // The song's lyrics (from its own tags), and whether they're shown in place of the cover.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -480,7 +482,22 @@ private fun NowPlayingContent(
                                 },
                                 modifier = Modifier.widthIn(max = 560.dp).fillMaxSize(),
                             )
-                        } else Box(
+                        } else {
+                            var coverCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+                            fun recordSheetCover(coords: androidx.compose.ui.layout.LayoutCoordinates) {
+                                if (!coords.isAttached) return
+                                val pushed = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
+                                // Its corners, not boundsInWindow: that's cut to the window, and
+                                // shrank to nothing as the player went off the bottom (the cover
+                                // then jumped to the top-left as it closed).
+                                val topLeft = coords.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
+                                val bottomRight = coords.localToWindow(androidx.compose.ui.geometry.Offset(coords.size.width.toFloat(), coords.size.height.toFloat()))
+                                CoverFlight.sheetCover = androidx.compose.ui.geometry.Rect(topLeft, bottomRight).translate(0f, -pushed)
+                            }
+                            LaunchedEffect(settled) {
+                                if (settled) coverCoords?.let { recordSheetCover(it) }
+                            }
+                            Box(
                             modifier = Modifier
                                 .widthIn(max = 520.dp)
                                 // As big as fits: the full width, or less when the height is short (the
@@ -491,16 +508,11 @@ private fun NowPlayingContent(
                                 .scale(coverScale)
                                 // Where the cover is (paused, dragged down and all), for its flight
                                 // into the mini player as the player closes (CoverFlight).
-                                // Kept at rest: without the drag's push down, which CoverFlight adds.
+                                // Recorded only once settled (wrapper translationY == 0f) so a
+                                // mid-slide Y offset never leaks into CoverFlight.sheetCover.
                                 .onGloballyPositioned {
-                                    if (!active) return@onGloballyPositioned
-                                    val pushed = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
-                                    // Its corners, not boundsInWindow: that's cut to the window, and
-                                    // shrank to nothing as the player went off the bottom (the cover
-                                    // then jumped to the top-left as it closed).
-                                    val topLeft = it.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
-                                    val bottomRight = it.localToWindow(androidx.compose.ui.geometry.Offset(it.size.width.toFloat(), it.size.height.toFloat()))
-                                    CoverFlight.sheetCover = androidx.compose.ui.geometry.Rect(topLeft, bottomRight).translate(0f, -pushed)
+                                    coverCoords = it
+                                    if (settled) recordSheetCover(it)
                                 }
                                 // Gone from here while its copy is out (one cover, not two).
                                 .graphicsLayer { alpha = if (CoverFlight.coverOut) 0f else 1f },
@@ -513,6 +525,7 @@ private fun NowPlayingContent(
                                     CoverImage(shown, blurred = false, modifier = Modifier.fillMaxSize())
                                 }
                             }
+                        }
                         }
                         }
                     }

@@ -1017,9 +1017,6 @@ fun MainScreen(
     val settledNow by remember {
         derivedStateOf { (showNowPlaying && music.song != null) && playerOpenProgress.value >= 1f }
     }
-    val playerSliding by remember {
-        derivedStateOf { playerActive && !settledNow && !playerClosingWithFlight }
-    }
     SideEffect { playerSettled = settledNow }
     if (music.song != null && (playerPrewarmed || playerActive)) {
         Box(
@@ -1035,14 +1032,6 @@ fun MainScreen(
                 }
                 .graphicsLayer {
                     val p = playerOpenProgress.value
-                    // Cache the static player into a single GPU texture while sliding so
-                    // RenderThread blits 1 quad per frame instead of re-rasterizing the backdrop,
-                    // gradient, 24dp cover shadow, and controls over the live Library every frame.
-                    compositingStrategy = if (playerSliding) {
-                        androidx.compose.ui.graphics.CompositingStrategy.Offscreen
-                    } else {
-                        androidx.compose.ui.graphics.CompositingStrategy.Auto
-                    }
                     if (playerClosingWithFlight) {
                         alpha = p
                         translationY = 0f
