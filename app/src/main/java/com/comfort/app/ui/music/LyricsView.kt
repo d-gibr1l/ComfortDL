@@ -90,7 +90,11 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
  */
 @Composable
 /** [compact]: smaller lines, for the room under the cover in landscape. */
-internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, reachAbove: Dp = PREVIEW_FADE_ROOM, reachBelow: Dp = 0.dp) {
+internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, gapAbove: Dp = 0.dp, reachBelow: Dp = 0.dp) {
+    // [gapAbove]: the room between the cover and these lines. Set, the lines reach up past it
+    // behind the cover (drawn over them), clear up there and fading in across the gap: a line
+    // done with its course has faded right out by the cover's edge, and no edge of theirs shows.
+    val reachAbove = gapAbove + PREVIEW_FADE_ROOM
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
@@ -124,6 +128,8 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         lineHeight = leading,
         topPadding = 10.dp + reachAbove,
         bottomFade = 28.dp + reachBelow,
+        topClear = if (gapAbove > 0.dp) PREVIEW_FADE_ROOM else 0.dp,
+        topFade = if (gapAbove > 0.dp) gapAbove else PREVIEW_FADE_ROOM,
         fadeFinished = true,
         onTap = onClick,
     )

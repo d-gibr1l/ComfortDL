@@ -449,8 +449,10 @@ private fun NowPlayingContent(
                         val previewLyrics = lyrics
                         androidx.compose.animation.AnimatedVisibility(
                             visible = linesShown,
-                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
-                            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
+                            // Unclipped: the lines reach up behind the cover, and a clip here cut
+                            // a leaving line along a hard edge just under the cover.
+                            enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(clip = false),
+                            exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(clip = false),
                         ) {
                             if (previewLyrics != null) {
                                 LyricsPreview(
@@ -461,10 +463,10 @@ private fun NowPlayingContent(
                                     compact = landscape,
                                     // Portrait: down to the title, the lines to come fading there.
                                     reachBelow = if (landscape) 0.dp else 28.dp,
-                                    // Portrait: up exactly to the cover's edge (the 22 dp gap below),
-                                    // so a line done with its course has faded out by the time it
-                                    // slides under the cover.
-                                    reachAbove = if (landscape) 28.dp else 22.dp,
+                                    // Portrait: the 22 dp gap below the cover (the padding below), so
+                                    // a line done with its course fades out across it and is gone
+                                    // by the cover's edge.
+                                    gapAbove = if (landscape) 0.dp else 22.dp,
                                     // Clear of the cover above and the title below. Portrait leaves
                                     // room under the cover for the line just sung.
                                     modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 22.dp, bottom = if (landscape) 0.dp else 28.dp),

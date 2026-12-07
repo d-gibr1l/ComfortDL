@@ -363,13 +363,15 @@ private fun keepScrollInList(listState: LazyListState) = object : NestedScrollCo
 }
 
 /** Softens the list where it meets what's above and below it. */
-private fun Modifier.fadingEdges(bottomFade: Dp): Modifier = this
+private fun Modifier.fadingEdges(topClear: Dp, topFade: Dp, bottomFade: Dp): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         drawContent()
-        val fade = 28.dp.toPx()
+        // Clear down to [topClear] (the gradient holds its first colour above its start), then
+        // fading in over [topFade].
+        val clear = topClear.toPx()
         val bottom = bottomFade.toPx()
-        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = 0f, endY = fade), blendMode = BlendMode.DstIn)
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), startY = clear, endY = clear + topFade.toPx()), blendMode = BlendMode.DstIn)
         drawRect(Brush.verticalGradient(listOf(Color.Black, Color.Transparent), startY = size.height - bottom, endY = size.height), blendMode = BlendMode.DstIn)
     }
 
@@ -414,6 +416,9 @@ internal fun LyricsPanel(
     topPadding: Dp = 40.dp,
     /** How tall the fade is where the list meets what's below it. */
     bottomFade: Dp = 28.dp,
+    /** Fully clear down to here from the top, then fading in over [topFade]. */
+    topClear: Dp = 0.dp,
+    topFade: Dp = 28.dp,
     /** Lines already sung fade out entirely (the lines under the cover). */
     fadeFinished: Boolean = false,
     /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
@@ -505,7 +510,7 @@ internal fun LyricsPanel(
         modifier = modifier
             .bleedHorizontally(GLOW_ROOM)
             .nestedScroll(keepScroll)
-            .fadingEdges(bottomFade),
+            .fadingEdges(topClear, topFade, bottomFade),
         // Each row carries GLOW_ROOM of its own inset for the halo; the list hands it back.
         contentPadding = PaddingValues(
             top = topPadding - GLOW_ROOM,
