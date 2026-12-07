@@ -243,7 +243,7 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
-                Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                     ThemeToggleRow(
                         icon = Icons.Outlined.BrightnessAuto,
                         title = stringResource(R.string.follow_system_theme),
@@ -586,7 +586,7 @@ private fun ThemeToggleRow(
                     onCheckedChange(it)
                 },
             )
-            .padding(vertical = 14.dp, horizontal = 4.dp),
+            .padding(vertical = 6.dp, horizontal = 4.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
