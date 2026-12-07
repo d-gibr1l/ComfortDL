@@ -117,10 +117,11 @@ internal fun rememberRiseClock(state: LazyListState): RiseClock {
 }
 
 /**
- * [key]'s card rising in: it grows from 92% to full size and rises the last 24dp as it comes up
- * from behind the bottom bar, paced to at least 320 ms by [clock] so the motion stays clearly
- * visible on both tall cards and fast flings. Pure draw-phase ([graphicsLayer] only — zero
- * per-row coroutines or recompositions).
+ * [key]'s card rising in: it grows from 94% to full size and rises the last 16dp as it comes up
+ * from behind the bottom bar, paced to at least 320 ms (ease-out) by [clock] — matching Library's
+ * exact motion. Cards already past the bottom rise zone when first seen (entering from the top or
+ * carried past in a single fast-fling frame) stay full width so they never dip in the sides. Pure
+ * draw-phase ([graphicsLayer] only — zero per-row coroutines or recompositions).
  */
 internal fun Modifier.riseIn(
     clock: RiseClock,
@@ -135,23 +136,9 @@ internal fun Modifier.riseIn(
         val now = System.nanoTime()
 
         if (slot.startNanos == RISE_UNSEEN) {
-            val down = clock.isScrollingDown()
             if (posP < 1f) {
                 slot.startNanos = now
                 clock.requestFramesUntil(now + RISE_DURATION_NANOS)
-            } else if (down) {
-                // Fast fling carried the card past posP == 1 in a single frame: still rise if it
-                // landed in the lower portion of the viewport (not entering from the top).
-                val info = state.layoutInfo
-                val item = info.visibleItemsInfo.firstOrNull { it.key == key }
-                val topQuarter = info.viewportStartOffset + (info.viewportEndOffset - info.viewportStartOffset) / 4
-                if (item != null && item.offset >= topQuarter) {
-                    slot.startNanos = now
-                    clock.requestFramesUntil(now + RISE_DURATION_NANOS)
-                } else {
-                    slot.startNanos = RISE_DONE
-                    return@graphicsLayer
-                }
             } else {
                 slot.startNanos = RISE_DONE
                 return@graphicsLayer
@@ -168,15 +155,14 @@ internal fun Modifier.riseIn(
             slot.startNanos = RISE_DONE
             return@graphicsLayer
         }
-        val timedP = (elapsed.toFloat() / RISE_DURATION_NANOS).coerceIn(0f, 1f)
+        val rawTimed = (elapsed.toFloat() / RISE_DURATION_NANOS).coerceIn(0f, 1f)
+        val timedP = 1f - (1f - rawTimed) * (1f - rawTimed)
         val p = minOf(posP, timedP)
         if (p >= 1f) return@graphicsLayer
-        // Cubic ease-out for a smooth settle.
-        val inv = 1f - p
-        val eased = 1f - inv * inv * inv
-        scaleX = 0.92f + 0.08f * eased
+        val eased = 1f - (1f - p) * (1f - p)
+        scaleX = 0.94f + 0.06f * eased
         scaleY = scaleX
-        translationY = (1f - eased) * 24.dp.toPx()
+        translationY = (1f - eased) * 16.dp.toPx()
         transformOrigin = TransformOrigin(0.5f, 1f)
     }
 }
