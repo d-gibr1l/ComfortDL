@@ -414,6 +414,8 @@ internal fun LyricsPanel(
     topPadding: Dp = 40.dp,
     /** How tall the fade is where the list meets what's below it. */
     bottomFade: Dp = 28.dp,
+    /** Lines already sung fade out entirely (the lines under the cover). */
+    fadeFinished: Boolean = false,
     /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
      * (opens the full lyrics) rather than playing from that line. */
     onTap: (() -> Unit)? = null,
@@ -526,6 +528,9 @@ internal fun LyricsPanel(
                 targetValue = when {
                     isActive -> 1f
                     browsing -> BROWSING_ALPHA
+                    // Under the cover: a line done with its course fades right out as it slides
+                    // up under the cover, rather than resting there half cut off.
+                    fadeFinished && offset < 0 -> 0f
                     else -> falloff[step]
                 },
                 animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),

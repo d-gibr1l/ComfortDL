@@ -124,6 +124,7 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         lineHeight = leading,
         topPadding = 10.dp + reachAbove,
         bottomFade = 28.dp + reachBelow,
+        fadeFinished = true,
         onTap = onClick,
     )
 }
