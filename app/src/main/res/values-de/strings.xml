@@ -143,6 +143,8 @@
     </plurals>
     <string name="lyrics_show">Songtext zeigen</string>
     <string name="lyrics_hide">Songtext ausblenden</string>
+    <string name="lyrics_full_screen">Songtext im Vollbild</string>
+    <string name="lyrics_full_screen_exit">Vollbild-Songtext beenden</string>
     <string name="lyrics_line_show">Liedzeile einblenden</string>
     <string name="lyrics_line_hide">Liedzeile ausblenden</string>
     <string name="music_settings">Musikeinstellungen</string>

@@ -142,6 +142,8 @@
     </plurals>
     <string name="lyrics_show">Tampilkan lirik</string>
     <string name="lyrics_hide">Sembunyikan lirik</string>
+    <string name="lyrics_full_screen">Lirik layar penuh</string>
+    <string name="lyrics_full_screen_exit">Keluar dari lirik layar penuh</string>
     <string name="lyrics_line_show">Tampilkan baris lirik</string>
     <string name="lyrics_line_hide">Sembunyikan baris lirik</string>
     <string name="music_settings">Setelan musik</string>

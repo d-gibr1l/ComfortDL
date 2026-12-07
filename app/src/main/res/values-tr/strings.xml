@@ -130,6 +130,8 @@
     <string name="search_download">İndir</string>
     <string name="lyrics_show">Sözleri göster</string>
     <string name="lyrics_hide">Sözleri gizle</string>
+    <string name="lyrics_full_screen">Tam ekran sözler</string>
+    <string name="lyrics_full_screen_exit">Tam ekran sözlerden çık</string>
     <string name="lyrics_line_show">Şarkı sözü satırını göster</string>
     <string name="lyrics_line_hide">Şarkı sözü satırını gizle</string>
     <string name="music_settings">Müzik ayarları</string>

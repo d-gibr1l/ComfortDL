@@ -150,6 +150,8 @@
     </plurals>
     <string name="lyrics_show">Mostrar letra</string>
     <string name="lyrics_hide">Ocultar letra</string>
+    <string name="lyrics_full_screen">Letra em tela cheia</string>
+    <string name="lyrics_full_screen_exit">Sair da letra em tela cheia</string>
     <string name="lyrics_line_show">Mostrar a linha da letra</string>
     <string name="lyrics_line_hide">Ocultar a linha da letra</string>
     <string name="music_settings">Configurações de música</string>

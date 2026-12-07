@@ -150,6 +150,8 @@
     </plurals>
     <string name="lyrics_show">Afficher les paroles</string>
     <string name="lyrics_hide">Masquer les paroles</string>
+    <string name="lyrics_full_screen">Paroles en plein écran</string>
+    <string name="lyrics_full_screen_exit">Quitter les paroles en plein écran</string>
     <string name="lyrics_line_show">Afficher la ligne des paroles</string>
     <string name="lyrics_line_hide">Masquer la ligne des paroles</string>
     <string name="music_settings">Paramètres de musique</string>

@@ -183,6 +183,10 @@ private fun NowPlayingContent(
         lyricsTiming = false
     }
     if (!lyricsShown || lyrics?.synced != true) lyricsTiming = false
+    // Full-screen lyrics (the expand button at the lyrics' bottom right): the lyrics alone over
+    // the backdrop, everything else and the system bars hidden. Only while the lyrics are up.
+    var lyricsFull by remember { mutableStateOf(false) }
+    if (!lyricsShown || lyricsTiming) lyricsFull = false
 
     var position by remember { mutableLongStateOf(MusicPlayer.position()) }
     // What the bar shows: glides to [position] as the player opens or the app comes back, instead
@@ -274,6 +278,22 @@ private fun NowPlayingContent(
     BackHandler(enabled = active && lyricsShown) { showLyrics = false }
     BackHandler(enabled = active && lyricsTiming) { cancelTiming() }
     BackHandler(enabled = active && showQueue) { showQueue = false }
+    BackHandler(enabled = active && lyricsFull) { lyricsFull = false }
+    // The system bars hidden while full screen (a swipe from the edge shows them for a moment).
+    val window = androidx.activity.compose.LocalActivity.current?.window
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    androidx.compose.runtime.DisposableEffect(active && lyricsFull) {
+        val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, hostView) }
+        // Taken now: read again in onDispose it's already the new value (false), and the bars
+        // stayed hidden after leaving full screen.
+        val hid = active && lyricsFull
+        if (hid) {
+            controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+        onDispose { if (hid) controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+    }
+    val fullFade by androidx.compose.animation.core.animateFloatAsState(if (lyricsFull) 1f else 0f, androidx.compose.animation.core.tween(250), label = "lyricsFull")
 
     Box(
         modifier = Modifier
@@ -347,7 +367,8 @@ private fun NowPlayingContent(
 
         // Auxio's queue: the player morphs into a bar at the top (its cover and title carried
         // across), and the queue comes up under it. The same in reverse to close it.
-        androidx.compose.animation.SharedTransitionLayout {
+        // Fading out under full-screen lyrics; at 0 its layer isn't drawn at all.
+        androidx.compose.animation.SharedTransitionLayout(Modifier.graphicsLayer { alpha = 1f - fullFade }) {
             val shared = this
             androidx.compose.animation.AnimatedContent(
                 // In landscape the whole screen stays; only its right side turns into the queue.
@@ -480,16 +501,22 @@ private fun NowPlayingContent(
                         ) { showingLyrics ->
                         val shownLyrics = lyrics
                         if (showingLyrics && shownLyrics != null) {
-                            LyricsView(
-                                lyrics = shownLyrics,
-                                positionMs = position - lyricsOffset,
-                                onSeek = { line ->
-                                    val target = (line + lyricsOffset).coerceAtLeast(0L)
-                                    MusicPlayer.seekTo(target)
-                                    position = target
-                                },
-                                modifier = Modifier.widthIn(max = 560.dp).fillMaxSize(),
-                            )
+                            Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                                // Not kept running under full-screen lyrics once those cover it.
+                                if (!(lyricsFull && fullFade >= 1f)) LyricsView(
+                                    lyrics = shownLyrics,
+                                    positionMs = position - lyricsOffset,
+                                    onSeek = { line ->
+                                        val target = (line + lyricsOffset).coerceAtLeast(0L)
+                                        MusicPlayer.seekTo(target)
+                                        position = target
+                                    },
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                // Into full-screen lyrics. Not while the timing's adjusted (its
+                                // steps are in the controls, which full screen hides).
+                                if (!lyricsTiming) LyricsFullButton(full = false, onClick = { lyricsFull = true }, modifier = Modifier.align(Alignment.BottomEnd))
+                            }
                         } else {
                             var coverCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                             fun recordSheetCover(coords: androidx.compose.ui.layout.LayoutCoordinates) {
@@ -608,7 +635,7 @@ private fun NowPlayingContent(
                         WavySeekBar(
                             position = dragPosition?.let { (it * state.duration).toLong() } ?: shownPosition,
                             duration = state.duration,
-                            playing = active && settled && state.isPlaying,
+                            playing = active && settled && state.isPlaying && !lyricsFull,
                             onDrag = { dragPosition = it },
                             onDragEnd = {
                                 dragPosition?.let { fraction ->
@@ -713,7 +740,55 @@ private fun NowPlayingContent(
                 }
             }
         }
+        // Full-screen lyrics: the lyrics alone over the backdrop (the player's own layout fades
+        // out beneath and stops drawing once it's gone), the collapse button where expand was.
+        val fullLyrics = lyrics
+        if (fullFade > 0f && fullLyrics != null) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = fullFade }
+                    // Takes the taps meant for the layout hidden under it.
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .padding(horizontal = 24.dp, vertical = 16.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                    LyricsView(
+                        lyrics = fullLyrics,
+                        positionMs = position - lyricsOffset,
+                        onSeek = { line ->
+                            val target = (line + lyricsOffset).coerceAtLeast(0L)
+                            MusicPlayer.seekTo(target)
+                            position = target
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    LyricsFullButton(full = true, onClick = { lyricsFull = false }, modifier = Modifier.align(Alignment.BottomEnd))
+                }
+            }
+        }
     } }
+}
+
+/** Into (or out of) full-screen lyrics: Material Symbols' expand / collapse content, at the
+ * lyrics' bottom right. */
+@Composable
+private fun LyricsFullButton(full: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    IconButton(
+        onClick = {
+            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+            onClick()
+        },
+        modifier = modifier.size(48.dp),
+    ) {
+        Icon(
+            androidx.compose.ui.res.painterResource(if (full) R.drawable.ic_ms_collapse_content else R.drawable.ic_ms_expand_content),
+            contentDescription = stringResource(if (full) R.string.lyrics_full_screen_exit else R.string.lyrics_full_screen),
+            tint = Ink.copy(alpha = 0.85f),
+        )
+    }
 }
 
 /** A song's cover for Coil (its Library thumbnail shown at once), or a music note without one. */

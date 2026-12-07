@@ -156,6 +156,8 @@
     <!-- Now Playing's lyrics. -->
     <string name="lyrics_show">Show lyrics</string>
     <string name="lyrics_hide">Hide lyrics</string>
+    <string name="lyrics_full_screen">Full-screen lyrics</string>
+    <string name="lyrics_full_screen_exit">Exit full-screen lyrics</string>
     <string name="lyrics_line_show">Show the lyric line</string>
     <string name="lyrics_line_hide">Hide the lyric line</string>
     <string name="music_settings">Music settings</string>
