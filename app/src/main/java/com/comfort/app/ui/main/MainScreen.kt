@@ -713,18 +713,20 @@ fun MainScreen(
         // always there (not only while the Queue is open), or moving between the two places made
         // it a new bar each time, its highlight snapping to the tab instead of sliding.
         if (!useNavRail) {
+            val navScrimBg = MaterialTheme.colorScheme.background
             Box(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .height(navBarClearance())
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, MaterialTheme.colorScheme.background)))
-                    // Darkened with the page behind a back swipe (BackBackdrop), or it was a light band
-                    // across the bottom of the darkened page.
-                    .drawWithContent {
-                        drawContent()
-                        val dim = BackBackdrop.dim
-                        if (dim > 0f) drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = dim))))
+                    // Fade out the bottom scrim while a predictive-back swipe is shrinking a page
+                    // (BackBackdrop.dim > 0), so it neither paints a bright strip over the dimmed
+                    // backdrop nor a grey band across the bottom of the bright swiping page.
+                    .drawBehind {
+                        val scrimAlpha = (1f - BackBackdrop.dim / 0.15f).coerceIn(0f, 1f)
+                        if (scrimAlpha > 0f) {
+                            drawRect(Brush.verticalGradient(listOf(Color.Transparent, navScrimBg.copy(alpha = scrimAlpha))))
+                        }
                     }
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
