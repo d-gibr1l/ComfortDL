@@ -104,9 +104,10 @@ object AppSize {
     const val MIN = 0.8f
     const val MAX = 1.1f
     const val STEP = 0.05f
+    const val DEFAULT = 0.95f
     private const val KEY = "app_size"
 
-    private val _scale = kotlinx.coroutines.flow.MutableStateFlow(1f)
+    private val _scale = kotlinx.coroutines.flow.MutableStateFlow(DEFAULT)
     val scale: kotlinx.coroutines.flow.StateFlow<Float> = _scale
 
     @Volatile private var loaded = false
@@ -114,7 +115,7 @@ object AppSize {
     fun init(context: Context) {
         if (loaded) return
         _scale.value = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getFloat(KEY, 1f).coerceIn(MIN, MAX)
+            .getFloat(KEY, DEFAULT).coerceIn(MIN, MAX)
         loaded = true
     }
 

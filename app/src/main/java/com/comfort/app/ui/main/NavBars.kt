@@ -187,20 +187,17 @@ internal fun FloatingNavBar(
             // Real system nav bar inset first (so the pill sits clear of it on every device), then
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
             .navigationBarsPadding()
-            // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
-            .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp),
+            // Same outer width whether the Queue tab is shown or not (12dp + 8dp pill inset = 20dp
+            // from the screen edges).
+            .padding(horizontal = 12.dp, vertical = 16.dp),
     ) {
         // Ends that flow into the sides (ContinuousCapsuleShape).
         Box(modifier = Modifier.fillMaxWidth().height(68.dp)) {
-            // The bar's own shape, 28dp in from the tabs' space at each end: the tabs stay where
-            // they were, the ends close in to about the highlight's gap above and below (11dp)
-            // when the outer tab is open.
+            // Constant 8dp inset so the 3-tab bar keeps the same width and end clearance as 4-tab.
             Box(
                 Modifier
                     .matchParentSize()
-                    // 28dp inset fits 3 tabs (SpaceEvenly); widen smoothly to 8dp when the 4th
-                    // (Queue) tab appears so the outer active pill never pokes past the bar's end.
-                    .padding(horizontal = androidx.compose.ui.unit.lerp(28.dp, 8.dp, appear.coerceIn(0f, 1f)))
+                    .padding(horizontal = 8.dp)
                     // CircleShape for the 12dp blur shadow (visually identical to ContinuousCapsuleShape
                     // at 12dp blur, without Skia allocating a StencilAttachment for a generic Path shadow).
                     .shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false)
@@ -263,7 +260,7 @@ internal fun FloatingNavBar(
                             translate(left = l, top = t.top) { drawOutline(outline, indicatorColor) }
                         }
                     },
-                horizontalArrangement = if (queueShown) QueueTabArrangement(appear.coerceIn(0f, 1f), order.indexOf(QUEUE_TAB)) else Arrangement.SpaceEvenly,
+                horizontalArrangement = NavTabArrangement(appear.coerceIn(0f, 1f), if (queueShown) order.indexOf(QUEUE_TAB) else -1),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 order.forEach { index ->
@@ -371,13 +368,11 @@ internal fun FloatingNavBar(
     }
 }
 
-/** The tabs with the Queue's, [appear] grown (0 to 1), at [queueAt] in the row. Grown, the outer
- * tabs sit as far from the bar's ends as three tabs do (Arrangement.SpaceEvenly in a bar 24dp
- * narrower, without the Queue's tab) and the rest of the room is shared evenly between the tabs;
- * not yet grown, it's exactly that three-tab bar, the two gaps beside the Queue's tab making up the
- * one gap there was: so the tabs move apart as it grows, with no jump at either end. Too little
- * room: the ends give some up first. */
-private class QueueTabArrangement(private val appear: Float, private val queueAt: Int) : Arrangement.Horizontal {
+/** Places the tabs inside the bar with a consistent 11dp end gap (matching the 11dp top/bottom gap
+ * of the 68dp bar around the 46dp active pill) in both 3-tab and 4-tab modes, yielding evenly only
+ * if a narrow/scaled screen has less slack. When [queueAt] >= 0, the two gaps flanking the Queue
+ * tab scale from 0.5 to 1.0 with [appear] so the other tabs glide smoothly apart as it grows in. */
+private class NavTabArrangement(private val appear: Float, private val queueAt: Int) : Arrangement.Horizontal {
     override fun androidx.compose.ui.unit.Density.arrange(
         totalSize: Int,
         sizes: IntArray,
@@ -387,14 +382,16 @@ private class QueueTabArrangement(private val appear: Float, private val queueAt
         if (sizes.isEmpty()) return
         val n = sizes.size
         val sum = sizes.sum()
-        // At appear=0 (Queue tab width 0): the two gaps beside it are 0.5 each (summing to 1),
-        // matching 3-tab SpaceEvenly (4 equal gaps). At appear=1: all 5 gaps are equal (4-tab
-        // SpaceEvenly), symmetric across every tab so expanding Queue's label never shifts the ends.
+        val slack = (totalSize - sum).toFloat().coerceAtLeast(0f)
+        val endGap = minOf(11.dp.toPx(), slack / (n + 1))
+        val innerSlack = (slack - 2f * endGap).coerceAtLeast(0f)
         val besideQueue = 0.5f + 0.5f * appear
-        val weights = FloatArray(n - 1) { i -> if (i == queueAt - 1 || i == queueAt) besideQueue else 1f }
-        val totalWeight = 2f + weights.sum()
-        val unit = ((totalSize - sum).toFloat() / totalWeight).coerceAtLeast(0f)
-        var x = unit
+        val weights = FloatArray(n - 1) { i ->
+            if (queueAt >= 0 && (i == queueAt - 1 || i == queueAt)) besideQueue else 1f
+        }
+        val totalWeight = weights.sum().coerceAtLeast(1f)
+        val unit = innerSlack / totalWeight
+        var x = endGap
         val positions = IntArray(n)
         sizes.forEachIndexed { i, w ->
             positions[i] = kotlin.math.round(x).toInt()
