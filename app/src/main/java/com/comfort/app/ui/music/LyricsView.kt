@@ -127,7 +127,9 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         },
         textSize = size,
         lineHeight = leading,
-        topPadding = 10.dp + reachAbove,
+        // Portrait: 8 dp lower, so a sung line's answering voice rests fully in view just under
+        // the cover (it sat half behind the cover's edge).
+        topPadding = 10.dp + reachAbove + (if (gapAbove > 0.dp) 8.dp else 0.dp),
         bottomFade = 28.dp + reachBelow,        // A sung line's lead goes on up behind the cover (clear of it even shrunk while paused);
         // its answering voice stays under the cover until it closes.
         liftFinished = if (gapAbove > 0.dp) 32.dp else 0.dp,
