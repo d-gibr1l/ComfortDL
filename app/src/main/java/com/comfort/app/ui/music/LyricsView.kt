@@ -93,8 +93,8 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
 internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, gapAbove: Dp = 0.dp, reachBelow: Dp = 0.dp) {
     // [gapAbove]: the room between the cover and these lines. The lines reach up past it, so their
     // top fade (and their top edge) sit behind the cover, which is drawn over them: nothing of
-    // theirs cuts a line under the cover, and a line done with its course (fading out, see
-    // fadeFinished) goes out of sight at the cover's own edge.
+    // theirs cuts a line under the cover, and a line done with its course goes out of sight at
+    // the cover's own edge (see liftFinished).
     val reachAbove = gapAbove + PREVIEW_FADE_ROOM
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
@@ -128,7 +128,9 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
         textSize = size,
         lineHeight = leading,
         topPadding = 10.dp + reachAbove,
-        bottomFade = 28.dp + reachBelow,        fadeFinished = true,
+        bottomFade = 28.dp + reachBelow,        // A sung line's lead goes on up behind the cover (clear of it even shrunk while paused);
+        // its answering voice stays under the cover until it closes.
+        liftFinished = if (gapAbove > 0.dp) 32.dp else 0.dp,
         onTap = onClick,
     )
 }

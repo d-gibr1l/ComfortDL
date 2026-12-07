@@ -414,8 +414,9 @@ internal fun LyricsPanel(
     topPadding: Dp = 40.dp,
     /** How tall the fade is where the list meets what's below it. */
     bottomFade: Dp = 28.dp,
-    /** Lines already sung fade out entirely (the lines under the cover). */
-    fadeFinished: Boolean = false,
+    /** How much further up a sung line's lead voice travels (the lines under the cover: on behind
+     * the cover, unfaded, while its answering voice stays under the cover until it closes). */
+    liftFinished: Dp = 0.dp,
     /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
      * (opens the full lyrics) rather than playing from that line. */
     onTap: (() -> Unit)? = null,
@@ -528,9 +529,6 @@ internal fun LyricsPanel(
                 targetValue = when {
                     isActive -> 1f
                     browsing -> BROWSING_ALPHA
-                    // Under the cover: a line done with its course fades right out as it slides
-                    // up under the cover, rather than resting there half cut off.
-                    fadeFinished && offset < 0 -> 0f
                     else -> falloff[step]
                 },
                 animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
@@ -688,6 +686,12 @@ internal fun LyricsPanel(
                         label = "backingOpen",
                     )
                 }
+                // Moves with the list's own scroll (same length and easing), read in the draw phase.
+                val lift = animateDpAsState(
+                    targetValue = if (sung) liftFinished else 0.dp,
+                    animationSpec = tween(LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                    label = "leadLift",
+                )
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     Column(modifier = shape) {
                         PanelVoice(
@@ -702,7 +706,9 @@ internal fun LyricsPanel(
                             alignEnd = alignEnd,
                             laneLocked = duet,
                             ink = ink,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (liftFinished > 0.dp) Modifier.graphicsLayer { translationY = -lift.value.toPx() } else Modifier
+                            ),
                         )
                         line.background?.let { backing ->
                             Column(
