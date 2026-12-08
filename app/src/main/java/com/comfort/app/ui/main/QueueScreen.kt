@@ -356,9 +356,56 @@ fun QueueScreen(
         }
         // Selecting with the header scrolled away brings it back, with the selection bar in it.
         LaunchedEffect(selectionMode) { if (selectionMode) headerState.reveal.show() }
-        // A new tab starts from the top, with the header fully expanded again, rather than
-        // inheriting the previous tab's scroll position (possibly past the new tab's end).
-        LaunchedEffect(selectedFilter) { listState.scrollToItem(0) }
+        // Each filter keeps its own place (its own list state): coming back shows it where it was
+        // left, not from the top.
+        // The header across a filter switch: out, as the incoming filter's place has it — the
+        // compact bar if that list is scrolled down, the full header if it's at its top. During a
+        // swipe it moves there with the swipe; a chip tap (or anything else that switches) eases
+        // there from where it was. (It used to pop straight in on landing, full size.)
+        // 1 at a switch (set at once, so no frame shows the new state first), easing to 0.
+        val headerCarry = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+        val headerFrom = remember { floatArrayOf(0f, 0f, 0f) } // collapse fraction, hidden px, 1 = ease
+        // As last composed: collapse fraction shown, and how far a swipe had gone toward the next.
+        val headerShown = remember { floatArrayOf(0f, 0f) }
+        fun swipeToward(): Float = if (filterSwipe.neighbor != null) kotlin.math.abs(filterSwipe.offset).coerceIn(0f, 1f) else 0f
+        val collapseRangePx = with(density) { 120.dp.toPx() }
+        fun collapseOf(state: androidx.compose.foundation.lazy.LazyListState): Float =
+            if (state.firstVisibleItemIndex > 0) 1f else (state.firstVisibleItemScrollOffset / collapseRangePx).coerceIn(0f, 1f)
+        fun shownCollapse(): Float {
+            val toward = swipeToward()
+            val incoming = filterSwipe.neighbor?.let { filters.getOrNull(it) }?.let { collapseOf(listStateFor(it)) } ?: 0f
+            val own = headerState.collapseFraction + (incoming - headerState.collapseFraction) * toward
+            return own + (headerFrom[0] - own) * headerCarry.floatValue
+        }
+        fun shownHiddenPx(): Float {
+            val own = headerState.reveal.hiddenPx * (1f - swipeToward())
+            return own + (headerFrom[1] - own) * headerCarry.floatValue
+        }
+        var lastFilter by remember { mutableStateOf(selectedFilter) }
+        if (lastFilter != selectedFilter) {
+            lastFilter = selectedFilter
+            // A swipe has already carried the header there as it landed: nothing to ease. A tap
+            // (or anything else) eases from where the header was.
+            val swiped = headerShown[1] > 0.5f
+            headerFrom[0] = if (swiped) 0f else headerShown[0]
+            headerFrom[1] = if (swiped) 0f else headerState.reveal.hiddenPx
+            headerFrom[2] = if (swiped) 0f else 1f
+            headerCarry.floatValue = headerFrom[2]
+            // The header is out on the incoming filter (the reveal is shared: it kept the last
+            // list's hidden amount otherwise).
+            headerState.reveal.show()
+        }
+        LaunchedEffect(selectedFilter) {
+            if (headerFrom[2] == 0f) return@LaunchedEffect
+            headerFrom[2] = 0f
+            androidx.compose.animation.core.animate(1f, 0f, animationSpec = androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { v, _ -> headerCarry.floatValue = v }
+            headerFrom[0] = 0f; headerFrom[1] = 0f
+        }
+        val shownCollapseFraction = shownCollapse()
+        headerShown[0] = shownCollapseFraction
+        headerShown[1] = swipeToward()
+        val headerExpandedTop = landscapeHeaderTop(76.dp)
+        val shownTopPadding = androidx.compose.ui.unit.lerp(headerExpandedTop, 8.dp, shownCollapseFraction)
         val scrollConnection = remember(selectionMode, headerState.nestedScrollConnection) {
             if (selectionMode) object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {}
             else headerState.nestedScrollConnection!!
@@ -406,7 +453,7 @@ fun QueueScreen(
             // gives way to Scaffold's selection TopAppBar, but the chips stay. zIndex keeps it (and
             // the scrim) drawn above the list declared after it.
             StatusBarScrim(
-                alpha = { 1f - headerState.reveal.fraction },
+                alpha = { headerState.reveal.heightPx.let { h -> if (h > 0f) shownHiddenPx().coerceIn(0f, h) / h else 1f - headerState.reveal.fraction } },
                 modifier = Modifier.align(Alignment.TopStart).zIndex(2f),
             )
             Column(
@@ -414,7 +461,9 @@ fun QueueScreen(
                     .align(Alignment.TopStart)
                     .zIndex(1f)
                     .fillMaxWidth()
-                    .compactHeaderReveal(headerState.reveal)
+                    // compactHeaderReveal, with the filter-switch blend above.
+                    .graphicsLayer { translationY = -shownHiddenPx() }
+                    .onSizeChanged { headerState.reveal.heightPx = it.height.toFloat() }
                     .background(MaterialTheme.colorScheme.background)
                     // Measured outside the status bar inset (same as SettingsSubScaffold) so the
                     // reserved space includes it.
@@ -433,9 +482,9 @@ fun QueueScreen(
                         topicIcon = Icons.Outlined.DownloadForOffline,
                         onBack = onBack,
                         showBack = !asTab,
-                        topPadding = headerState.topPadding,
+                        topPadding = shownTopPadding,
                         bottomPadding = headerState.bottomPadding,
-                        collapseFraction = headerState.collapseFraction,
+                        collapseFraction = shownCollapseFraction,
                         includeHorizontalPadding = true,
                         // What the Queue's controls do and what its errors mean (QueueHelpSheet).
                         trailing = {
@@ -588,8 +637,6 @@ fun QueueScreen(
                 val pageItems = remember(queueItems, filter) { itemsFor(filter) }
                 val pageListState = listStateFor(filter)
                 val pageRiseClock = rememberRiseClock(pageListState)
-                // Brought in by a swipe: from its top, as a tap on its chip shows it.
-                LaunchedEffect(Unit) { if (filter != selectedFilter) pageListState.scrollToItem(0) }
                 Box(
                     modifier = Modifier.fillMaxSize().then(
                         when {
