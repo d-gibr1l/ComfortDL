@@ -290,7 +290,21 @@ internal fun LibraryHeader(
                         onClick = { onSortMenuExpandedChange(true) },
                         groupIndex = 0, groupSize = chipCount,
                     )
-                    if (sortMenuExpanded) {
+                    // Only in the header that's on the screen. The list (a RecyclerView) keeps spare
+                    // copies of its header row, composed but detached, and the open state is shared:
+                    // every copy opened its menu, and a detached one's popup has no lifecycle to
+                    // attach to, which crashed the app (after a chip switch left copies behind).
+                    val hostView = androidx.compose.ui.platform.LocalView.current
+                    var onScreen by remember(hostView) { mutableStateOf(hostView.isAttachedToWindow) }
+                    androidx.compose.runtime.DisposableEffect(hostView) {
+                        val listener = object : android.view.View.OnAttachStateChangeListener {
+                            override fun onViewAttachedToWindow(v: android.view.View) { onScreen = true }
+                            override fun onViewDetachedFromWindow(v: android.view.View) { onScreen = false }
+                        }
+                        hostView.addOnAttachStateChangeListener(listener)
+                        onDispose { hostView.removeOnAttachStateChangeListener(listener) }
+                    }
+                    if (sortMenuExpanded && onScreen) {
                         DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { onSortMenuExpandedChange(false) }) {
                             LibrarySort.entries.forEach { option ->
                                 DropdownMenuItem(
