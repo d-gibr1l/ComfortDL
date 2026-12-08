@@ -341,6 +341,13 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
                 .padding(top = 8.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
+            // Updates waiting (the app's, then the engines'): first on the page, above everything
+            // else. Each shows only when there's one.
+            if (!isSearching) {
+                QuickAppUpdateSection()
+                QuickEngineUpdateSection()
+            }
+
             ExpressiveSettingsList(
                 items = filteredMainItems,
                 emptyMessage = stringResource(R.string.no_settings_match_x, searchQuery).takeIf {
@@ -367,11 +374,6 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
                         }
                     },
                 )
-            }
-
-            if (!isSearching) {
-                QuickAppUpdateSection()
-                QuickEngineUpdateSection()
             }
 
             if (filteredAboutItems.isNotEmpty()) {
