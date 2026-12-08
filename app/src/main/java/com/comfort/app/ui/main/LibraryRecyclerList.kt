@@ -810,12 +810,19 @@ private class CardViewHolder(
             cornerRadius = dpf(20f)
             setColor(initialColors.cardBg)
         }
-        val rippleBg = RippleDrawable(ColorStateList.valueOf(initialColors.ripple), cardBgDrawable, null)
+        // The press over the whole card, the thumbnail included: under it (the card's background),
+        // the thumbnail's painted arch corners kept the card's colour while the card around them
+        // lit up, a box round the arch for as long as it was held.
+        val rippleBg = RippleDrawable(
+            ColorStateList.valueOf(initialColors.ripple), null,
+            cardBgDrawable.constantState?.newDrawable()?.mutate(),
+        )
 
         cardRow.apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = rippleBg
+            background = cardBgDrawable
+            foreground = rippleBg
             isClickable = true
             isFocusable = true
             // Allow thumbContainer's countBadge (translationX = +6dp) to overhang into the 16dp gap.
