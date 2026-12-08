@@ -206,6 +206,10 @@ fun VideoPlayerItemWithResolvedUri(
     // Comfort: the video's thumbnail until its first frame is up (~0.5 s to start a player), not
     // an empty page.
     var firstFrameShown by remember(uri) { mutableStateOf(false) }
+    // Live scrubbing's seeks: one at a time, each to the exact frame under the finger; the next
+    // goes out once the last one's frame is up, to wherever the finger is by then. (Keyframe seeks
+    // were quick but only changed the picture every few seconds of video.)
+    val scrubSeek = remember(uri) { ScrubSeek() }
     val untitledTrack = androidx.compose.ui.res.stringResource(R.string.track_n)
     var tracks by remember(uri) { mutableStateOf<VideoTracks?>(null) }
 
@@ -220,6 +224,11 @@ fun VideoPlayerItemWithResolvedUri(
             }
             override fun onPlaybackStateChanged(state: Int) {
                 if (state == androidx.media3.common.Player.STATE_READY) {
+                    if (scrubSeek.busy) {
+                        scrubSeek.busy = false
+                        val wanted = scrubSeek.wanted
+                        if (wanted != null && wanted != scrubSeek.sought) scrubSeek.go(exoPlayer, wanted)
+                    }
                     videoDuration = exoPlayer.duration.coerceAtLeast(0L)
                 }
             }
@@ -305,10 +314,8 @@ fun VideoPlayerItemWithResolvedUri(
     // Where a scrub let go: the bar stays there until the player has caught up with it (its own
     // position read back the old place for a moment, and the handle jumped back, then forward).
     var seekTarget by remember(uri) { mutableStateOf<Long?>(null) }
-    // Live scrubbing (the seek bar below): whether to play on once let go, and when it last moved
-    // the picture.
+    // Live scrubbing (the seek bar below): whether to play on once let go.
     var scrubResume by remember(uri) { mutableStateOf(false) }
-    var lastScrubSeek by remember(uri) { mutableStateOf(0L) }
     // Read every frame, not every 100 ms: the bar stepped (a few pixels at a time on a short
     // video, twice as far at 2×). The player estimates its position between its own updates from
     // the playback speed, so a read per frame moves the bar smoothly at any speed.
@@ -532,23 +539,20 @@ fun VideoPlayerItemWithResolvedUri(
                     Slider(
                         value = (dragPosition ?: currentPosition).toFloat(),
                         // Live scrubbing: paused while dragged, the picture follows the finger
-                        // (to the nearest keyframe, quick to find, at most every ~80 ms); let go,
-                        // it lands on the exact frame and plays on if it was playing.
+                        // frame by frame (ScrubSeek: one exact seek at a time, as fast as the
+                        // video decodes); let go, it lands there and plays on if it was playing.
                         onValueChange = {
                             if (dragPosition == null) {
                                 scrubResume = exoPlayer.playWhenReady
                                 exoPlayer.pause()
-                                exoPlayer.setSeekParameters(androidx.media3.exoplayer.SeekParameters.CLOSEST_SYNC)
                             }
                             dragPosition = it.toLong()
-                            val now = android.os.SystemClock.uptimeMillis()
-                            if (now - lastScrubSeek >= 80) {
-                                lastScrubSeek = now
-                                exoPlayer.seekTo(it.toLong())
-                            }
+                            scrubSeek.wanted = it.toLong()
+                            if (scrubSeek.free()) scrubSeek.go(exoPlayer, it.toLong())
                         },
                         onValueChangeFinished = {
-                            exoPlayer.setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
+                            scrubSeek.wanted = null
+                            scrubSeek.busy = false
                             dragPosition?.let {
                                 seekTarget = it
                                 exoPlayer.seekTo(it)
@@ -664,3 +668,22 @@ private fun rememberShiftedCues(context: android.content.Context, main: ExoPlaye
 
 /** How far the shifted subtitles' player may drift from where it should be before it's moved. */
 private const val SHIFT_TOLERANCE_MS = 200L
+
+/** Live scrubbing's seeks, one in flight at a time (see VideoPlayerItem's seek bar). */
+private class ScrubSeek {
+    var busy = false
+    var sought = -1L
+    var wanted: Long? = null
+    private var sentAt = 0L
+
+    /** Not waiting on a seek, or the last one's gone quiet (a seek that never reports back
+     * mustn't stop the picture following the finger). */
+    fun free(): Boolean = !busy || android.os.SystemClock.uptimeMillis() - sentAt > 300
+
+    fun go(player: androidx.media3.common.Player, positionMs: Long) {
+        busy = true
+        sought = positionMs
+        sentAt = android.os.SystemClock.uptimeMillis()
+        player.seekTo(positionMs)
+    }
+}
