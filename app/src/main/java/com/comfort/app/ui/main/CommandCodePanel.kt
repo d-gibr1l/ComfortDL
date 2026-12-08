@@ -99,7 +99,11 @@ internal fun CommandCodePanel(
                         highlight(shown?.text.orEmpty(), codeColors()),
                         modifier = Modifier
                             .fillMaxSize()
-                            .isolatedVerticalScroll(scrollState)
+                            // In the sheet, kept to itself (a drag here mustn't pull the sheet
+                            // down). On a scrolling page (Settings), an ordinary scroll: a drag
+                            // here moves the page once the command is at its end, or when it all
+                            // fits (it took every drag, so the page couldn't be scrolled from it).
+                            .then(if (shrinkable) Modifier.isolatedVerticalScroll(scrollState) else Modifier.verticalScroll(scrollState))
                             // Room on the right of the first lines for the copy button.
                             .padding(start = 16.dp, top = 16.dp, end = 56.dp, bottom = 16.dp),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
