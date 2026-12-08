@@ -437,8 +437,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Android の省電力による遅延を回避して、予約したダウンロードを正確な時刻に開始します。</string>
     <string name="random_start_times">ランダムな開始時刻</string>
     <string name="random_start_times_summary">予約したダウンロードは時間帯内のランダムな時刻に1つずつ始まります。サイトから見た連続リクエストが減ります。</string>
-    <string name="random_start_times_for_these_sites">またはこれらのサイトだけ</string>
-    <string name="random_start_times_for_these_sites_summary">これらのサイトのダウンロードは時間帯内のランダムな時刻に始まり、ほかのサイトは時間帯の開始時に始まります。</string>
+    <string name="random_start_times_for_these_sites">これらのサイトのみ</string>
+    <string name="random_start_times_for_these_sites_summary">ここにサイトがある場合、そのサイトのダウンロードだけがランダムな時刻になり、他のサイトは時間帯の開始時に始まります。サイトがない場合は、すべてのサイトが対象です。</string>
     <string name="choose_a_site_for_random_start_times">サイトを選ぶか、一覧にないサイトを入力してください。</string>
     <string name="use_x">%1$s を使う</string>
     <string name="add_site">サイトを追加</string>

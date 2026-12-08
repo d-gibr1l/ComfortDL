@@ -5,8 +5,8 @@ import org.json.JSONObject
 
 /** Random start times (Settings › Downloads › Schedule), to look less like a bot to sites that
  * wall rapid repeat requests (Instagram's rate limits). With the Schedule window on, a scheduled
- * download gets a random start time anywhere in the window ([randomStartInWindow]): every one
- * with the switch on ([isEnabled]), else only those from the chosen [sites]. It's kept as the
+ * download gets a random start time anywhere in the window ([randomStartInWindow]) with the switch
+ * on ([isEnabled]): only those from the chosen [sites] if any are chosen, else every one. It's kept as the
  * download's own start time (DownloadEntity.scheduledAt) and marked as random ([isRandomStart]) so
  * it isn't taken for one the user picked; they still run one at a time (worker.PacingGate). The
  * marks and the one-at-a-time state are kept here so they survive the app being closed. */
@@ -31,7 +31,26 @@ object RandomGaps {
 
     private fun prefs(context: Context) = context.getSharedPreferences(GalleryDlPreferences.PREFS_NAME, Context.MODE_PRIVATE)
 
-    fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
+    fun isEnabled(context: Context): Boolean {
+        migrateSiteMode(context)
+        return prefs(context).getBoolean(KEY_ENABLED, false)
+    }
+
+    // Before, the switch meant every site and the sites applied only with it off (turning it on
+    // went past a site choice). Now the sites narrow the switch. Chosen sites with the switch off
+    // meant those sites: the switch is turned on so they still do. Once (a restored older backup
+    // has no mark, and is brought over the same way).
+    private const val KEY_SITE_MODE = "random_start_sites_narrow"
+
+    private fun migrateSiteMode(context: Context) {
+        val prefs = prefs(context)
+        if (prefs.getBoolean(KEY_SITE_MODE, false)) return
+        val edit = prefs.edit().putBoolean(KEY_SITE_MODE, true)
+        if (!prefs.getBoolean(KEY_ENABLED, false) && prefs.getStringSet(KEY_SITES, emptySet()).orEmpty().isNotEmpty()) {
+            edit.putBoolean(KEY_ENABLED, true)
+        }
+        edit.apply()
+    }
 
     fun setEnabled(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
@@ -106,11 +125,12 @@ object RandomGaps {
         prefs(context).edit().putStringSet(KEY_SITES, sites(context).toSet() - site).apply()
     }
 
-    /** Whether [url]'s download gets a random start time when scheduled: the switch, or its site
-     * chosen ([sites] may be given, read once for many). With the window on. */
+    /** Whether [url]'s download gets a random start time when scheduled: the switch on, and its
+     * site chosen if any are ([sites] may be given, read once for many); none chosen, every site.
+     * With the window on. */
     fun randomStartFor(context: Context, url: String, sites: Collection<String> = sites(context)): Boolean =
-        GalleryDlPreferences.isScheduleEnabled(context) &&
-            (isEnabled(context) || siteOf(url)?.let { it in sites } == true)
+        GalleryDlPreferences.isScheduleEnabled(context) && isEnabled(context) &&
+            (sites.isEmpty() || siteOf(url)?.let { it in sites } == true)
 
     /** The site of [input], a link or a bare domain: its registrable domain, lowercase. */
     fun siteOf(input: String): String? {

@@ -457,8 +457,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Garante que os downloads agendados comecem na hora certa, contornando os atrasos de economia de bateria do Android.</string>
     <string name="random_start_times">Horários de início aleatórios</string>
     <string name="random_start_times_summary">Cada download agendado começa num horário aleatório dentro da janela, um de cada vez, para os sites verem menos pedidos seguidos.</string>
-    <string name="random_start_times_for_these_sites">Ou só para estes sites</string>
-    <string name="random_start_times_for_these_sites_summary">Os downloads destes sites recebem um horário aleatório na janela; os outros sites começam quando ela abre.</string>
+    <string name="random_start_times_for_these_sites">Só para estes sites</string>
+    <string name="random_start_times_for_these_sites_summary">Com sites aqui, só os downloads deles recebem um horário aleatório; os outros sites começam quando a janela abre. Sem nenhum, todos os sites recebem.</string>
     <string name="choose_a_site_for_random_start_times">Escolha um site ou digite um que não esteja na lista.</string>
     <string name="use_x">Usar %1$s</string>
     <string name="add_site">Adicionar site</string>

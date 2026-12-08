@@ -437,8 +437,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">يضمن بدء التنزيلات المجدولة في موعدها تمامًا بتجاوز تأخيرات توفير البطارية في Android.</string>
     <string name="random_start_times">أوقات بدء عشوائية</string>
     <string name="random_start_times_summary">يبدأ كل تنزيل مجدول في وقت عشوائي ضمن النافذة، واحدًا تلو الآخر، فتقل الطلبات المتتالية التي تراها المواقع.</string>
-    <string name="random_start_times_for_these_sites">أو لهذه المواقع فقط</string>
-    <string name="random_start_times_for_these_sites_summary">تحصل تنزيلات هذه المواقع على وقت عشوائي ضمن النافذة، وتبدأ المواقع الأخرى عند فتحها.</string>
+    <string name="random_start_times_for_these_sites">لهذه المواقع فقط</string>
+    <string name="random_start_times_for_these_sites_summary">مع وجود مواقع هنا، تحصل تنزيلاتها فقط على وقت عشوائي؛ وتبدأ المواقع الأخرى عند فتح النافذة. وبدون أي موقع، يحصل كل موقع على وقت عشوائي.</string>
     <string name="choose_a_site_for_random_start_times">اختر موقعًا، أو اكتب موقعًا غير مدرج.</string>
     <string name="use_x">استخدام %1$s</string>
     <string name="add_site">إضافة موقع</string>

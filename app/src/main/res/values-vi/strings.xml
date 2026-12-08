@@ -437,8 +437,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Đảm bảo lượt tải đã hẹn bắt đầu đúng giờ bằng cách vượt qua độ trễ tiết kiệm pin của Android.</string>
     <string name="random_start_times">Giờ bắt đầu ngẫu nhiên</string>
     <string name="random_start_times_summary">Mỗi lượt tải đã lên lịch bắt đầu vào một thời điểm ngẫu nhiên trong khung giờ, lần lượt từng cái, để trang web thấy ít yêu cầu dồn dập hơn.</string>
-    <string name="random_start_times_for_these_sites">Hoặc chỉ cho các trang này</string>
-    <string name="random_start_times_for_these_sites_summary">Lượt tải từ các trang này nhận giờ ngẫu nhiên trong khung giờ; các trang khác bắt đầu khi khung giờ mở.</string>
+    <string name="random_start_times_for_these_sites">Chỉ cho các trang này</string>
+    <string name="random_start_times_for_these_sites_summary">Khi có trang ở đây, chỉ lượt tải của chúng được giờ ngẫu nhiên; các trang khác bắt đầu khi khung giờ mở. Khi không có trang nào, mọi trang đều được.</string>
     <string name="choose_a_site_for_random_start_times">Chọn một trang, hoặc nhập trang không có trong danh sách.</string>
     <string name="use_x">Dùng %1$s</string>
     <string name="add_site">Thêm trang</string>

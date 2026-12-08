@@ -452,8 +452,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Hace que las descargas programadas empiecen justo a tiempo, evitando los retrasos del ahorro de batería de Android.</string>
     <string name="random_start_times">Horas de inicio aleatorias</string>
     <string name="random_start_times_summary">Cada descarga programada empieza a una hora aleatoria dentro de la franja, de una en una, para que los sitios vean menos peticiones seguidas.</string>
-    <string name="random_start_times_for_these_sites">O solo para estos sitios</string>
-    <string name="random_start_times_for_these_sites_summary">Las descargas de estos sitios reciben una hora aleatoria dentro de la franja; los demás sitios empiezan cuando se abre.</string>
+    <string name="random_start_times_for_these_sites">Solo para estos sitios</string>
+    <string name="random_start_times_for_these_sites_summary">Con sitios aquí, solo sus descargas reciben una hora aleatoria; los demás sitios empiezan al abrirse la ventana. Sin ninguno, todos los sitios la reciben.</string>
     <string name="choose_a_site_for_random_start_times">Elige un sitio o escribe uno que no esté en la lista.</string>
     <string name="use_x">Usar %1$s</string>
     <string name="add_site">Añadir sitio</string>

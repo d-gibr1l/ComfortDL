@@ -437,8 +437,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Android की बैटरी बचत वाली देरी को टालकर पक्का करता है कि शेड्यूल डाउनलोड ठीक समय पर शुरू हों।</string>
     <string name="random_start_times">रैंडम शुरुआती समय</string>
     <string name="random_start_times_summary">शेड्यूल किया गया हर डाउनलोड समय-सीमा में कहीं भी रैंडम समय पर, एक-एक करके शुरू होता है, ताकि साइटों को कम लगातार अनुरोध दिखें।</string>
-    <string name="random_start_times_for_these_sites">या सिर्फ़ इन साइटों के लिए</string>
-    <string name="random_start_times_for_these_sites_summary">इन साइटों के डाउनलोड को समय-सीमा में रैंडम समय मिलता है; बाकी साइटें इसके खुलते ही शुरू होती हैं।</string>
+    <string name="random_start_times_for_these_sites">सिर्फ़ इन साइटों के लिए</string>
+    <string name="random_start_times_for_these_sites_summary">यहाँ साइटें होने पर सिर्फ़ उनके डाउनलोड को रैंडम समय मिलता है; बाकी साइटें विंडो खुलते ही शुरू होती हैं। कोई साइट न हो तो हर साइट को रैंडम समय मिलता है।</string>
     <string name="choose_a_site_for_random_start_times">कोई साइट चुनें, या सूची में न हो तो लिखें।</string>
     <string name="use_x">%1$s इस्तेमाल करें</string>
     <string name="add_site">साइट जोड़ें</string>

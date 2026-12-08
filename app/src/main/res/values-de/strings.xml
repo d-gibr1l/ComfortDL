@@ -450,8 +450,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Sorgt dafür, dass geplante Downloads pünktlich starten, indem die Energiespar-Verzögerungen von Android umgangen werden.</string>
     <string name="random_start_times">Zufällige Startzeiten</string>
     <string name="random_start_times_summary">Jeder geplante Download startet zu einer zufälligen Zeit irgendwo im Zeitfenster, einer nach dem anderen, damit Websites weniger schnelle Anfragen sehen.</string>
-    <string name="random_start_times_for_these_sites">Oder nur für diese Websites</string>
-    <string name="random_start_times_for_these_sites_summary">Downloads von diesen Websites bekommen eine zufällige Zeit im Zeitfenster, andere Websites starten, sobald es beginnt.</string>
+    <string name="random_start_times_for_these_sites">Nur für diese Websites</string>
+    <string name="random_start_times_for_these_sites_summary">Sind hier Websites eingetragen, bekommen nur deren Downloads eine zufällige Zeit; andere Websites starten, sobald das Zeitfenster beginnt. Ohne Einträge bekommt jede Website eine.</string>
     <string name="choose_a_site_for_random_start_times">Wähle eine Website oder gib eine ein, die nicht aufgeführt ist.</string>
     <string name="use_x">%1$s verwenden</string>
     <string name="add_site">Website hinzufügen</string>

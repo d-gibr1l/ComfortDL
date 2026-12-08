@@ -437,8 +437,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">מבטיח שהורדות מתוזמנות יתחילו בדיוק בזמן על ידי עקיפת השהיות חיסכון הסוללה של Android.</string>
     <string name="random_start_times">זמני התחלה אקראיים</string>
     <string name="random_start_times_summary">כל הורדה מתוזמנת מתחילה בזמן אקראי בתוך חלון הזמן, אחת אחרי השנייה, כדי שאתרים יראו פחות בקשות רצופות.</string>
-    <string name="random_start_times_for_these_sites">או רק לאתרים האלה</string>
-    <string name="random_start_times_for_these_sites_summary">הורדות מהאתרים האלה מקבלות זמן אקראי בתוך החלון; אתרים אחרים מתחילים כשהוא נפתח.</string>
+    <string name="random_start_times_for_these_sites">רק לאתרים האלה</string>
+    <string name="random_start_times_for_these_sites_summary">כשיש כאן אתרים, רק ההורדות שלהם מקבלות זמן אקראי; אתרים אחרים מתחילים כשהחלון נפתח. בלי אתרים, כל אתר מקבל זמן אקראי.</string>
     <string name="choose_a_site_for_random_start_times">יש לבחור אתר, או להקליד אתר שלא מופיע ברשימה.</string>
     <string name="use_x">שימוש ב-%1$s</string>
     <string name="add_site">הוספת אתר</string>

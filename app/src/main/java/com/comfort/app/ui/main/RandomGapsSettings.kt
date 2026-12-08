@@ -64,8 +64,8 @@ import com.comfort.app.R
 import com.comfort.app.data.RandomGaps
 
 /** Settings › Downloads › Schedule, shown while the window is on: random start times anywhere in
- * the window (see [RandomGaps]), for every site with the switch on, else for the sites listed
- * under it. [onChange] and [onSitesChange] go through the settings' view model, which gives the
+ * the window (see [RandomGaps]) with the switch on, for the sites listed under it if any, else for
+ * every site. [onChange] and [onSitesChange] go through the settings' view model, which gives the
  * waiting downloads their new times (or takes them away). */
 @Composable
 internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSitesChange: () -> Unit) {
@@ -83,8 +83,9 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSit
             onChange(it)
         },
     )
-    // Off: only these sites get them.
-    ToggleReveal(!enabled) {
+    // Always shown (it narrows the switch; it was hidden with the switch on, which read as if a
+    // chosen site still applied when every site got one).
+    Column {
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.random_start_times_for_these_sites), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))

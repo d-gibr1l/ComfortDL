@@ -461,8 +461,8 @@
     <string name="ensures_scheduled_downloads_start_exactly_on">Запланированные загрузки начинаются точно вовремя, в обход задержек энергосбережения Android.</string>
     <string name="random_start_times">Случайное время начала</string>
     <string name="random_start_times_summary">Каждая запланированная загрузка начинается в случайное время в пределах окна, по одной, чтобы сайты видели меньше частых запросов.</string>
-    <string name="random_start_times_for_these_sites">Или только для этих сайтов</string>
-    <string name="random_start_times_for_these_sites_summary">Загрузки с этих сайтов получают случайное время в окне; остальные сайты начинаются, когда оно открывается.</string>
+    <string name="random_start_times_for_these_sites">Только для этих сайтов</string>
+    <string name="random_start_times_for_these_sites_summary">Если здесь есть сайты, случайное время получают только их загрузки; остальные сайты начинают, когда открывается окно. Если сайтов нет, его получает каждый сайт.</string>
     <string name="choose_a_site_for_random_start_times">Выберите сайт или введите тот, которого нет в списке.</string>
     <string name="use_x">Использовать %1$s</string>
     <string name="add_site">Добавить сайт</string>
