@@ -215,7 +215,9 @@ object MusicPlayer {
             }
             controller = c
             c.addListener(listener)
-            publish(c)
+            // Not an empty player over the song playQueue already shows (its play is in
+            // [waiting], just below): "no song" closed the player that had opened with the tap.
+            if (c.mediaItemCount > 0 || _state.value.song == null) publish(c)
             val pending = waiting.toList()
             waiting.clear()
             pending.forEach { it(c) }
@@ -234,18 +236,49 @@ object MusicPlayer {
         // A playlist download is every one of its songs, read from its files (songsFor), so the
         // queue is put together off the main thread first.
         val app = context.applicationContext
+        // Nothing loaded yet and a single song tapped: shown in this very frame, from its Library
+        // row (no file to read), so the player opens with the tap; putting the queue together
+        // (songsFor, ~0.2 s) went first and the tap seemed ignored for that long. A playlist's
+        // songs come from its files' own tags: those wait for songsFor (playQueue shows them).
+        var shownEarly: Song? = null
+        if (_state.value.song == null) {
+            val tapped = if (startId != null) downloads.firstOrNull { it.id == startId }
+                else if (!shuffle) downloads.firstOrNull { it.isAudio } else null
+            shownEarly = tapped?.takeIf { it.isAudio && it.downloadedItems <= 1 }?.let { Song.from(it) }
+            shownEarly?.let { song ->
+                // The current playId: a different one reads as a change of song, and the player's own
+                // report of this same song ran the cover's and title's song-change slide again.
+                _state.value = MusicState(song = song, isPlaying = true, count = 1, queue = listOf(0 to song), playId = playId)
+            }
+        }
         playScope.launch {
             val queue = songsFor(app, downloads)
-            if (queue.isNotEmpty()) playQueue(app, queue, startId, shuffle)
+            if (queue.isNotEmpty()) playQueue(app, queue, startId, shuffle, shownEarly != null)
+            // Its file gone since: nothing plays, so the song shown early goes again.
+            else if (shownEarly != null && _state.value.song === shownEarly) _state.value = MusicState()
         }
     }
 
     private val playScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
 
-    private fun playQueue(context: Context, queue: List<Song>, startId: String?, shuffle: Boolean) {
+    private fun playQueue(context: Context, queue: List<Song>, startId: String?, shuffle: Boolean, shownEarly: Boolean = false) {
         queue.forEach { songs[it.id] = it }
         val start = if (shuffle && startId == null) queue.indices.random() else queue.indexOfFirst { it.id == startId }.coerceAtLeast(0)
         val items = queue.map { it.toMediaItem() }
+        // Nothing loaded yet: the tapped song shown at once, so the player opens with the tap
+        // rather than after the connection to the music service and the load (~0.45 s on the first
+        // song). The player's own report, moments later, takes over (the same song).
+        if (_state.value.song == null || shownEarly) {
+            _state.value = MusicState(
+                song = queue[start],
+                isPlaying = true,
+                index = start,
+                count = queue.size,
+                shuffle = shuffle,
+                queue = queue.mapIndexed { i, song -> i to song },
+                playId = playId,
+            )
+        }
         withController(context) { c ->
             c.shuffleModeEnabled = shuffle
             c.setMediaItems(items, start, 0L)
@@ -409,7 +442,10 @@ object MusicPlayer {
         if (player.isPlaying) _playedThisRun.value = true
         _state.value = MusicState(
             song = song,
-            isPlaying = player.isPlaying,
+            // Set to play and still loading counts as playing: the first song's start (a moment
+            // of buffering) otherwise read as a pause, and the cover shrank to its paused size and
+            // back, and the button showed Play, as the player opened.
+            isPlaying = player.isPlaying || (player.playWhenReady && player.playbackState == Player.STATE_BUFFERING),
             index = player.currentMediaItemIndex,
             count = player.mediaItemCount,
             shuffle = player.shuffleModeEnabled,

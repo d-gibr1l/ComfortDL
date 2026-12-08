@@ -474,8 +474,9 @@ fun MainScreen(
                 } else {
                     listOf(entity)
                 }
+                val alreadyPlaying = music.song != null
                 com.comfort.app.music.MusicPlayer.play(context, audioList, entity.id)
-                showNowPlaying = true
+                if (!alreadyPlaying) showNowPlaying = true
             } else {
                 showNowPlaying = false
                 val viewableList = if (history.any { it.id == entity.id }) {
@@ -513,15 +514,19 @@ fun MainScreen(
                 // Music settings: Play only the tapped song.
                 val queue = if (com.comfort.app.music.MusicSettings.playTappedOnly.current) listOf(tapped) else request.downloads
                 // From the song's own id when it's one song of a playlist (MusicPlayer's songsFor).
+                // With a song already in the mini player, the new one just plays there: the player
+                // opens for the first song only.
+                val alreadyPlaying = music.song != null
                 com.comfort.app.music.MusicPlayer.play(context, queue, request.startId)
-                showNowPlaying = true
+                if (!alreadyPlaying) showNowPlaying = true
             } else {
                 mediaViewer = request.copy(downloads = request.downloads.filter { !it.isAudio })
             }
         },
         com.comfort.app.ui.music.LocalPlaySongs provides { songs, shuffle ->
+            val alreadyPlaying = music.song != null
             com.comfort.app.music.MusicPlayer.play(context, songs, null, shuffle)
-            showNowPlaying = true
+            if (!alreadyPlaying) showNowPlaying = true
         },
         // Animated with the bar's own slide: switched at once, pages' bottom space jumped.
         LocalMiniPlayerInset provides androidx.compose.animation.core.animateDpAsState(
@@ -1021,8 +1026,11 @@ fun MainScreen(
     // a short idle delay so cold startup on Home stays fast) and kept warm while hidden — opening
     // then skips the ~100ms composition/lyrics/SmallBlur stall and slides up smoothly from rest.
     var playerPrewarmed by remember { mutableStateOf(false) }
-    LaunchedEffect(music.song != null) {
-        if (music.song != null && !playerPrewarmed) {
+    // Also with no song yet, once the Library is open (where songs are tapped): built empty and
+    // hidden, so the first song's player slides up at the tap. Built at the tap, its first frames
+    // (40-50 ms each) held the slide back ~0.15 s.
+    LaunchedEffect(music.song != null || selectedTab == 1) {
+        if ((music.song != null || selectedTab == 1) && !playerPrewarmed) {
             kotlinx.coroutines.delay(450)
             playerPrewarmed = true
         }
@@ -1037,8 +1045,18 @@ fun MainScreen(
             // Let the placement + first RenderThread draw/shader frame complete while the sheet
             // sits off-screen at translationY = height, THEN start the slide clock so the steep
             // emphasized-decelerate curve never skips its first 50% behind a frame-0 spike.
-            androidx.compose.runtime.withFrameNanos { }
-            androidx.compose.runtime.withFrameNanos { }
+            // Not a fixed two frames: building the player (the cover, its backdrop, the waveform)
+            // the first time a song plays ran over several slow frames (60-75 ms each), and the
+            // slide's steep start went by in three of them. Held until two frames in a row come in
+            // on time, a quarter of a second at most.
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            val holdUntil = last + 250_000_000L
+            var onTime = 0
+            while (onTime < 2 && last < holdUntil) {
+                val now = androidx.compose.runtime.withFrameNanos { it }
+                onTime = if (now - last < 20_000_000L) onTime + 1 else 0
+                last = now
+            }
             playerOpenProgress.animateTo(
                 1f,
                 androidx.compose.animation.core.tween(
@@ -1065,7 +1083,7 @@ fun MainScreen(
         derivedStateOf { (showNowPlaying && music.song != null) && playerOpenProgress.value >= 1f }
     }
     SideEffect { playerSettled = settledNow }
-    if (music.song != null && (playerPrewarmed || playerActive)) {
+    if (playerPrewarmed || (music.song != null && playerActive)) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

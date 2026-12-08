@@ -183,6 +183,11 @@ fun SongTransition(
         targetState = state.playId to state.song,
         contentKey = { it.first },
         transitionSpec = {
+            // The first song into the player built empty ahead of time (MainScreen's prewarm):
+            // just there, not slid in as a change of song.
+            if (initialState.second == null) {
+                return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+            }
             if (skip?.from != null && skip.from == initialState.first) {
                 // A swipe changed it: its own slide is already on screen.
                 return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
