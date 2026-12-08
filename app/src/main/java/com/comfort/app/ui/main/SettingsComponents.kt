@@ -471,6 +471,9 @@ internal fun SettingsSubScaffold(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    // Ends above the keyboard while it's up, so a text field tapped low on the page
+                    // (Advanced › Format sort) scrolls into view above it instead of staying under it.
+                    .imePadding()
                     .nestedScroll(headerState.nestedScrollConnection!!)
                     .onGloballyPositioned { highlight.container = it },
                 contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 20.dp + navBarClearance()),
