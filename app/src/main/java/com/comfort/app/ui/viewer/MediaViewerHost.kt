@@ -47,20 +47,43 @@ data class MediaViewerRequest(val downloads: List<DownloadEntity>, val startId: 
  * grow out of as it opens. Set by the Library just before it opens the viewer; taken (once) by
  * MainScreen as the viewer comes up. */
 object ViewerOrigin {
-    private var id: String? = null
-    private var rect: androidx.compose.ui.geometry.Rect? = null
+    /**
+     * Where the tapped thumbnail was and how it looked: its corners (the list's arch: round top,
+     * small bottom corners), and its picture with the part of it that showed ([pictureSrc], in the
+     * picture's pixels), for the opening to start as an exact copy of it.
+     */
+    class Look(
+        val rect: androidx.compose.ui.geometry.Rect,
+        val topRadius: Float,
+        val bottomRadius: Float,
+        val picture: android.graphics.Bitmap?,
+        val pictureSrc: android.graphics.RectF?,
+    )
 
-    fun set(id: String, rect: androidx.compose.ui.geometry.Rect) {
+    private var id: String? = null
+    private var look: Look? = null
+
+    fun set(
+        id: String,
+        rect: androidx.compose.ui.geometry.Rect,
+        topRadius: Float = 0f,
+        bottomRadius: Float = 0f,
+        picture: android.graphics.Bitmap? = null,
+        pictureSrc: android.graphics.RectF? = null,
+    ) {
         this.id = id
-        this.rect = rect.takeIf { it.width > 0f && it.height > 0f }
+        look = if (rect.width > 0f && rect.height > 0f) {
+            val src = pictureSrc?.takeIf { picture != null && it.width() > 0f && it.height() > 0f }
+            Look(rect, topRadius, bottomRadius, picture?.takeIf { src != null }, src)
+        } else null
     }
 
-    /** The thumbnail's place if it was this item's, and forgets it. */
-    fun take(startId: String): androidx.compose.ui.geometry.Rect? {
-        val r = rect.takeIf { id == startId || startId.startsWith("$id#") }
+    /** The thumbnail if it was this item's, and forgets it. */
+    fun take(startId: String): Look? {
+        val l = look.takeIf { id == startId || startId.startsWith("$id#") }
         id = null
-        rect = null
-        return r
+        look = null
+        return l
     }
 }
 

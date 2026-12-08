@@ -998,9 +998,26 @@ private class CardViewHolder(
                 // The thumbnail's place: the viewer grows out of it (ViewerOrigin).
                 val at = IntArray(2)
                 thumbClip.getLocationInWindow(at)
+                // With its arch (rasterizeArchMask: half the width on top, 13.7 of 76 below) and
+                // the part of the picture it showed (its matrix: the crop and the parallax).
+                val tw = thumbClip.width.toFloat()
+                val bmp = (thumbImage.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                    ?.takeIf { thumbImage.visibility == View.VISIBLE && !it.isRecycled }
+                val src = bmp?.let {
+                    val inv = android.graphics.Matrix()
+                    if (!thumbImage.imageMatrix.invert(inv)) return@let null
+                    android.graphics.RectF(0f, 0f, thumbImage.width.toFloat(), thumbImage.height.toFloat()).also { r ->
+                        inv.mapRect(r)
+                        r.intersect(0f, 0f, it.width.toFloat(), it.height.toFloat())
+                    }
+                }
                 com.comfort.app.ui.viewer.ViewerOrigin.set(
                     m.item.id,
                     androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + thumbClip.width).toFloat(), (at[1] + thumbClip.height).toFloat()),
+                    topRadius = tw / 2f,
+                    bottomRadius = tw * 13.7f / 76f,
+                    picture = bmp,
+                    pictureSrc = src,
                 )
                 callbacks.onOpen(m.item)
             }

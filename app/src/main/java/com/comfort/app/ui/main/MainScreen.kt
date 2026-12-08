@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
@@ -993,8 +994,12 @@ fun MainScreen(
         // Opening: out of the tapped thumbnail (ViewerOrigin) — clipped to it and scaled down to
         // it, the Library showing around it, then grown to the whole screen. With no thumbnail to
         // grow from (Home's Recently downloaded, a notification): a fade in while scaling up a little.
-        val origin = remember(request) { com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId) }
+        val look = remember(request) { com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId) }
+        val origin = look?.rect
         val viewerOpen = remember(request) { androidx.compose.animation.core.Animatable(0f) }
+        // Not shown while it waits to grow: the Library's own thumbnail stays as it is meanwhile
+        // (shown, it sat there frozen, the video's first frame in place of the thumbnail).
+        var viewerGrowing by remember(request) { mutableStateOf(false) }
         LaunchedEffect(request) {
             // Not timed from the viewer's first frames (its pager, the picture or video, built
             // then): held until six frames in a row come in on time, 0.35 s at most. Two weren't
@@ -1010,19 +1015,24 @@ fun MainScreen(
             }
             // Material's standard curve: an even start (a steep one put most of the growth into
             // the first frames, where a slow one shows most).
+            viewerGrowing = true
             viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
-        val cornerPx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
         Box(
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
+                    // Waiting: all but invisible, not invisible: at 0 it isn't drawn at all, and
+                    // its first, slow draws (the video's view) came in the growth instead, which
+                    // stood still for 60 ms and then jumped.
+                    val waiting = !viewerGrowing
                     val p = viewerOpen.value
                     if (p >= 1f) return@graphicsLayer
                     val w = size.width
                     val h = size.height
+                    if (waiting) alpha = 0.004f
                     if (origin == null || w <= 0f || h <= 0f) {
-                        alpha = p
+                        alpha = if (waiting) 0.004f else p
                         val s = 0.92f + 0.08f * p
                         scaleX = s
                         scaleY = s
@@ -1046,11 +1056,13 @@ fun MainScreen(
                     val b = origin.bottom + (h - origin.bottom) * p
                     // In the layer's own (unscaled) space.
                     val clipRect = androidx.compose.ui.geometry.Rect((l - tx) / s, (tp - ty) / s, (r - tx) / s, (b - ty) / s)
-                    val radius = cornerPx * (1f - p) / s
+                    // The thumbnail's own corners (the list's arch), squared off as it grows.
+                    val top = androidx.compose.ui.geometry.CornerRadius(look!!.topRadius * (1f - p) / s)
+                    val bottom = androidx.compose.ui.geometry.CornerRadius(look.bottomRadius * (1f - p) / s)
                     clip = true
                     shape = object : androidx.compose.ui.graphics.Shape {
                         override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
-                            androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(clipRect, androidx.compose.ui.geometry.CornerRadius(radius)))
+                            androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(clipRect, top, top, bottom, bottom))
                     }
                 }
                 .predictiveBackReveal(viewerBack)
@@ -1079,6 +1091,62 @@ fun MainScreen(
                     router.open(url)
                 },
             )
+            }
+        }
+        // Over it as it starts to grow: the thumbnail itself, the same picture framed the same
+        // way, in the same growing outline, fading out over the first part of the growth. The
+        // viewer's own first frame (a video's first picture) differs from the thumbnail: grown
+        // without it, the tile's picture changed at the tap.
+        val thumbPicture = look?.picture
+        val thumbSrc = look?.pictureSrc
+        if (origin != null && thumbPicture != null && thumbSrc != null) {
+            val img = remember(thumbPicture) { thumbPicture.asImageBitmap() }
+            val outline = remember { androidx.compose.ui.graphics.Path() }
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                if (!viewerGrowing) return@Canvas
+                val p = viewerOpen.value
+                val a = (1f - p / 0.45f).coerceIn(0f, 1f)
+                if (a <= 0f) return@Canvas
+                val w = size.width
+                val h = size.height
+                val box = androidx.compose.ui.geometry.Rect(
+                    origin.left * (1f - p), origin.top * (1f - p),
+                    origin.right + (w - origin.right) * p, origin.bottom + (h - origin.bottom) * p,
+                )
+                // The whole picture's place on the screen: at first where the thumbnail had it
+                // (its crop, its parallax), moving to where the viewer's own picture is at that
+                // moment (fitted to the screen, centred, scaled and moved as the viewer grows), so
+                // the two are one over the other by the time the thumbnail is gone (each placed on
+                // its own, the captions of both showed side by side as it faded).
+                val bw = img.width.toFloat()
+                val bh = img.height.toFloat()
+                val k0 = origin.width / thumbSrc.width()
+                val fromL = origin.left - thumbSrc.left * k0
+                val fromT = origin.top - thumbSrc.top * k0
+                val fit = minOf(w / bw, h / bh)
+                val s0 = maxOf(origin.width / w, origin.height / h)
+                val s = s0 + (1f - s0) * p
+                val vtx = (origin.center.x - s0 * w / 2f) * (1f - p)
+                val vty = (origin.center.y - s0 * h / 2f) * (1f - p)
+                val toL = vtx + (w - bw * fit) / 2f * s
+                val toT = vty + (h - bh * fit) / 2f * s
+                val e = (p / 0.45f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                val k = k0 + (fit * s - k0) * e
+                val picL = fromL + (toL - fromL) * e
+                val picT = fromT + (toT - fromT) * e
+                val top = androidx.compose.ui.geometry.CornerRadius(look.topRadius * (1f - p))
+                val bottom = androidx.compose.ui.geometry.CornerRadius(look.bottomRadius * (1f - p))
+                outline.reset()
+                outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
+                clipPath(outline) {
+                    drawImage(
+                        img,
+                        dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(bw * k).toInt().coerceAtLeast(1), kotlin.math.round(bh * k).toInt().coerceAtLeast(1)),
+                        alpha = a,
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+                    )
+                }
             }
         }
     }
