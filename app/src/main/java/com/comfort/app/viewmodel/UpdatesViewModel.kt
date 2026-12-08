@@ -84,7 +84,12 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
     private fun summarizeIfDone() {
         if (_updatingEngines.value.isNotEmpty() || _updatingEngineNames.value.isNotEmpty()) return
         val summary = synchronized(runUpdated) {
-            EngineUpdateSummary(runUpdated.toList(), runFailed.toList()).also { runUpdated.clear(); runFailed.clear() }
+            // Each engine once ("yt-dlp and yt-dlp updated" if it went twice in one run: an
+            // automatic update and a tapped one of the same engine), at the version it ended on;
+            // one that failed once and then went through counts as updated.
+            val updated = runUpdated.associate { it }.toList()
+            val failed = runFailed.distinct().filter { name -> updated.none { it.first == name } }
+            EngineUpdateSummary(updated, failed).also { runUpdated.clear(); runFailed.clear() }
         }
         if (summary.updated.isNotEmpty() || summary.failed.isNotEmpty()) _engineUpdated.tryEmit(summary)
     }
@@ -132,7 +137,11 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
     }
 
     /** The engines updating now, by name (for "Updating yt-dlp and gallery-dl…"). */
-    val updatingEngineNames: StateFlow<List<String>> get() = _updatingEngineNames
+    // Kept with repeats (one entry per update running, each taken off as it ends), shown once each:
+    // the same engine updating twice at once read "Updating yt-dlp and yt-dlp…".
+    val updatingEngineNames: StateFlow<List<String>> by lazy {
+        _updatingEngineNames.map { it.distinct() }.stateIn(viewModelScope, SharingStarted.Eagerly, _updatingEngineNames.value.distinct())
+    }
     private val _updatingEngineNames = MutableStateFlow<List<String>>(emptyList())
 
     /** What the launch check found, to show as a popup (MainScreen): a new Comfort, or engine
@@ -253,6 +262,9 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
         if (status.artifactUrl == null) return
         val key = status.engine.packageDirName
         if (key in _updatingEngines.value) return
+        // Already being updated by the automatic update: that one finishes it (a second install of
+        // the same version would only wait its turn and run again).
+        if (status.engine.displayName in _updatingEngineNames.value) return
         _updatingEngines.update { it + key }
         _updatingEngineNames.update { it + status.engine.displayName }
         _engineError.value = null
