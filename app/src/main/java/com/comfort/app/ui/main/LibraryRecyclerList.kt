@@ -297,6 +297,25 @@ internal fun LibraryRecyclerList(
                 }
             })
 
+            // The thumbnails' parallax follows the cards when they move without a scroll too:
+            // the header growing or shrinking (selecting: it becomes the selection bar) lays the
+            // cards out higher or lower, no scroll event, and the pictures stood still in their
+            // frames, then all jumped ~24 px at the next scroll event at the end.
+            var lastParallaxLayout = Long.MIN_VALUE
+            rv.viewTreeObserver.addOnPreDrawListener {
+                // Every row's place (the first row is often the header, whose top stays at 0 as
+                // it shrinks and the cards under it move).
+                var key = rv.childCount.toLong()
+                for (i in 0 until rv.childCount) {
+                    val c = rv.getChildAt(i)
+                    key = key * 31 + c.top + rv.getChildAdapterPosition(c) * 7919L
+                }
+                if (key != lastParallaxLayout) {
+                    lastParallaxLayout = key
+                    adapter.applyParallaxOnly(rv)
+                }
+                true
+            }
             rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     val firstPos = lm.findFirstVisibleItemPosition().coerceAtLeast(0)
@@ -525,6 +544,19 @@ private class LibraryRecyclerAdapter(
         v.translationY = 0f
     }
 
+    fun applyParallaxOnly(recyclerView: RecyclerView) {
+        if (reducedMotion) return
+        val rvHeight = recyclerView.height
+        if (rvHeight <= 0) return
+        val half = rvHeight / 2f
+        for (i in 0 until recyclerView.childCount) {
+            val child = recyclerView.getChildAt(i)
+            val holder = recyclerView.getChildViewHolder(child) as? CardViewHolder ?: continue
+            val centerY = child.top + child.height / 2f
+            holder.applyParallax(((centerY - half) / half).coerceIn(-1f, 1f))
+        }
+    }
+
     fun applyScrollEffects(recyclerView: RecyclerView) {
         if (reducedMotion) return
         val rvHeight = recyclerView.height
@@ -697,7 +729,15 @@ private class CardIconBitmaps(
  * GPUs while keeping thumbnail parallax and smooth anti-aliased Arch curves).
  */
 private class ArchClipFrameLayout(context: Context) : FrameLayout(context) {
+    // Redrawn when it changes: a card selected got the selected mask, but the old one stayed on
+    // the screen (the thumbnail's view wasn't drawn again), a dark square round the arch on the
+    // lighter selected card.
     var maskBitmap: Bitmap? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            invalidate()
+        }
     var maskedChild: View? = null
 
     init {
