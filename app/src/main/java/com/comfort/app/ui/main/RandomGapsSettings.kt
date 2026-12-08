@@ -83,9 +83,8 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSit
             onChange(it)
         },
     )
-    // Always shown (it narrows the switch; it was hidden with the switch on, which read as if a
-    // chosen site still applied when every site got one).
-    Column {
+    // Shown with the switch on (it narrows it); hidden with it off, when nothing gets one.
+    ToggleReveal(enabled) {
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.random_start_times_for_these_sites), style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(4.dp))
