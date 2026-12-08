@@ -69,6 +69,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import kotlin.math.roundToInt
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
@@ -279,21 +287,51 @@ private fun NowPlayingContent(
     BackHandler(enabled = active && lyricsTiming) { cancelTiming() }
     BackHandler(enabled = active && showQueue) { showQueue = false }
     BackHandler(enabled = active && lyricsFull) { lyricsFull = false }
-    // The system bars hidden while full screen (a swipe from the edge shows them for a moment).
+    // The system bars hidden while full screen. A swipe from the edge brings them back as the
+    // ordinary see-through bars (BEHAVIOR_DEFAULT: the "transient" bars of the swipe behaviour
+    // came over a 40% black band Android draws and no app can change), and they go again after
+    // [BARS_REHIDE_MS] without a touch.
     val window = androidx.activity.compose.LocalActivity.current?.window
     val hostView = androidx.compose.ui.platform.LocalView.current
+    val barsController = remember(window, hostView) { window?.let { androidx.core.view.WindowCompat.getInsetsController(it, hostView) } }
     androidx.compose.runtime.DisposableEffect(active && lyricsFull) {
-        val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, hostView) }
         // Taken now: read again in onDispose it's already the new value (false), and the bars
         // stayed hidden after leaving full screen.
         val hid = active && lyricsFull
         if (hid) {
-            controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            barsController?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+            barsController?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
         }
-        onDispose { if (hid) controller?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
+        onDispose { if (hid) barsController?.show(androidx.core.view.WindowInsetsCompat.Type.systemBars()) }
     }
-    val fullFade by androidx.compose.animation.core.animateFloatAsState(if (lyricsFull) 1f else 0f, androidx.compose.animation.core.tween(250), label = "lyricsFull")
+    // Touches in full screen, to hold back hiding the bars a swipe brought back while in use.
+    var fullTouches by remember { mutableIntStateOf(0) }
+    val barsShown = WindowInsets.statusBars.getTop(LocalDensity.current) > 0 ||
+        WindowInsets.navigationBars.getBottom(LocalDensity.current) > 0
+    LaunchedEffect(active && lyricsFull, barsShown, fullTouches) {
+        if (active && lyricsFull && barsShown) {
+            delay(BARS_REHIDE_MS)
+            barsController?.hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
+    }
+    val fullFade by androidx.compose.animation.core.animateFloatAsState(
+        if (lyricsFull) 1f else 0f,
+        androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        label = "lyricsFull",
+    )
+    // The player's own layout (title, bar, buttons) going out under full-screen lyrics and coming
+    // back: its own softer curve, slow at both ends. On the lyrics' curve (quick off the mark) the
+    // controls all but blinked out in the first frames.
+    val controlsFade by androidx.compose.animation.core.animateFloatAsState(
+        if (lyricsFull) 1f else 0f,
+        androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.CubicBezierEasing(0.45f, 0f, 0.55f, 1f)),
+        label = "controlsFade",
+    )
+    // Where the full lyrics sit in the player (in the window): full-screen lyrics grow out of
+    // there, and go back into it on the way out.
+    var lyricsInPlace by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+    // Full-screen lyrics up, or on their way in or out: they stand in for the full lyrics.
+    val fullUp = lyricsFull || fullFade > 0f
 
     Box(
         modifier = Modifier
@@ -368,7 +406,7 @@ private fun NowPlayingContent(
         // Auxio's queue: the player morphs into a bar at the top (its cover and title carried
         // across), and the queue comes up under it. The same in reverse to close it.
         // Fading out under full-screen lyrics; at 0 its layer isn't drawn at all.
-        androidx.compose.animation.SharedTransitionLayout(Modifier.graphicsLayer { alpha = 1f - fullFade }) {
+        androidx.compose.animation.SharedTransitionLayout(Modifier.graphicsLayer { alpha = 1f - controlsFade }) {
             val shared = this
             androidx.compose.animation.AnimatedContent(
                 // In landscape the whole screen stays; only its right side turns into the queue.
@@ -501,9 +539,15 @@ private fun NowPlayingContent(
                         ) { showingLyrics ->
                         val shownLyrics = lyrics
                         if (showingLyrics && shownLyrics != null) {
-                            Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
-                                // Not kept running under full-screen lyrics once those cover it.
-                                if (!(lyricsFull && fullFade >= 1f)) LyricsView(
+                            Box(
+                                Modifier.widthIn(max = 560.dp).fillMaxSize().onGloballyPositioned {
+                                    val bounds = it.boundsInRoot()
+                                    if (bounds != lyricsInPlace) lyricsInPlace = bounds
+                                },
+                            ) {
+                                // Full-screen lyrics stand in for these from the first frame they
+                                // grow out of here to the last they're back (one copy, not two).
+                                if (!fullUp) LyricsView(
                                     lyrics = shownLyrics,
                                     positionMs = position - lyricsOffset,
                                     onSeek = { line ->
@@ -515,7 +559,7 @@ private fun NowPlayingContent(
                                 )
                                 // Into full-screen lyrics. Not while the timing's adjusted (its
                                 // steps are in the controls, which full screen hides).
-                                if (!lyricsTiming) LyricsFullButton(full = false, onClick = { lyricsFull = true }, modifier = Modifier.align(Alignment.BottomEnd))
+                                if (!lyricsTiming && !fullUp) LyricsFullButton(full = false, onClick = { lyricsFull = true }, modifier = Modifier.align(Alignment.BottomEnd))
                             }
                         } else {
                             var coverCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
@@ -742,18 +786,56 @@ private fun NowPlayingContent(
         }
         // Full-screen lyrics: the lyrics alone over the backdrop (the player's own layout fades
         // out beneath and stops drawing once it's gone), the collapse button where expand was.
+        // They grow out of the full lyrics' place to the whole screen (and back on the way out):
+        // the same size text, the sung line carried from its spot there to its spot here (a third
+        // of the way down, following the height as it grows).
         val fullLyrics = lyrics
-        if (fullFade > 0f && fullLyrics != null) {
+        if (fullUp && fullLyrics != null) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = fullFade }
+                    // Every touch counted (not taken: the lyrics still scroll and seek).
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                                if (event.type == androidx.compose.ui.input.pointer.PointerEventType.Press) fullTouches++
+                            }
+                        }
+                    }
                     // Takes the taps meant for the layout hidden under it.
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .padding(horizontal = 24.dp, vertical = 16.dp),
-                contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.widthIn(max = 560.dp).fillMaxSize()) {
+                // Where this overlay sits, and where the lyrics' box rests in it: read as it draws.
+                // Its place is known by then even in its first frame; read while laying out, it
+                // was a frame late, and the first frame put the lyrics (and the button) a padding's
+                // width off where they'd been, then back.
+                val fullOrigin = remember { floatArrayOf(0f, 0f, 0f) }
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .onPlaced { val at = it.positionInRoot(); fullOrigin[0] = at.x; fullOrigin[1] = at.y }
+                        .layout { measurable, constraints ->
+                            val width = constraints.maxWidth.coerceAtMost(560.dp.roundToPx())
+                            val height = constraints.maxHeight
+                            fullOrigin[2] = ((constraints.maxWidth - width) / 2).toFloat()
+                            val from = lyricsInPlace
+                            val p = fullFade
+                            fun mix(a: Float, b: Int) = (a + (b - a) * p).roundToInt()
+                            val w = if (from == null) width else mix(from.width, width)
+                            val h = if (from == null) height else mix(from.height, height)
+                            val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(w.coerceAtLeast(0), h.coerceAtLeast(0)))
+                            layout(constraints.maxWidth, constraints.maxHeight) { placeable.place(0, 0) }
+                        }
+                        .graphicsLayer {
+                            val from = lyricsInPlace
+                            val p = fullFade
+                            val left = fullOrigin[2]
+                            translationX = if (from == null) left else (from.left - fullOrigin[0]) * (1f - p) + left * p
+                            translationY = if (from == null) 0f else (from.top - fullOrigin[1]) * (1f - p)
+                        },
+                ) {
                     LyricsView(
                         lyrics = fullLyrics,
                         positionMs = position - lyricsOffset,
@@ -763,18 +845,23 @@ private fun NowPlayingContent(
                             position = target
                         },
                         modifier = Modifier.fillMaxSize(),
+                        anchorFollowsHeight = true,
                     )
-                    LyricsFullButton(full = true, onClick = { lyricsFull = false }, modifier = Modifier.align(Alignment.BottomEnd))
+                    LyricsFullButton(full = true, onClick = { lyricsFull = false }, modifier = Modifier.align(Alignment.BottomEnd), progress = { fullFade })
                 }
             }
         }
     } }
 }
 
+/** How long bars swiped back into full-screen lyrics stay without a touch. */
+private const val BARS_REHIDE_MS = 3_000L
+
 /** Into (or out of) full-screen lyrics: Material Symbols' expand / collapse content, at the
- * lyrics' bottom right. */
+ * lyrics' bottom right. [progress] (read as it draws): how far into full screen the switch is;
+ * the expand arrows turn into the collapse ones over it (one icon changing, not two swapped). */
 @Composable
-private fun LyricsFullButton(full: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun LyricsFullButton(full: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, progress: () -> Float = { if (full) 1f else 0f }) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     IconButton(
         onClick = {
@@ -783,11 +870,30 @@ private fun LyricsFullButton(full: Boolean, onClick: () -> Unit, modifier: Modif
         },
         modifier = modifier.size(48.dp),
     ) {
-        Icon(
-            androidx.compose.ui.res.painterResource(if (full) R.drawable.ic_ms_collapse_content else R.drawable.ic_ms_expand_content),
-            contentDescription = stringResource(if (full) R.string.lyrics_full_screen_exit else R.string.lyrics_full_screen),
-            tint = Ink.copy(alpha = 0.85f),
-        )
+        Box(contentAlignment = Alignment.Center) {
+            val tint = Ink.copy(alpha = 0.85f)
+            // A quarter turn as one set of arrows gives way to the other.
+            Icon(
+                androidx.compose.ui.res.painterResource(R.drawable.ic_ms_expand_content),
+                contentDescription = if (full) null else stringResource(R.string.lyrics_full_screen),
+                tint = tint,
+                modifier = Modifier.graphicsLayer {
+                    val p = progress()
+                    alpha = (1f - p * 2f).coerceIn(0f, 1f)
+                    rotationZ = 90f * p
+                },
+            )
+            Icon(
+                androidx.compose.ui.res.painterResource(R.drawable.ic_ms_collapse_content),
+                contentDescription = if (full) stringResource(R.string.lyrics_full_screen_exit) else null,
+                tint = tint,
+                modifier = Modifier.graphicsLayer {
+                    val p = progress()
+                    alpha = (p * 2f - 1f).coerceIn(0f, 1f)
+                    rotationZ = -90f * (1f - p)
+                },
+            )
+        }
     }
 }
 

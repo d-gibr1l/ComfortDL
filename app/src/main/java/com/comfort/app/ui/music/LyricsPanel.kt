@@ -22,6 +22,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -420,6 +421,9 @@ internal fun LyricsPanel(
     /** The line being sung a third of the way down (the full lyrics), in place of [topPadding]; the
      * lines already sung fade out softly over the room above it rather than at a hard top edge. */
     anchorThird: Boolean = false,
+    /** With [anchorThird]: a third of the height it has now, not of the tallest it's been (full-
+     * screen lyrics growing out of the full lyrics: the sung line moves with the growing view). */
+    anchorFollowsHeight: Boolean = false,
     /** Set: the lines under the cover. Nothing to scroll by hand, and a tap anywhere calls this
      * (opens the full lyrics) rather than playing from that line. */
     onTap: (() -> Unit)? = null,
@@ -447,8 +451,10 @@ internal fun LyricsPanel(
         }
     }
     val focusLine = if (leadLine >= 0) leadLine else scrollLine
-    val listState = rememberLazyListState()
-    val viewportHeight by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
+    // Opened at the sung line: a fresh panel (the full lyrics, full-screen lyrics growing out of
+    // them and back) showed the song's first lines for a frame before scrolling there.
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = focusLine.coerceIn(0, (lines.size - 1).coerceAtLeast(0)))
+    val listViewport by remember(listState) { derivedStateOf { listState.layoutInfo.viewportSize.height } }
     val keepScroll = remember(listState) { keepScrollInList(listState) }
     var browsing by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
@@ -502,19 +508,24 @@ internal fun LyricsPanel(
         }
     }
 
+    // Its height from its constraints, known in its first frame (the list's own size comes a frame
+    // later: a fresh panel's sung line sat near the top for a frame, then dropped to its third).
+    androidx.compose.foundation.layout.BoxWithConstraints(modifier) {
+    val viewportHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else listViewport
     val density = LocalDensity.current
     // The tallest the view has been (per screen shape): as the lyrics close, the lines under the
     // cover open beneath and squeeze this view, and a third of the squeezed height jerked every
     // line up a row's height in one frame at the start of the switch back to the cover.
     val screenShape = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp to it.screenHeightDp }
     var anchorHeight by remember(screenShape) { mutableIntStateOf(0) }
-    if (viewportHeight > anchorHeight) anchorHeight = viewportHeight
+    if (viewportHeight > anchorHeight || (anchorFollowsHeight && viewportHeight > 0)) anchorHeight = viewportHeight
     val shownTopPadding = if (anchorThird && anchorHeight > 0) with(density) { (anchorHeight / 3).toDp() } else topPadding
     val topFade = if (anchorThird) shownTopPadding * 0.8f else 28.dp
     LazyColumn(
         state = listState,
         userScrollEnabled = onTap == null,
-        modifier = modifier
+        modifier = Modifier
+            .fillMaxSize()
             .bleedHorizontally(GLOW_ROOM)
             .nestedScroll(keepScroll)
             .fadingEdges(topFade, bottomFade),
@@ -766,6 +777,7 @@ internal fun LyricsPanel(
                 }
             }
         }
+    }
     }
 }
 

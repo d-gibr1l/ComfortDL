@@ -56,7 +56,7 @@ import com.comfort.app.ui.main.rememberTextZoom
  * Plain lyrics are just text to scroll through.
  */
 @Composable
-internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier, anchorFollowsHeight: Boolean = false) {
     val lines = lyrics.lines
     val zoom = rememberTextZoom("music_player", "lyrics_zoom", min = 0.7f, max = 1.8f)
     if (lines.isNullOrEmpty()) {
@@ -77,7 +77,7 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
         androidx.compose.runtime.produceState(flow.value.isPlaying, flow) { flow.collect { value = it.isPlaying } }
     }
-    LyricsPanel(panelLines, rememberSongKey(lyrics), positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom), anchorThird = true)
+    LyricsPanel(panelLines, rememberSongKey(lyrics), positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom), anchorThird = true, anchorFollowsHeight = anchorFollowsHeight)
 }
 
 
