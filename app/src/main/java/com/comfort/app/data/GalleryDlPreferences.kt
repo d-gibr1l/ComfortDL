@@ -245,7 +245,7 @@ object GalleryDlPreferences {
 {uploader} - {title}.{extension}"""
 
     const val DEFAULT_CONCURRENT_DOWNLOADS = 2
-    const val MAX_CONCURRENT_DOWNLOADS = 5
+    const val MAX_CONCURRENT_DOWNLOADS = 10
 
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
