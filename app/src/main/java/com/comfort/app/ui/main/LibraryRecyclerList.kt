@@ -46,6 +46,9 @@ import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.statusBars
+import coil.dispose
 import coil.load
 import coil.size.Scale
 import com.comfort.app.R
@@ -257,6 +260,8 @@ internal fun LibraryRecyclerList(
     callbacks.onScrollDelta = onScrollDelta
     callbacks.headerContentState.value = headerContent
     callbacks.densityState.value = outerDensity
+    callbacks.statusBarTopState.value = androidx.compose.foundation.layout.WindowInsets.statusBars
+        .asPaddingValues().calculateTopPadding()
 
     AndroidView(
         modifier = modifier,
@@ -373,6 +378,9 @@ private class LibraryAdapterCallbacks {
     var onScrollDelta: (Int, Float) -> Unit = { _, _ -> }
     var headerContentState = androidx.compose.runtime.mutableStateOf<@Composable () -> Unit>({})
     var densityState = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.Density?>(null)
+    // The status bar's height as the screen around the list knows it: the header's own new
+    // ComposeView only learns it a frame after it's made, and drew one frame 95 px too high.
+    var statusBarTopState = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
 }
 
 private class LibraryRecyclerAdapter(
@@ -475,7 +483,10 @@ private class LibraryRecyclerAdapter(
                     // UI-scale Density. Re-provide the outer Density so LibraryHeader matches
                     // LibraryCompactBar pixel-for-pixel during the near-top merge.
                     val d = callbacks.densityState.value ?: LocalDensity.current
-                    androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides d) {
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalDensity provides d,
+                        LocalStatusBarTop provides callbacks.statusBarTopState.value,
+                    ) {
                         callbacks.headerContentState.value()
                     }
                 }
@@ -984,6 +995,13 @@ private class CardViewHolder(
             if (m.selectionMode) {
                 callbacks.onTap(m.item)
             } else if (!m.item.thumbnailPath.isNullOrBlank() && m.item.status != DownloadStatus.DELETED) {
+                // The thumbnail's place: the viewer grows out of it (ViewerOrigin).
+                val at = IntArray(2)
+                thumbClip.getLocationInWindow(at)
+                com.comfort.app.ui.viewer.ViewerOrigin.set(
+                    m.item.id,
+                    androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + thumbClip.width).toFloat(), (at[1] + thumbClip.height).toFloat()),
+                )
                 callbacks.onOpen(m.item)
             }
         }
@@ -1109,11 +1127,17 @@ private class CardViewHolder(
                     scale(Scale.FILL)
                     memoryCacheKey(thumbnailCacheKey(item.id))
                     listener(
+                        // Only for the item this row still shows: a row reused before its load
+                        // finished (say, for a deleted item with no picture) lost its grey tile
+                        // when the old load came in.
                         onSuccess = { _, _ ->
-                            thumbClip.background = null
-                            updateThumbMatrix()
+                            if (lastThumbKey == key) {
+                                thumbClip.background = null
+                                updateThumbMatrix()
+                            }
                         },
                         onError = { _, _ ->
+                            if (lastThumbKey != key) return@listener
                             thumbClip.background = thumbBgDrawable
                             thumbPlaceholderIcon.setImageResource(if (item.isAudio) R.drawable.ic_widget_music else R.drawable.ic_ms_image)
                             thumbPlaceholderIcon.visibility = View.VISIBLE
@@ -1123,6 +1147,7 @@ private class CardViewHolder(
             }
         } else {
             lastThumbKey = null
+            thumbImage.dispose()
             thumbClip.background = thumbBgDrawable
             thumbImage.visibility = View.GONE
             thumbPlaceholderIcon.visibility = View.VISIBLE

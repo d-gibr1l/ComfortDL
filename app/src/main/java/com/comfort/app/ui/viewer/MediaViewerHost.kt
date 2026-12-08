@@ -43,6 +43,27 @@ import kotlinx.coroutines.withContext
 /** What the viewer pages through, in this order, and the one it opens on. */
 data class MediaViewerRequest(val downloads: List<DownloadEntity>, val startId: String)
 
+/** Where the tapped thumbnail was on the screen (root/window coordinates), for the viewer to
+ * grow out of as it opens. Set by the Library just before it opens the viewer; taken (once) by
+ * MainScreen as the viewer comes up. */
+object ViewerOrigin {
+    private var id: String? = null
+    private var rect: androidx.compose.ui.geometry.Rect? = null
+
+    fun set(id: String, rect: androidx.compose.ui.geometry.Rect) {
+        this.id = id
+        this.rect = rect.takeIf { it.width > 0f && it.height > 0f }
+    }
+
+    /** The thumbnail's place if it was this item's, and forgets it. */
+    fun take(startId: String): androidx.compose.ui.geometry.Rect? {
+        val r = rect.takeIf { id == startId || startId.startsWith("$id#") }
+        id = null
+        rect = null
+        return r
+    }
+}
+
 /** Opens the media viewer (MainScreen hosts it over everything, nav bar included). */
 val LocalOpenMediaViewer = staticCompositionLocalOf<(MediaViewerRequest) -> Unit> { {} }
 

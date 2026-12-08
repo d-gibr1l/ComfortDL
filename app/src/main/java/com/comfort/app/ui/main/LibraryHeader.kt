@@ -103,6 +103,10 @@ import java.util.Locale
  * row: nothing here shrinks or fades on its own any more. It moves exactly as far and as fast as
  * the finger drags the list, because from the list's own point of view it IS the list — there's
  * nothing left to keep "in sync" with scroll position, which is the whole point. */
+/** The status bar's height, when the header sits in a view of its own that doesn't know it yet
+ * (the list's header row, see LibraryRecyclerList). Null: the header reads it itself. */
+internal val LocalStatusBarTop = androidx.compose.runtime.staticCompositionLocalOf<androidx.compose.ui.unit.Dp?> { null }
+
 @Composable
 internal fun LibraryHeader(
     libraryTopicIcon: ImageVector,
@@ -143,7 +147,7 @@ internal fun LibraryHeader(
         // under it is the page's background in the same colour.
         modifier = modifier
             .fillMaxWidth()
-            .statusBarsPadding(),
+            .then(LocalStatusBarTop.current?.let { Modifier.padding(top = it) } ?: Modifier.statusBarsPadding()),
     ) {
         // Favorites/Grid-List/Queue, pinned at a fixed top=12dp position independent of the
         // icon+title/search row below, same long-standing spot near the status bar as before.

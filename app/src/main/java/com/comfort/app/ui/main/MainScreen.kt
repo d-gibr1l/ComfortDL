@@ -990,9 +990,69 @@ fun MainScreen(
     }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
     mediaViewer?.let { request ->
+        // Opening: out of the tapped thumbnail (ViewerOrigin) — clipped to it and scaled down to
+        // it, the Library showing around it, then grown to the whole screen. With no thumbnail to
+        // grow from (Home's Recently downloaded, a notification): a fade in while scaling up a little.
+        val origin = remember(request) { com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId) }
+        val viewerOpen = remember(request) { androidx.compose.animation.core.Animatable(0f) }
+        LaunchedEffect(request) {
+            // Not timed from the viewer's first frames (its pager, the picture or video, built
+            // then): held until six frames in a row come in on time, 0.35 s at most. Two weren't
+            // enough: a video's player started a moment later, and its 82 ms frame took the grow
+            // from the thumbnail's size to most of the screen in one step.
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            val holdUntil = last + 350_000_000L
+            var onTime = 0
+            while (onTime < 6 && last < holdUntil) {
+                val now = androidx.compose.runtime.withFrameNanos { it }
+                onTime = if (now - last < 20_000_000L) onTime + 1 else 0
+                last = now
+            }
+            // Material's standard curve: an even start (a steep one put most of the growth into
+            // the first frames, where a slow one shows most).
+            viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        val cornerPx = with(androidx.compose.ui.platform.LocalDensity.current) { 16.dp.toPx() }
         Box(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer {
+                    val p = viewerOpen.value
+                    if (p >= 1f) return@graphicsLayer
+                    val w = size.width
+                    val h = size.height
+                    if (origin == null || w <= 0f || h <= 0f) {
+                        alpha = p
+                        val s = 0.92f + 0.08f * p
+                        scaleX = s
+                        scaleY = s
+                        return@graphicsLayer
+                    }
+                    // The whole viewer scaled to cover the thumbnail, centred on it, and clipped
+                    // to it; both eased out to the full screen.
+                    val s0 = maxOf(origin.width / w, origin.height / h)
+                    val s = s0 + (1f - s0) * p
+                    val tx = (origin.center.x - s0 * w / 2f) * (1f - p)
+                    val ty = (origin.center.y - s0 * h / 2f) * (1f - p)
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    scaleX = s
+                    scaleY = s
+                    translationX = tx
+                    translationY = ty
+                    // The visible part, on the screen: the thumbnail's rect growing to the screen.
+                    val l = origin.left * (1f - p)
+                    val tp = origin.top * (1f - p)
+                    val r = origin.right + (w - origin.right) * p
+                    val b = origin.bottom + (h - origin.bottom) * p
+                    // In the layer's own (unscaled) space.
+                    val clipRect = androidx.compose.ui.geometry.Rect((l - tx) / s, (tp - ty) / s, (r - tx) / s, (b - ty) / s)
+                    val radius = cornerPx * (1f - p) / s
+                    clip = true
+                    shape = object : androidx.compose.ui.graphics.Shape {
+                        override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+                            androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(clipRect, androidx.compose.ui.geometry.CornerRadius(radius)))
+                    }
+                }
                 .predictiveBackReveal(viewerBack)
                 // The mini player stays under it now: no touch reaches it through the viewer.
                 .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },

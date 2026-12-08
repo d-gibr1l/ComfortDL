@@ -69,6 +69,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -180,6 +185,19 @@ fun DownloadsHistoryScreen(
     var showDeletedOnly by remember { mutableStateOf(false) }
     var showDuplicatesOnly by remember { mutableStateOf(false) }
     var audioOnly by remember { mutableStateOf(false) }
+    // The fade over the content when a filter chip changes it (drawn under the header, below).
+    val filterReveal = remember { androidx.compose.animation.core.Animatable(0f) }
+    var headerBottomInRoot by remember { mutableFloatStateOf(0f) }
+    var branchTopInRoot by remember { mutableFloatStateOf(0f) }
+    var filtersSeen by remember { mutableStateOf<List<Boolean>?>(null) }
+    LaunchedEffect(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly) {
+        val now = listOf(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly)
+        val before = filtersSeen
+        filtersSeen = now
+        if (before == null || before == now) return@LaunchedEffect
+        filterReveal.snapTo(1f)
+        filterReveal.animateTo(0f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+    }
     val duplicateAttempts by viewModel.duplicateAttemptsFlow.collectAsStateWithLifecycle()
     var searchQuery by remember { mutableStateOf("") }
     // Toggles the header's title row into the search field, same crossfade-in-place behavior as
@@ -499,7 +517,7 @@ fun DownloadsHistoryScreen(
         // bottom gradient scrim further down can sit as one unconditional sibling instead of
         // needing to be duplicated into every branch — see that scrim's own comment for why it
         // exists at all.
-        Box(modifier = Modifier.fillMaxSize()) {
+        Box(modifier = Modifier.fillMaxSize().onGloballyPositioned { branchTopInRoot = it.boundsInRoot().top }) {
         // The header, as one rigid, non-shrinking block — see this screen's own state-setup
         // comment for why this (real list content, not a synced or collapsing overlay) is what
         // makes it move as one component with the content scrolling beneath it. In selection mode
@@ -570,7 +588,10 @@ fun DownloadsHistoryScreen(
                         if (audioOnly) { favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false }
                     },
                     hideTitleRow = { compactBarMounted && nearTopTransformActive },
-                    modifier = Modifier,
+                    // Its bottom (under the chips), for the filter switch's fade (filterReveal) to
+                    // start under it: what's below, the Audio filter's Play all row included,
+                    // belongs to the filter and fades in with it.
+                    modifier = Modifier.onGloballyPositioned { headerBottomInRoot = it.boundsInRoot().bottom },
                 )
                 // Restored downloads saved by another install: closed to this app until allowed.
                 MediaAccessCard(historyItems)
@@ -712,6 +733,9 @@ fun DownloadsHistoryScreen(
                     contentType = { _, _ -> "tile" },
                     span = { index, _ -> GridItemSpan(cells.getOrNull(index)?.span ?: JUSTIFIED_COLUMNS / 3) },
                 ) { index, item ->
+                    // Where the tile is, for the viewer to grow out of (ViewerOrigin); kept, not
+                    // measured into a state (no recomposition as it moves).
+                    val tilePlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
                     HistoryGridItem(
                         item = item,
                         height = (cells.getOrNull(index)?.height ?: (gridWidth / 3)).dp,
@@ -725,14 +749,19 @@ fun DownloadsHistoryScreen(
                             }
                         },
                         onLongPress = { selectedIds = dragSelect.start(item.id, selectedIds) },
-                        onOpen = { openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
+                        onOpen = {
+                            tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, it.boundsInRoot()) }
+                            openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id))
+                        },
                         onDelete = { requestDelete(setOf(item.id)) },
                         onDeleteFromPhone = { requestDeleteFromPhone(setOf(item.id)) },
                         onToggleFavorite = { viewModel.setFavorite(item.id, !item.isFavorite) },
                         onRename = { newTitle -> viewModel.renameDownload(item.id, newTitle) },
                         onRedownload = { viewModel.redownloadDeleted(item.id) },
                         onDownloadMissing = { viewModel.downloadMissing(item.id) },
-                        modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = null),
+                        modifier = Modifier
+                            .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = null)
+                            .onPlaced { tilePlace[0] = it },
                     )
                 }
             }
@@ -837,6 +866,26 @@ fun DownloadsHistoryScreen(
 
         // The fade behind the floating nav pill is MainScreen's, shared by every page under it.
 
+        // A chip switched (Deleted, Duplicates, Audio, Favourites): what's under the header comes
+        // in with a fade rather than all at once. A cover in the page's colour, from the header's
+        // bottom down, fading away: the same for the list (a RecyclerView), the grid, the
+        // duplicates and the empty states, and the header and its chips stay as they are.
+        val pageColor = MaterialTheme.colorScheme.background
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    // Covered already on the frame the chip changes: the fade's effect only starts
+                    // a frame later, and the new list showed for that one frame first.
+                    val seen = filtersSeen
+                    val switching = seen != null &&
+                        seen != listOf(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly)
+                    val a = if (switching) 1f else filterReveal.value
+                    if (a <= 0f) return@drawBehind
+                    val top = (headerBottomInRoot - branchTopInRoot).coerceIn(0f, size.height)
+                    drawRect(pageColor.copy(alpha = a), topLeft = Offset(0f, top), size = Size(size.width, size.height - top))
+                },
+        )
         val showScrollToTopFab by remember {
             derivedStateOf {
                 // Index 0 is the header itself now, so a real row's Nth position is index N+1 —
