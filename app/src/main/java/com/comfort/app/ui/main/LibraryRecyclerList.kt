@@ -263,6 +263,27 @@ internal fun LibraryRecyclerList(
     callbacks.statusBarTopState.value = androidx.compose.foundation.layout.WindowInsets.statusBars
         .asPaddingValues().calculateTopPadding()
 
+    // Where an item's card is, for the media viewer to shrink back into (ViewerOrigin): only a
+    // card wholly on the list's screen area.
+    androidx.compose.runtime.DisposableEffect(state) {
+        val locate: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = locate@{ id ->
+            val rv = state.recyclerView?.takeIf { it.isShown } ?: return@locate null
+            val at = IntArray(2)
+            rv.getLocationInWindow(at)
+            for (i in 0 until rv.childCount) {
+                val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? CardViewHolder ?: continue
+                if (holder.itemId != id) continue
+                val look = holder.thumbnailLook() ?: return@locate null
+                return@locate look.takeIf { it.rect.top >= at[1] && it.rect.bottom <= at[1] + rv.height - rv.paddingBottom }
+            }
+            null
+        }
+        com.comfort.app.ui.viewer.ViewerOrigin.locator = locate
+        onDispose {
+            if (com.comfort.app.ui.viewer.ViewerOrigin.locator === locate) com.comfort.app.ui.viewer.ViewerOrigin.locator = null
+        }
+    }
+
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -1043,29 +1064,7 @@ private class CardViewHolder(
                 callbacks.onTap(m.item)
             } else if (!m.item.thumbnailPath.isNullOrBlank() && m.item.status != DownloadStatus.DELETED) {
                 // The thumbnail's place: the viewer grows out of it (ViewerOrigin).
-                val at = IntArray(2)
-                thumbClip.getLocationInWindow(at)
-                // With its arch (rasterizeArchMask: half the width on top, 13.7 of 76 below) and
-                // the part of the picture it showed (its matrix: the crop and the parallax).
-                val tw = thumbClip.width.toFloat()
-                val bmp = (thumbImage.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    ?.takeIf { thumbImage.visibility == View.VISIBLE && !it.isRecycled }
-                val src = bmp?.let {
-                    val inv = android.graphics.Matrix()
-                    if (!thumbImage.imageMatrix.invert(inv)) return@let null
-                    android.graphics.RectF(0f, 0f, thumbImage.width.toFloat(), thumbImage.height.toFloat()).also { r ->
-                        inv.mapRect(r)
-                        r.intersect(0f, 0f, it.width.toFloat(), it.height.toFloat())
-                    }
-                }
-                com.comfort.app.ui.viewer.ViewerOrigin.set(
-                    m.item.id,
-                    androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + thumbClip.width).toFloat(), (at[1] + thumbClip.height).toFloat()),
-                    topRadius = tw / 2f,
-                    bottomRadius = tw * 13.7f / 76f,
-                    picture = bmp,
-                    pictureSrc = src,
-                )
+                thumbnailLook()?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(m.item.id, it) }
                 callbacks.onOpen(m.item)
             }
         }
@@ -1131,6 +1130,37 @@ private class CardViewHolder(
         parallaxEnabled = enabled
         if (!enabled) lastViewportPos = 0f
         updateThumbMatrix()
+    }
+
+    val itemId: String? get() = currentModel?.item?.id
+
+    /**
+     * The thumbnail as it is on the screen, for the viewer to grow out of and shrink back into:
+     * its place, its arch (rasterizeArchMask: half the width on top, 13.7 of 76 below), and the
+     * part of its picture it shows (its matrix: the crop and the parallax).
+     */
+    fun thumbnailLook(): com.comfort.app.ui.viewer.ViewerOrigin.Look? {
+        if (thumbClip.width <= 0 || !thumbClip.isShown) return null
+        val at = IntArray(2)
+        thumbClip.getLocationInWindow(at)
+        val tw = thumbClip.width.toFloat()
+        val bmp = (thumbImage.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            ?.takeIf { thumbImage.visibility == View.VISIBLE && !it.isRecycled }
+        val src = bmp?.let {
+            val inv = android.graphics.Matrix()
+            if (!thumbImage.imageMatrix.invert(inv)) return@let null
+            android.graphics.RectF(0f, 0f, thumbImage.width.toFloat(), thumbImage.height.toFloat()).also { r ->
+                inv.mapRect(r)
+                r.intersect(0f, 0f, it.width.toFloat(), it.height.toFloat())
+            }
+        }
+        return com.comfort.app.ui.viewer.ViewerOrigin.Look(
+            androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + thumbClip.width).toFloat(), (at[1] + thumbClip.height).toFloat()),
+            topRadius = tw / 2f,
+            bottomRadius = tw * 13.7f / 76f,
+            picture = bmp?.takeIf { src != null && src.width() > 0f && src.height() > 0f },
+            pictureSrc = src?.takeIf { bmp != null && it.width() > 0f && it.height() > 0f },
+        )
     }
 
     fun applyParallax(viewportPos: Float) {

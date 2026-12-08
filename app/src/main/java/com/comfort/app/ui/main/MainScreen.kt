@@ -994,7 +994,10 @@ fun MainScreen(
         // Opening: out of the tapped thumbnail (ViewerOrigin) — clipped to it and scaled down to
         // it, the Library showing around it, then grown to the whole screen. With no thumbnail to
         // grow from (Home's Recently downloaded, a notification): a fade in while scaling up a little.
-        val look = remember(request) { com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId) }
+        // Closing: back into the thumbnail of the item it shows then, the same way in reverse, when
+        // that card is on the screen (otherwise the usual slide out).
+        var viewerLook by remember(request) { mutableStateOf(com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId)) }
+        val look = viewerLook
         val origin = look?.rect
         val viewerOpen = remember(request) { androidx.compose.animation.core.Animatable(0f) }
         // Not shown while it waits to grow: the Library's own thumbnail stays as it is meanwhile
@@ -1016,7 +1019,21 @@ fun MainScreen(
             // Material's standard curve: an even start (a steep one put most of the growth into
             // the first frames, where a slow one shows most).
             viewerGrowing = true
-            viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(380, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        androidx.compose.runtime.DisposableEffect(request) {
+            viewerBack.closeInto = closeInto@{
+                val into = com.comfort.app.ui.viewer.ViewerOrigin.locate(
+                    com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId,
+                ) ?: return@closeInto null
+                val shrink: suspend () -> Unit = {
+                    viewerLook = into
+                    viewerGrowing = true
+                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                }
+                shrink
+            }
+            onDispose { viewerBack.closeInto = null }
         }
         Box(
             Modifier
@@ -1056,9 +1073,11 @@ fun MainScreen(
                     val b = origin.bottom + (h - origin.bottom) * p
                     // In the layer's own (unscaled) space.
                     val clipRect = androidx.compose.ui.geometry.Rect((l - tx) / s, (tp - ty) / s, (r - tx) / s, (b - ty) / s)
-                    // The thumbnail's own corners (the list's arch), squared off as it grows.
-                    val top = androidx.compose.ui.geometry.CornerRadius(look!!.topRadius * (1f - p) / s)
-                    val bottom = androidx.compose.ui.geometry.CornerRadius(look.bottomRadius * (1f - p) / s)
+                    // The thumbnail's own corners (the list's arch), kept in proportion as it grows
+                    // (an arch the whole way, a big one), squared off only near the end.
+                    val (topR, bottomR) = viewerArchRadii(look!!, origin, r - l, p)
+                    val top = androidx.compose.ui.geometry.CornerRadius(topR / s)
+                    val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR / s)
                     clip = true
                     shape = object : androidx.compose.ui.graphics.Shape {
                         override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
@@ -1105,7 +1124,7 @@ fun MainScreen(
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 if (!viewerGrowing) return@Canvas
                 val p = viewerOpen.value
-                val a = (1f - p / 0.45f).coerceIn(0f, 1f)
+                val a = (1f - p / VIEWER_COPY_FADE).coerceIn(0f, 1f)
                 if (a <= 0f) return@Canvas
                 val w = size.width
                 val h = size.height
@@ -1130,12 +1149,13 @@ fun MainScreen(
                 val vty = (origin.center.y - s0 * h / 2f) * (1f - p)
                 val toL = vtx + (w - bw * fit) / 2f * s
                 val toT = vty + (h - bh * fit) / 2f * s
-                val e = (p / 0.45f).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
+                val e = (p / VIEWER_COPY_FADE).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
                 val k = k0 + (fit * s - k0) * e
                 val picL = fromL + (toL - fromL) * e
                 val picT = fromT + (toT - fromT) * e
-                val top = androidx.compose.ui.geometry.CornerRadius(look.topRadius * (1f - p))
-                val bottom = androidx.compose.ui.geometry.CornerRadius(look.bottomRadius * (1f - p))
+                val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
+                val top = androidx.compose.ui.geometry.CornerRadius(topR)
+                val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR)
                 outline.reset()
                 outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
                 clipPath(outline) {
@@ -1263,3 +1283,27 @@ private fun Modifier.pageBackground(color: Color, needed: () -> Boolean): Modifi
 internal fun joinNames(names: List<String>): String =
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.icu.text.ListFormatter.getInstance().format(names)
     else names.joinToString(", ")
+
+/** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
+private const val VIEWER_GROW_MS = 450
+private const val VIEWER_SHRINK_MS = 420
+
+/** How far into the growth the thumbnail's own picture is gone (shrinking: where it comes back). */
+private const val VIEWER_COPY_FADE = 0.6f
+
+/**
+ * The growing outline's top and bottom corner radii, on the screen, for a box [boxWidth] wide at
+ * [p] (0 the thumbnail, 1 the whole screen): the thumbnail's own, in proportion to the box, so
+ * the arch keeps its shape as it grows; flattened over the last part only.
+ */
+private fun viewerArchRadii(
+    look: com.comfort.app.ui.viewer.ViewerOrigin.Look,
+    origin: androidx.compose.ui.geometry.Rect,
+    boxWidth: Float,
+    p: Float,
+): Pair<Float, Float> {
+    val k = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+    val keep = 1f - k * k * (3f - 2f * k)
+    val perPx = boxWidth / origin.width * keep
+    return look.topRadius * perPx to look.bottomRadius * perPx
+}

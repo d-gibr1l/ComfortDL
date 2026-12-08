@@ -100,7 +100,35 @@ class BackRevealState internal constructor(
     /** An on-screen back button: the same transition as releasing a back swipe, from the start.
      * [slide] false: a plain crossfade, no sideways movement (switching tabs). */
     fun animateBack(slide: Boolean = true) {
-        startExclusive { if (slide) slideBack() else commit(slide = false) }
+        startExclusive {
+            if (slide && closeInstead()) return@startExclusive
+            if (slide) slideBack() else commit(slide = false)
+        }
+    }
+
+    /**
+     * Another way to close, in place of the slide (the media viewer shrinking back into its
+     * thumbnail): asked at each back, it gives the animation to run, or null to slide as usual.
+     * Runs from wherever a back swipe left the page, which eases back to rest meanwhile.
+     */
+    var closeInto: (() -> (suspend () -> Unit)?)? = null
+
+    private suspend fun closeInstead(): Boolean {
+        val close = closeInto?.invoke() ?: return false
+        val spec = tween<Float>(CLOSE_INTO_MS, easing = STANDARD)
+        coroutineScope {
+            launch { frontX.animateTo(0f, spec) }
+            launch { frontAlpha.animateTo(1f, spec) }
+            launch { frontScale.animateTo(1f, spec) }
+            launch { corner.animateTo(0f, spec) }
+            launch { behindScale.animateTo(1f, spec) }
+            launch { behindDim.animateTo(0f, spec) }
+            launch { shadow.animateTo(0f, spec) }
+            close()
+        }
+        onBack.value()
+        toRest()
+        return true
     }
 
     /** Opens the page in front — J2K's push, the mirror of its back: the new page comes in from
@@ -173,7 +201,7 @@ class BackRevealState internal constructor(
     /** The gesture was completed: always go back, from wherever the pages are now. Runs in this
      * state's own scope, not the gesture handler's — see [cancelGesture]. */
     internal fun finishFromGesture() {
-        startExclusive { commit() }
+        startExclusive { if (!closeInstead()) commit() }
     }
 
     /** The gesture was abandoned: always ease back to rest. This is called from the handler's
@@ -259,6 +287,7 @@ class BackRevealState internal constructor(
         const val FRONT_SHRINK = 0.15f
         const val BEHIND_OFFSET = 0.2f
         const val COMMIT_MS = 300
+        const val CLOSE_INTO_MS = 300
         const val FADE_MS = 150
         const val CANCEL_MS = 150
         // FastOutSlowIn: eases in, so the first frame isn't a leap.

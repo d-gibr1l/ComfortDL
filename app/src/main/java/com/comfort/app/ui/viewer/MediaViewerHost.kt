@@ -63,6 +63,8 @@ object ViewerOrigin {
     private var id: String? = null
     private var look: Look? = null
 
+    fun set(id: String, look: Look) = set(id, look.rect, look.topRadius, look.bottomRadius, look.picture, look.pictureSrc)
+
     fun set(
         id: String,
         rect: androidx.compose.ui.geometry.Rect,
@@ -77,6 +79,16 @@ object ViewerOrigin {
             Look(rect, topRadius, bottomRadius, picture?.takeIf { src != null }, src)
         } else null
     }
+
+    /** The item the viewer shows now (its pager's page): what it shrinks back into on close. */
+    @Volatile var viewingId: String? = null
+
+    /** Finds an item's thumbnail on the screen (the Library's list or grid registers it), for the
+     * viewer to shrink back into; null when it isn't on the screen. */
+    var locator: ((String) -> Look?)? = null
+
+    /** [locator] for a viewer item's id (a batch's files are "id#n": their download's card). */
+    fun locate(viewerId: String): Look? = locator?.invoke(viewerId.substringBefore('#'))
 
     /** The thumbnail if it was this item's, and forgets it. */
     fun take(startId: String): Look? {

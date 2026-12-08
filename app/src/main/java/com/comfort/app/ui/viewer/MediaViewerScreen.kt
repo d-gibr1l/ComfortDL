@@ -212,6 +212,8 @@ fun MediaViewerScreen(
     }
 
     val currentItem = galleryItems.getOrNull(pagerState.currentPage)
+    // What closing shrinks back into (MainScreen): the item on the screen now, not the one tapped.
+    LaunchedEffect(currentItem?.id) { ViewerOrigin.viewingId = currentItem?.id }
 
     var isLocalFileMissing by remember(currentItem) { mutableStateOf(false) }
     LaunchedEffect(currentItem) {

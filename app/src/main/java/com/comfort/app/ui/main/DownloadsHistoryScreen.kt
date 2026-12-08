@@ -692,6 +692,23 @@ fun DownloadsHistoryScreen(
                     maxHeight = sizeRef * maxHeightFraction,
                 )
             }
+            // Where each tile is, for the viewer to shrink back into on close (ViewerOrigin): only
+            // a tile wholly inside the grid's own area.
+            val gridTilePlaces = remember { mutableMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
+            var gridBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            androidx.compose.runtime.DisposableEffect(Unit) {
+                val locate: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = locate@{ id ->
+                    val c = gridTilePlaces[id]?.takeIf { it.isAttached } ?: return@locate null
+                    val r = c.boundsInRoot()
+                    val area = gridBounds ?: return@locate null
+                    if (r.width <= 0f || r.top < area.top || r.bottom > area.bottom) return@locate null
+                    com.comfort.app.ui.viewer.ViewerOrigin.Look(r, 0f, 0f, null, null)
+                }
+                com.comfort.app.ui.viewer.ViewerOrigin.locator = locate
+                onDispose {
+                    if (com.comfort.app.ui.viewer.ViewerOrigin.locator === locate) com.comfort.app.ui.viewer.ViewerOrigin.locator = null
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(JUSTIFIED_COLUMNS),
                 state = gridState,
@@ -701,7 +718,7 @@ fun DownloadsHistoryScreen(
                 // Pinch out for bigger tiles, in for smaller — one step per pinch, remembered.
                 // While a drag selects, the grid doesn't scroll by the finger (DragSelect.kt).
                 userScrollEnabled = !dragSelect.active,
-                modifier = Modifier.fillMaxSize().dragToSelect(
+                modifier = Modifier.fillMaxSize().onGloballyPositioned { gridBounds = it.boundsInRoot() }.dragToSelect(
                     dragSelect, visibleIds,
                     itemAt = { gridState.idAt(it) },
                     scrollBy = { gridState.scrollBy(it) },
@@ -736,6 +753,7 @@ fun DownloadsHistoryScreen(
                     // Where the tile is, for the viewer to grow out of (ViewerOrigin); kept, not
                     // measured into a state (no recomposition as it moves).
                     val tilePlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                    androidx.compose.runtime.DisposableEffect(item.id) { onDispose { gridTilePlaces.remove(item.id) } }
                     HistoryGridItem(
                         item = item,
                         height = (cells.getOrNull(index)?.height ?: (gridWidth / 3)).dp,
@@ -761,7 +779,7 @@ fun DownloadsHistoryScreen(
                         onDownloadMissing = { viewModel.downloadMissing(item.id) },
                         modifier = Modifier
                             .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = null)
-                            .onPlaced { tilePlace[0] = it },
+                            .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it },
                     )
                 }
             }
