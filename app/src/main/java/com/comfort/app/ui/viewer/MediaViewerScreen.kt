@@ -67,6 +67,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -140,6 +141,9 @@ fun MediaViewerScreen(
     onBack: () -> Unit,
     /** A swipe down closed it: it has already slid away, so it goes at once (no back animation). */
     onDismissed: () -> Unit = onBack,
+    dismissPose: ViewerDismissPose = remember { ViewerDismissPose() },
+    /** Pulled down far enough: true if the host takes the close (shrinks it into its card). */
+    onDismissInto: () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -380,8 +384,17 @@ fun MediaViewerScreen(
     // Not while one of the controls' sheets is open: the ⋮ menu is part of the toolbar, and went
     // away with it when the controls hid by themselves.
     val sheetOpen = showMoreMenu || videoSettingsOpen || videoDetailsOpen || showInfoCard
-    LaunchedEffect(showUi, autoHide, pagerState.isScrollInProgress, pagerState.currentPage, pausedVideo, sheetOpen) {
-        if (showUi && autoHide && !pausedVideo && !sheetOpen && !subtitleTiming) {
+    // Pulled down (or going back into its card): the picture alone, the controls hidden for it.
+    val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing } }
+    // Each page's picture's shape (width / height), once loaded: the current one's is what's
+    // rounded as it's pulled down.
+    val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val currentAspect = pageAspects[pagerState.currentPage] ?: 0f
+    LaunchedEffect(currentAspect) { dismissPose.contentAspect = currentAspect }
+    // Not while it's pulled down either: hiding the system bars then moved the page behind it
+    // (the status bar's height) under the picture, and back again once it closed.
+    LaunchedEffect(showUi, autoHide, pagerState.isScrollInProgress, pagerState.currentPage, pausedVideo, sheetOpen, pulledDown) {
+        if (showUi && autoHide && !pausedVideo && !sheetOpen && !subtitleTiming && !pulledDown) {
             kotlinx.coroutines.delay(6000)
             showUi = false
         }
@@ -398,10 +411,11 @@ fun MediaViewerScreen(
     // ── Swipe-to-dismiss state ─────────────────────────────────────────────
     // Vertical drag offset (px). When the user drags the image downward at
     // 1× zoom, this translates the pager and fades the black scrim.
-    val dismissOffsetY = remember { Animatable(0f) }
-    // Comfort: only a drag down closes the viewer (a drag up opens the info sheet), so only that
-    // one fades and shrinks the page.
-    val dismissProgress = (dismissOffsetY.value.coerceAtLeast(0f) / 600f).coerceIn(0f, 1f)
+    val dismissOffsetY = dismissPose.y
+    val dismissOffsetX = dismissPose.x
+    // Comfort: only a drag down closes the viewer (a drag up opens the info sheet). Pulled down,
+    // as in Samsung's Gallery: the background and the bars fade out over the first 30 dp (the
+    // page behind showing), the picture shrinks to 90 % and follows the finger.
 
     // Comfort: with the controls hidden, the bands above and below the picture go black and the
     // system bars hide, as in other galleries; they come back with the controls.
@@ -422,11 +436,6 @@ fun MediaViewerScreen(
     }
     // The backdrop (and the blurred picture behind it) stays as the viewer is pulled down.
     val bgAlpha = 1f
-    val dismissScale = 1f - dismissProgress * 0.15f // subtle shrink
-    // Pulled down, the whole viewer goes with the finger (the picture, its bars, the video's
-    // controls and its backdrop), shrinking with rounder corners, the page it was opened from
-    // showing around it.
-    val dismissCorner = 32.dp * dismissProgress
 
     Box(
         modifier = Modifier
@@ -442,17 +451,23 @@ fun MediaViewerScreen(
                 false
             }
             .graphicsLayer {
+                if (dismissOffsetY.value <= 0f && !dismissPose.closing) return@graphicsLayer
+                translationX = dismissOffsetX.value
                 translationY = dismissOffsetY.value.coerceAtLeast(0f)
-                scaleX = dismissScale
-                scaleY = dismissScale
-                if (dismissProgress > 0f) {
-                    shape = androidx.compose.foundation.shape.RoundedCornerShape(dismissCorner)
-                    clip = true
+                val k = dismissPose.scale(density)
+                scaleX = k
+                scaleY = k
+                // The picture itself rounded (Samsung's corners), in this layer's own space.
+                val visible = dismissPose.visibleRect(size.width, size.height, density)
+                val r = androidx.compose.ui.geometry.CornerRadius(dismissPose.cornerPx(density) / k)
+                shape = object : androidx.compose.ui.graphics.Shape {
+                    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+                        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(visible, r))
                 }
+                clip = true
             }
-            // Inside the layer: the backdrop goes down with the rest, a card of the viewer, the
-            // page behind showing around it.
-            .background(backdrop),
+            // Gone as it's pulled down: only the picture goes with the finger.
+            .drawBehind { drawRect(backdrop, alpha = backdrop.alpha * (1f - dismissPose.fade(density))) },
         contentAlignment = Alignment.Center
     ) {
         if (viewerBlurEffect && currentItem != null) {
@@ -498,8 +513,10 @@ fun MediaViewerScreen(
                 .pointerInput(currentScale) {
                     // Swipe-to-dismiss: only when not zoomed in.
                     if (currentScale > 1.05f) return@pointerInput
-                    val dismissThreshold = 200f
-                    val velocityThreshold = 800f
+                    // Samsung's Gallery: about 55 dp of finger travel (46 past the touch slop) or a
+                    // flick closes it.
+                    val dismissThreshold = 46.dp.toPx()
+                    val velocityThreshold = 700f
                     val velocityTracker = VelocityTracker()
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
@@ -507,10 +524,18 @@ fun MediaViewerScreen(
                         },
                         onDragEnd = {
                             val velocity = velocityTracker.calculateVelocity().y
+                            if (dismissPose.closing) return@detectVerticalDragGestures
                             coroutineScope.launch {
                                 val current = dismissOffsetY.value
                                 // Comfort: down closes, up opens the info sheet (Photon closed on both).
                                 if (current > 0f && (current > dismissThreshold || velocity > velocityThreshold)) {
+                                    // Back into its card from where it was let go, if the card's
+                                    // on the screen (the host shrinks it); else off the bottom.
+                                    if (onDismissInto()) {
+                                        dismissPose.closing = true
+                                        dismissPose.release.animateTo(1f, androidx.compose.animation.core.tween(150))
+                                        return@launch
+                                    }
                                     // On down and off the screen from where it was let go, a quick
                                     // fling faster, then gone.
                                     val remaining = (size.height - current).coerceAtLeast(0f)
@@ -526,6 +551,7 @@ fun MediaViewerScreen(
                                         showInfoCard = true
                                     }
                                     // Snap back with spring
+                                    launch { dismissOffsetX.animateTo(0f, animationSpec = MotionTokens.bouncySpring()) }
                                     dismissOffsetY.animateTo(
                                         0f,
                                         animationSpec = MotionTokens.bouncySpring()
@@ -534,6 +560,8 @@ fun MediaViewerScreen(
                             }
                         },
                         onDragCancel = {
+                            if (dismissPose.closing) return@detectVerticalDragGestures
+                            coroutineScope.launch { dismissOffsetX.animateTo(0f) }
                             coroutineScope.launch {
                                 dismissOffsetY.animateTo(
                                     0f,
@@ -546,10 +574,14 @@ fun MediaViewerScreen(
                         }
                     ) { change, dragAmount ->
                         velocityTracker.addPointerInputChange(change)
+                        if (dismissPose.closing) return@detectVerticalDragGestures
+                        // Pulled down, sideways too (the picture follows the finger).
+                        val dx = change.position.x - change.previousPosition.x
                         coroutineScope.launch {
                             // Comfort: upward, the page only follows a little (it opens the sheet).
                             val step = if (dismissOffsetY.value + dragAmount < 0f) dragAmount * 0.35f else dragAmount
                             dismissOffsetY.snapTo(dismissOffsetY.value + step)
+                            if (dismissOffsetY.value > 0f) dismissOffsetX.snapTo(dismissOffsetX.value + dx)
                         }
                     }
                 },
@@ -607,7 +639,7 @@ fun MediaViewerScreen(
                             uri = resolvedUri,
                             sideControls = sideControls,
                             isCurrentPage = page == pagerState.currentPage,
-                            showControls = showUi,
+                            showControls = showUi && !pulledDown,
                             muted = videosMuted,
                             onMutedChange = { videosMuted = it },
                             onPlayingChange = { playing -> if (page == pagerState.currentPage) currentVideoPlaying = playing },
@@ -615,6 +647,7 @@ fun MediaViewerScreen(
                             // after tapping them back; they hid 6 s after Play.
                             onPlayPausePressed = { autoHide = false },
                             onTracksChange = { tracks -> pageTracks = page to tracks },
+                            onAspectRatio = { pageAspects[page] = it },
                             subtitleOffsetMs = if (page == pagerState.currentPage) subtitleOffsetMs else 0L,
                             timingControls = if (subtitleTiming && page == pagerState.currentPage) ({
                                 androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
@@ -661,6 +694,7 @@ fun MediaViewerScreen(
                                 val size = state.painter.intrinsicSize
                                 if (size.width > 0f && size.height > 0f && size.width.isFinite() && size.height.isFinite()) {
                                     imageAspectRatio = size.width / size.height
+                                    pageAspects[page] = imageAspectRatio
                                 }
                             },
                             modifier = Modifier
@@ -876,6 +910,7 @@ fun MediaViewerScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
                 // Below the camera cutout, and where the status bar would be even while it's
                 // hidden: with the bars hidden (the viewer's full screen), statusBarsPadding was 0
                 // and the pill sat under the punch-hole camera.
@@ -915,6 +950,7 @@ fun MediaViewerScreen(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
+                .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
                 .statusBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
@@ -978,6 +1014,7 @@ fun MediaViewerScreen(
                     slideOutVertically(MotionTokens.gentleSpring()) { it },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
                 .navigationBarsPadding()
                 .padding(bottom = 4.dp)
         ) {

@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -124,6 +125,10 @@ fun MediaViewerHost(
     onClose: () -> Unit,
     /** Swiped down and already slid away: closed at once. */
     onDismissed: () -> Unit = onClose,
+    /** Where the viewer's picture is as it's pulled down (the host shrinks it from there). */
+    dismissPose: ViewerDismissPose = remember { ViewerDismissPose() },
+    /** Pulled down far enough: true if the host takes the close (back into the card). */
+    onDismissInto: () -> Boolean = { false },
     /** The ⋮ sheet's Re-download: opens the link's configure sheet. */
     onRedownload: ((String) -> Unit)? = null,
 ) {
@@ -225,6 +230,8 @@ fun MediaViewerHost(
                 onRedownload = onRedownload?.let { open -> { item -> live[downloadIdOf(item)]?.let { open(it.url) } } },
                 onBack = onClose,
                 onDismissed = onDismissed,
+                dismissPose = dismissPose,
+                onDismissInto = onDismissInto,
             )
         }
     }
@@ -347,4 +354,51 @@ private fun filesByName(context: Context, names: List<String>): Map<String, Uri>
         }
     }
     return out
+}
+
+/**
+ * The viewer pulled down, as in Samsung's Gallery: the picture follows the finger (down and
+ * sideways), shrinking to 90 % over the first 48 dp, while the background and the bars fade over
+ * the first 30 dp. Kept outside the viewer so the host, shrinking it back into its card, starts
+ * from where the picture was let go.
+ */
+class ViewerDismissPose {
+    val x = androidx.compose.animation.core.Animatable(0f)
+    val y = androidx.compose.animation.core.Animatable(0f)
+    /** Let go to close: the background and bars go the rest of the way (a quick flick left some). */
+    val release = androidx.compose.animation.core.Animatable(0f)
+    var closing by androidx.compose.runtime.mutableStateOf(false)
+
+    /** The current page's picture's width / height (0 not known yet). */
+    var contentAspect by androidx.compose.runtime.mutableFloatStateOf(0f)
+
+    private fun down() = y.value.coerceAtLeast(0f)
+    private fun pull(density: Float) = (down() / (48f * density)).coerceIn(0f, 1f)
+    fun scale(density: Float) = 1f - 0.1f * pull(density)
+    fun fade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value)
+    /** The picture's corners, on the screen: Samsung's, 25 dp, growing with the shrink. */
+    fun cornerPx(density: Float) = 25f * density * pull(density)
+
+    /**
+     * The visible part of the full-screen viewer (before the pull's scale): the screen, turning
+     * into the picture's own fitted box as the background fades, so the picture itself is what's
+     * rounded (rounding the page, a picture narrower or shorter than the screen kept square
+     * corners).
+     */
+    fun visibleRect(w: Float, h: Float, density: Float): androidx.compose.ui.geometry.Rect {
+        val a = contentAspect
+        if (a <= 0f || w <= 0f || h <= 0f) return androidx.compose.ui.geometry.Rect(0f, 0f, w, h)
+        val c = if (a > w / h) {
+            val ch = w / a
+            androidx.compose.ui.geometry.Rect(0f, (h - ch) / 2f, w, (h + ch) / 2f)
+        } else {
+            val cw = h * a
+            androidx.compose.ui.geometry.Rect((w - cw) / 2f, 0f, (w + cw) / 2f, h)
+        }
+        val f = fade(density)
+        return androidx.compose.ui.geometry.Rect(c.left * f, c.top * f, w + (c.right - w) * f, h + (c.bottom - h) * f)
+    }
+    /** Where the full-screen viewer's top left is now, on the screen (scaled about its centre). */
+    fun left(width: Float, density: Float) = width / 2f * (1f - scale(density)) + x.value
+    fun top(height: Float, density: Float) = height / 2f * (1f - scale(density)) + down()
 }

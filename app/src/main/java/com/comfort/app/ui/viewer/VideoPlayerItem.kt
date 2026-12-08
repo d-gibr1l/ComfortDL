@@ -79,6 +79,8 @@ fun VideoPlayerItem(
     onPlayPausePressed: () -> Unit = {},
     // Comfort: the audio and subtitle tracks of the video on screen, for the viewer's ⋮ menu.
     onTracksChange: (VideoTracks?) -> Unit = {},
+    /** The video's width / height, once known. */
+    onAspectRatio: (Float) -> Unit = {},
     /** Comfort: on the video itself, not its controls (the viewer's zoom). */
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
@@ -99,6 +101,7 @@ fun VideoPlayerItem(
         onPlayingChange = onPlayingChange,
         onPlayPausePressed = onPlayPausePressed,
         onTracksChange = onTracksChange,
+        onAspectRatio = onAspectRatio,
         controlsBottomPadding = controlsBottomPadding,
         modifier = modifier,
         videoModifier = videoModifier,
@@ -122,6 +125,8 @@ fun VideoPlayerItemWithResolvedUri(
     onPlayingChange: (Boolean) -> Unit = {},
     onPlayPausePressed: () -> Unit = {},
     onTracksChange: (VideoTracks?) -> Unit = {},
+    /** The video's width / height, once known. */
+    onAspectRatio: (Float) -> Unit = {},
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
     subtitleOffsetMs: Long = 0L,
@@ -376,6 +381,7 @@ fun VideoPlayerItemWithResolvedUri(
             // Comfort: the largest box of the video's shape that fits (the Box above centres it).
             // fillMaxSize() first made it width-first only: on a wide screen (landscape, a
             // tablet) a 4:3 or 16:9 video ran off the top and bottom, looking zoomed in.
+            LaunchedEffect(videoAspectRatio) { videoAspectRatio?.takeIf { it > 0f }?.let(onAspectRatio) }
             val playerModifier = if (videoAspectRatio != null && videoAspectRatio!! > 0f) {
                 Modifier.aspectRatio(videoAspectRatio!!)
             } else {

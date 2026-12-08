@@ -1021,6 +1021,26 @@ fun MainScreen(
             viewerGrowing = true
             viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
+        // Pulled down: where the picture is (the shrink back into the card starts from there).
+        val dismissPose = remember(request) { com.comfort.app.ui.viewer.ViewerDismissPose() }
+        val viewerScope = androidx.compose.runtime.rememberCoroutineScope()
+        val dismissInto: () -> Boolean = {
+            val into = com.comfort.app.ui.viewer.ViewerOrigin.locate(
+                com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId,
+            )
+            if (into == null) false else {
+                viewerLook = into
+                viewerGrowing = true
+                viewerScope.launch {
+                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    if (mediaViewer == request) {
+                        mediaViewer = null
+                        com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
+                    }
+                }
+                true
+            }
+        }
         androidx.compose.runtime.DisposableEffect(request) {
             viewerBack.closeInto = closeInto@{
                 val into = com.comfort.app.ui.viewer.ViewerOrigin.locate(
@@ -1056,28 +1076,27 @@ fun MainScreen(
                         return@graphicsLayer
                     }
                     // The whole viewer scaled to cover the thumbnail, centred on it, and clipped
-                    // to it; both eased out to the full screen.
-                    val s0 = maxOf(origin.width / w, origin.height / h)
-                    val s = s0 + (1f - s0) * p
-                    val tx = (origin.center.x - s0 * w / 2f) * (1f - p)
-                    val ty = (origin.center.y - s0 * h / 2f) * (1f - p)
+                    // to it; both eased out to the full screen (or, pulled down, to where the
+                    // picture was let go: the viewer's own pull is inside this layer, so it's
+                    // taken out of it here).
+                    val f = viewerFrame(origin, w, h, p, dismissPose, density)
+                    val s = f.scale / f.pullScale
+                    val tx = f.left - f.scale * f.pullLeft / f.pullScale
+                    val ty = f.top - f.scale * f.pullTop / f.pullScale
                     transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
                     scaleX = s
                     scaleY = s
                     translationX = tx
                     translationY = ty
                     // The visible part, on the screen: the thumbnail's rect growing to the screen.
-                    val l = origin.left * (1f - p)
-                    val tp = origin.top * (1f - p)
-                    val r = origin.right + (w - origin.right) * p
-                    val b = origin.bottom + (h - origin.bottom) * p
+                    val box = f.box
                     // In the layer's own (unscaled) space.
-                    val clipRect = androidx.compose.ui.geometry.Rect((l - tx) / s, (tp - ty) / s, (r - tx) / s, (b - ty) / s)
+                    val clipRect = androidx.compose.ui.geometry.Rect((box.left - tx) / s, (box.top - ty) / s, (box.right - tx) / s, (box.bottom - ty) / s)
                     // The thumbnail's own corners (the list's arch), kept in proportion as it grows
                     // (an arch the whole way, a big one), squared off only near the end.
-                    val (topR, bottomR) = viewerArchRadii(look!!, origin, r - l, p)
-                    val top = androidx.compose.ui.geometry.CornerRadius(topR / s)
-                    val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR / s)
+                    val (topR, bottomR) = viewerArchRadii(look!!, origin, box.width, p)
+                    val top = androidx.compose.ui.geometry.CornerRadius((topR + f.pullCorner * p) / s)
+                    val bottom = androidx.compose.ui.geometry.CornerRadius((bottomR + f.pullCorner * p) / s)
                     clip = true
                     shape = object : androidx.compose.ui.graphics.Shape {
                         override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
@@ -1104,6 +1123,8 @@ fun MainScreen(
                     mediaViewer = null
                     com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
                 },
+                dismissPose = dismissPose,
+                onDismissInto = dismissInto,
                 // Re-download: the viewer closes and the link's configure sheet opens.
                 onRedownload = { url ->
                     mediaViewer = null
@@ -1128,10 +1149,8 @@ fun MainScreen(
                 if (a <= 0f) return@Canvas
                 val w = size.width
                 val h = size.height
-                val box = androidx.compose.ui.geometry.Rect(
-                    origin.left * (1f - p), origin.top * (1f - p),
-                    origin.right + (w - origin.right) * p, origin.bottom + (h - origin.bottom) * p,
-                )
+                val f = viewerFrame(origin, w, h, p, dismissPose, density)
+                val box = f.box
                 // The whole picture's place on the screen: at first where the thumbnail had it
                 // (its crop, its parallax), moving to where the viewer's own picture is at that
                 // moment (fitted to the screen, centred, scaled and moved as the viewer grows), so
@@ -1143,10 +1162,9 @@ fun MainScreen(
                 val fromL = origin.left - thumbSrc.left * k0
                 val fromT = origin.top - thumbSrc.top * k0
                 val fit = minOf(w / bw, h / bh)
-                val s0 = maxOf(origin.width / w, origin.height / h)
-                val s = s0 + (1f - s0) * p
-                val vtx = (origin.center.x - s0 * w / 2f) * (1f - p)
-                val vty = (origin.center.y - s0 * h / 2f) * (1f - p)
+                val s = f.scale
+                val vtx = f.left
+                val vty = f.top
                 val toL = vtx + (w - bw * fit) / 2f * s
                 val toT = vty + (h - bh * fit) / 2f * s
                 val e = (p / VIEWER_COPY_FADE).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
@@ -1154,8 +1172,8 @@ fun MainScreen(
                 val picL = fromL + (toL - fromL) * e
                 val picT = fromT + (toT - fromT) * e
                 val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
-                val top = androidx.compose.ui.geometry.CornerRadius(topR)
-                val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR)
+                val top = androidx.compose.ui.geometry.CornerRadius(topR + f.pullCorner * p)
+                val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR + f.pullCorner * p)
                 outline.reset()
                 outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
                 clipPath(outline) {
@@ -1287,6 +1305,44 @@ internal fun joinNames(names: List<String>): String =
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
 private const val VIEWER_GROW_MS = 450
 private const val VIEWER_SHRINK_MS = 420
+/** Pulled down and let go: quicker, as in Samsung's Gallery (it's partly there already). */
+private const val VIEWER_DRAG_SHRINK_MS = 300
+
+/**
+ * Where the full-screen viewer is drawn at [p] (0 the thumbnail, 1 the screen), on the screen:
+ * its scale and top left, and the visible box; at 1, where it was pulled down to ([pose]).
+ */
+private class ViewerFrame(
+    val scale: Float, val left: Float, val top: Float, val box: androidx.compose.ui.geometry.Rect,
+    val pullScale: Float, val pullLeft: Float, val pullTop: Float, val pullCorner: Float,
+)
+
+private fun viewerFrame(
+    origin: androidx.compose.ui.geometry.Rect,
+    w: Float,
+    h: Float,
+    p: Float,
+    pose: com.comfort.app.ui.viewer.ViewerDismissPose,
+    density: Float,
+): ViewerFrame {
+    val k = pose.scale(density)
+    val pl = pose.left(w, density)
+    val pt = pose.top(h, density)
+    // At 1: the part of it showing, on the screen (pulled down, the picture alone).
+    val vis = pose.visibleRect(w, h, density)
+    val s0 = maxOf(origin.width / w, origin.height / h)
+    val q = 1f - p
+    return ViewerFrame(
+        scale = s0 + (k - s0) * p,
+        left = (origin.center.x - s0 * w / 2f) * q + pl * p,
+        top = (origin.center.y - s0 * h / 2f) * q + pt * p,
+        box = androidx.compose.ui.geometry.Rect(
+            origin.left * q + (pl + k * vis.left) * p, origin.top * q + (pt + k * vis.top) * p,
+            origin.right * q + (pl + k * vis.right) * p, origin.bottom * q + (pt + k * vis.bottom) * p,
+        ),
+        pullScale = k, pullLeft = pl, pullTop = pt, pullCorner = pose.cornerPx(density),
+    )
+}
 
 /** How far into the growth the thumbnail's own picture is gone (shrinking: where it comes back). */
 private const val VIEWER_COPY_FADE = 0.6f
