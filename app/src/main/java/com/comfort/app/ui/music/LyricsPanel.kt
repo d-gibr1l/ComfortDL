@@ -503,7 +503,13 @@ internal fun LyricsPanel(
     }
 
     val density = LocalDensity.current
-    val shownTopPadding = if (anchorThird && viewportHeight > 0) with(density) { (viewportHeight / 3).toDp() } else topPadding
+    // The tallest the view has been (per screen shape): as the lyrics close, the lines under the
+    // cover open beneath and squeeze this view, and a third of the squeezed height jerked every
+    // line up a row's height in one frame at the start of the switch back to the cover.
+    val screenShape = androidx.compose.ui.platform.LocalConfiguration.current.let { it.screenWidthDp to it.screenHeightDp }
+    var anchorHeight by remember(screenShape) { mutableIntStateOf(0) }
+    if (viewportHeight > anchorHeight) anchorHeight = viewportHeight
+    val shownTopPadding = if (anchorThird && anchorHeight > 0) with(density) { (anchorHeight / 3).toDp() } else topPadding
     val topFade = if (anchorThird) shownTopPadding * 0.8f else 28.dp
     LazyColumn(
         state = listState,
