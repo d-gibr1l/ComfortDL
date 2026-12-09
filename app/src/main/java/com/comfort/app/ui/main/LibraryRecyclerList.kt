@@ -264,7 +264,7 @@ internal fun LibraryRecyclerList(
         .asPaddingValues().calculateTopPadding()
 
     // Where an item's card is, for the media viewer to shrink back into (ViewerOrigin): only a
-    // card wholly on the list's screen area.
+    // card wholly on the screen, above the nav pill.
     androidx.compose.runtime.DisposableEffect(state) {
         val locate: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = locate@{ id ->
             val rv = state.recyclerView?.takeIf { it.isShown } ?: return@locate null
@@ -274,7 +274,11 @@ internal fun LibraryRecyclerList(
                 val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? CardViewHolder ?: continue
                 if (holder.itemId != id) continue
                 val look = holder.thumbnailLook() ?: return@locate null
-                return@locate look.takeIf { it.rect.top >= at[1] && it.rect.bottom <= at[1] + rv.height - rv.paddingBottom }
+                // Down to the nav pill's top, not the list's whole bottom padding: the padding
+                // reaches 24 dp above the pill, and a card just over the pill (on the screen, in
+                // full) counted as off it, so the viewer slid away instead.
+                val pillTop = at[1] + rv.height - rv.paddingBottom + 24f * rv.resources.displayMetrics.density
+                return@locate look.takeIf { it.rect.top >= at[1] && it.rect.bottom <= pillTop }
             }
             null
         }
