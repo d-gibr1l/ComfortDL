@@ -25,7 +25,8 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.foundation.selection.toggleable
@@ -723,47 +724,137 @@ fun rememberDeleteFromPhone(
 }
 
 /** "Delete from your phone?": what's about to happen to the files, with "Don't delete from phone"
- * (the Library only, this time) and "Don't ask again". The button says what it'll do. */
+ * (the Library only, this time) and "Don't ask again". The button says what it'll do.
+ * Its own window dim and motion: the dim fades in while the dialog rises and grows into place on a
+ * spring, the bin icon popping in after it; any way out (a button, back, a tap outside) plays it
+ * back the other way, a quick shrink and fade, before the choice is acted on. */
 @Composable
 private fun DeleteFromPhoneDialog(onDismiss: () -> Unit, onConfirm: (keepFiles: Boolean, dontAsk: Boolean) -> Unit) {
     var keepFiles by remember { mutableStateOf(false) }
     var dontAsk by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-        title = { Text(stringResource(R.string.delete_from_phone_q), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
-        text = {
-            Column {
-                Text(
-                    stringResource(R.string.delete_from_phone_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(16.dp))
-                DialogCheckRow(
-                    checked = keepFiles,
-                    onCheckedChange = { keepFiles = it },
-                    title = stringResource(R.string.dont_delete_from_phone),
-                    subtitle = stringResource(R.string.dont_delete_from_phone_subtitle),
-                )
-                DialogCheckRow(
-                    checked = dontAsk,
-                    onCheckedChange = { dontAsk = it },
-                    title = stringResource(R.string.dont_ask_again),
-                )
+    val reducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
+    val scope = rememberCoroutineScope()
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
+    val icon = remember { androidx.compose.animation.core.Animatable(if (reducedMotion) 1f else 0f) }
+    var closing by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (reducedMotion) {
+            shown.animateTo(1f, androidx.compose.animation.core.tween(120))
+            return@LaunchedEffect
+        }
+        launch { shown.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.78f, stiffness = 420f)) }
+        kotlinx.coroutines.delay(110)
+        icon.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f))
+    }
+    // Plays the way out, then acts: the dialog leaves before the delete (and its snackbar) begins.
+    fun close(then: () -> Unit) {
+        if (closing) return
+        closing = true
+        scope.launch {
+            shown.animateTo(0f, androidx.compose.animation.core.tween(if (reducedMotion) 90 else 170, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+            then()
+        }
+    }
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = { close(onDismiss) },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        // The platform's own dim and window animation off: this dialog draws and moves both itself.
+        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        androidx.compose.runtime.SideEffect {
+            dialogWindow?.setDimAmount(0f)
+            dialogWindow?.setWindowAnimations(0)
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = shown.value.coerceIn(0f, 1f) }
+                .background(Color.Black.copy(alpha = 0.55f))
+                .clickable(interactionSource = null, indication = null) { close(onDismiss) },
+        ) {
+            Surface(
+                shape = RoundedCornerShape(28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .padding(horizontal = 40.dp)
+                    .widthIn(max = 400.dp)
+                    .graphicsLayer {
+                        val t = shown.value
+                        val motion = if (reducedMotion) 1f else t
+                        scaleX = 0.86f + 0.14f * motion
+                        scaleY = 0.86f + 0.14f * motion
+                        translationY = (1f - motion) * 28.dp.toPx()
+                        alpha = t.coerceIn(0f, 1f)
+                    }
+                    // Taps on the dialog itself don't fall through to the dim behind it.
+                    .clickable(interactionSource = null, indication = null) {},
+            ) {
+                Column(modifier = Modifier.padding(24.dp)) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .size(24.dp)
+                            .graphicsLayer {
+                                scaleX = icon.value
+                                scaleY = icon.value
+                                rotationZ = (1f - icon.value) * -18f
+                            },
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.delete_from_phone_q),
+                        style = MaterialTheme.typography.headlineSmall,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        stringResource(R.string.delete_from_phone_body),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    DialogCheckRow(
+                        checked = keepFiles,
+                        onCheckedChange = { keepFiles = it },
+                        title = stringResource(R.string.dont_delete_from_phone),
+                        subtitle = stringResource(R.string.dont_delete_from_phone_subtitle),
+                    )
+                    DialogCheckRow(
+                        checked = dontAsk,
+                        onCheckedChange = { dontAsk = it },
+                        title = stringResource(R.string.dont_ask_again),
+                    )
+                    Spacer(Modifier.height(24.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(onClick = { close(onDismiss) }) { Text(stringResource(R.string.action_cancel)) }
+                        val buttonColor by androidx.compose.animation.animateColorAsState(
+                            if (keepFiles) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error, label = "deleteButton",
+                        )
+                        val buttonContent by androidx.compose.animation.animateColorAsState(
+                            if (keepFiles) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onError, label = "deleteButtonText",
+                        )
+                        Button(
+                            onClick = { val keep = keepFiles; val never = dontAsk; close { onConfirm(keep, never) } },
+                            colors = ButtonDefaults.buttonColors(containerColor = buttonColor, contentColor = buttonContent),
+                        ) {
+                            androidx.compose.animation.AnimatedContent(targetState = keepFiles, label = "deleteButtonLabel") { keep ->
+                                Text(stringResource(if (keep) R.string.sponsorblock_remove else R.string.delete))
+                            }
+                        }
+                    }
+                }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onConfirm(keepFiles, dontAsk) },
-                colors = if (keepFiles) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
-            ) { Text(stringResource(if (keepFiles) R.string.sponsorblock_remove else R.string.delete)) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
 
 /** A checkbox with its label, the whole row tappable. */
