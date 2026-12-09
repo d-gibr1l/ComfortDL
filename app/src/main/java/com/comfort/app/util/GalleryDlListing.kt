@@ -623,7 +623,9 @@ object GalleryDlListing {
     }
 
     private suspend fun runSpotifyListInfo(context: Context, url: String, onStatus: ((String) -> Unit)? = null): JSONObject? {
-        val extraArgs = GalleryDlPreferences.getExtraArgsFor(context, DownloadEngine.YT_DLP)
+        // As the download will send them: yt-dlp's set and its user agent for this site (Settings'
+        // MATCH/CUSTOM), so the preview and the download reach the site as one device.
+        val extraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
         val jsRuntimeArg = QuickJsRuntime.getExecutablePath(context).orEmpty()
 
         val (cookiesArg, tempCookieFile) = effectiveCookiesPath(context)
@@ -894,7 +896,9 @@ object GalleryDlListing {
             if (System.currentTimeMillis() - cached.atMs < YTDLP_INFO_CACHE_MS) return cached.info
             ytDlpInfoCache.remove(cacheKey, cached)
         }
-        val extraArgs = GalleryDlPreferences.getExtraArgsFor(context, DownloadEngine.YT_DLP)
+        // As the download will send them: yt-dlp's set and its user agent for this site (Settings'
+        // MATCH/CUSTOM), so the preview and the download reach the site as one device.
+        val extraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
         // Same JS-challenge runtime the real download() call gets — without it, extraction on
         // sites that require solving one (Instagram, YouTube, ...) fails outright rather than
         // just returning fewer fields, which was silently sending every one of these listings
