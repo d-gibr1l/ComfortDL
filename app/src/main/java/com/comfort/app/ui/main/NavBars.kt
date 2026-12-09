@@ -478,7 +478,7 @@ private class NavTabArrangement(private val appear: Float, private val queueAt: 
 private val NAV_ICON_SIZE = 25.dp
 
 /** The most room between two tabs. */
-private val NAV_TAB_GAP = 14.dp
+private val NAV_TAB_GAP = 22.dp
 
 /** What the navigation bar last showed of the Queue's tab, for a bar drawn afresh to animate from. */
 private object QueueTabMemory {
