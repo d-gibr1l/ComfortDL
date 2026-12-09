@@ -2922,7 +2922,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         # yt-dlp's own --buffer-size, in bytes — this app's own setting is entered in KB for a
         # more human-scaled number.
         ydl_opts["buffersize"] = int(buffer_size_kb) * 1024
-    if aria2_path and not impersonate:
+    # Only when impersonation really happens (curl_cffi is bundled with the arm64 runtime only):
+    # elsewhere the setting does nothing, and turning aria2c off for it lost aria2c for nothing.
+    if aria2_path and not (impersonate and _IMPERSONATE_AVAILABLE):
         # If impersonation is enabled, we MUST NOT use aria2c: aria2c is linked against standard
         # GnuTLS/OpenSSL and cannot mimic Chrome's TLS fingerprint. Using it for the final download
         # would reveal the bot and trigger a 403 block (crashing FFmpeg later), undoing the

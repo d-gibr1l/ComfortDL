@@ -72,12 +72,12 @@ internal object CommandPreview {
         if (a.socketTimeout.isNotEmpty()) o += "--socket-timeout ${a.socketTimeout}"
         positive(a.bufferSizeKb)?.let { o += "--buffer-size ${it}K" }
         if (a.aria2.isNotEmpty()) {
-            if (a.impersonate) notes += Note(R.string.command_note_aria2_off)
+            if (a.impersonate && impersonateAvailable) notes += Note(R.string.command_note_aria2_off)
             else o += "--downloader aria2c --downloader-args ${quote("aria2c:--ca-certificate=cacert.pem")}"
         }
         headerLines(a.customHeaders).forEach { o += "--add-header ${quote(it)}" }
-        // Only with curl_cffi, which only arm64's Python has (_IMPERSONATE_AVAILABLE). aria2c stays
-        // off either way: the wrapper checks the setting, not the backend.
+        // Only with curl_cffi, which only arm64's Python has (_IMPERSONATE_AVAILABLE). aria2c is
+        // off only then too (the wrapper checks both).
         if (a.impersonate) {
             if (impersonateAvailable) o += "--impersonate \"\""
             else notes += Note(R.string.command_note_impersonate_unavailable)
