@@ -253,6 +253,9 @@ fun MediaViewerScreen(
     // "Play videos with sound" is on — Photon's "Autoplay with sound"),
     // so it carries over from video to video; volume up unmutes (see the key handler below).
     var videosMuted by remember { mutableStateOf(startMuted) }
+    // The saved setting itself, as the video settings sheet shows it: not the sound of the moment
+    // (a video unmuted by hand showed the setting as turned on, though it wasn't).
+    var soundSetting by remember { mutableStateOf(!startMuted) }
     // Whether the video on screen is playing (reported by its VideoPlayerItem).
     var currentVideoPlaying by remember { mutableStateOf(true) }
 
@@ -1026,8 +1029,8 @@ fun MediaViewerScreen(
         }
         if (videoSettingsOpen) {
             VideoSettingsSheet(
-                soundOn = !videosMuted,
-                onSoundChange = { on -> videosMuted = !on; onSoundSettingChange(on) },
+                soundOn = soundSetting,
+                onSoundChange = { on -> soundSetting = on; videosMuted = !on; onSoundSettingChange(on) },
                 onDismiss = { videoSettingsOpen = false },
             )
         }
