@@ -46,9 +46,11 @@ object EngineProbe {
             // listed above would leave yt-dlp out entirely. Follow its redirects and ask yt-dlp
             // about where it lands — if it knows that address, its "no" was about the short link
             // only. (A site that really is gallery-dl's alone, Pixiv say, doesn't redirect.)
-            gd == true -> resolveRedirect(context, url)?.let { target ->
-                if (runProbe(context, "yt_dlp_wrapper.py", target) == true) null else false
-            } ?: false
+            // (A `?.let { ... } ?: false` here turned the "unknown" null back into false.)
+            gd == true -> when (val target = resolveRedirect(context, url)) {
+                null -> false
+                else -> if (runProbe(context, "yt_dlp_wrapper.py", target) == true) null else false
+            }
             else -> false
         }
         Result(gd, ytVerdict)
@@ -121,8 +123,16 @@ object EngineProbe {
     private suspend fun runProbe(context: Context, script: String, url: String): Boolean? {
         var lastLine: String? = null
         return try {
-            PythonRuntime.run(context, script, listOf("probe", url)) { line -> lastLine = line }
-            lastLine?.trim() == "1"
+            val exit = PythonRuntime.run(context, script, listOf("probe", url)) { line -> lastLine = line }
+            // Only a clean "1" or "0" is an answer. A killed or crashed job (non-zero exit, no
+            // output, a traceback) or the wrappers' "?" for an error inside the probe is unknown,
+            // not a confirmed no.
+            when {
+                exit != 0 -> null
+                lastLine?.trim() == "1" -> true
+                lastLine?.trim() == "0" -> false
+                else -> null
+            }
         } catch (e: CancellationException) {
             throw e // a Pause/Cancel mid-probe must still cancel the download immediately
         } catch (e: Exception) {

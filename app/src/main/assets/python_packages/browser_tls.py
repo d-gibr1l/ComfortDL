@@ -62,7 +62,13 @@ class _BrowserTlsAdapter(object):
     def _session(self):
         s = getattr(self._local, "session", None)
         if s is None:
-            s = self._local.session = _curl.Session(impersonate=self._target, default_headers=False)
+            # Settings › Force IPv4 (net_resilience.force_ipv4, which both engines' wrappers set):
+            # the engine's own IPv4 setting lived in the adapter this one replaces, and curl
+            # doesn't connect through Python's sockets.
+            from curl_cffi.const import CurlIpResolve, CurlOpt
+            options = {CurlOpt.IPRESOLVE: CurlIpResolve.V4} if _ipv4_only() else None
+            s = self._local.session = _curl.Session(
+                impersonate=self._target, default_headers=False, curl_options=options)
         return s
 
     def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
@@ -111,6 +117,24 @@ class _BrowserTlsAdapter(object):
         pass
 
 
+def _ipv4_only():
+    import socket
+    try:
+        import net_resilience
+    except Exception:  # noqa: BLE001
+        return False
+    return net_resilience._forced_family == socket.AF_INET
+
+
+def _as_requests_error(err):
+    """[err] from curl_cffi as the requests error the engines retry on (curl_cffi's own aren't
+    requests exceptions, so a reset or stall mid-file wasn't retried, and stopped the gallery)."""
+    import requests
+    if isinstance(err, _curl.exceptions.Timeout):
+        return requests.exceptions.ReadTimeout(str(err))
+    return requests.exceptions.ConnectionError(str(err))
+
+
 class _CurlRaw(object):
     """The response body for requests (read(n)), from curl_cffi's stream or its whole content."""
 
@@ -126,7 +150,10 @@ class _CurlRaw(object):
 
     def read(self, amt=None, **_kwargs):
         while amt is None or len(self._buffer) < amt:
-            chunk = next(self._chunks, None)
+            try:
+                chunk = next(self._chunks, None)
+            except _curl.exceptions.RequestException as err:
+                raise _as_requests_error(err) from err
             if chunk is None:
                 break
             self._buffer += chunk

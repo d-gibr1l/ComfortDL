@@ -1341,20 +1341,8 @@ def _is_youtube_playlist_run(url, opts):
     return host.endswith("youtube.com") or host == "youtu.be"
 
 
-def short_id(value):
-    """The id a default filename ends with: as is up to 11 characters (a YouTube id), otherwise
-    a 6-character code from its SHA-1 — X post ids are 19 digits and Instagram's file names ~50
-    characters. A code, not the id's last characters: those repeat (Instagram's all end "_n").
-    OldNames.shortId in the app computes the same code."""
-    value = str(value or "")
-    if len(value) <= 11:
-        return value
-    n = int(hashlib.sha1(value.encode("utf-8")).hexdigest()[:12], 16)
-    digits = ""
-    while n:
-        n, r = divmod(n, 36)
-        digits = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + digits
-    return digits[:6]
+# The one copy, shared by both wrappers (and matched by OldNames.shortId in the app).
+short_id = custom_names.short_id
 
 
 
@@ -1894,8 +1882,8 @@ def latest_entries(url, limit=30, proxy_url=None, cookies_path=None):
 
 
 def probe(url):
-    # "1" if yt-dlp has a real (non-generic) extractor for url, "0" otherwise (incl. on any
-    # error). GenericIE.suitable() always returns True (it's yt-dlp's own catch-all fallback
+    # "1" if yt-dlp has a real (non-generic) extractor for url, "0" if not, "?" when the check
+    # itself failed (EngineProbe reads that as unknown). GenericIE.suitable() always returns True (it's yt-dlp's own catch-all fallback
     # used only when nothing else matches) so it's explicitly excluded here — including it
     # would make every URL "match" and defeat the whole point of this probe. suitable()
     # wraps _match_valid_url(), pure regex, no network I/O.
@@ -1911,7 +1899,7 @@ def probe(url):
                 continue
         return "0"
     except Exception:
-        return "0"
+        return "?"
 
 # How long a preview's saved extraction (see list_info's info_cache_path) is trusted by
 # download(). Site stream links typically last hours; this stays well inside that, and yt-dlp

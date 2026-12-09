@@ -207,8 +207,11 @@ def _patch_curl_cffi():
             try:
                 return original(self, *args, **kwargs)
             except Exception as e:  # noqa: BLE001
-                # Only a connect that got no answer; "refused"/"unreachable" won't change on retry.
-                stalled_connect = getattr(e, "code", None) == 28 and "Connection timed out" in str(e)
+                # Only a connect that got no answer, or a name lookup that ran out of the attempt's
+                # time (the connect timeout covers DNS too: a lost first query waits ~5 s for
+                # Android's retry); "refused"/"unreachable" won't change on retry.
+                stalled_connect = getattr(e, "code", None) == 28 and (
+                    "Connection timed out" in str(e) or "Resolving timed out" in str(e))
                 if not stalled_connect or time.monotonic() >= deadline:
                     raise
             attempt += 1
@@ -380,23 +383,53 @@ def _size_of(url, timeout, headers):
     return None
 
 
+def map_until(fn, items, workers, deadline):
+    """{item: fn(item)} for whichever [items] finished within [deadline] seconds, [workers] at a
+    time. On daemon threads: a request still running at the deadline is left behind and doesn't
+    hold the process open (a thread pool's workers are joined at exit, so the job kept waiting on
+    them after its answer was printed)."""
+    import queue
+    import threading
+    items = list(items)
+    if not items:
+        return {}
+    todo = queue.SimpleQueue()
+    for item in items:
+        todo.put(item)
+    done = queue.SimpleQueue()
+    stop = time.monotonic() + deadline
+
+    def work():
+        while time.monotonic() < stop:
+            try:
+                item = todo.get_nowait()
+            except queue.Empty:
+                return
+            try:
+                done.put((item, fn(item)))
+            except Exception:  # noqa: BLE001
+                done.put((item, None))
+
+    for _ in range(min(workers, len(items))):
+        threading.Thread(target=work, daemon=True).start()
+    out = {}
+    while len(out) < len(items):
+        left = stop - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            item, value = done.get(timeout=left)
+        except queue.Empty:
+            break
+        out[item] = value
+    return out
+
+
 def content_lengths(urls, timeout=4.0, deadline=6.0, workers=8, headers=None):
     """{url: size in bytes} for whichever of [urls] answered within [deadline] seconds overall —
     a slow or missing size never holds up the listing it decorates. Only http(s) links are asked."""
-    import concurrent.futures
     wanted = list(dict.fromkeys(u for u in urls if isinstance(u, str) and u.startswith(("http://", "https://"))))
     if not wanted:
         return {}
-    sizes = {}
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(workers, len(wanted)))
-    futures = {pool.submit(_size_of, u, timeout, headers): u for u in wanted}
-    try:
-        for future in concurrent.futures.as_completed(futures, timeout=deadline):
-            size = future.result()
-            if size:
-                sizes[futures[future]] = size
-    except concurrent.futures.TimeoutError:
-        pass
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    return sizes
+    found = map_until(lambda u: _size_of(u, timeout, headers), wanted, workers, deadline)
+    return {u: size for u, size in found.items() if size}

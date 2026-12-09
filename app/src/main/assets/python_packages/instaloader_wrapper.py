@@ -805,7 +805,6 @@ def _content_lengths(loader, urls, timeout=4.0, deadline=6.0):
     the loader's user agent and Chrome's headers, a one-byte ranged GET (not a HEAD, which no
     browser sends), a few at a time; through requests, which keeps the headers' names as given
     (urllib's net_resilience.content_lengths sends "User-agent", "Sec-ch-ua")."""
-    import concurrent.futures
     import requests
     ua = loader.context.user_agent
     wanted = list(dict.fromkeys(u for u in urls if isinstance(u, str) and u.startswith("https://")))
@@ -822,18 +821,8 @@ def _content_lengths(loader, urls, timeout=4.0, deadline=6.0):
         except Exception:  # noqa: BLE001 — no size is fine
             return None
 
-    sizes = {}
-    pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(wanted)))
-    futures = {pool.submit(size_of, u): u for u in wanted}
-    try:
-        for future in concurrent.futures.as_completed(futures, timeout=deadline):
-            if future.result():
-                sizes[futures[future]] = future.result()
-    except concurrent.futures.TimeoutError:
-        pass
-    finally:
-        pool.shutdown(wait=False, cancel_futures=True)
-    return sizes
+    found = net_resilience.map_until(size_of, wanted, 4, deadline)
+    return {u: size for u, size in found.items() if size}
 
 
 def _list_json(_loader, post, items):

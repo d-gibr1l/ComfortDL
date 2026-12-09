@@ -6,12 +6,29 @@ gallery-dl's own formatter (installed alongside them), from their own details pu
 gallery-dl's field names — so the same format, "{category}" for the site included, names every
 download whichever engine fetched it.
 """
+import hashlib
 import os
 import re
 
 # The format's own ".{extension}" ending: the engines add the real extension themselves (yt-dlp's
 # may change after merging or converting).
 _EXTENSION_SUFFIX = re.compile(r"\.\{extension[^{}]*\}\s*$")
+
+
+def short_id(value):
+    """The id a default filename ends with: as is up to 11 characters (a YouTube id), otherwise
+    a 6-character code from its SHA-1 — X post ids are 19 digits and Instagram's file names ~50
+    characters. A code, not the id's last characters: those repeat (Instagram's all end "_n").
+    OldNames.shortId in the app computes the same code."""
+    value = str(value or "")
+    if len(value) <= 11:
+        return value
+    n = int(hashlib.sha1(value.encode("utf-8")).hexdigest()[:12], 16)
+    digits = ""
+    while n:
+        n, r = divmod(n, 36)
+        digits = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + digits
+    return digits[:6]
 
 
 def render(fmt, fields):

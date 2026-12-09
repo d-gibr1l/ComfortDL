@@ -62,20 +62,8 @@ def _poster_name(kwdict):
     return None
 
 
-def short_id(value):
-    """The id a default filename ends with: as is up to 11 characters (a YouTube id), otherwise
-    a 6-character code from its SHA-1 — X post ids are 19 digits and Instagram's file names ~50
-    characters. A code, not the id's last characters: those repeat (Instagram's all end "_n").
-    OldNames.shortId in the app computes the same code."""
-    value = str(value or "")
-    if len(value) <= 11:
-        return value
-    n = int(hashlib.sha1(value.encode("utf-8")).hexdigest()[:12], 16)
-    digits = ""
-    while n:
-        n, r = divmod(n, 36)
-        digits = "0123456789abcdefghijklmnopqrstuvwxyz"[r] + digits
-    return digits[:6]
+# The one copy, shared by both wrappers (and matched by OldNames.shortId in the app).
+short_id = custom_names.short_id
 
 
 _original_update_kwdict = gallery_dl.job.Job.update_kwdict
@@ -234,17 +222,18 @@ class _CallbackOutput:
             self._emit(event("progress", downloaded=bytes_downloaded, speed=bytes_per_second or 0))
 
 def probe(url):
-    # "1" if gallery-dl has a real extractor for url, "0" otherwise (incl. on any error).
+    # "1" if gallery-dl has a real extractor for url, "0" if not, "?" when the check itself
+    # failed (EngineProbe reads that as unknown, which no plan skips an engine for).
     # Pure regex match against each extractor's own `pattern` attribute, no network I/O.
     # gallery-dl's generic/direct-link extractor is opt-in (needs a "g:" prefix or explicit
     # config), so this doesn't trivially match everything. Used by DownloadWorker only to
-    # *skip* an attempt that would otherwise still run and safely fail on its own, so failing
-    # closed to "0" on any unexpected error here is always safe.
+    # *skip* an attempt, so an error must not read as "0": that would skip gallery-dl for a
+    # link it may well handle.
     try:
         import gallery_dl.extractor
         return "1" if gallery_dl.extractor.find(url) is not None else "0"
     except Exception:
-        return "0"
+        return "?"
 
 def _has_reddit_login(cookies_path):
     """True if cookies.txt holds a logged-in Reddit session (a reddit_session cookie)."""
@@ -660,6 +649,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         args.extend(["-o", r"path-restrict=^0-9A-Za-z_.\[\]-"])
     if force_ipv4:
         args.append("--force-ipv4")
+        # gallery-dl's --force-ipv4 lives in the HTTP adapter browser_tls replaces when
+        # impersonating: its curl session reads this instead (and the size checks' sockets too).
+        net_resilience.force_ipv4()
     if no_check_certificates:
         args.append("--no-check-certificate")
     if write_info_files:
