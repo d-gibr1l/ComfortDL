@@ -263,8 +263,8 @@ internal fun LibraryRecyclerList(
     callbacks.statusBarTopState.value = androidx.compose.foundation.layout.WindowInsets.statusBars
         .asPaddingValues().calculateTopPadding()
 
-    // Where an item's card is, for the media viewer to shrink back into (ViewerOrigin): only a
-    // card wholly on the screen, above the nav pill.
+    // Where an item's card is, for the media viewer to shrink back into (ViewerOrigin): a card
+    // on the screen, above the nav pill at least in part.
     androidx.compose.runtime.DisposableEffect(state) {
         val locate: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = locate@{ id ->
             val rv = state.recyclerView?.takeIf { it.isShown } ?: return@locate null
@@ -274,11 +274,9 @@ internal fun LibraryRecyclerList(
                 val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? CardViewHolder ?: continue
                 if (holder.itemId != id) continue
                 val look = holder.thumbnailLook() ?: return@locate null
-                // Down to the nav pill's top, not the list's whole bottom padding: the padding
-                // reaches 24 dp above the pill, and a card just over the pill (on the screen, in
-                // full) counted as off it, so the viewer slid away instead.
-                val pillTop = at[1] + rv.height - rv.paddingBottom + 24f * rv.resources.displayMetrics.density
-                return@locate look.takeIf { it.rect.top >= at[1] && it.rect.bottom <= pillTop }
+                // Any card showing above the nav pill, even in part (the viewer goes in behind the
+                // pill then); one wholly behind it is off the screen.
+                return@locate look.takeIf { it.rect.top >= at[1] && it.rect.top < it.visibleBottom - 8f }
             }
             null
         }
@@ -1194,12 +1192,21 @@ private class CardViewHolder(
                 r.intersect(0f, 0f, it.width.toFloat(), it.height.toFloat())
             }
         }
+        // The nav pill's top (the list's bottom padding reaches 24 dp above it): a thumbnail
+        // going under it is cut there as the viewer grows out of it or shrinks back.
+        val pillTop = (itemView.parent as? RecyclerView)?.let { rv ->
+            val rvAt = IntArray(2)
+            rv.getLocationInWindow(rvAt)
+            rvAt[1] + rv.height - rv.paddingBottom + 24f * rv.resources.displayMetrics.density
+        }
+        val bottom = (at[1] + thumbClip.height).toFloat()
         return com.comfort.app.ui.viewer.ViewerOrigin.Look(
-            androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + thumbClip.width).toFloat(), (at[1] + thumbClip.height).toFloat()),
+            androidx.compose.ui.geometry.Rect(at[0].toFloat(), at[1].toFloat(), (at[0] + thumbClip.width).toFloat(), bottom),
             topRadius = tw / 2f,
             bottomRadius = tw * 13.7f / 76f,
             picture = bmp?.takeIf { src != null && src.width() > 0f && src.height() > 0f },
             pictureSrc = src?.takeIf { bmp != null && it.width() > 0f && it.height() > 0f },
+            visibleBottom = pillTop?.takeIf { bottom > it } ?: Float.POSITIVE_INFINITY,
         )
     }
 

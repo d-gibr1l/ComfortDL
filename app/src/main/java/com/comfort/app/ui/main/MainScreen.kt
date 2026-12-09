@@ -27,6 +27,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -1082,6 +1083,13 @@ fun MainScreen(
         Box(
             Modifier
                 .fillMaxSize()
+                // A card partly behind the nav pill: grown out from behind it, gone back in behind
+                // it (cut at the pill's top, moving to the screen's bottom as it grows).
+                .drawWithContent {
+                    val line = viewerCutLine(look, size.height, viewerOpen.value, viewerGrowing)
+                    if (line >= size.height) drawContent()
+                    else clipRect(bottom = line) { this@drawWithContent.drawContent() }
+                }
                 .graphicsLayer {
                     // Waiting: all but invisible, not invisible: at 0 it isn't drawn at all, and
                     // its first, slow draws (the video's view) came in the growth instead, which
@@ -1200,6 +1208,7 @@ fun MainScreen(
                 val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR + f.pullCorner * p)
                 outline.reset()
                 outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
+                clipRect(bottom = viewerCutLine(look, h, p, true)) {
                 clipPath(outline) {
                     drawImage(
                         img,
@@ -1208,6 +1217,7 @@ fun MainScreen(
                         alpha = a,
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
                     )
+                }
                 }
             }
         }
@@ -1325,6 +1335,16 @@ private fun Modifier.pageBackground(color: Color, needed: () -> Boolean): Modifi
 internal fun joinNames(names: List<String>): String =
     if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) android.icu.text.ListFormatter.getInstance().format(names)
     else names.joinToString(", ")
+
+/**
+ * Growing out of (or shrinking into) a card partly behind the nav pill: the line it's cut at, the
+ * pill's top at the card, the screen's bottom once grown.
+ */
+private fun viewerCutLine(look: com.comfort.app.ui.viewer.ViewerOrigin.Look?, height: Float, p: Float, growing: Boolean): Float {
+    val vb = look?.visibleBottom ?: return Float.POSITIVE_INFINITY
+    if (!growing || vb >= height || p >= 1f) return Float.POSITIVE_INFINITY
+    return vb + (height - vb) * p
+}
 
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
 private const val VIEWER_GROW_MS = 450

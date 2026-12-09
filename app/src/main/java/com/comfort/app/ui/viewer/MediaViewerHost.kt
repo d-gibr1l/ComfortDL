@@ -59,12 +59,17 @@ object ViewerOrigin {
         val bottomRadius: Float,
         val picture: android.graphics.Bitmap?,
         val pictureSrc: android.graphics.RectF?,
+        /** Where it's covered from, on the screen (the nav pill's top), when its bottom is under it. */
+        val visibleBottom: Float = Float.POSITIVE_INFINITY,
     )
 
     private var id: String? = null
     private var look: Look? = null
 
-    fun set(id: String, look: Look) = set(id, look.rect, look.topRadius, look.bottomRadius, look.picture, look.pictureSrc)
+    fun set(id: String, look: Look) {
+        set(id, look.rect, look.topRadius, look.bottomRadius, look.picture, look.pictureSrc)
+        this.look = this.look?.let { Look(it.rect, it.topRadius, it.bottomRadius, it.picture, it.pictureSrc, look.visibleBottom) }
+    }
 
     fun set(
         id: String,
