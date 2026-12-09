@@ -1,8 +1,9 @@
 """Tags a downloaded song from a music catalogue rather than what the video site gave: looks the
 song up on MusicBrainz (musicbrainz.org, free and open, with covers from the Cover Art Archive)
-by its title, artist and length, and, when it has nothing that fits, on Apple Music's public
-search (the iTunes Search API). Writes what it finds into the file's tags: title, artist, album,
-album artist, year, track and disc number, genre and ISRC, and the album's cover in full size.
+by its title, artist and length, and at the same time on Apple Music's public search (the
+iTunes Search API), used when MusicBrainz has nothing that fits or only compilations. Writes
+what it finds into the file's tags: title, artist, album, album artist, year, track and disc
+number, genre and ISRC, and the album's cover in full size.
 
     music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names 0|1] [cache.json]
     music_tags.py --fetch <cache.json> <title> <artist>
@@ -40,6 +41,43 @@ _LENGTH_SLACK_S = 5
 _COMPILATION_NAME = re.compile(
     r"\b(best of|greatest|hits|collection|anthology|essentials?|anthems|party|megamix|originals|"
     r"now that'?s|vol(ume)?\.? ?\d|ed\. ?\d|\d0'?s)\b", re.I)
+
+
+def _as_they_finish(calls, deadline):
+    """Runs each of [calls] ({name: fn}) at once, on daemon threads, and yields (name, result) as
+    each finishes, until [deadline] (time.monotonic()). A call that raised yields None. Daemon
+    threads: one still running at the deadline is left behind and doesn't hold the script open."""
+    import queue
+    import threading
+    done = queue.SimpleQueue()
+
+    def run(name, fn):
+        try:
+            result = fn()
+        except Exception:
+            result = None
+        done.put((name, result))
+
+    for name, fn in calls.items():
+        threading.Thread(target=run, args=(name, fn), daemon=True).start()
+    for _ in range(len(calls)):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return
+        try:
+            yield done.get(timeout=left)
+        except Exception:
+            return
+
+
+def _first_cover(urls, deadline):
+    """The first of [urls]' pictures to come in, all asked for at once: the Cover Art Archive
+    often takes 7-10 s a picture, one after another they used up the script's time."""
+    urls = [u for u in urls if u]
+    for _, data in _as_they_finish({i: (lambda u=u: _get_bytes(u)) for i, u in enumerate(urls)}, deadline):
+        if data:
+            return data
+    return None
 
 
 def _ctx():
@@ -284,44 +322,45 @@ def _embed_cover(path, data):
         audio.save()
 
 
-def _lookup(title, artist, seconds):
-    """(match, source) from MusicBrainz, else Apple Music; (None, None) when neither fits.
-    A MusicBrainz match that only found the song on compilations asks Apple Music too: a famous
-    song has hundreds of recordings there, and the search's first 15 can all be compilations."""
-    fallback = None
-    try:
-        found, compilation = _musicbrainz(title, artist, seconds)
-        if found and not compilation:
-            return found, "musicbrainz"
-        if found:
-            fallback = (found, "musicbrainz")
-    except Exception:
-        pass
-    try:
-        found, compilation = _itunes(title, artist, seconds)
-        if found and (not compilation or not fallback):
-            return found, "itunes"
-    except Exception:
-        pass
-    return fallback or (None, None)
+def _lookup(title, artist, seconds, deadline=None):
+    """(match, source) from MusicBrainz, else Apple Music; (None, None) when neither fits. Both
+    asked at once, each answer waited for until [deadline] (time.monotonic(); 15 s from now).
+    MusicBrainz's match is taken unless it only found the song on compilations (a famous song has
+    hundreds of recordings there, and the search's first 15 can all be compilations): then Apple
+    Music's, if it has the artist's own album. Apple Music's cover joins MusicBrainz's when both
+    name the same album, so the quicker of them is used (_first_cover)."""
+    answers = dict(_as_they_finish({
+        "musicbrainz": lambda: _musicbrainz(title, artist, seconds),
+        "itunes": lambda: _itunes(title, artist, seconds),
+    }, deadline or time.monotonic() + 15))
+    mb, mb_compilation = answers.get("musicbrainz") or (None, False)
+    it, it_compilation = answers.get("itunes") or (None, False)
+    if mb and not mb_compilation:
+        if it and _same(it.get("album"), mb.get("album")):
+            mb["covers"] = (mb.get("covers") or []) + (it.get("covers") or [])
+        return mb, "musicbrainz"
+    if it and (not it_compilation or not mb):
+        return it, "itunes"
+    if mb:
+        return mb, "musicbrainz"
+    return None, None
 
 
 def fetch(cache, title, artist):
     """The early lookup, while the song downloads: from what the app already knows of it (its
     length isn't known yet), into [cache] for the run that tags the finished file."""
     found, source = None, None
+    started = time.monotonic()
     try:
         artist = (artist or "").strip()
         title = _clean_title(title, artist)
         if title and artist:
-            found, source = _lookup(title, artist, None)
+            found, source = _lookup(title, artist, None, started + _LOOKUP_SECONDS)
         # The cover too, so nothing is left to fetch once the song is in.
-        for url in (found or {}).get("covers") or []:
-            data = _get_bytes(url)
-            if data:
-                with open(cache + ".cover", "wb") as f:
-                    f.write(data)
-                break
+        data = _first_cover((found or {}).get("covers") or [], started + _COVER_SECONDS)
+        if data:
+            with open(cache + ".cover", "wb") as f:
+                f.write(data)
     except Exception:
         pass
     try:
@@ -349,8 +388,10 @@ def _cached(cache, title, seconds):
     return found, hit.get("source")
 
 
-# DownloadWorker kills this script at 25 s (MUSIC_TAGS_CAP_MS): past this, no cover is fetched.
-_COVER_BUDGET_SECONDS = 18
+# DownloadWorker kills this script at 25 s (MUSIC_TAGS_CAP_MS). From the start: the catalogues
+# are waited for this long, a cover this long, which leaves the rest for saving the file.
+_LOOKUP_SECONDS = 13
+_COVER_SECONDS = 20
 
 
 def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None, fallback_seconds=None, keep_names=False, cache=None):
@@ -376,7 +417,7 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
             with open(cache + ".cover", "rb") as f:
                 cover = f.read()
         if not found:
-            found, source = _lookup(title, artist, seconds)
+            found, source = _lookup(title, artist, seconds, started + _LOOKUP_SECONDS)
         if not found:
             return result
         # Written to a copy that replaces the song in one step: saving tags and a cover moves the
@@ -388,16 +429,12 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
         shutil.copyfile(path, work)
         # A name set by hand is written as given; otherwise the catalogue's.
         _write(work, found, title if keep_title else found.get("title"), artist if keep_names else found.get("artist"))
-        for url in ([None] if cover else []) + (found.get("covers") or []):
-            if url is not None and time.monotonic() - started > _COVER_BUDGET_SECONDS:
-                break
-            data = cover if url is None else _get_bytes(url)
-            if data:
-                try:
-                    _embed_cover(work, data)
-                except Exception:
-                    pass
-                break
+        data = cover or _first_cover(found.get("covers") or [], started + _COVER_SECONDS)
+        if data:
+            try:
+                _embed_cover(work, data)
+            except Exception:
+                pass
         os.replace(work, path)
         work = None
         result = {
