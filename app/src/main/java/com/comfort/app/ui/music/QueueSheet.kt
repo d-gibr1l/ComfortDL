@@ -359,8 +359,9 @@ private fun QueueRowContent(
             .clip(ROW_SHAPE)
             .background(
                 when {
-                    // Lifted: solid, over the rows it passes.
-                    dragged -> Color(0xFF2E2E2E)
+                    // Lifted: solid, over the rows it passes. A grey of the player's own (#2E2E2E on
+                    // the dark one), so its Ink text stays readable on the light player too.
+                    dragged -> androidx.compose.ui.graphics.lerp(Paper, Ink, 0.18f)
                     // The song on: a lit card.
                     current -> Ink.copy(alpha = 0.14f)
                     else -> Color.Transparent
@@ -431,7 +432,8 @@ private fun PlayingBars(animating: Boolean) {
 private fun Bars(heights: List<Float>) {
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(18.dp)) {
         heights.forEach { h ->
-            Box(Modifier.width(4.dp).fillMaxHeight(h).clip(RoundedCornerShape(2.dp)).background(Ink))
+            // White, not Ink: always over the cover darkened under them, on the light player too.
+            Box(Modifier.width(4.dp).fillMaxHeight(h).clip(RoundedCornerShape(2.dp)).background(Color.White))
         }
     }
 }
