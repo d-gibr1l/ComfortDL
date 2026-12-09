@@ -151,7 +151,8 @@ class _LoginWalled(Exception):
 def _login_walled(context):
     """Whether Instagram's home page sends this session to the login page."""
     try:
-        r = context._session.get("https://www.instagram.com/", allow_redirects=False, timeout=15)
+        r = _get_as(context._session, _IG, _browser_headers(context.user_agent, "page"),
+                    allow_redirects=False, timeout=15)
     except Exception:  # noqa: BLE001 — unknown: report the original error
         return False
     return r.status_code in (301, 302, 303, 307) and "/accounts/login" in (r.headers.get("location") or "")
@@ -167,6 +168,201 @@ def _check_proxy(proxy_url):
         import socks  # noqa: F401
     except ImportError:
         raise _ProxyUnsupported() from None
+
+
+# ── Requests as a browser sends them ─────────────────────────────────────────────────────────
+# Instaloader's own requests stood out as a script's (checked by recording them, 2026-12-09):
+# literal "authority:"/"scheme:" headers (HTTP/2's own, pasted in as ordinary ones), a
+# "Content-Length: 0" on every GET, a Referer on a page typed in ("Sec-Fetch-Site: none"), and
+# blank placeholder cookies (sessionid=; mid=; ig_vw=1920; csrftoken=; ...) on every request,
+# sent along with the real ones once Instagram set them, and to its image and video servers too.
+# Here every request carries what Chrome sends for that kind of request, for the user agent in
+# use, and only the cookies Instagram itself gave (only to instagram.com).
+
+_IG = "https://www.instagram.com/"
+_IG_APP_ID = "936619743392459"
+
+
+def _greased_brand(seed):
+    """Chromium's made-up third brand for [seed] (its major version), as Chrome itself makes it:
+    "Not_A Brand";v="24" for Chrome 131, "Not_A Brand";v="8" for 120."""
+    chars = [" ", "(", ":", "-", ".", "/", ")", ";", "=", "?", "_"]
+    return f"Not{chars[seed % 11]}A{chars[(seed + 1) % 11]}Brand", ["8", "99", "24"][seed % 3]
+
+
+def _client_hints(ua):
+    """sec-ch-ua, -mobile and -platform as Chrome sends them with [ua]; none for a browser that
+    isn't Chromium (Firefox, Safari don't send them) or one that adds its own brand."""
+    m = re.search(r"Chrome/(\d+)", ua or "")
+    if not m or re.search(r"Edg/|OPR/|SamsungBrowser/|YaBrowser/", ua):
+        return {}
+    major = int(m.group(1))
+    grease, grease_v = _greased_brand(major)
+    own = "Android WebView" if "; wv)" in ua else "Google Chrome"
+    brands = [None, None, None]
+    order = [(0, 1, 2), (0, 2, 1), (1, 0, 2), (1, 2, 0), (2, 0, 1), (2, 1, 0)][major % 6]
+    brands[order[0]] = f'"{grease}";v="{grease_v}"'
+    brands[order[1]] = f'"Chromium";v="{major}"'
+    brands[order[2]] = f'"{own}";v="{major}"'
+    platform = ("Android" if "Android" in ua else "Windows" if "Windows" in ua else "macOS" if "Mac OS X" in ua
+                else "Chrome OS" if "CrOS" in ua else "Linux")
+    return {"sec-ch-ua": ", ".join(brands), "sec-ch-ua-mobile": "?1" if "Mobile" in ua else "?0",
+            "sec-ch-ua-platform": f'"{platform}"'}
+
+
+def _accept_encoding():
+    """What Chrome offers, less what this Python can't decode (br and zstd need their modules)."""
+    import urllib3.util.request
+    have = urllib3.util.request.ACCEPT_ENCODING
+    return ", ".join(e for e in ("gzip", "deflate", "br", "zstd") if e in have)
+
+
+def _browser_headers(ua, kind, referer=None, extra=None):
+    """The headers, in Chrome's order, for [kind]: "page" (a page opened), "api" (the web app's own
+    requests to instagram.com), "image" or "video" (a post's file, from Instagram's servers)."""
+    h = {"Connection": "keep-alive", **_client_hints(ua)}
+    if kind == "api":
+        h["X-IG-App-ID"] = _IG_APP_ID
+        h.update(extra or {})
+    if kind == "page":
+        h["Upgrade-Insecure-Requests"] = "1"
+    h["User-Agent"] = ua
+    h["Accept"] = {
+        "page": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,"
+                "*/*;q=0.8,application/signed-exchange;v=b3;q=0.7",
+        "image": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+    }.get(kind, "*/*")
+    if kind == "api":
+        h["Origin"] = _IG[:-1]
+    h["Sec-Fetch-Site"] = {"page": "none", "api": "same-origin"}.get(kind, "cross-site")
+    h["Sec-Fetch-Mode"] = {"page": "navigate", "api": "cors"}.get(kind, "no-cors")
+    if kind == "page":
+        h["Sec-Fetch-User"] = "?1"
+    h["Sec-Fetch-Dest"] = {"page": "document", "api": "empty"}.get(kind, kind)
+    if kind != "page":
+        h["Referer"] = referer or _IG
+    h["Accept-Encoding"] = "identity;q=1, *;q=0" if kind == "video" else _accept_encoding()
+    h["Accept-Language"] = "en-US,en;q=0.9"
+    return h
+
+
+def _media_kind(url):
+    return "video" if re.search(r"\.mp4(\?|$)", url or "") else "image"
+
+
+def _media_headers(ua, url):
+    headers = _browser_headers(ua, _media_kind(url))
+    headers.pop("Connection")
+    return headers
+
+
+def _headers_as(session, headers):
+    """[session] sending exactly [headers], in their order (requests puts the session's first)."""
+    from requests.structures import CaseInsensitiveDict
+    session.headers = CaseInsensitiveDict(headers)
+    return session
+
+
+def _get_as(session, url, headers, **kwargs):
+    """One GET from [session] with [headers] in place of its own."""
+    saved = session.headers
+    try:
+        return _headers_as(session, headers).get(url, **kwargs)
+    finally:
+        session.headers = saved
+
+
+def _patch_instaloader_requests():
+    import functools
+    from contextlib import contextmanager
+    import requests
+    from instaloader import instaloadercontext as ilc
+    ctx = ilc.InstaloaderContext
+
+    def default_http_header(self, empty_session_only=False):
+        return _browser_headers(self.user_agent, "api")
+
+    def get_anonymous_session(self):
+        # No placeholder cookies: Instagram's own, once it sets them, are the only ones.
+        session = _headers_as(requests.Session(), _browser_headers(self.user_agent, "api"))
+        session.request = functools.partial(session.request, timeout=self.request_timeout)
+        return session
+
+    def load_session(self, username, sessiondata):
+        session = self.get_anonymous_session()
+        for name, value in sessiondata.items():
+            if value:
+                session.cookies.set(name, value, domain=".instagram.com", path="/")
+        csrf = sessiondata.get("csrftoken") or ""
+        _headers_as(session, _browser_headers(self.user_agent, "api", extra={"X-CSRFToken": csrf} if csrf else None))
+        self._session = session
+        self.username = username
+
+    @contextmanager
+    def graphql_session(self, referer, csrf=None, lsd=None):
+        with ilc.copy_session(self._session, self.request_timeout) as tmpsession:
+            extra = {}
+            if lsd is not None:
+                extra["X-FB-LSD"] = lsd
+            if csrf:
+                extra["X-CSRFToken"] = csrf
+            # The Referer as the page's address, not URL-quoted ("https%3A//...") as Instaloader had it.
+            yield _headers_as(tmpsession, _browser_headers(self.user_agent, "api", referer=referer, extra=extra))
+
+    def get_page(self, session, path):
+        self.do_sleep()
+        self._rate_controller.wait_before_query('other')
+        url = _IG + path
+        try:
+            resp = _get_as(session, url, _browser_headers(self.user_agent, "page"), allow_redirects=False)
+        except requests.exceptions.RequestException as err:
+            raise instaloader.exceptions.ConnectionException("Page request to {}: {}".format(url, err)) from err
+        self._raise_if_login_redirect(resp)
+        if resp.status_code == 404:
+            raise instaloader.exceptions.QueryReturnedNotFoundException(self._response_error(resp))
+        if resp.status_code != 200:
+            raise instaloader.exceptions.ConnectionException(self._response_error(resp))
+        return resp.text
+
+    def csrf_token(self):
+        def from_cookies():
+            return next((c.value for c in self._session.cookies if c.name == 'csrftoken' and c.value), None)
+        token = from_cookies()
+        if not token:
+            _get_as(self._session, _IG, _browser_headers(self.user_agent, "page"), timeout=self.request_timeout)
+            token = from_cookies()
+        return token or ''
+
+    def media_session(self, url):
+        # Instagram's files: no cookies (a browser sends instagram.com's only to instagram.com).
+        session = _headers_as(requests.Session(), _media_headers(self.user_agent, url))
+        session.request = functools.partial(session.request, timeout=self.request_timeout)
+        return session
+
+    def get_raw(self, url):
+        with media_session(self, url) as session:
+            resp = session.get(url, stream=True)
+        self._raise_for_download_status(resp)
+        resp.raw.decode_content = True
+        return resp
+
+    def head(self, url, allow_redirects=False):
+        with media_session(self, url) as session:
+            resp = session.head(url, allow_redirects=allow_redirects)
+        self._raise_for_download_status(resp)
+        return resp
+
+    ctx._default_http_header = default_http_header
+    ctx.get_anonymous_session = get_anonymous_session
+    ctx.load_session = load_session
+    ctx._graphql_session = graphql_session
+    ctx._get_page = get_page
+    ctx._csrf_token = csrf_token
+    ctx.get_raw = get_raw
+    ctx.head = head
+
+
+_patch_instaloader_requests()
 
 
 class _FailFastRateController(RateController):
@@ -200,8 +396,10 @@ def _obtain_metadata(self):
         return _instaloader_obtain_metadata(self)
     media = None
     try:
+        # From the post's own page, as the web app asks it.
         resp = self._context.doc_id_graphql_query(
-            _LOGGED_OUT_POST_DOC_ID, {"media_id": str(Post.shortcode_to_mediaid(self.shortcode))}, web_api=True)
+            _LOGGED_OUT_POST_DOC_ID, {"media_id": str(Post.shortcode_to_mediaid(self.shortcode))}, web_api=True,
+            referer=f"{_IG}p/{self.shortcode}/")
         media = ((resp.get("data") or {}).get("xig_polaris_media") or {}).get("if_not_gated_logged_out")
         limited = _graphql_rate_limited(resp)
     except instaloader.exceptions.QueryReturnedNotFoundException:
@@ -468,7 +666,7 @@ def _download_post(loader, post, from_cache, items, url, download_dir, cookies_p
     # The whole download's size up front, like gallery-dl and yt-dlp report theirs — only when
     # every file to fetch answered, so the queue card never shows a total that's too small.
     pending = [media for num, _v, media, _p in items if (f"{shortcode}_{num}" if multi else shortcode) not in done]
-    sizes = net_resilience.content_lengths(pending)
+    sizes = _content_lengths(loader, pending)
     if pending and all(m in sizes for m in pending):
         emit(event("size", bytes=sum(sizes[m] for m in pending)))
     title = _display_title(post)
@@ -584,17 +782,54 @@ def list_items(url, cookies_path=None, proxy_url=None, socket_timeout_seconds=No
         items = _media_items(post)
         # After _media_items, so the full metadata it may have fetched is saved along with it.
         _save_post(post, info_cache_path)
-        return _list_json(post, items)
+        return _list_json(_loader, post, items)
     except Exception as exc:  # noqa: BLE001
         message = _friendly_error(exc)
         return json.dumps([[-1, {"error": type(exc).__name__, "message": message}]])
 
 
-def _list_json(post, items):
+def _content_lengths(loader, urls, timeout=4.0, deadline=6.0):
+    """{url: size} for whichever of Instagram's [urls] answered within [deadline] seconds (a slow
+    or missing size never holds up what it decorates). Asked as a browser starts fetching a file:
+    the loader's user agent and Chrome's headers, a one-byte ranged GET (not a HEAD, which no
+    browser sends), a few at a time; through requests, which keeps the headers' names as given
+    (urllib's net_resilience.content_lengths sends "User-agent", "Sec-ch-ua")."""
+    import concurrent.futures
+    import requests
+    ua = loader.context.user_agent
+    wanted = list(dict.fromkeys(u for u in urls if isinstance(u, str) and u.startswith("https://")))
+    if not wanted:
+        return {}
+
+    def size_of(url):
+        headers = {**_media_headers(ua, url), "Range": "bytes=0-0"}
+        try:
+            with requests.Session() as session:
+                with _headers_as(session, headers).get(url, stream=True, timeout=timeout) as resp:
+                    total = (resp.headers.get("Content-Range") or "").rpartition("/")[2]
+                    return int(total) if total.isdigit() else None
+        except Exception:  # noqa: BLE001 — no size is fine
+            return None
+
+    sizes = {}
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(wanted)))
+    futures = {pool.submit(size_of, u): u for u in wanted}
+    try:
+        for future in concurrent.futures.as_completed(futures, timeout=deadline):
+            if future.result():
+                sizes[futures[future]] = future.result()
+    except concurrent.futures.TimeoutError:
+        pass
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return sizes
+
+
+def _list_json(_loader, post, items):
     caption = post.caption or ""
     # Asked from Instagram's media servers in parallel (a few seconds at most): Instaloader itself
     # doesn't list sizes, and the preview shows how big the download will be.
-    sizes = net_resilience.content_lengths([media for _n, _v, media, _p in items])
+    sizes = _content_lengths(_loader, [media for _n, _v, media, _p in items])
     out = []
     for num, is_video, media_url, preview_url in items:
         # The preview image doubles as the picker thumbnail for a video item too — the extension
