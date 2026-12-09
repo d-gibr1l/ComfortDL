@@ -24,8 +24,11 @@ internal object PacingGate {
     private val lines = ConcurrentHashMap<String, ConcurrentHashMap<String, Place>>()
     private val order = compareBy<Map.Entry<String, Place>>({ it.value.queueOrder }, { it.value.dateAdded }, { it.key })
 
-    // The download each group has running (one at a time).
-    private val running = ConcurrentHashMap<String, String>()
+    // The download each group has running (one at a time), and which run of it: a download's job
+    // replaced while the old run winds down (Start now bumping it, a speed-limit change) takes the
+    // claim over, and the old run's release must not then free the group under the new one.
+    private class Claim(val downloadId: String, val owner: Any)
+    private val running = ConcurrentHashMap<String, Claim>()
 
     // Something changed (a download finished, left the line): waiters check again.
     private val changed = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -45,10 +48,11 @@ internal object PacingGate {
     /** Waits for [downloadId]'s turn in [group]. True: start now (the group is this download's
      * until [release]). False: a scheduled download whose start would come after the Schedule
      * window closes, to wait for the next window. [note] gets what the Queue card says meanwhile
-     * (null: nothing, "In Queue"). */
+     * (null: nothing, "In Queue"). [owner]: this run of it, the same object given to [release]. */
     suspend fun await(
         context: Context,
         downloadId: String,
+        owner: Any,
         group: Group,
         queueOrder: Int,
         dateAdded: Long,
@@ -61,7 +65,7 @@ internal object PacingGate {
             while (true) {
                 val first = line.entries.minWithOrNull(order)?.key == downloadId
                 val holder = running[group.key]
-                val busy = holder != null && holder != downloadId
+                val busy = holder != null && holder.downloadId != downloadId
                 val next = RandomGaps.nextStart(context, group.key)
                 val now = System.currentTimeMillis()
                 if (first && !busy) {
@@ -70,7 +74,7 @@ internal object PacingGate {
                         note(null)
                         return false
                     }
-                    if (now >= next && (running.putIfAbsent(group.key, downloadId) == null || running[group.key] == downloadId)) {
+                    if (now >= next && claim(group.key, Claim(downloadId, owner))) {
                         note(null)
                         changed.tryEmit(Unit)
                         return true
@@ -90,9 +94,20 @@ internal object PacingGate {
         }
     }
 
-    /** [downloadId] has finished (or stopped) in [group]: the next one waits a random gap. */
-    fun release(context: Context, group: Group, downloadId: String) {
-        if (running.remove(group.key, downloadId)) {
+    /** The group for [mine]: free, or held by an earlier run of the same download. */
+    private fun claim(key: String, mine: Claim): Boolean {
+        while (true) {
+            val holder = running.putIfAbsent(key, mine) ?: return true
+            if (holder.downloadId != mine.downloadId) return false
+            if (running.replace(key, holder, mine)) return true
+        }
+    }
+
+    /** [owner]'s run has finished (or stopped) in [group]: the next one waits a random gap. A run
+     * whose claim was taken over by a newer run of its download frees nothing. */
+    fun release(context: Context, group: Group, owner: Any) {
+        val holder = running[group.key] ?: return
+        if (holder.owner === owner && running.remove(group.key, holder)) {
             RandomGaps.scheduleNext(context, group.key, group.range)
             changed.tryEmit(Unit)
         }

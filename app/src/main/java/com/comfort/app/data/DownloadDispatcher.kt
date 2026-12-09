@@ -846,7 +846,15 @@ object DownloadDispatcher {
         val dao = AppDatabase.getDatabase(context).downloadDao()
         RandomGaps.takeRandomStarts(context).forEach { id ->
             val row = dao.getById(id) ?: return@forEach
-            if (row.status == DownloadStatus.QUEUED || row.status == DownloadStatus.SCHEDULED) dao.clearScheduledAt(id)
+            when (row.status) {
+                DownloadStatus.FINISHED, DownloadStatus.SAVED, DownloadStatus.DELETED, DownloadStatus.CANCELLED -> Unit
+                // Its run is under way with this time: keep it marked as random, as it was.
+                DownloadStatus.RUNNING -> RandomGaps.markRandomStart(context, id)
+                // Waiting, and paused or failed ones too: left with the time but not the mark, a
+                // paused one read as a "Start at…" the user picked once resumed, so it started
+                // outside the window and outside the one-at-a-time pacing.
+                else -> dao.clearScheduledAt(id)
+            }
         }
     }
 

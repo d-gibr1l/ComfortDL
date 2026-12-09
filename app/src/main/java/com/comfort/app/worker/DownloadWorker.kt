@@ -414,6 +414,10 @@ class DownloadWorker(
         // is always set by DownloadDispatcher) — same reasoning throughout this file: failure()
         // would cascade and kill every other download sharing this WorkManager concurrency slot.
         val downloadId = inputData.getString("downloadId") ?: return Result.success()
+        // The id names this run's folders (gallery-dl-staging/<id>, its archive), deleted whole on
+        // failure: one that isn't a plain name ("../..", from a backup made before restores kept
+        // only real ids) would delete the app's own data. Refused here, for every path at once.
+        if (!com.comfort.app.data.DownloadDispatcher.isPathSafeId(downloadId)) return Result.success()
         val url = inputData.getString("url") ?: return Result.success()
 
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
@@ -497,7 +501,7 @@ class DownloadWorker(
         try {
             if (pacing != null) {
                 val go = PacingGate.await(
-                    applicationContext, downloadId, pacing,
+                    applicationContext, downloadId, this@DownloadWorker, pacing,
                     queueOrder = entity?.queueOrder ?: 0,
                     dateAdded = entity?.dateAdded ?: System.currentTimeMillis(),
                 ) { note -> if (note != null) DownloadNotes.set(downloadId, note) else DownloadNotes.clear(downloadId) }
@@ -556,8 +560,12 @@ class DownloadWorker(
                 // window was checked when it woke, so a long queue kept starting downloads after
                 // the end time until it was empty. Back to waiting for the next window instead,
                 // the way a download the window closes on mid-transfer goes (Up next excepted).
-                // A start time of its own ("Start at…") replaces the window, like Start now.
-                if (entity?.forceStart != true && entity?.scheduledAt == null &&
+                // A start time of its own ("Start at…") replaces the window, like Start now. A
+                // random start time (Random start times, kept in the same column) doesn't: it's
+                // the window's own, so the window still applies.
+                val ownStartTime = entity?.scheduledAt != null &&
+                    !com.comfort.app.data.RandomGaps.isRandomStart(applicationContext, downloadId)
+                if (entity?.forceStart != true && !ownStartTime &&
                     GalleryDlPreferences.isScheduleEnabled(applicationContext) &&
                     !GalleryDlPreferences.isGloballyPaused(applicationContext) &&
                     !DownloadDispatcher.isWithinScheduleWindow(applicationContext)
@@ -848,8 +856,9 @@ class DownloadWorker(
                 // silently undoing the very override the user just tapped. Snapshotted once from the
                 // entity fetched at the top of doWork(), not re-read live, so this exemption covers
                 // this entire run exactly like the initial forceImmediate skip already did.
-                // A start time the user set ("Start at…") is the same explicit override.
-                val startedViaStartNow = entity?.forceStart == true || entity?.scheduledAt != null
+                // A start time the user set ("Start at…") is the same explicit override; a random
+                // start time (ownStartTime above) is not.
+                val startedViaStartNow = entity?.forceStart == true || ownStartTime
 
                 // suspend, not a plain lambda — PythonRuntime's onLine has no JNI-reentrancy
                 // constraint (unlike Chaquopy's old synchronous callback), so every DB write below
@@ -1799,7 +1808,7 @@ class DownloadWorker(
             }
         }
         } finally {
-            if (pacing != null && pacingClaimed.compareAndSet(true, false)) PacingGate.release(applicationContext, pacing, downloadId)
+            if (pacing != null && pacingClaimed.compareAndSet(true, false)) PacingGate.release(applicationContext, pacing, this@DownloadWorker)
             // A random start time is used up once its download is over (finished, failed,
             // cancelled); one sent back to wait keeps the mark until suspendForSchedule clears it.
             if (pacing != null) {
