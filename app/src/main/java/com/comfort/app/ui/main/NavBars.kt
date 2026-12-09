@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -213,6 +214,7 @@ internal fun FloatingNavBar(
                 Modifier
                     .matchParentSize()
                     .padding(horizontal = barInset)
+                    .onGloballyPositioned { com.comfort.app.ui.viewer.ViewerOrigin.navPill = it.boundsInWindow() }
                     // CircleShape for the 12dp blur shadow (visually identical to ContinuousCapsuleShape
                     // at 12dp blur, without Skia allocating a StencilAttachment for a generic Path shadow).
                     .shadow(12.dp, androidx.compose.foundation.shape.CircleShape, clip = false)

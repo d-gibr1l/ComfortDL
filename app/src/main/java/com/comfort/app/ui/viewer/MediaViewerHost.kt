@@ -95,6 +95,9 @@ object ViewerOrigin {
      * the one it's gone in (MainScreen clears it with the viewer, see [closed]).
      */
     var cardHidden by androidx.compose.runtime.mutableStateOf(false)
+
+    /** The floating nav pill, in the window: a picture growing out of a card behind it is cut to its shape. */
+    var navPill: androidx.compose.ui.geometry.Rect? = null
     val hiddenCardId: String? get() = if (cardHidden) viewingId?.substringBefore('#') else null
 
     fun closed() {

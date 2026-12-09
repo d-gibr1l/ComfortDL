@@ -27,7 +27,6 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -1084,11 +1083,9 @@ fun MainScreen(
             Modifier
                 .fillMaxSize()
                 // A card partly behind the nav pill: grown out from behind it, gone back in behind
-                // it (cut at the pill's top, moving to the screen's bottom as it grows).
+                // it (the pill's shape cut out, sliding down off the screen as it grows).
                 .drawWithContent {
-                    val line = viewerCutLine(look, size.height, viewerOpen.value, viewerGrowing)
-                    if (line >= size.height) drawContent()
-                    else clipRect(bottom = line) { this@drawWithContent.drawContent() }
+                    withoutNavPill(look, viewerOpen.value, viewerGrowing) { this@drawWithContent.drawContent() }
                 }
                 .graphicsLayer {
                     // Waiting: all but invisible, not invisible: at 0 it isn't drawn at all, and
@@ -1208,7 +1205,7 @@ fun MainScreen(
                 val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR + f.pullCorner * p)
                 outline.reset()
                 outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
-                clipRect(bottom = viewerCutLine(look, h, p, true)) {
+                withoutNavPill(look, p, true) {
                 clipPath(outline) {
                     drawImage(
                         img,
@@ -1337,13 +1334,27 @@ internal fun joinNames(names: List<String>): String =
     else names.joinToString(", ")
 
 /**
- * Growing out of (or shrinking into) a card partly behind the nav pill: the line it's cut at, the
- * pill's top at the card, the screen's bottom once grown.
+ * Growing out of (or shrinking into) a card partly behind the nav pill: drawn without the pill's
+ * shape, only where the pill is (the card still shows beside its ends), the cut-out sliding down
+ * off the screen as it grows.
  */
-private fun viewerCutLine(look: com.comfort.app.ui.viewer.ViewerOrigin.Look?, height: Float, p: Float, growing: Boolean): Float {
-    val vb = look?.visibleBottom ?: return Float.POSITIVE_INFINITY
-    if (!growing || vb >= height || p >= 1f) return Float.POSITIVE_INFINITY
-    return vb + (height - vb) * p
+private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPill(
+    look: com.comfort.app.ui.viewer.ViewerOrigin.Look?,
+    p: Float,
+    growing: Boolean,
+    draw: () -> Unit,
+) {
+    val pill = com.comfort.app.ui.viewer.ViewerOrigin.navPill
+    if (pill == null || look == null || look.visibleBottom.isInfinite() || !growing || p >= 1f || pill.top >= size.height) {
+        draw()
+        return
+    }
+    val dy = (size.height - pill.top) * p
+    val r = androidx.compose.ui.geometry.CornerRadius(pill.height / 2f)
+    val hole = androidx.compose.ui.graphics.Path().apply {
+        addRoundRect(androidx.compose.ui.geometry.RoundRect(pill.translate(0f, dy), r))
+    }
+    clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
 }
 
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
