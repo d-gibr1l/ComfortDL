@@ -228,6 +228,10 @@ fun DownloadsHistoryScreen(
     LaunchedEffect(openSearchSignal) { if (openSearchSignal > 0) searchExpanded = true }
     var sortOption by remember { mutableStateOf(LibrarySort.DATE_NEWEST) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
+    // When a touch outside the sort card closed it: that touch also reaches the list, and a tap
+    // that only meant to close the card shouldn't open the item under it.
+    var sortClosedByTouchAt by remember { mutableLongStateOf(0L) }
+    fun closingTap() = android.os.SystemClock.uptimeMillis() - sortClosedByTouchAt < 600L
     var gridView by remember { mutableStateOf(GalleryDlPreferences.isLibraryGridView(context)) }
     // Tile size, changed by pinching the grid.
     var gridSize by remember { mutableStateOf(GalleryDlPreferences.getLibraryGridSize(context)) }
@@ -590,6 +594,7 @@ fun DownloadsHistoryScreen(
                     reducedMotion = reducedMotion,
                     sortMenuExpanded = sortMenuExpanded,
                     onSortMenuExpandedChange = { sortMenuExpanded = it },
+                    onSortMenuClosedByTouch = { sortClosedByTouchAt = android.os.SystemClock.uptimeMillis() },
                     sortOption = sortOption,
                     onSortOptionChange = { sortOption = it },
                     showDeletedOnly = showDeletedOnly,
@@ -870,9 +875,9 @@ fun DownloadsHistoryScreen(
                 onLongPress = { item ->
                     selectedIds = dragSelect.start(item.id, selectedIds)
                 },
-                onOpen = { item -> openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
-                onOpenBatch = { item -> BatchViewRequest.download = item },
-                onOpenMenu = { item, anchor -> activeMenuItem = item to anchor },
+                onOpen = { item -> if (!closingTap()) openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
+                onOpenBatch = { item -> if (!closingTap()) BatchViewRequest.download = item },
+                onOpenMenu = { item, anchor -> if (!closingTap()) activeMenuItem = item to anchor },
                 onSwipeDelete = { item ->
                     if (item.status == DownloadStatus.DELETED) requestDelete(setOf(item.id))
                     else requestDeleteAsSet(setOf(item.id))

@@ -130,6 +130,8 @@ internal fun LibraryHeader(
     reducedMotion: Boolean,
     sortMenuExpanded: Boolean,
     onSortMenuExpandedChange: (Boolean) -> Unit,
+    /** The sort card closed by a touch outside it, which goes on to the list (a scroll). */
+    onSortMenuClosedByTouch: () -> Unit = {},
     sortOption: LibrarySort,
     onSortOptionChange: (LibrarySort) -> Unit,
     showDeletedOnly: Boolean,
@@ -324,9 +326,14 @@ internal fun LibraryHeader(
                     // Kept while on screen, not only while open: removed at once on closing, its
                     // exit animation never ran.
                     if (onScreen) {
+                        // Back closes the card first (not focusable, it doesn't get the key itself).
+                        BackHandler(enabled = sortMenuExpanded) { onSortMenuExpandedChange(false) }
                         DropdownMenu(
                             expanded = sortMenuExpanded,
-                            onDismissRequest = { onSortMenuExpandedChange(false) },
+                            onDismissRequest = { onSortMenuClosedByTouch(); onSortMenuExpandedChange(false) },
+                            // Not focusable: a touch outside closes the card and also reaches the
+                            // list behind it, so a scroll scrolls at once instead of only closing it.
+                            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
                             shape = RoundedCornerShape(28.dp),
                             // A tone above the Library's cards (surfaceContainerHigh), and an outline:
                             // on a black page a shadow doesn't show, and the card ran into the list.
