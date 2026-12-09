@@ -180,6 +180,9 @@ fun DownloadsHistoryScreen(
     // better-interface review: the entrance slide below animated unconditionally, with nothing
     // checking the OS-level reduce-motion setting — same finding already fixed on QueueScreen.kt.
     val reducedMotion = rememberIsReducedMotionEnabled()
+    // Cards leaving because their files were deleted outside the app: they fade out and the rest
+    // close up (every other change instant). See DeletedFiles.leaving.
+    val leavingIds by com.comfort.app.data.DeletedFiles.leaving.collectAsState()
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var favoritesOnly by remember { mutableStateOf(false) }
     var showDeletedOnly by remember { mutableStateOf(false) }
@@ -778,7 +781,13 @@ fun DownloadsHistoryScreen(
                         onRedownload = { viewModel.redownloadDeleted(item.id) },
                         onDownloadMissing = { viewModel.downloadMissing(item.id) },
                         modifier = Modifier
-                            .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = null)
+                            .animateItem(
+                                fadeInSpec = null,
+                                fadeOutSpec = if (!reducedMotion && item.id in leavingIds) androidx.compose.animation.core.tween(220) else null,
+                                placementSpec = if (!reducedMotion && leavingIds.isNotEmpty()) {
+                                    androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                } else null,
+                            )
                             .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
                             // Its item out in the viewer: an empty place.
                             .graphicsLayer { alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else 1f },

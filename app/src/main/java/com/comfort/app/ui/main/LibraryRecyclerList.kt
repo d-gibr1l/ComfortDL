@@ -294,7 +294,9 @@ internal fun LibraryRecyclerList(
             val rv = RecyclerView(context).apply {
                 clipToPadding = false
                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-                itemAnimator = null
+                // Instant, but for cards leaving because their files were deleted outside the
+                // app (see LibraryLeaveAnimator).
+                itemAnimator = LibraryLeaveAnimator()
                 setItemViewCacheSize(10)
             }
             val lm = LibraryGridLayoutManager(context, if (twoColumns) 2 else 1)
@@ -441,6 +443,51 @@ private class LibraryAdapterCallbacks {
     var statusBarTopState = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.Dp?>(null)
 }
 
+/**
+ * The Library list's item animator: everything instant (as with none), except a pass where cards
+ * leave because their files were deleted outside the app ([active], set per update by the
+ * adapter): they fade out, then the cards after them slide up into the gap.
+ */
+private class LibraryLeaveAnimator : androidx.recyclerview.widget.DefaultItemAnimator() {
+    var active = false
+
+    init {
+        supportsChangeAnimations = false
+        removeDuration = 220
+        moveDuration = 320
+    }
+
+    override fun animateRemove(holder: RecyclerView.ViewHolder): Boolean {
+        if (active) return super.animateRemove(holder)
+        dispatchRemoveFinished(holder)
+        return false
+    }
+
+    override fun animateMove(holder: RecyclerView.ViewHolder, fromX: Int, fromY: Int, toX: Int, toY: Int): Boolean {
+        if (active) return super.animateMove(holder, fromX, fromY, toX, toY)
+        dispatchMoveFinished(holder)
+        return false
+    }
+
+    override fun animateAdd(holder: RecyclerView.ViewHolder): Boolean {
+        dispatchAddFinished(holder)
+        return false
+    }
+
+    override fun animateChange(
+        oldHolder: RecyclerView.ViewHolder,
+        newHolder: RecyclerView.ViewHolder,
+        fromX: Int,
+        fromY: Int,
+        toX: Int,
+        toY: Int,
+    ): Boolean {
+        if (oldHolder !== newHolder) dispatchChangeFinished(oldHolder, true)
+        dispatchChangeFinished(newHolder, false)
+        return false
+    }
+}
+
 private class LibraryRecyclerAdapter(
     context: Context,
     private var colors: LibraryCardColors,
@@ -495,6 +542,16 @@ private class LibraryRecyclerAdapter(
         }
     }
 
+    private var attachedRv: RecyclerView? = null
+
+    override fun onAttachedToRecyclerView(recyclerView: RecyclerView) {
+        attachedRv = recyclerView
+    }
+
+    override fun onDetachedFromRecyclerView(recyclerView: RecyclerView) {
+        if (attachedRv === recyclerView) attachedRv = null
+    }
+
     fun submitModels(newModels: List<LibraryRowModel>) {
         val oldModels = models
         if (oldModels === newModels) return
@@ -508,6 +565,15 @@ private class LibraryRecyclerAdapter(
                 oldModels[oldItemPosition] == newModels[newItemPosition]
         }, false)
         models = newModels
+        // Only cards leaving for files deleted outside the app animate: a fade, then the rest
+        // close up. Filters, searches and the like stay instant.
+        (attachedRv?.itemAnimator as? LibraryLeaveAnimator)?.let { animator ->
+            val oldIds = oldModels.mapTo(HashSet()) { it.item.id }
+            val newIds = newModels.mapTo(HashSet()) { it.item.id }
+            val removed = oldIds - newIds
+            val leaving = com.comfort.app.data.DeletedFiles.leaving.value
+            animator.active = !reducedMotion && removed.isNotEmpty() && newIds.all { it in oldIds } && leaving.containsAll(removed)
+        }
         diff.dispatchUpdatesTo(object : androidx.recyclerview.widget.ListUpdateCallback {
             override fun onInserted(position: Int, count: Int) = notifyItemRangeInserted(position + 1, count)
             override fun onRemoved(position: Int, count: Int) = notifyItemRangeRemoved(position + 1, count)

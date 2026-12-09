@@ -652,6 +652,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     }
 
+                    val gone = ArrayList<String>()
                     candidates.forEach { entity ->
                         val uriStr = entity.mediaUri ?: entity.thumbnailPath ?: return@forEach
                         val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
@@ -673,8 +674,18 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                                 dao.setThumbnail(entity.id, left)
                                 if (entity.mediaUri == uriStr) dao.setMediaUri(entity.id, left)
                             } else {
-                                dao.updateStatus(entity.id, DownloadStatus.DELETED)
+                                gone += entity.id
                             }
+                        }
+                    }
+                    // Marked leaving first, so their cards fade out as the list drops them.
+                    if (gone.isNotEmpty()) {
+                        com.comfort.app.data.DeletedFiles.leaving.value = com.comfort.app.data.DeletedFiles.leaving.value + gone
+                        kotlinx.coroutines.delay(50)
+                        gone.forEach { dao.updateStatus(it, DownloadStatus.DELETED) }
+                        viewModelScope.launch {
+                            kotlinx.coroutines.delay(1500)
+                            com.comfort.app.data.DeletedFiles.leaving.value = com.comfort.app.data.DeletedFiles.leaving.value - gone.toSet()
                         }
                     }
                     deleted.forEach { entity ->

@@ -516,6 +516,7 @@ fun HomeScreen(
                 // still holding it, on top of that.
                 val isRecentListDragged by recentListState.interactionSource.collectIsDraggedAsState()
                 val reducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
+                val leavingIds by com.comfort.app.data.DeletedFiles.leaving.collectAsState()
                 val homeWindowFocused = androidx.compose.ui.platform.LocalWindowInfo.current.isWindowFocused
                 // One whole pixel per step at ~25 dp a second (the old 1.1 px every 16 ms on a
                 // typical screen): a fraction of a pixel moved nothing on screen but still cost a
@@ -581,6 +582,15 @@ fun HomeScreen(
                                     onOpenLibrary()
                                 }
                             },
+                            // One whose file was deleted outside the app fades out and the rest
+                            // close up (DeletedFiles.leaving); everything else is instant.
+                            modifier = Modifier.animateItem(
+                                fadeInSpec = null,
+                                fadeOutSpec = if (!reducedMotion && item.id in leavingIds) androidx.compose.animation.core.tween(220) else null,
+                                placementSpec = if (!reducedMotion && leavingIds.isNotEmpty()) {
+                                    androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                } else null,
+                            ),
                         )
                     }
                 }
@@ -756,9 +766,9 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
 }
 
 @Composable
-private fun RecentDownloadThumbnail(item: com.comfort.app.data.DownloadEntity, onClick: () -> Unit) {
+private fun RecentDownloadThumbnail(item: com.comfort.app.data.DownloadEntity, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(76.dp)
             // No ripple: unclipped (below), it would spread past the shape as a square.
             .clickable(

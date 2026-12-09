@@ -15,6 +15,11 @@ object DeletedFiles {
      * cards read it. Kept up by DownloadsViewModel.refreshDeleted. */
     val counts = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Int>>(emptyMap())
 
+    /** Downloads leaving the Library just now because their files were deleted outside the app:
+     * their cards fade out and the rest close up after them (every other change is instant).
+     * Set for a moment around the change (DownloadsViewModel.scanForDeletedMedia). */
+    val leaving = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
     /** Of [files], the ones no longer on the phone. One MediaStore query per volume for the lot
      * (by row id), not one per file; a file in the trash counts as deleted. A file whose state
      * can't be read (a folder the app lost access to) counts as still there: nothing's offered
