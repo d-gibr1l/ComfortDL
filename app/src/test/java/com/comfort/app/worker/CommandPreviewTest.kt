@@ -550,6 +550,8 @@ class CommandPreviewTest {
         assertEquals("--password ***", m("--password x"))
         assertEquals("-p ***", m("-p x"))
         assertEquals("--password=***", m("--password=x"))
+        assertEquals("--proxy=http://alice:***@proxy.example:8080", m("--proxy=http://alice:s3cret@proxy.example:8080"))
+        assertEquals("--geo-verification-proxy=socks5://u:***@h:1", m("--geo-verification-proxy=socks5://u:pw@h:1"))
         assertEquals("--password ***", m("--password \"two words\""))
         assertEquals("--video-password *** --ap-password ***", m("--video-password a --ap-password b"))
         assertEquals("--add-header \"Authorization: ***\"", m("--add-header \"Authorization: Bearer x\""))

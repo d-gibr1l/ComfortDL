@@ -336,7 +336,8 @@ internal object CommandPreview {
                 flag == "-o" || flag == "--option" -> attached?.let { "$flag=${maskOption(it)}" } ?: word.also { maskNext = ::maskOption }
                 word.startsWith("-o") && !word.startsWith("--") && '=' in word -> "-o" + maskOption(word.drop(2))
                 flag == "--extractor-args" -> attached?.let { "$flag=${maskExtractorArgs(it)}" } ?: word.also { maskNext = ::maskExtractorArgs }
-                else -> maskProxy(word)
+                // "--proxy=http://user:pass@host": the URL after the "=" (maskProxy wants it at the start).
+                else -> attached?.let { "$flag=${maskProxy(it)}" } ?: maskProxy(word)
             }
         }
         // "***" itself needs no quoting (a shell would glob it, but it's only shown).
