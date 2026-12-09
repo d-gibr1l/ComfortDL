@@ -160,21 +160,23 @@ class MainActivity : ComponentActivity() {
         // longer than the whole animation whatever the numbers say.
         val now = if (animationEnd > 1_000_000_000_000L) System.currentTimeMillis() else android.os.SystemClock.uptimeMillis()
         val remaining = (animationEnd - now).coerceIn(0L, 700L)
-        // Eased out, not a quick linear fade: the logo grows a little as it goes and the splash
-        // fades a beat after it, so the app comes up from behind it (the 200 ms fade read as a cut).
+        // Eased out, not a quick linear fade: the logo grows a little as it goes, then the splash
+        // fades, so the app comes up from behind it (the 200 ms fade read as a cut). The logo is
+        // gone before the background starts to fade: fading together, a half-faded grey logo sat
+        // over the half-faded app for a moment (seen on the phone).
         val ease = android.view.animation.PathInterpolator(0.2f, 0f, 0f, 1f)
         runCatching {
           provider.iconView.animate()
             .scaleX(1.12f).scaleY(1.12f)
             .alpha(0f)
             .setStartDelay(remaining)
-            .setDuration(320L)
+            .setDuration(180L)
             .setInterpolator(ease)
             .start()
         }
         provider.view.animate()
           .alpha(0f)
-          .setStartDelay(remaining + 60L)
+          .setStartDelay(remaining + 150L)
           .setDuration(340L)
           .setInterpolator(ease)
           .withEndAction {
@@ -254,6 +256,16 @@ class MainActivity : ComponentActivity() {
       var lightTheme by remember { mutableStateOf(ThemePreferences.getLightTheme(context)) }
       var darkTheme by remember { mutableStateOf(ThemePreferences.getDarkTheme(context)) }
       var pureBlack by remember { mutableStateOf(ThemePreferences.isPureBlack(context)) }
+      // The next launch's splash: pure black when the dark theme is (Pure black, or Monochrome),
+      // or its near-black showed as grey before the app's black. Android 13+ only.
+      LaunchedEffect(darkTheme, pureBlack) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          val black = pureBlack || darkTheme == com.comfort.app.theme.AppTheme.MONOCHROME
+          runCatching {
+            this@MainActivity.splashScreen.setSplashScreenTheme(if (black) R.style.Theme_App_Starting_Black else R.style.Theme_App_Starting)
+          }
+        }
+      }
       val themeState = remember(themeMode, lightTheme, darkTheme, pureBlack) {
         ThemeState(
           mode = themeMode,

@@ -26,6 +26,14 @@
         <item name="android:windowSplashScreenBehavior" tools:targetApi="33">icon_preferred</item>
     </style>
 
+    <!-- The splash for a pure black dark mode (Pure black on, or the Monochrome dark theme): the
+         near-black splash above showed as grey before the app's black (measured #0A090E against
+         #000000). Light mode is the same white. Chosen for the next launch by MainActivity
+         (Android 13+, SplashScreen.setSplashScreenTheme). -->
+    <style name="Theme.App.Starting.Black">
+        <item name="windowSplashScreenBackground">@color/splash_background_black</item>
+    </style>
+
     <!-- Used only by ShareActivity: a fullscreen but see-through window so the app it was
          shared from (Twitter, Reddit, a browser, ...) stays visible behind the picker sheet,
          instead of a normal opaque Activity transition that reads as "leaving" that app. -->
