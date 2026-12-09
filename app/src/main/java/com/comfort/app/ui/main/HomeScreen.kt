@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.collectLatest
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
@@ -105,6 +106,19 @@ fun HomeScreen(
     val activeDownload = remember(queueItems) { queueItems.firstOrNull { it.status == DownloadStatus.RUNNING } }
     // Pre-seeded from RecentDownloadsCache on Frame 1 to prevent content layout shift and pop-in.
     val cachedRecent = remember { com.comfort.app.data.RecentDownloadsCache.get(homeContext) }
+    // A file deleted outside the app (the gallery, a file manager) leaves Recently downloaded as Home
+    // shows, or as the app comes back to it, not only once the Library's been opened: the same
+    // check the Library runs, after the page has settled.
+    val homeLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(homeLifecycle) {
+        homeLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            androidx.compose.runtime.snapshotFlow { active() }.collectLatest { onScreen ->
+                if (!onScreen) return@collectLatest
+                kotlinx.coroutines.delay(600)
+                viewModel.scanForDeletedMedia()
+            }
+        }
+    }
     val recentDownloads = remember(historyItems, cachedRecent) {
         if (historyItems.isNotEmpty()) {
             val filtered = historyItems.filter { !it.thumbnailPath.isNullOrBlank() }.take(10)
