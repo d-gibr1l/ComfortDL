@@ -300,7 +300,10 @@ object GalleryDlPreferences {
     private fun extraArgsEngine(engine: DownloadEngine) = if (engine == DownloadEngine.SPOTIFY) DownloadEngine.YT_DLP.name else engine.name
 
     /** The set both engines shared ([getExtraArgs], "Both") is gone: each engine's are its own. A
-     * saved one is copied in front of each engine's own set once, so downloads go on as before. */
+     * saved one is copied in front of each engine's own set once, so downloads go on as before.
+     * One call at a time: downloads starting together all read the sets, and two at once each
+     * copied it in, leaving it twice in front. */
+    @Synchronized
     fun migrateSharedExtraArgs(context: Context) {
         val both = getExtraArgs(context).trim()
         if (both.isEmpty()) return
