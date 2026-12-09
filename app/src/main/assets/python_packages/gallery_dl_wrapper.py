@@ -838,12 +838,11 @@ if __name__ == "__main__":
         _sys.exit(2)
 
     _cmd, _rest = _sys.argv[1], _sys.argv[2:]
-    # Impersonate a browser: download's 20th argument, list_items' 5th ("0" off).
-    if _cmd == "download" and len(_rest) > 19:
-        _IMPERSONATE = _rest[19] != "0"
-    elif _cmd == "list_items" and len(_rest) > 4:
-        _IMPERSONATE = _rest[4] != "0"
+    # Impersonate a browser: download's 20th argument, list_items' 5th ("0" off). Read inside
+    # each block, as a plain setting line: EngineArgsTest pairs it with GalleryDlArgs there.
     if _cmd == "download":
+        _rest += [""] * (20 - len(_rest))
+        _IMPERSONATE = _rest[19] != "0"
         _status = download(
             url=_rest[0], download_dir=_rest[1], cookies_path=_s(_rest[2]),
             callback=_emit, filename_format=_s(_rest[3]), extra_args=_s(_rest[4]),
@@ -862,6 +861,8 @@ if __name__ == "__main__":
         )
         print(event("exit", status=_status), file=_real_stdout, flush=True)
     elif _cmd == "list_items":
+        if len(_rest) > 4:
+            _IMPERSONATE = _rest[4] != "0"
         _result = list_items(url=_rest[0], cookies_path=_s(_rest[1]), extra_args=_s(_rest[2]),
                              shared_extra_args=_s(_rest[3]) if len(_rest) > 3 else None)
         print(_result, file=_real_stdout, flush=True)
