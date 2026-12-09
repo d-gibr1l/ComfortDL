@@ -467,7 +467,8 @@ def _refusal(action, spelling, values):
                 or (last == "filename" and _has_parent_segment(parsed))
                 or (last == "download" and parsed is False)
                 or (last == "cookies" and not isinstance(parsed, str))
-                or (last == "postprocessors" and ("zip" in str(parsed) or "exec" in str(parsed)))):
+                or (last == "postprocessors" and ("zip" in str(parsed) or "exec" in str(parsed)))
+                or custom_names.runs_code(parsed)):
             return "extra_not_allowed", value
         if last in _FILTER_KEYS and isinstance(parsed, str):
             error = _filter_error(parsed)
@@ -591,6 +592,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     args = ["gallery-dl", "--directory", download_dir] + _reddit_client_args(cookies_path)
     if cookies_path:
         args.extend(["--cookies", cookies_path])
+    if custom_names.runs_code(filename_format):
+        filename_format = None  # code, not a name (custom_names.runs_code): gallery-dl's own naming
     if filename_format and filename_format.startswith("{poster_name|category}"):
         # The default format (its "{poster_name|category}" start). A plain file link (gallery-dl's
         # "directlink": no poster, no title) came out of it as "directlink [Example]

@@ -31,10 +31,26 @@ def short_id(value):
     return digits[:6]
 
 
+def runs_code(value):
+    """Whether [value] (a format, or a list or dict of them) is one gallery-dl's formatter runs as
+    code: "\f" then E (an expression), F (an f-string), M (a module), J or T. Never accepted from
+    settings, like the engines' --exec: a backup from someone else carries them, and the engine
+    runs them with the logins (cookies, the Instagram session)."""
+    if isinstance(value, str):
+        return value.startswith("")
+    if isinstance(value, (list, tuple)):
+        return any(runs_code(v) for v in value)
+    if isinstance(value, dict):
+        return any(runs_code(v) for v in value.values())
+    return False
+
+
 def render(fmt, fields):
     """[fmt] filled in from [fields], without its ".{extension}" ending; None if it can't be (the
     engine then names the file its usual way). A missing field reads "None", as in gallery-dl. An
     empty value must be "" rather than None: gallery-dl's conversions (!W...) fail on None."""
+    if runs_code(fmt):
+        return None
     try:
         from gallery_dl import formatter
         body = _EXTENSION_SUFFIX.sub("", fmt or "")
