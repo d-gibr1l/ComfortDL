@@ -371,6 +371,8 @@ class MusicService : MediaSessionService() {
     // end of the song handed to a second player at the crossfade point), and the two, each a
     // separate audio track, never lined up to the sample, so the hand-over clicked on a held note.
     private var nextFor: String? = null
+    // The song whose next one wasn't ready in time: no crossfade for it this time through.
+    private var crossSkippedFor: String? = null
     private var fadingOut: ExoPlayer? = null
     private var crossfade: kotlinx.coroutines.Job? = null
 
@@ -404,6 +406,7 @@ class MusicService : MediaSessionService() {
         }
         fadingOut?.let { old -> runCatching { old.pause(); old.stop(); old.clearMediaItems(); old.volume = 1f } }
         fadingOut = null
+        closeFadingEffectSession()
         dropNext()
     }
 
@@ -468,7 +471,10 @@ class MusicService : MediaSessionService() {
         nextFor = null
         fadingIn = false
         session?.player = PreviousSetting(next)
-        openAudioEffectSession(next.audioSessionId)
+        // The song fading out keeps its equalizer until it stops (closeFadingEffectSession): the
+        // two players have their own sessions (levelling needs that), and closing its session at
+        // the crossfade point dropped the EQ from it for the whole fade, a jump in tone.
+        openAudioEffectSession(next.audioSessionId, keepPrevious = true)
         MusicSettings.setAudioSessionId(next.audioSessionId)
         save()
         updateWidget()
@@ -488,6 +494,7 @@ class MusicService : MediaSessionService() {
                 xlog("crossfade done")
                 fadingOut?.let { o -> runCatching { o.pause(); o.stop(); o.clearMediaItems(); o.volume = 1f } }
                 fadingOut = null
+                closeFadingEffectSession()
             }
         }
     }
@@ -540,7 +547,9 @@ class MusicService : MediaSessionService() {
                         player.repeatMode != Player.REPEAT_MODE_ONE && !MusicSettings.sleepAtEndOfSong.value
                     val crossAt = dur - fadeSong
                     val id = player.currentMediaItem?.mediaId
-                    if (canCross && fadingOut == null) {
+                    // Played again from before the readying point (a seek back, repeat): tried anew.
+                    if (crossSkippedFor == id && pos < crossAt - 4000) crossSkippedFor = null
+                    if (canCross && fadingOut == null && crossSkippedFor != id) {
                         // Readied a few seconds ahead, so it's loaded by the crossfade point.
                         if (pos >= crossAt - 4000 && pos < crossAt && nextFor != id) {
                             readyNext(player)
@@ -554,8 +563,10 @@ class MusicService : MediaSessionService() {
                             } else if (pos >= crossAt + 300) {
                                 // Not loaded in time: no crossfade this once (it fades out below).
                                 xlog("FALLBACK: next not ready (state ${s.playbackState}) at pos=$pos")
+                                // Once: left with nextFor set and the spare idle, this ran again
+                                // every 15 ms (stop() and clearMediaItems() each time) to the end.
                                 dropNext()
-                                nextFor = id
+                                crossSkippedFor = id
                             }
                         }
                     }
@@ -588,11 +599,19 @@ class MusicService : MediaSessionService() {
     // --- Equalizers ------------------------------------------------------------------------------
 
     private var openSessionId = C.AUDIO_SESSION_ID_UNSET
+    // The song fading out's session, still open to the equalizers until it stops.
+    private var fadingSessionId = C.AUDIO_SESSION_ID_UNSET
 
     /** Tells the system's equalizer apps (Samsung's Sound quality and effects, and others) which
-     * audio session to work on, as music players do (Auxio does the same). */
-    private fun openAudioEffectSession(sessionId: Int) {
+     * audio session to work on, as music players do (Auxio does the same). [keepPrevious]: the
+     * crossfade's, the one before stays open until [closeFadingEffectSession]. */
+    private fun openAudioEffectSession(sessionId: Int, keepPrevious: Boolean = false) {
         if (sessionId == C.AUDIO_SESSION_ID_UNSET || sessionId == openSessionId) return
+        if (keepPrevious && openSessionId != C.AUDIO_SESSION_ID_UNSET) {
+            closeFadingEffectSession()
+            fadingSessionId = openSessionId
+            openSessionId = C.AUDIO_SESSION_ID_UNSET
+        }
         closeAudioEffectSession()
         sendBroadcast(
             Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
@@ -604,14 +623,24 @@ class MusicService : MediaSessionService() {
     }
 
     private fun closeAudioEffectSession() {
+        closeFadingEffectSession()
         if (openSessionId == C.AUDIO_SESSION_ID_UNSET) return
-        sendBroadcast(
-            Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
-                .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
-                .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, openSessionId)
-        )
+        sendCloseEffectSession(openSessionId)
         openSessionId = C.AUDIO_SESSION_ID_UNSET
     }
+
+    /** The song that faded out has stopped: its session closed to the equalizers. */
+    private fun closeFadingEffectSession() {
+        if (fadingSessionId == C.AUDIO_SESSION_ID_UNSET) return
+        if (fadingSessionId != openSessionId) sendCloseEffectSession(fadingSessionId)
+        fadingSessionId = C.AUDIO_SESSION_ID_UNSET
+    }
+
+    private fun sendCloseEffectSession(sessionId: Int) = sendBroadcast(
+        Intent(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+            .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+            .putExtra(AudioEffect.EXTRA_AUDIO_SESSION, sessionId)
+    )
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
 
