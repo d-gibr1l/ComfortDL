@@ -171,14 +171,17 @@ internal fun LibraryHeader(
             // Landscape: the title up beside the buttons, not under them (76dp down left a phone on
             // its side with one card under the header); the row stops short of the buttons.
             val landscape = androidx.compose.ui.platform.LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
-            Row(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { alpha = if (hideTitleRow() && !expanded) 0f else 1f }
                     .padding(start = 20.dp, end = if (landscape) 176.dp else 12.dp, top = if (landscape) 8.dp else 76.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (expanded) {
+            // The title row and the search field cross-fade in the same place, as on Settings'
+            // root page (they swapped in a single frame).
+            AnimatedContent(targetState = expanded, label = "library-top-bar") { showSearch ->
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (showSearch) {
                     PillSearchBar(
                         query = searchQuery,
                         onQueryChange = onSearchQueryChange,
@@ -240,6 +243,8 @@ internal fun LibraryHeader(
                         )
                     }
                 }
+            }
+            }
             }
         }
         Box(
