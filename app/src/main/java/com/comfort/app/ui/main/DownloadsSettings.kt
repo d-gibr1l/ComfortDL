@@ -472,6 +472,10 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
 
+                // Impersonation that really runs (curl_cffi is in the arm64 runtime only; elsewhere aria2c stays on).
+                val impersonationOn = remember {
+                    GalleryDlPreferences.isImpersonateEnabled(context) && android.os.Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a"
+                }
                 IconToggleRow(
                     icon = if (aria2Enabled) {
                         ImageVector.vectorResource(id = com.comfort.app.R.drawable.ic_bolt_boost)
@@ -483,7 +487,11 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                         state.error?.let { stringResource(R.string.aria2_download_failed, it) }
                             ?: state.progress?.let { stringResource(R.string.aria2_downloading_x, (it * 100).toInt()) }
                             ?: stringResource(R.string.aria2_downloading)
-                    } ?: stringResource(R.string.downloads_files_faster_by_splitting_them),
+                    } ?: if (aria2Enabled && impersonationOn) {
+                        // On, but Impersonate a browser wins (yt-dlp's wrapper turns aria2c off
+                        // for it): said here, not only in a download's command preview.
+                        stringResource(R.string.command_note_aria2_off)
+                    } else stringResource(R.string.downloads_files_faster_by_splitting_them),
                     // On while its libraries download; back off if that fails.
                     checked = aria2Enabled || (aria2Install != null && aria2Install?.error == null),
                     onCheckedChange = { on ->
