@@ -704,7 +704,7 @@ private fun LibrarySortCard(
                     bottomStart = if (i == keys.lastIndex) 20.dp else 6.dp, bottomEnd = if (i == keys.lastIndex) 20.dp else 6.dp,
                 )
                 val container by animateColorAsState(
-                    if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
                     label = "sortRow",
                 )
                 val content = if (picked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
@@ -723,7 +723,7 @@ private fun LibrarySortCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+                            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh),
                     ) {
                         Icon(
                             key.icon,
@@ -770,6 +770,6 @@ private fun LibrarySortCard(
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(4.dp))
     }
 }
