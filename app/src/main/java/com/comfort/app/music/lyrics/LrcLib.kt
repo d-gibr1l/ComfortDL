@@ -1,7 +1,6 @@
 // Adapted from Mixify (https://github.com/MixifyTeam/Mixify, GPL-3.0), as Comfort is.
 package com.comfort.app.music.lyrics
 
-import com.comfort.app.music.lyrics.LyricsHttpClient as Http
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -11,7 +10,6 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.HttpUrl.Companion.toHttpUrl
-import okhttp3.Request
 import kotlin.math.abs
 
 /**
@@ -26,7 +24,6 @@ import kotlin.math.abs
 object LrcLib {
 
     private const val BASE = "https://lrclib.net/api"
-    private const val AGENT = "Mixify (https://github.com/bitchord)"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -42,7 +39,7 @@ object LrcLib {
             synced?.let(::parseLrc)?.takeIf { it.isNotEmpty() }
         }
 
-    private fun exactMatch(title: String, artist: String, seconds: Int): String? {
+    private suspend fun exactMatch(title: String, artist: String, seconds: Int): String? {
         val url = "$BASE/get".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)
@@ -57,7 +54,7 @@ object LrcLib {
      * Fuzzy fallback. Prefers whichever hit is closest in length to what we're
      * actually playing — same song, different edit, would drift otherwise.
      */
-    private fun bestSearchHit(title: String, artist: String, seconds: Int): String? {
+    private suspend fun bestSearchHit(title: String, artist: String, seconds: Int): String? {
         val url = "$BASE/search".toHttpUrl().newBuilder()
             .addQueryParameter("track_name", title)
             .addQueryParameter("artist_name", artist)
@@ -73,13 +70,9 @@ object LrcLib {
             ?.get("syncedLyrics")?.jsonPrimitive?.contentOrNull
     }
 
-    private fun get(url: String): String? {
-        val request = Request.Builder().url(url).header("User-Agent", AGENT).build()
-        Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return response.body?.string()
-        }
-    }
+    // Through the lookups' own client (lyricsGet): its short deadline, Comfort's user agent, and a
+    // request a lost race or a timeout cancels. This one blocked for up to 25 s per call.
+    private suspend fun get(url: String): String? = lyricsGet(url)
 
     /**
      * `[mm:ss.xx] words`. Metadata tags carry no timestamp and fall out on
@@ -89,28 +82,30 @@ object LrcLib {
      * with nothing after it closes the final line, so it always survives.
      */
     fun parseLrc(lrc: String): List<LyricLine> {
-        val all = lrc.lineSequence().mapNotNull { line ->
-            val match = STAMP.find(line) ?: return@mapNotNull null
-            val (minutes, seconds, fraction) = match.destructured
-            // Two digits mean centiseconds, three mean milliseconds.
-            val fractionMs = when (fraction.length) {
-                2 -> fraction.toLong() * 10
-                3 -> fraction.toLong()
-                else -> 0L
-            }
-            val body = line.substring(match.range.last + 1)
+        // Every line stamp at a line's start: a repeated line is often written once with all its
+        // times ("[00:45.00][01:50.00]chorus"). Only the first was read, so the repeats vanished.
+        val all = lrc.lineSequence().map { it.trimStart() }.flatMap { line ->
+            val stamps = generateSequence(STAMP.matchAt(line, 0)) { STAMP.matchAt(line, it.range.last + 1) }.toList()
+            if (stamps.isEmpty()) return@flatMap emptySequence()
+            val body = line.substring(stamps.last().range.last + 1)
             // Detect the RTL marker that was written by [toEnhancedLrc].
             val (text, alignment) = stripAlignmentMarker(body)
-            LyricLine(
-                timeMs = minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs,
-                // Stripped rather than rebuilt from the runs below: the spacing
-                // and punctuation between two words belong to the line, and
-                // re-joining the words with single spaces would quietly rewrite
-                // a line that never had them.
-                text = text.replace(WORD_STAMP, "").trim(),
-                words = parseWordRuns(text),
-                alignment = alignment,
-            )
+            val words = parseWordRuns(text)
+            val firstMs = msOf(stamps.first())
+            stamps.asSequence().map { stamp ->
+                val timeMs = msOf(stamp)
+                LyricLine(
+                    timeMs = timeMs,
+                    // Stripped rather than rebuilt from the runs below: the spacing
+                    // and punctuation between two words belong to the line, and
+                    // re-joining the words with single spaces would quietly rewrite
+                    // a line that never had them.
+                    text = text.replace(WORD_STAMP, "").trim(),
+                    // Word times are the first time's: moved along to each repeat.
+                    words = words.shiftedBy(timeMs - firstMs),
+                    alignment = alignment,
+                )
+            }
         }.sortedBy { it.timeMs }.toList()
 
         val kept = all.filterIndexed { index, line ->
@@ -181,6 +176,7 @@ object LrcLib {
     private fun msOf(mark: MatchResult): Long {
         val (minutes, seconds, fraction) = mark.destructured
         val fractionMs = when (fraction.length) {
+            1 -> fraction.toLong() * 100
             2 -> fraction.toLong() * 10
             3 -> fraction.toLong()
             else -> 0L
@@ -188,6 +184,15 @@ object LrcLib {
         return minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs
     }
 
-    private val STAMP = Regex("""\[(\d{1,2}):(\d{2})[.:](\d{2,3})]""")
+    private fun List<LyricWord>.shiftedBy(ms: Long): List<LyricWord> = if (ms == 0L) this else map { w ->
+        w.copy(
+            startMs = w.startMs + ms,
+            endMs = w.endMs + ms,
+            syllables = w.syllables.map { it.copy(startMs = it.startMs + ms, endMs = it.endMs + ms) },
+        )
+    }
+
+    // [mm:ss], [mm:ss.x], [mm:ss.xx] or [mm:ss.xxx], as the song's own lyrics may have them.
+    private val STAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
     private val WORD_STAMP = Regex("""<(\d{1,3}):(\d{2})[.:](\d{2,3})>""")
 }

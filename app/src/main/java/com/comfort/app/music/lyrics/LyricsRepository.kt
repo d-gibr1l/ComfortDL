@@ -104,6 +104,11 @@ object LyricsRepository {
         onSourceResult: ((LyricsSource, Result?) -> Unit)? = null,
         /** Lets callers turn a cancelled race loser back into "not fetched". */
         onSourceCancelled: ((LyricsSource) -> Unit)? = null,
+        /**
+         * A provider that found nothing because a request got no answer (offline, a
+         * timeout, a server error): not a miss. Without it, reported as a miss.
+         */
+        onSourceFailed: ((LyricsSource) -> Unit)? = null,
     ): Result? = coroutineScope {
         val sequence = (order + LyricsSource.offered)
             .distinct()
@@ -131,7 +136,8 @@ object LyricsRepository {
         // it starts lazily and is only contacted if all higher-priority synced sources miss.
         val racing: List<Pair<LyricsSource, Deferred<Result?>>> = sequence.map { source ->
             val startMode = kotlinx.coroutines.CoroutineStart.DEFAULT
-            source to async(Dispatchers.IO, start = startMode) {
+            val attempt = LyricsAttempt()
+            source to async(Dispatchers.IO + attempt, start = startMode) {
                 onSourceStarted?.invoke(source)
                 try {
                     val found = fetch(
@@ -145,7 +151,8 @@ object LyricsRepository {
                         hit,
                         documents::get,
                     )?.let { result(source, it) }
-                    onSourceResult?.invoke(source, found)
+                    if (found == null && attempt.failed && onSourceFailed != null) onSourceFailed(source)
+                    else onSourceResult?.invoke(source, found)
                     found
                 } catch (cancelled: CancellationException) {
                     onSourceCancelled?.invoke(source)
@@ -285,10 +292,17 @@ object LyricsRepository {
      * the other one's copy down with it; [cancel] ends whatever is left.
      */
     private class SharedDocuments(private val scope: CoroutineScope) {
-        private val inFlight = ConcurrentHashMap<String, Deferred<String?>>()
+        private val inFlight = ConcurrentHashMap<String, Deferred<Pair<String?, LyricsAttempt>>>()
 
-        suspend fun get(url: String): String? =
-            inFlight.computeIfAbsent(url) { scope.async(Dispatchers.IO) { lyricsGet(url) } }.await()
+        suspend fun get(url: String): String? {
+            val (body, attempt) = inFlight.computeIfAbsent(url) {
+                val attempt = LyricsAttempt()
+                scope.async(Dispatchers.IO + attempt) { lyricsGet(url) to attempt }
+            }.await()
+            // A failed shared download fails each source that asked for it, not only the first.
+            if (attempt.failed) kotlinx.coroutines.currentCoroutineContext()[LyricsAttempt]?.failed = true
+            return body
+        }
 
         fun cancel() = inFlight.values.forEach { it.cancel() }
     }

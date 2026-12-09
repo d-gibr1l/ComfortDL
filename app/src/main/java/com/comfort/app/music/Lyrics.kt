@@ -72,7 +72,8 @@ data class Lyrics(
             return if (plain.isEmpty()) null else Lyrics(null, plain)
         }
 
-        private val WORD_STAMP = Regex("""<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>""")
+        // As LrcLib.parseLrc reads word stamps: text it can't time word by word keeps this parser.
+        private val WORD_STAMP = Regex("""<\d{1,3}:\d{2}[.:]\d{2,3}>""")
 
         /** Lyrics from Mixify's lines (an online source's, or word-timed LRC); [lines] from them. */
         fun fromRich(rich: List<com.comfort.app.music.lyrics.LyricLine>, source: com.comfort.app.music.lyrics.LyricsSource?): Lyrics? {
