@@ -385,6 +385,10 @@ fun MediaViewerScreen(
     // away with it when the controls hid by themselves.
     val sheetOpen = showMoreMenu || videoSettingsOpen || videoDetailsOpen || showInfoCard
     // Pulled down (or going back into its card): the picture alone, the controls hidden for it.
+    // Pulled down or going back into its card by a drag: the video's controls go (not as it
+    // grows or shrinks from Back: they fade with it there, composed already).
+    val screenDensity = androidx.compose.ui.platform.LocalDensity.current.density
+    val draggedDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing } }
     val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.hostFade > 0.5f } }
     // Each page's picture's shape (width / height), once loaded: the current one's is what's
     // rounded as it's pulled down.
@@ -640,7 +644,10 @@ fun MediaViewerScreen(
                             uri = resolvedUri,
                             sideControls = sideControls,
                             isCurrentPage = page == pagerState.currentPage,
-                            showControls = showUi && !pulledDown,
+                            // Composed with the viewer, before it grows (built as the growth's fade-in
+                            // passed half way, they held it up ~25 ms there), faded in with it.
+                            showControls = showUi && !draggedDown,
+                            controlsAlpha = { 1f - dismissPose.fade(screenDensity) },
                             muted = videosMuted,
                             onMutedChange = { videosMuted = it },
                             onPlayingChange = { playing -> if (page == pagerState.currentPage) currentVideoPlaying = playing },

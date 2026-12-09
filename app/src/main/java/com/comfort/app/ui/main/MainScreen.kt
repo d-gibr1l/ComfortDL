@@ -1415,7 +1415,7 @@ private const val VIEWER_COPY_FADE = 0.6f
 /**
  * The growing outline's top and bottom corner radii, on the screen, for a box [boxWidth] wide at
  * [p] (0 the thumbnail, 1 the whole screen): the thumbnail's own, in proportion to the box, so
- * the arch keeps its shape as it grows; flattened over the last part only.
+ * the arch keeps its shape as it starts to grow, flattening out evenly as it grows.
  */
 private fun viewerArchRadii(
     look: com.comfort.app.ui.viewer.ViewerOrigin.Look,
@@ -1423,7 +1423,9 @@ private fun viewerArchRadii(
     boxWidth: Float,
     p: Float,
 ): Pair<Float, Float> {
-    val k = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
+    // Flattened all along the growth, gently at both ends: kept whole to ~2/3 and squared off
+    // after, the half-round top went square in the last few frames.
+    val k = p.coerceIn(0f, 1f)
     val keep = 1f - k * k * (3f - 2f * k)
     val perPx = boxWidth / origin.width * keep
     return look.topRadius * perPx to look.bottomRadius * perPx

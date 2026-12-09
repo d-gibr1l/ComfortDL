@@ -58,6 +58,7 @@ import java.io.File
 import androidx.media3.common.MediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.vectorResource
 import com.comfort.app.R
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -81,6 +82,8 @@ fun VideoPlayerItem(
     onTracksChange: (VideoTracks?) -> Unit = {},
     /** The video's width / height, once known. */
     onAspectRatio: (Float) -> Unit = {},
+    /** The controls' fade with the viewer's growth (and pull), read as they're drawn. */
+    controlsAlpha: () -> Float = { 1f },
     /** Comfort: on the video itself, not its controls (the viewer's zoom). */
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
@@ -102,6 +105,7 @@ fun VideoPlayerItem(
         onPlayPausePressed = onPlayPausePressed,
         onTracksChange = onTracksChange,
         onAspectRatio = onAspectRatio,
+        controlsAlpha = controlsAlpha,
         controlsBottomPadding = controlsBottomPadding,
         modifier = modifier,
         videoModifier = videoModifier,
@@ -127,6 +131,8 @@ fun VideoPlayerItemWithResolvedUri(
     onTracksChange: (VideoTracks?) -> Unit = {},
     /** The video's width / height, once known. */
     onAspectRatio: (Float) -> Unit = {},
+    /** The controls' fade with the viewer's growth (and pull), read as they're drawn. */
+    controlsAlpha: () -> Float = { 1f },
     videoModifier: Modifier = Modifier,
     onTap: (() -> Unit)? = null,
     subtitleOffsetMs: Long = 0L,
@@ -468,7 +474,7 @@ fun VideoPlayerItemWithResolvedUri(
             visible = showControls && isCurrentPage,
             enter = fadeIn(MotionTokens.snappySpring()) + scaleIn(MotionTokens.snappySpring()),
             exit = fadeOut(MotionTokens.gentleSpring()) + scaleOut(MotionTokens.gentleSpring()),
-            modifier = Modifier.align(Alignment.Center)
+            modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = controlsAlpha() }
         ) {
             FilledTonalIconButton(
                 onClick = {
@@ -514,6 +520,7 @@ fun VideoPlayerItemWithResolvedUri(
                 // only cleared a gesture bar: over a taller 3-button bar the card sat on the toolbar.
                 .navigationBarsPadding()
                 .padding(bottom = controlsBottomPadding, start = 16.dp, end = 16.dp)
+                .graphicsLayer { alpha = controlsAlpha() }
         ) {
             Surface(
                 shape = ShapeLarge,
