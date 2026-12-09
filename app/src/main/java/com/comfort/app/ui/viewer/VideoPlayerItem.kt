@@ -30,6 +30,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -620,7 +623,13 @@ private fun PositionText(position: () -> Long) {
     )
 }
 
-/** The seek bar: the only part of the controls rebuilt as the video plays. */
+/** The seek bar. As the video plays nothing here is rebuilt: the position goes into the slider's
+ * own state, which places the thumb and draws the track from it, and only when the thumb would
+ * move a whole pixel (once per frame on a short video, far less often on a long one). On its own
+ * drawing layer, so a moving thumb redraws the bar, not the controls card around it. Fed a new
+ * value every frame, the slider was rebuilt, laid out and the whole card redrawn 60 times a
+ * second, most of a slow phone's frame (traced on an A03 Core, 2026-12-09). */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PositionSlider(
     position: () -> Long,
@@ -629,11 +638,25 @@ private fun PositionSlider(
     valueRange: ClosedFloatingPointRange<Float>,
     modifier: Modifier = Modifier,
 ) {
+    // Read untracked: read here as the slider is built, every position change would rebuild it.
+    val state = remember(valueRange) {
+        val start = androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { position().toFloat() }
+        SliderState(value = start, valueRange = valueRange)
+    }
+    state.onValueChange = onValueChange
+    state.onValueChangeFinished = onValueChangeFinished
+    var widthPx by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    LaunchedEffect(state) {
+        val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(1f)
+        // The thumb's pixel (the position itself until the bar's width is known); a scrub's value
+        // comes through here too, as position() is then where the finger is.
+        androidx.compose.runtime.snapshotFlow {
+            val p = position().toFloat()
+            if (widthPx > 0) ((p - valueRange.start) / span * widthPx).toInt() else p.toInt()
+        }.collect { state.value = position().toFloat() }
+    }
     Slider(
-        value = position().toFloat(),
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        valueRange = valueRange,
+        state = state,
         colors = SliderDefaults.colors(
             thumbColor = MaterialTheme.colorScheme.primary,
             activeTrackColor = MaterialTheme.colorScheme.primary,
@@ -641,7 +664,9 @@ private fun PositionSlider(
             activeTickColor = Color.Transparent,
             inactiveTickColor = Color.Transparent
         ),
-        modifier = modifier,
+        modifier = modifier
+            .onSizeChanged { widthPx = it.width }
+            .graphicsLayer { },
     )
 }
 
