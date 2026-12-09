@@ -1525,6 +1525,18 @@ class DownloadWorker(
                 // done — it sat in staging unseen and went with the folder below (seen: image 3 of
                 // 9 lost after a pause). Saved here like any other, unless already recorded.
                 if (!isStopped) {
+                    // yt-dlp's (and Spotify's) pictures are its thumbnails: by the engines that
+                    // actually ran, not the link's first engine. An x.com video is routed to
+                    // gallery-dl and downloaded by yt-dlp: its "Save thumbnail" picture was swept
+                    // up here as a second item of a one-video download.
+                    val ytDlpRan = "yt-dlp" in attemptedEngines || "Spotify" in attemptedEngines
+                    val galleryDlRan = "gallery-dl" in attemptedEngines
+                    // With gallery-dl's pictures beside them (a mixed post), only the ones named
+                    // after one of the download's videos or songs.
+                    val mediaStems = dao.downloadedFileNames(downloadId)
+                        .filter { it.substringAfterLast('.', "").lowercase() !in SWEEP_IMAGE_EXTENSIONS }
+                        .map { it.substringBeforeLast('.') }
+                        .toSet()
                     val leftovers = stagingDir.walkTopDown().filter { f ->
                         val ext = f.extension.lowercase()
                         f.isFile && ext in SWEEP_MEDIA_EXTENSIONS &&
@@ -1534,6 +1546,7 @@ class DownloadWorker(
                             // second file, another release's cover the Library then showed for
                             // the song in place of Spotify's.
                             !((engine == DownloadEngine.YT_DLP || engine == DownloadEngine.SPOTIFY) && ext in SWEEP_IMAGE_EXTENSIONS) &&
+                            !(ytDlpRan && ext in SWEEP_IMAGE_EXTENSIONS && (!galleryDlRan || f.nameWithoutExtension in mediaStems)) &&
                             // A stream still to be merged, or a file being written.
                             !YTDLP_PART_STREAM.containsMatchIn(f.name) && ".temp." !in f.name && ".part" !in f.name
                     }.toList()
