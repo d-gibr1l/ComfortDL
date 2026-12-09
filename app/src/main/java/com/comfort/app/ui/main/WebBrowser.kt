@@ -872,8 +872,8 @@ private fun MediaThumb(
  * Queues a caught file as an ordinary download, for yt-dlp alone: it takes a plain file, an HLS
  * playlist or a DASH manifest alike and merges streams with ffmpeg. It gets what the browser had:
  * the page as Referer (or the Referer the page itself sent), the browser's User-Agent, and — when
- * the browser holds cookies for the file's site — those cookies, saved to cookies.txt the same way
- * "Extract cookies" does, since that's where every download reads them from.
+ * the browser holds cookies for the page's or the file's site — those cookies, for this download
+ * alone (BrowserCookies; not added to the cookie list in Settings).
  */
 private suspend fun queueCaught(
     context: Context,
@@ -882,19 +882,18 @@ private suspend fun queueCaught(
     pageTitle: String,
     userAgent: String,
 ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    // The browser's cookies for the page's site and the file's, for this download alone
+    // (BrowserCookies): merged into the cookie list in Settings before, they showed up there
+    // without being added and went with every later download from those sites.
     runCatching {
         val cookieManager = CookieManager.getInstance()
-        cookieManager.flush()
-        if (pageUrl.isNotBlank()) {
-            cookieManager.getCookie(pageUrl)?.takeIf { it.isNotBlank() }?.let { pageCookies ->
-                com.comfort.app.data.CookieStore.saveFromBrowser(context, pageUrl, pageCookies, userAgent)
-            }
+        val cookies = linkedMapOf<String, String>()
+        for (link in listOf(pageUrl, item.url)) {
+            if (link.isBlank()) continue
+            val host = Uri.parse(link).host ?: continue
+            cookieManager.getCookie(link)?.takeIf { it.isNotBlank() }?.let { cookies[host] = it }
         }
-        if (item.url.isNotBlank() && item.url != pageUrl) {
-            cookieManager.getCookie(item.url)?.takeIf { it.isNotBlank() }?.let { itemCookies ->
-                com.comfort.app.data.CookieStore.saveFromBrowser(context, item.url, itemCookies, userAgent)
-            }
-        }
+        com.comfort.app.data.BrowserCookies.save(context, item.url, cookies)
     }
     val referer = item.headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value ?: pageUrl
     // A bare file has no poster or title of its own ("Unknown - 14498465_1440_2560_30fps"): the

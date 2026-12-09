@@ -702,18 +702,23 @@ class DownloadWorker(
                 // the same as "absent" means a bad cookies file degrades to normal anonymous
                 // behavior instead of breaking every download regardless of whether that particular
                 // site even needs cookies.
-                val normalizedCookiesPath = if (cookiesPath.exists() && cookiesPath.length() > 0) {
+                val savedCookies = if (cookiesPath.exists() && cookiesPath.length() > 0) {
+                    GalleryDlPreferences.filterCookiesByDisabledDomains(
+                        cookiesPath.readText().replace("\r\n", "\n"),
+                        GalleryDlPreferences.getDisabledCookieDomains(applicationContext),
+                    )
+                } else null
+                // A file caught in the in-app browser: the browser's cookies for it, for this
+                // download alone (BrowserCookies), never the cookie list's.
+                val withBrowserCookies = com.comfort.app.data.BrowserCookies.mergeInto(applicationContext, url, savedCookies.orEmpty())
+                val normalizedCookiesPath = (withBrowserCookies ?: savedCookies)?.let { text ->
                     // Always this download's own copy, filtered or not: the engines write their
                     // cookie jar back to the file they were given when they finish (yt-dlp with a
                     // plain truncating open), so handing every run the shared cookies.txt let one
                     // run empty it while another was reading it — the same 0-byte loss as above,
                     // only when no site was switched off (the default).
-                    val disabledDomains = GalleryDlPreferences.getDisabledCookieDomains(applicationContext)
-                    File(applicationContext.cacheDir, "cookies-normalized-$downloadId.txt").apply {
-                        val normalized = cookiesPath.readText().replace("\r\n", "\n")
-                        writeText(GalleryDlPreferences.filterCookiesByDisabledDomains(normalized, disabledDomains))
-                    }
-                } else null
+                    File(applicationContext.cacheDir, "cookies-normalized-$downloadId.txt").apply { writeText(text) }
+                }
 
                 // gallery-dl needs a real filesystem path to write to; stage downloads here,
                 // then move each finished file into the public gallery via MediaStore so it's
@@ -1808,6 +1813,9 @@ class DownloadWorker(
             // unconditionally here (success, failure, or cancellation) rather than only on the
             // success path, same reasoning as markForegroundStopped needing its own finally.
             File(applicationContext.cacheDir, "cookies-normalized-$downloadId.txt").delete()
+            // A caught file's browser cookies: kept while it may run again, gone once it's done.
+            val done = runCatching { dao.getById(downloadId)?.status == com.comfort.app.data.DownloadStatus.FINISHED }.getOrDefault(false)
+            if (done) com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
         }
     }
 }
