@@ -449,14 +449,9 @@ private class NavTabArrangement(private val appear: Float, private val queueAt: 
         val n = sizes.size
         val sum = sizes.sum()
         val slack = (totalSize - sum).toFloat().coerceAtLeast(0f)
-        // At most NAV_TAB_GAP between tabs (spread over the whole bar they sat far apart, reported):
-        // the room left over goes to the bar's two ends, so the tabs keep together in its middle.
-        val besideQueue = 0.5f + 0.5f * appear
-        val gapWeights = (0 until n - 1).sumOf { i ->
-            (if (queueAt >= 0 && (i == queueAt - 1 || i == queueAt)) besideQueue else 1f).toDouble()
-        }.toFloat()
-        val endGap = maxOf(minOf(11.dp.toPx(), slack / n), (slack - gapWeights * NAV_TAB_GAP.toPx()) / 2f)
+        val endGap = minOf(11.dp.toPx(), slack / n)
         val innerSlack = (slack - 2f * endGap).coerceAtLeast(0f)
+        val besideQueue = 0.5f + 0.5f * appear
         val weights = FloatArray(n - 1) { i ->
             if (queueAt >= 0 && (i == queueAt - 1 || i == queueAt)) besideQueue else 1f
         }
@@ -476,9 +471,6 @@ private class NavTabArrangement(private val appear: Float, private val queueAt: 
 
 /** The tabs' icons (22 dp before; a little bigger, reported). */
 private val NAV_ICON_SIZE = 25.dp
-
-/** The most room between two tabs. */
-private val NAV_TAB_GAP = 22.dp
 
 /** What the navigation bar last showed of the Queue's tab, for a bar drawn afresh to animate from. */
 private object QueueTabMemory {
