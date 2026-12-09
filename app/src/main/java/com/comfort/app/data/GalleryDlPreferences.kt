@@ -300,7 +300,9 @@ object GalleryDlPreferences {
     private fun extraArgsEngine(engine: DownloadEngine) = if (engine == DownloadEngine.SPOTIFY) DownloadEngine.YT_DLP.name else engine.name
 
     /** The set both engines shared ([getExtraArgs], "Both") is gone: each engine's are its own. A
-     * saved one is copied in front of each engine's own set once, so downloads go on as before.
+     * saved one is copied in front of yt-dlp's own set once. Not gallery-dl's: the wrappers used to
+     * leave out of the shared set what an engine reads another way, and gallery-dl reads yt-dlp's
+     * -f as its filename format (every file of a gallery saved over the last), -o as an option.
      * One call at a time: downloads starting together all read the sets, and two at once each
      * copied it in, leaving it twice in front. */
     @Synchronized
@@ -309,7 +311,6 @@ object GalleryDlPreferences {
         if (both.isEmpty()) return
         val join = { own: String -> listOf(both, own.trim()).filter { it.isNotEmpty() }.joinToString(" ") }
         setYtDlpExtraArgs(context, join(getYtDlpExtraArgs(context)))
-        setGalleryDlExtraArgs(context, join(getGalleryDlExtraArgs(context)))
         setExtraArgs(context, "")
     }
 
