@@ -1405,6 +1405,13 @@
     <string name="when_you_delete_subtitle">Ce que fait Supprimer dans la Bibliothèque et la visionneuse</string>
     <string name="delete_option_phone">Du téléphone</string>
     <string name="delete_option_library">Bibliothèque seule</string>
+    <string name="delete_from_phone_q">Supprimer du téléphone ?</string>
+    <string name="delete_from_phone_body">Les fichiers seront supprimés du stockage du téléphone, pas seulement retirés de la Bibliothèque.</string>
+    <string name="dont_delete_from_phone">Ne pas supprimer du téléphone</string>
+    <string name="dont_delete_from_phone_subtitle">Le retirer de la Bibliothèque et laisser les fichiers en place</string>
+    <string name="dont_ask_again">Ne plus demander</string>
+    <string name="ask_before_deleting_from_phone">Demander avant de supprimer du téléphone</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Vérifier avec vous avant que des fichiers soient supprimés du stockage du téléphone</string>
     <string name="deleted_and_duplicates">Supprimés et doublons</string>
     <string name="show_deleted_section">Afficher Supprimés</string>
     <string name="show_deleted_section_subtitle">La section de la Bibliothèque pour les téléchargements dont les fichiers ont disparu</string>

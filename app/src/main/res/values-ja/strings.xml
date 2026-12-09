@@ -1337,6 +1337,13 @@
     <string name="when_you_delete_subtitle">ライブラリとビューアでの削除の動作</string>
     <string name="delete_option_phone">スマホから</string>
     <string name="delete_option_library">ライブラリのみ</string>
+    <string name="delete_from_phone_q">スマホから削除しますか？</string>
+    <string name="delete_from_phone_body">ファイルはライブラリから外れるだけでなく、スマホのストレージから削除されます。</string>
+    <string name="dont_delete_from_phone">スマホからは削除しない</string>
+    <string name="dont_delete_from_phone_subtitle">ライブラリから外し、ファイルはそのまま残します</string>
+    <string name="dont_ask_again">今後は確認しない</string>
+    <string name="ask_before_deleting_from_phone">スマホから削除する前に確認</string>
+    <string name="ask_before_deleting_from_phone_subtitle">スマホのストレージからファイルを削除する前に確認します</string>
     <string name="deleted_and_duplicates">削除済みと重複</string>
     <string name="show_deleted_section">削除済みを表示</string>
     <string name="show_deleted_section_subtitle">ファイルがなくなったダウンロードのライブラリのセクション</string>

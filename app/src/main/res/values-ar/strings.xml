@@ -1507,6 +1507,13 @@
     <string name="when_you_delete_subtitle">ما يفعله الحذف في المكتبة والعارض</string>
     <string name="delete_option_phone">من الهاتف</string>
     <string name="delete_option_library">من المكتبة فقط</string>
+    <string name="delete_from_phone_q">حذف من هاتفك؟</string>
+    <string name="delete_from_phone_body">سيتم حذف الملفات من مساحة تخزين هاتفك، وليس إزالتها من المكتبة فقط.</string>
+    <string name="dont_delete_from_phone">عدم الحذف من الهاتف</string>
+    <string name="dont_delete_from_phone_subtitle">إزالتها من المكتبة وترك الملفات في مكانها</string>
+    <string name="dont_ask_again">عدم السؤال مرة أخرى</string>
+    <string name="ask_before_deleting_from_phone">السؤال قبل الحذف من الهاتف</string>
+    <string name="ask_before_deleting_from_phone_subtitle">التأكيد معك قبل حذف الملفات من مساحة تخزين هاتفك</string>
     <string name="deleted_and_duplicates">المحذوفات والمكررات</string>
     <string name="show_deleted_section">إظهار المحذوفات</string>
     <string name="show_deleted_section_subtitle">قسم المكتبة للتنزيلات التي اختفت ملفاتها</string>

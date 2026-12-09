@@ -1405,6 +1405,13 @@
     <string name="when_you_delete_subtitle">Lo que hace Eliminar en la Biblioteca y el visor</string>
     <string name="delete_option_phone">Del teléfono</string>
     <string name="delete_option_library">Solo Biblioteca</string>
+    <string name="delete_from_phone_q">¿Eliminar del teléfono?</string>
+    <string name="delete_from_phone_body">Los archivos se eliminarán del almacenamiento del teléfono, no solo de la Biblioteca.</string>
+    <string name="dont_delete_from_phone">No eliminar del teléfono</string>
+    <string name="dont_delete_from_phone_subtitle">Quitarlo de la Biblioteca y dejar los archivos donde están</string>
+    <string name="dont_ask_again">No volver a preguntar</string>
+    <string name="ask_before_deleting_from_phone">Preguntar antes de eliminar del teléfono</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Confirmar antes de eliminar archivos del almacenamiento del teléfono</string>
     <string name="deleted_and_duplicates">Eliminados y duplicados</string>
     <string name="show_deleted_section">Mostrar Eliminados</string>
     <string name="show_deleted_section_subtitle">La sección de la Biblioteca para descargas cuyos archivos ya no están</string>

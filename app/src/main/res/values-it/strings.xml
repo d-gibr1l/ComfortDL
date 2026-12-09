@@ -1374,6 +1374,13 @@
     <string name="when_you_delete_subtitle">Cosa fa Elimina nella Libreria e nel visualizzatore</string>
     <string name="delete_option_phone">Dal telefono</string>
     <string name="delete_option_library">Solo Libreria</string>
+    <string name="delete_from_phone_q">Eliminare dal telefono?</string>
+    <string name="delete_from_phone_body">I file verranno eliminati dalla memoria del telefono, non solo tolti dalla Libreria.</string>
+    <string name="dont_delete_from_phone">Non eliminare dal telefono</string>
+    <string name="dont_delete_from_phone_subtitle">Toglierlo dalla Libreria e lasciare i file dove sono</string>
+    <string name="dont_ask_again">Non chiedere più</string>
+    <string name="ask_before_deleting_from_phone">Chiedi prima di eliminare dal telefono</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Chiedere conferma prima di eliminare file dalla memoria del telefono</string>
     <string name="deleted_and_duplicates">Eliminati e duplicati</string>
     <string name="show_deleted_section">Mostra Eliminati</string>
     <string name="show_deleted_section_subtitle">La sezione della Libreria per i download i cui file non ci sono più</string>

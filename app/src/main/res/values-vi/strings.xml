@@ -1337,6 +1337,13 @@
     <string name="when_you_delete_subtitle">Việc Xóa làm trong Thư viện và trình xem</string>
     <string name="delete_option_phone">Khỏi điện thoại</string>
     <string name="delete_option_library">Chỉ Thư viện</string>
+    <string name="delete_from_phone_q">Xóa khỏi điện thoại?</string>
+    <string name="delete_from_phone_body">Các tệp sẽ bị xóa khỏi bộ nhớ điện thoại, không chỉ bỏ khỏi Thư viện.</string>
+    <string name="dont_delete_from_phone">Không xóa khỏi điện thoại</string>
+    <string name="dont_delete_from_phone_subtitle">Bỏ khỏi Thư viện và để nguyên các tệp</string>
+    <string name="dont_ask_again">Không hỏi lại</string>
+    <string name="ask_before_deleting_from_phone">Hỏi trước khi xóa khỏi điện thoại</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Hỏi bạn trước khi xóa tệp khỏi bộ nhớ điện thoại</string>
     <string name="deleted_and_duplicates">Đã xóa và trùng lặp</string>
     <string name="show_deleted_section">Hiện Đã xóa</string>
     <string name="show_deleted_section_subtitle">Mục của Thư viện cho các lượt tải mà tệp đã mất</string>

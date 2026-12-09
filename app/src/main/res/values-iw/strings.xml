@@ -1405,6 +1405,13 @@
     <string name="when_you_delete_subtitle">מה מחיקה עושה בספרייה ובמציג</string>
     <string name="delete_option_phone">מהטלפון</string>
     <string name="delete_option_library">רק מהספרייה</string>
+    <string name="delete_from_phone_q">למחוק מהטלפון?</string>
+    <string name="delete_from_phone_body">הקבצים יימחקו מהאחסון של הטלפון, ולא רק יוסרו מהספרייה.</string>
+    <string name="dont_delete_from_phone">לא למחוק מהטלפון</string>
+    <string name="dont_delete_from_phone_subtitle">להסיר מהספרייה ולהשאיר את הקבצים במקומם</string>
+    <string name="dont_ask_again">לא לשאול שוב</string>
+    <string name="ask_before_deleting_from_phone">לשאול לפני מחיקה מהטלפון</string>
+    <string name="ask_before_deleting_from_phone_subtitle">לבקש אישור לפני שקבצים נמחקים מהאחסון של הטלפון</string>
     <string name="deleted_and_duplicates">נמחקו וכפולים</string>
     <string name="show_deleted_section">הצגת נמחקו</string>
     <string name="show_deleted_section_subtitle">החלק בספרייה להורדות שהקבצים שלהן נעלמו</string>

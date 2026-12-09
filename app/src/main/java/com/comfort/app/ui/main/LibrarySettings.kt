@@ -27,6 +27,7 @@ import com.comfort.app.data.PlayerChoice
 internal fun LibrarySettingsScreen(onBack: () -> Unit, highlightKey: String? = null) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val deleteFromPhone by LibrarySettings.deleteFromPhone.collectAsState()
+    val askBeforePhoneDelete by LibrarySettings.askBeforeDeletingFromPhone.collectAsState()
     val showDeleted by LibrarySettings.showDeleted.collectAsState()
     val showDuplicates by LibrarySettings.showDuplicates.collectAsState()
     val clearAfter by LibrarySettings.clearDeletedAfterDays.collectAsState()
@@ -45,6 +46,18 @@ internal fun LibrarySettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     selected = deleteFromPhone,
                     onSelect = { LibrarySettings.setDeleteFromPhone(context, it) },
                 )
+                // The question before a delete from the phone (rememberDeleteFromPhone): back on
+                // here after its "Don't ask again".
+                if (deleteFromPhone) {
+                    Spacer(Modifier.height(12.dp))
+                    IconToggleRow(
+                        icon = Icons.Outlined.HelpOutline,
+                        title = stringResource(R.string.ask_before_deleting_from_phone),
+                        subtitle = stringResource(R.string.ask_before_deleting_from_phone_subtitle),
+                        checked = askBeforePhoneDelete,
+                        onCheckedChange = { LibrarySettings.setAskBeforeDeletingFromPhone(context, it) },
+                    )
+                }
                 Spacer(Modifier.height(12.dp))
                 IconToggleRow(
                     icon = Icons.Outlined.SwipeLeft,

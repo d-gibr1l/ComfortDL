@@ -244,7 +244,7 @@ fun DownloadsHistoryScreen(
     // Snackbars go through MainScreen's host (LocalAppSnackbars), drawn over the nav bar; their
     // Undo outlives this screen, which is rebuilt per visit while something downloads.
     val requestDelete = rememberUndoableDelete(viewModel)
-    val requestDeleteFromPhone = rememberUndoableDelete(viewModel, fromPhone = true)
+    val requestDeleteFromPhone = rememberDeleteFromPhone(viewModel)
     // Delete, as Settings › Library says: from the phone (the files, the download kept under
     // Deleted) or from the Library only. Downloads already under Deleted only leave the Library.
     val deleteFromPhone by com.comfort.app.data.LibrarySettings.deleteFromPhone.collectAsState()

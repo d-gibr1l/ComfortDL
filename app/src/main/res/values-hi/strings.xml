@@ -1371,6 +1371,13 @@
     <string name="when_you_delete_subtitle">लाइब्रेरी और व्यूअर में डिलीट क्या करता है</string>
     <string name="delete_option_phone">फ़ोन से</string>
     <string name="delete_option_library">सिर्फ़ लाइब्रेरी</string>
+    <string name="delete_from_phone_q">फ़ोन से हटाएँ?</string>
+    <string name="delete_from_phone_body">फ़ाइलें आपके फ़ोन के स्टोरेज से हटा दी जाएँगी, सिर्फ़ लाइब्रेरी से नहीं।</string>
+    <string name="dont_delete_from_phone">फ़ोन से न हटाएँ</string>
+    <string name="dont_delete_from_phone_subtitle">लाइब्रेरी से हटाएँ और फ़ाइलें जहाँ हैं वहीं रहने दें</string>
+    <string name="dont_ask_again">दोबारा न पूछें</string>
+    <string name="ask_before_deleting_from_phone">फ़ोन से हटाने से पहले पूछें</string>
+    <string name="ask_before_deleting_from_phone_subtitle">फ़ोन के स्टोरेज से फ़ाइलें हटाने से पहले आपसे पूछें</string>
     <string name="deleted_and_duplicates">डिलीट किए गए और डुप्लिकेट</string>
     <string name="show_deleted_section">डिलीट किए गए दिखाएँ</string>
     <string name="show_deleted_section_subtitle">उन डाउनलोड के लिए लाइब्रेरी का सेक्शन जिनकी फ़ाइलें नहीं रहीं</string>

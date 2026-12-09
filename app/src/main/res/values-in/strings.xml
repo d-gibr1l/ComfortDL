@@ -1368,6 +1368,13 @@
     <string name="when_you_delete_subtitle">Yang dilakukan Hapus di Pustaka dan penampil</string>
     <string name="delete_option_phone">Dari ponsel</string>
     <string name="delete_option_library">Pustaka saja</string>
+    <string name="delete_from_phone_q">Hapus dari ponsel?</string>
+    <string name="delete_from_phone_body">File akan dihapus dari penyimpanan ponsel, bukan hanya dikeluarkan dari Pustaka.</string>
+    <string name="dont_delete_from_phone">Jangan hapus dari ponsel</string>
+    <string name="dont_delete_from_phone_subtitle">Keluarkan dari Pustaka dan biarkan file di tempatnya</string>
+    <string name="dont_ask_again">Jangan tanya lagi</string>
+    <string name="ask_before_deleting_from_phone">Tanya sebelum menghapus dari ponsel</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Konfirmasi dulu sebelum file dihapus dari penyimpanan ponsel</string>
     <string name="deleted_and_duplicates">Dihapus &amp; duplikat</string>
     <string name="show_deleted_section">Tampilkan Dihapus</string>
     <string name="show_deleted_section_subtitle">Bagian Pustaka untuk unduhan yang filenya sudah hilang</string>

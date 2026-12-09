@@ -1439,6 +1439,13 @@
     <string name="when_you_delete_subtitle">Что делает Удалить в Библиотеке и просмотрщике</string>
     <string name="delete_option_phone">С телефона</string>
     <string name="delete_option_library">Только из Библиотеки</string>
+    <string name="delete_from_phone_q">Удалить с телефона?</string>
+    <string name="delete_from_phone_body">Файлы будут удалены из памяти телефона, а не только убраны из Библиотеки.</string>
+    <string name="dont_delete_from_phone">Не удалять с телефона</string>
+    <string name="dont_delete_from_phone_subtitle">Убрать из Библиотеки и оставить файлы на месте</string>
+    <string name="dont_ask_again">Больше не спрашивать</string>
+    <string name="ask_before_deleting_from_phone">Спрашивать перед удалением с телефона</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Уточнять, прежде чем удалять файлы из памяти телефона</string>
     <string name="deleted_and_duplicates">Удалённые и дубликаты</string>
     <string name="show_deleted_section">Показывать Удалённые</string>
     <string name="show_deleted_section_subtitle">Раздел Библиотеки для загрузок, файлов которых больше нет</string>

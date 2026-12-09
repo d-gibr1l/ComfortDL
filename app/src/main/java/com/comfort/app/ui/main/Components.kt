@@ -25,6 +25,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.verticalScroll
@@ -678,6 +682,106 @@ fun rememberUndoableDelete(
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** [rememberUndoableDelete] for a delete from the phone, asking first (DeleteFromPhoneDialog) while
+ * Settings › Library's "Ask before deleting from phone" is on. Its "Don't delete from phone" takes
+ * this delete out of the Library only; "Don't ask again" stops the asking, and with both ticked
+ * Settings › Library's "When you delete" moves to Library only, so the choice sticks. */
+@Composable
+fun rememberDeleteFromPhone(
+    viewModel: com.comfort.app.viewmodel.DownloadsViewModel,
+    snackbars: AppSnackbars = LocalAppSnackbars.current,
+): (Set<String>) -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val fromPhone = rememberUndoableDelete(viewModel, fromPhone = true, snackbars = snackbars)
+    val libraryOnly = rememberUndoableDelete(viewModel, snackbars = snackbars)
+    var pending by remember { mutableStateOf<Set<String>?>(null) }
+    pending?.let { ids ->
+        DeleteFromPhoneDialog(
+            onDismiss = { pending = null },
+            onConfirm = { keepFiles, dontAsk ->
+                pending = null
+                if (dontAsk) {
+                    if (keepFiles) com.comfort.app.data.LibrarySettings.setDeleteFromPhone(context, false)
+                    else com.comfort.app.data.LibrarySettings.setAskBeforeDeletingFromPhone(context, false)
+                }
+                if (keepFiles) libraryOnly(ids) else fromPhone(ids)
+            },
+        )
+    }
+    return { ids ->
+        when {
+            ids.isEmpty() -> Unit
+            com.comfort.app.data.LibrarySettings.askBeforeDeletingFromPhone.value -> pending = ids
+            else -> fromPhone(ids)
+        }
+    }
+}
+
+/** "Delete from your phone?": what's about to happen to the files, with "Don't delete from phone"
+ * (the Library only, this time) and "Don't ask again". The button says what it'll do. */
+@Composable
+private fun DeleteFromPhoneDialog(onDismiss: () -> Unit, onConfirm: (keepFiles: Boolean, dontAsk: Boolean) -> Unit) {
+    var keepFiles by remember { mutableStateOf(false) }
+    var dontAsk by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = { Text(stringResource(R.string.delete_from_phone_q), textAlign = androidx.compose.ui.text.style.TextAlign.Center) },
+        text = {
+            Column {
+                Text(
+                    stringResource(R.string.delete_from_phone_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(16.dp))
+                DialogCheckRow(
+                    checked = keepFiles,
+                    onCheckedChange = { keepFiles = it },
+                    title = stringResource(R.string.dont_delete_from_phone),
+                    subtitle = stringResource(R.string.dont_delete_from_phone_subtitle),
+                )
+                DialogCheckRow(
+                    checked = dontAsk,
+                    onCheckedChange = { dontAsk = it },
+                    title = stringResource(R.string.dont_ask_again),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(keepFiles, dontAsk) },
+                colors = if (keepFiles) ButtonDefaults.buttonColors() else ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    contentColor = MaterialTheme.colorScheme.onError,
+                ),
+            ) { Text(stringResource(if (keepFiles) R.string.sponsorblock_remove else R.string.delete)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/** A checkbox with its label, the whole row tappable. */
+@Composable
+private fun DialogCheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, title: String, subtitle: String? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .toggleable(value = checked, role = androidx.compose.ui.semantics.Role.Checkbox, onValueChange = onCheckedChange)
+            .padding(vertical = 4.dp),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null, modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp))
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            subtitle?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

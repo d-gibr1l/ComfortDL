@@ -167,6 +167,7 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
 
     // Library
     SubpageSearchEntry(R.string.when_you_delete, R.string.when_you_delete_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.ask_before_deleting_from_phone, R.string.ask_before_deleting_from_phone_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.swipe_to_remove, R.string.swipe_to_remove_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.show_deleted_section, R.string.show_deleted_section_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.clear_deleted_after, R.string.clear_deleted_after_subtitle, SettingsRoute.LIBRARY),

@@ -1421,6 +1421,13 @@
     <string name="when_you_delete_subtitle">What Delete does in the Library and the viewer</string>
     <string name="delete_option_phone">From phone</string>
     <string name="delete_option_library">Library only</string>
+    <string name="delete_from_phone_q">Delete from your phone?</string>
+    <string name="delete_from_phone_body">The files will be deleted from your phone\'s storage, not only taken out of the Library.</string>
+    <string name="dont_delete_from_phone">Don\'t delete from phone</string>
+    <string name="dont_delete_from_phone_subtitle">Take it out of the Library and leave the files where they are</string>
+    <string name="dont_ask_again">Don\'t ask again</string>
+    <string name="ask_before_deleting_from_phone">Ask before deleting from phone</string>
+    <string name="ask_before_deleting_from_phone_subtitle">Check with you before files are deleted from your phone\'s storage</string>
     <string name="deleted_and_duplicates">Deleted &amp; duplicates</string>
     <string name="show_deleted_section">Show Deleted</string>
     <string name="show_deleted_section_subtitle">The Library\'s section for downloads whose files are gone</string>

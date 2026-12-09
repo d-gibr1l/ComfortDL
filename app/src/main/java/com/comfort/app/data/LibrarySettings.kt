@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * - [deleteFromPhone]: what Delete does (the ⋮ menu, a swipe, the selection bar, the viewer): the
  *   files deleted from the phone and the download kept under Deleted, or the download taken out of
  *   the Library only, its files left where they are;
+ * - [askBeforeDeletingFromPhone]: a delete from the phone asks first (DeleteFromPhoneDialog), until
+ *   "Don't ask again" there or the switch under it in Settings › Library turns that off;
  * - [showDeleted] / [showDuplicates]: the Library's Deleted and Duplicates chips;
  * - [clearDeletedAfterDays]: a download under Deleted is forgotten this many days after it got
  *   there (0: kept until cleared by hand).
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 object LibrarySettings {
     private const val PREFS = "library_settings"
     private const val KEY_DELETE_FROM_PHONE = "delete_from_phone"
+    private const val KEY_ASK_BEFORE_PHONE_DELETE = "ask_before_phone_delete"
     private const val KEY_SHOW_DELETED = "show_deleted"
     private const val KEY_SHOW_DUPLICATES = "show_duplicates"
     private const val KEY_CLEAR_DELETED_DAYS = "clear_deleted_days"
@@ -29,6 +32,8 @@ object LibrarySettings {
 
     private val _deleteFromPhone = MutableStateFlow(true)
     val deleteFromPhone: StateFlow<Boolean> = _deleteFromPhone.asStateFlow()
+    private val _askBeforeDeletingFromPhone = MutableStateFlow(true)
+    val askBeforeDeletingFromPhone: StateFlow<Boolean> = _askBeforeDeletingFromPhone.asStateFlow()
     private val _showDeleted = MutableStateFlow(true)
     val showDeleted: StateFlow<Boolean> = _showDeleted.asStateFlow()
     private val _showDuplicates = MutableStateFlow(true)
@@ -42,6 +47,7 @@ object LibrarySettings {
         if (loaded) return
         val p = prefs(context)
         _deleteFromPhone.value = p.getBoolean(KEY_DELETE_FROM_PHONE, true)
+        _askBeforeDeletingFromPhone.value = p.getBoolean(KEY_ASK_BEFORE_PHONE_DELETE, true)
         _showDeleted.value = p.getBoolean(KEY_SHOW_DELETED, true)
         _showDuplicates.value = p.getBoolean(KEY_SHOW_DUPLICATES, true)
         _clearDeletedAfterDays.value = p.getInt(KEY_CLEAR_DELETED_DAYS, 0)
@@ -51,6 +57,11 @@ object LibrarySettings {
     fun setDeleteFromPhone(context: Context, on: Boolean) {
         _deleteFromPhone.value = on
         prefs(context).edit().putBoolean(KEY_DELETE_FROM_PHONE, on).apply()
+    }
+
+    fun setAskBeforeDeletingFromPhone(context: Context, on: Boolean) {
+        _askBeforeDeletingFromPhone.value = on
+        prefs(context).edit().putBoolean(KEY_ASK_BEFORE_PHONE_DELETE, on).apply()
     }
 
     fun setShowDeleted(context: Context, on: Boolean) {

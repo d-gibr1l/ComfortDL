@@ -186,7 +186,7 @@ fun MainScreen(
     val librarySnackbarHostState = appSnackbars.host
     // The media viewer's deletes (see MediaViewerHost).
     val viewerDelete = rememberUndoableDelete(viewModel, snackbars = appSnackbars)
-    val viewerDeleteFromPhone = rememberUndoableDelete(viewModel, fromPhone = true, snackbars = appSnackbars)
+    val viewerDeleteFromPhone = rememberDeleteFromPhone(viewModel, snackbars = appSnackbars)
     // Which sheet a link opened from Home is showing (listing it / preview / item picker), and the
     // download it starts — LinkRouterViewModel, shared with the share sheet's own flow.
     val router: LinkRouterViewModel = androidx.lifecycle.viewmodel.compose.viewModel()

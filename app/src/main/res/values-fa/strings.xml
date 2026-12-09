@@ -1371,6 +1371,13 @@
     <string name="when_you_delete_subtitle">کاری که حذف در کتابخانه و نمایشگر انجام می‌دهد</string>
     <string name="delete_option_phone">از گوشی</string>
     <string name="delete_option_library">فقط کتابخانه</string>
+    <string name="delete_from_phone_q">از گوشی حذف شود؟</string>
+    <string name="delete_from_phone_body">فایل‌ها از حافظهٔ گوشی شما حذف می‌شوند، نه فقط از کتابخانه.</string>
+    <string name="dont_delete_from_phone">از گوشی حذف نشود</string>
+    <string name="dont_delete_from_phone_subtitle">از کتابخانه برداشته شود و فایل‌ها سر جایشان بمانند</string>
+    <string name="dont_ask_again">دیگر نپرس</string>
+    <string name="ask_before_deleting_from_phone">پیش از حذف از گوشی بپرس</string>
+    <string name="ask_before_deleting_from_phone_subtitle">پیش از حذف فایل‌ها از حافظهٔ گوشی تأیید بگیر</string>
     <string name="deleted_and_duplicates">حذف‌شده‌ها و تکراری‌ها</string>
     <string name="show_deleted_section">نمایش حذف‌شده‌ها</string>
     <string name="show_deleted_section_subtitle">بخش کتابخانه برای دانلودهایی که فایل‌هایشان از بین رفته</string>
