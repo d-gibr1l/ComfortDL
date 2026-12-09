@@ -144,6 +144,11 @@ fun MediaViewerScreen(
     dismissPose: ViewerDismissPose = remember { ViewerDismissPose() },
     /** Pulled down far enough: true if the host takes the close (shrinks it into its card). */
     onDismissInto: () -> Boolean = { false },
+    /**
+     * Growing out of its card (or shrinking back): the picture's own top and bottom corner radii,
+     * in this screen's space, for it to be rounded as the outline around it is; null otherwise.
+     */
+    pictureCorners: (w: Float, h: Float) -> FloatArray? = { _, _ -> null },
 ) {
     val context = LocalContext.current
     val activity = context as? android.app.Activity
@@ -514,6 +519,20 @@ fun MediaViewerScreen(
                 // viewer does (the root Box's layer).
                 .graphicsLayer {
                     translationY = dismissOffsetY.value.coerceAtMost(0f)
+                    // Growing: the picture rounded as the outline is. That outline widens to the
+                    // whole screen as the bars come in, and its round corners were out in the dark
+                    // beyond the picture: the picture showed square well short of the edges.
+                    val c = pictureCorners(size.width, size.height)
+                    if (c != null) {
+                        val rect = dismissPose.contentRect(size.width, size.height)
+                        val top = androidx.compose.ui.geometry.CornerRadius(c[0])
+                        val bottom = androidx.compose.ui.geometry.CornerRadius(c[1])
+                        shape = object : androidx.compose.ui.graphics.Shape {
+                            override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+                                androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(rect, top, top, bottom, bottom))
+                        }
+                        clip = true
+                    } else clip = false
                 }
                 .pointerInput(currentScale) {
                     // Swipe-to-dismiss: only when not zoomed in.

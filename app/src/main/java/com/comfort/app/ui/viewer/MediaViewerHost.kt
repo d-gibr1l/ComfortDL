@@ -150,6 +150,7 @@ fun MediaViewerHost(
     dismissPose: ViewerDismissPose = remember { ViewerDismissPose() },
     /** Pulled down far enough: true if the host takes the close (back into the card). */
     onDismissInto: () -> Boolean = { false },
+    pictureCorners: (w: Float, h: Float) -> FloatArray? = { _, _ -> null },
     /** The ⋮ sheet's Re-download: opens the link's configure sheet. */
     onRedownload: ((String) -> Unit)? = null,
 ) {
@@ -253,6 +254,7 @@ fun MediaViewerHost(
                 onDismissed = onDismissed,
                 dismissPose = dismissPose,
                 onDismissInto = onDismissInto,
+                pictureCorners = pictureCorners,
             )
         }
     }
@@ -414,16 +416,23 @@ class ViewerDismissPose {
      * rounded (rounding the page, a picture narrower or shorter than the screen kept square
      * corners).
      */
-    fun visibleRect(w: Float, h: Float, density: Float): androidx.compose.ui.geometry.Rect {
+    /** The picture's own fitted rect, in the viewer's space ([w] by [h]). */
+    fun contentRect(w: Float, h: Float): androidx.compose.ui.geometry.Rect {
         val a = contentAspect
         if (a <= 0f || w <= 0f || h <= 0f) return androidx.compose.ui.geometry.Rect(0f, 0f, w, h)
-        val c = if (a > w / h) {
+        return if (a > w / h) {
             val ch = w / a
             androidx.compose.ui.geometry.Rect(0f, (h - ch) / 2f, w, (h + ch) / 2f)
         } else {
             val cw = h * a
             androidx.compose.ui.geometry.Rect((w - cw) / 2f, 0f, (w + cw) / 2f, h)
         }
+    }
+
+    fun visibleRect(w: Float, h: Float, density: Float): androidx.compose.ui.geometry.Rect {
+        val a = contentAspect
+        if (a <= 0f || w <= 0f || h <= 0f) return androidx.compose.ui.geometry.Rect(0f, 0f, w, h)
+        val c = contentRect(w, h)
         val f = fade(density)
         return androidx.compose.ui.geometry.Rect(c.left * f, c.top * f, w + (c.right - w) * f, h + (c.bottom - h) * f)
     }

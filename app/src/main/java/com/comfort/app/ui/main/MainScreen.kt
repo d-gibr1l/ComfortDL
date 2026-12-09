@@ -1001,6 +1001,7 @@ fun MainScreen(
         var viewerLook by remember(request) { mutableStateOf(com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId)) }
         val look = viewerLook
         val origin = look?.rect
+        val viewerDensity = androidx.compose.ui.platform.LocalDensity.current.density
         val viewerOpen = remember(request) { androidx.compose.animation.core.Animatable(0f) }
         // Not shown while it waits to grow: the Library's own thumbnail stays as it is meanwhile
         // (shown, it sat there frozen, the video's first frame in place of the thumbnail).
@@ -1154,6 +1155,16 @@ fun MainScreen(
                 },
                 dismissPose = dismissPose,
                 onDismissInto = dismissInto,
+                pictureCorners = { w, h ->
+                    val o = origin
+                    val lk = look
+                    val p = viewerOpen.value
+                    if (o == null || lk == null || !viewerGrowing || p >= 1f) null else {
+                        val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity)
+                        val (topR, bottomR) = viewerArchRadii(lk, o, f.box.width, p)
+                        floatArrayOf((topR + f.pullCorner * p) / f.scale, (bottomR + f.pullCorner * p) / f.scale)
+                    }
+                },
                 // Re-download: the viewer closes and the link's configure sheet opens.
                 onRedownload = { url ->
                     mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
@@ -1423,10 +1434,10 @@ private fun viewerArchRadii(
     boxWidth: Float,
     p: Float,
 ): Pair<Float, Float> {
-    // Flattened all along the growth, gently at both ends: kept whole to ~2/3 and squared off
-    // after, the half-round top went square in the last few frames.
-    val k = p.coerceIn(0f, 1f)
-    val keep = 1f - k * k * (3f - 2f * k)
+    // Flattened all along the growth, in step with how far its sides still have to go: square
+    // only as they reach the screen's edges. (Kept whole to ~2/3, the half-round top went square
+    // in the last few frames; eased off, it was a square-cornered box well short of the edges.)
+    val keep = 1f - p.coerceIn(0f, 1f)
     val perPx = boxWidth / origin.width * keep
     return look.topRadius * perPx to look.bottomRadius * perPx
 }
