@@ -109,11 +109,29 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-internal enum class LibrarySort(@androidx.annotation.StringRes val label: Int) {
-    DATE_NEWEST(R.string.sort_newest_first),
-    DATE_OLDEST(R.string.sort_oldest_first),
-    NAME(R.string.sort_name),
-    SIZE(R.string.sort_size),
+/** What the Library sorts by, each with its usual order and the reverse (the sort card's rows). */
+internal enum class LibrarySortKey(
+    @androidx.annotation.StringRes val label: Int,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    @androidx.annotation.StringRes val usualOrder: Int,
+    @androidx.annotation.StringRes val reverseOrder: Int,
+) {
+    DATE(R.string.sort_date, Icons.Outlined.CalendarMonth, R.string.sort_newest_first, R.string.sort_oldest_first),
+    NAME(R.string.sort_name, Icons.Outlined.SortByAlpha, R.string.sort_a_to_z, R.string.sort_z_to_a),
+    SIZE(R.string.sort_size, Icons.Outlined.Storage, R.string.sort_largest_first, R.string.sort_smallest_first),
+}
+
+internal enum class LibrarySort(val key: LibrarySortKey, val reversed: Boolean) {
+    DATE_NEWEST(LibrarySortKey.DATE, false),
+    DATE_OLDEST(LibrarySortKey.DATE, true),
+    NAME(LibrarySortKey.NAME, false),
+    NAME_DESC(LibrarySortKey.NAME, true),
+    SIZE(LibrarySortKey.SIZE, false),
+    SIZE_SMALLEST(LibrarySortKey.SIZE, true);
+
+    companion object {
+        fun of(key: LibrarySortKey, reversed: Boolean = false): LibrarySort = entries.first { it.key == key && it.reversed == reversed }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -490,7 +508,9 @@ fun DownloadsHistoryScreen(
                     LibrarySort.DATE_NEWEST -> list.sortedByDescending { it.libraryDate }
                     LibrarySort.DATE_OLDEST -> list.sortedBy { it.libraryDate }
                     LibrarySort.NAME -> list.sortedBy { it.title.ifBlank { it.url }.lowercase() }
+                    LibrarySort.NAME_DESC -> list.sortedByDescending { it.title.ifBlank { it.url }.lowercase() }
                     LibrarySort.SIZE -> list.sortedByDescending { it.totalBytes }
+                    LibrarySort.SIZE_SMALLEST -> list.sortedBy { it.totalBytes }
                 }
             }
     }

@@ -657,7 +657,6 @@
     <string name="speed_x">Hız: %1$s</string>
     <string name="waiting_to_start">Başlamayı bekliyor…</string>
     <string name="waiting_for_a_network_connection_2">Ağ bağlantısı bekleniyor…</string>
-    <string name="x_up_next_starts_it_now">%1$s · Şimdi başlat hemen başlatır</string>
     <string name="temporarily_rate_limited_by_the_site">Site geçici olarak hız sınırı uyguluyor — hemen yeniden denemek bunu düzeltmez. Uçak modunu açıp kapatmak veya modemi yeniden başlatmak genellikle yeni bir IP verir ve sorunu giderir.</string>
     <string name="error_details">Hata ayrıntıları</string>
     <string name="add_cookies">Çerez ekle</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">Önce en eski</string>
     <string name="sort_name">Ad</string>
     <string name="sort_size">Boyut</string>
+    <string name="sort_by">Sıralama ölçütü</string>
+    <string name="sort_date">Tarih</string>
+    <string name="sort_a_to_z">A\'dan Z\'ye</string>
+    <string name="sort_z_to_a">Z\'den A\'ya</string>
+    <string name="sort_largest_first">Önce en büyük</string>
+    <string name="sort_smallest_first">Önce en küçük</string>
+    <string name="sort_reverse">Sırayı ters çevir</string>
     <string name="the_page_didn_t_load">Sayfa yüklenmedi.</string>
     <string name="recording_play_the_video_to_the">Kaydediliyor. Videoyu sonuna kadar oynat, sonra Durdur ve kaydet\'e dokun.</string>
     <string name="added_to_queue">Kuyruğa eklendi</string>

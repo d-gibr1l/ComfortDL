@@ -657,7 +657,6 @@
     <string name="speed_x">速度: %1$s</string>
     <string name="waiting_to_start">開始を待っています…</string>
     <string name="waiting_for_a_network_connection_2">ネットワーク接続を待っています…</string>
-    <string name="x_up_next_starts_it_now">%1$s · 「今すぐ開始」ですぐに開始</string>
     <string name="temporarily_rate_limited_by_the_site">サイトが一時的にリクエストを制限しています。すぐに再試行しても解決しません。機内モードの切り替えやルーターの再起動で新しい IP になり、解消することがよくあります。</string>
     <string name="error_details">エラーの詳細</string>
     <string name="add_cookies">Cookie を追加</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">古い順</string>
     <string name="sort_name">名前</string>
     <string name="sort_size">サイズ</string>
+    <string name="sort_by">並べ替えの基準</string>
+    <string name="sort_date">日付</string>
+    <string name="sort_a_to_z">A→Z</string>
+    <string name="sort_z_to_a">Z→A</string>
+    <string name="sort_largest_first">大きい順</string>
+    <string name="sort_smallest_first">小さい順</string>
+    <string name="sort_reverse">順序を逆にする</string>
     <string name="the_page_didn_t_load">ページを読み込めませんでした。</string>
     <string name="recording_play_the_video_to_the">録画中です。動画を最後まで再生してから、「停止して保存」をタップしてください。</string>
     <string name="added_to_queue">キューに追加しました</string>

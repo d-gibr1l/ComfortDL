@@ -657,7 +657,6 @@
     <string name="speed_x">سرعت: %1$s</string>
     <string name="waiting_to_start">در انتظار شروع…</string>
     <string name="waiting_for_a_network_connection_2">در انتظار اتصال شبکه…</string>
-    <string name="x_up_next_starts_it_now">%1$s · «اکنون شروع کن» آن را فوراً شروع می‌کند</string>
     <string name="temporarily_rate_limited_by_the_site">سایت موقتاً نرخ درخواست را محدود کرده — تلاش دوباره فوری مشکل را حل نمی‌کند. روشن و خاموش کردن حالت هواپیما یا راه‌اندازی دوباره مودم معمولاً IP تازه‌ای می‌دهد و محدودیت را برمی‌دارد.</string>
     <string name="error_details">جزئیات خطا</string>
     <string name="add_cookies">افزودن کوکی</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">قدیمی‌ترین اول</string>
     <string name="sort_name">نام</string>
     <string name="sort_size">اندازه</string>
+    <string name="sort_by">مرتب‌سازی بر اساس</string>
+    <string name="sort_date">تاریخ</string>
+    <string name="sort_a_to_z">الف تا ی</string>
+    <string name="sort_z_to_a">ی تا الف</string>
+    <string name="sort_largest_first">بزرگ‌ترین اول</string>
+    <string name="sort_smallest_first">کوچک‌ترین اول</string>
+    <string name="sort_reverse">برعکس کردن ترتیب</string>
     <string name="the_page_didn_t_load">صفحه بارگیری نشد.</string>
     <string name="recording_play_the_video_to_the">در حال ضبط. ویدیو را تا انتها پخش کنید، سپس روی توقف و ذخیره بزنید.</string>
     <string name="added_to_queue">به صف افزوده شد</string>

@@ -319,16 +319,18 @@ internal fun LibraryHeader(
                         onDispose { hostView.removeOnAttachStateChangeListener(listener) }
                     }
                     if (sortMenuExpanded && onScreen) {
-                        DropdownMenu(expanded = sortMenuExpanded, onDismissRequest = { onSortMenuExpandedChange(false) }) {
-                            LibrarySort.entries.forEach { option ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(option.label)) },
-                                    leadingIcon = if (option == sortOption) {
-                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
-                                    } else null,
-                                    onClick = { onSortOptionChange(option); onSortMenuExpandedChange(false) },
-                                )
-                            }
+                        DropdownMenu(
+                            expanded = sortMenuExpanded,
+                            onDismissRequest = { onSortMenuExpandedChange(false) },
+                            shape = RoundedCornerShape(28.dp),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            shadowElevation = 6.dp,
+                        ) {
+                            LibrarySortCard(
+                                sortOption = sortOption,
+                                onPick = { onSortOptionChange(it); onSortMenuExpandedChange(false) },
+                                onReverse = { onSortOptionChange(LibrarySort.of(sortOption.key, !sortOption.reversed)) },
+                            )
                         }
                     }
                 }
@@ -672,5 +674,102 @@ private fun LibraryToolbarChip(
                 modifier = Modifier.offset(x = with(density) { chipWidthPx.toDp() } - 10.dp, y = (-6).dp),
             ) { Text(badgeCountText(count)) }
         }
+    }
+}
+
+
+/** The Library's Sort card: Date, Name and Size as one connected group, each saying which way it
+ * sorts. A tap picks one in its usual order and closes the card; the picked one's own button
+ * turns the order round (oldest first, Z to A, smallest first) and leaves the card open. */
+@Composable
+private fun LibrarySortCard(
+    sortOption: LibrarySort,
+    onPick: (LibrarySort) -> Unit,
+    onReverse: () -> Unit,
+) {
+    Column(modifier = Modifier.width(272.dp).padding(horizontal = 12.dp, vertical = 4.dp)) {
+        Text(
+            text = stringResource(R.string.sort_by),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 10.dp),
+        )
+        val keys = LibrarySortKey.entries
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            keys.forEachIndexed { i, key ->
+                val picked = key == sortOption.key
+                val reversed = picked && sortOption.reversed
+                val shape = RoundedCornerShape(
+                    topStart = if (i == 0) 20.dp else 6.dp, topEnd = if (i == 0) 20.dp else 6.dp,
+                    bottomStart = if (i == keys.lastIndex) 20.dp else 6.dp, bottomEnd = if (i == keys.lastIndex) 20.dp else 6.dp,
+                )
+                val container by animateColorAsState(
+                    if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLowest,
+                    label = "sortRow",
+                )
+                val content = if (picked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(container)
+                        .clickable(role = Role.RadioButton) { onPick(LibrarySort.of(key)) }
+                        .semantics { selected = picked }
+                        .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        Icon(
+                            key.icon,
+                            contentDescription = null,
+                            tint = if (picked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(key.label),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = content,
+                        )
+                        AnimatedContent(targetState = reversed, label = "sortOrder") { rev ->
+                            Text(
+                                text = stringResource(if (rev) key.reverseOrder else key.usualOrder),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (picked) content.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (picked) {
+                        val turn by animateFloatAsState(if (reversed) 180f else 0f, label = "sortTurn")
+                        FilledTonalIconButton(
+                            onClick = onReverse,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
+                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            ),
+                            modifier = Modifier.size(36.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.SwapVert,
+                                contentDescription = stringResource(R.string.sort_reverse),
+                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+                            )
+                        }
+                    } else {
+                        Spacer(Modifier.size(36.dp))
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
     }
 }

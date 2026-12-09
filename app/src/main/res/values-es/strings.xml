@@ -706,7 +706,6 @@
     <string name="speed_x">Velocidad: %1$s</string>
     <string name="waiting_to_start">Esperando para empezar…</string>
     <string name="waiting_for_a_network_connection_2">Esperando conexión a la red…</string>
-    <string name="x_up_next_starts_it_now">%1$s · Iniciar ahora la empieza ya</string>
     <string name="temporarily_rate_limited_by_the_site">El sitio limitó temporalmente las solicitudes; reintentar de inmediato no lo arregla. Activar y desactivar el modo avión o reiniciar el router suele darte una IP nueva y lo resuelve.</string>
     <string name="error_details">Detalles del error</string>
     <string name="add_cookies">Añadir cookies</string>
@@ -842,6 +841,13 @@
     <string name="sort_oldest_first">Más antiguos</string>
     <string name="sort_name">Nombre</string>
     <string name="sort_size">Tamaño</string>
+    <string name="sort_by">Ordenar por</string>
+    <string name="sort_date">Fecha</string>
+    <string name="sort_a_to_z">De la A a la Z</string>
+    <string name="sort_z_to_a">De la Z a la A</string>
+    <string name="sort_largest_first">Más grandes primero</string>
+    <string name="sort_smallest_first">Más pequeños primero</string>
+    <string name="sort_reverse">Invertir el orden</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d duplicado</item>
         <item quantity="many">%d duplicados</item>

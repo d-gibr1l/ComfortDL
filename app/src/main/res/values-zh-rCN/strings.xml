@@ -657,7 +657,6 @@
     <string name="speed_x">速度：%1$s</string>
     <string name="waiting_to_start">等待开始…</string>
     <string name="waiting_for_a_network_connection_2">正在等待网络连接…</string>
-    <string name="x_up_next_starts_it_now">%1$s · “立即开始”可马上开始</string>
     <string name="temporarily_rate_limited_by_the_site">网站暂时限制了请求频率 — 立即重试无法解决。切换飞行模式或重启路由器通常可以获得新 IP 并解除限制。</string>
     <string name="error_details">错误详情</string>
     <string name="add_cookies">添加 Cookie</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">最早优先</string>
     <string name="sort_name">名称</string>
     <string name="sort_size">大小</string>
+    <string name="sort_by">排序依据</string>
+    <string name="sort_date">日期</string>
+    <string name="sort_a_to_z">A 到 Z</string>
+    <string name="sort_z_to_a">Z 到 A</string>
+    <string name="sort_largest_first">从大到小</string>
+    <string name="sort_smallest_first">从小到大</string>
+    <string name="sort_reverse">反转顺序</string>
     <string name="the_page_didn_t_load">页面未加载。</string>
     <string name="recording_play_the_video_to_the">正在录制。请将视频播放到结尾，然后点按“停止并保存”。</string>
     <string name="added_to_queue">已加入队列</string>

@@ -711,7 +711,6 @@
     <string name="speed_x">Vitesse\u00A0: %1$s</string>
     <string name="waiting_to_start">En attente de démarrage…</string>
     <string name="waiting_for_a_network_connection_2">En attente d\'une connexion réseau…</string>
-    <string name="x_up_next_starts_it_now">%1$s · Démarrer maintenant le lance tout de suite</string>
     <string name="temporarily_rate_limited_by_the_site">Limité temporairement par le site — réessayer tout de suite n\'y changera rien. Activer puis couper le mode avion ou redémarrer ta box donne en général une nouvelle IP et règle le problème.</string>
     <string name="error_details">Détails de l\'erreur</string>
     <string name="add_cookies">Ajouter des cookies</string>
@@ -854,6 +853,13 @@
     <string name="sort_oldest_first">Plus anciens d\'abord</string>
     <string name="sort_name">Nom</string>
     <string name="sort_size">Taille</string>
+    <string name="sort_by">Trier par</string>
+    <string name="sort_date">Date</string>
+    <string name="sort_a_to_z">De A à Z</string>
+    <string name="sort_z_to_a">De Z à A</string>
+    <string name="sort_largest_first">Plus grands d\'abord</string>
+    <string name="sort_smallest_first">Plus petits d\'abord</string>
+    <string name="sort_reverse">Inverser l\'ordre</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d doublon</item>
         <item quantity="many">%d doublons</item>

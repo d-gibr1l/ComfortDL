@@ -657,7 +657,6 @@
     <string name="speed_x">गति: %1$s</string>
     <string name="waiting_to_start">शुरू होने का इंतज़ार…</string>
     <string name="waiting_for_a_network_connection_2">नेटवर्क कनेक्शन का इंतज़ार…</string>
-    <string name="x_up_next_starts_it_now">%1$s · अभी शुरू करें इसे तुरंत शुरू करता है</string>
     <string name="temporarily_rate_limited_by_the_site">साइट ने अस्थायी रूप से अनुरोध सीमित किए हैं — तुरंत दोबारा कोशिश करने से ठीक नहीं होगा। एयरप्लेन मोड चालू-बंद करने या राउटर फिर से शुरू करने से आमतौर पर नया IP मिलता है और यह ठीक हो जाता है।</string>
     <string name="error_details">त्रुटि का विवरण</string>
     <string name="add_cookies">कुकी जोड़ें</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">सबसे पुराना पहले</string>
     <string name="sort_name">नाम</string>
     <string name="sort_size">आकार</string>
+    <string name="sort_by">इसके अनुसार क्रम</string>
+    <string name="sort_date">तारीख</string>
+    <string name="sort_a_to_z">A से Z</string>
+    <string name="sort_z_to_a">Z से A</string>
+    <string name="sort_largest_first">सबसे बड़ा पहले</string>
+    <string name="sort_smallest_first">सबसे छोटा पहले</string>
+    <string name="sort_reverse">क्रम उलटें</string>
     <string name="the_page_didn_t_load">पेज लोड नहीं हुआ।</string>
     <string name="recording_play_the_video_to_the">रिकॉर्डिंग हो रही है। वीडियो अंत तक चलाएँ, फिर रोकें और सहेजें पर टैप करें।</string>
     <string name="added_to_queue">कतार में जोड़ा गया</string>

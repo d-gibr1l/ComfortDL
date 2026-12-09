@@ -728,7 +728,6 @@
     <string name="speed_x">Speed: %1$s</string>
     <string name="waiting_to_start">Waiting to start…</string>
     <string name="waiting_for_a_network_connection_2">Waiting for a network connection…</string>
-    <string name="x_up_next_starts_it_now">%1$s · Start now starts it right away</string>
     <string name="temporarily_rate_limited_by_the_site">Temporarily rate-limited by the site — this isn\'t fixed by retrying immediately. Toggling airplane mode or restarting your router usually gets a fresh IP and clears it.</string>
     <string name="error_details">Error details</string>
     <string name="add_cookies">Add cookies</string>
@@ -870,6 +869,13 @@
     <string name="sort_oldest_first">Oldest first</string>
     <string name="sort_name">Name</string>
     <string name="sort_size">Size</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_date">Date</string>
+    <string name="sort_a_to_z">A to Z</string>
+    <string name="sort_z_to_a">Z to A</string>
+    <string name="sort_largest_first">Largest first</string>
+    <string name="sort_smallest_first">Smallest first</string>
+    <string name="sort_reverse">Reverse the order</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d duplicate</item>
         <item quantity="other">%d duplicates</item>

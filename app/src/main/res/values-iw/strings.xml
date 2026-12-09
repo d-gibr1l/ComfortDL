@@ -657,7 +657,6 @@
     <string name="speed_x">מהירות: %1$s</string>
     <string name="waiting_to_start">ממתין להתחלה…</string>
     <string name="waiting_for_a_network_connection_2">ממתין לחיבור לרשת…</string>
-    <string name="x_up_next_starts_it_now">%1$s · התחל עכשיו מתחיל אותה מיד</string>
     <string name="temporarily_rate_limited_by_the_site">האתר מגביל זמנית את קצב הבקשות — ניסיון חוזר מיידי לא יפתור את זה. מעבר למצב טיסה או הפעלה מחדש של הנתב בדרך כלל נותנים כתובת IP חדשה ומסירים את ההגבלה.</string>
     <string name="error_details">פרטי השגיאה</string>
     <string name="add_cookies">הוספת עוגיות</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">הישן ביותר קודם</string>
     <string name="sort_name">שם</string>
     <string name="sort_size">גודל</string>
+    <string name="sort_by">מיון לפי</string>
+    <string name="sort_date">תאריך</string>
+    <string name="sort_a_to_z">מא׳ עד ת׳</string>
+    <string name="sort_z_to_a">מת׳ עד א׳</string>
+    <string name="sort_largest_first">הגדול ביותר קודם</string>
+    <string name="sort_smallest_first">הקטן ביותר קודם</string>
+    <string name="sort_reverse">היפוך הסדר</string>
     <string name="the_page_didn_t_load">הדף לא נטען.</string>
     <string name="recording_play_the_video_to_the">מקליט. הפעל את הסרטון עד הסוף, ואז הקש על עצירה ושמירה.</string>
     <string name="added_to_queue">נוסף לתור</string>

@@ -657,7 +657,6 @@
     <string name="speed_x">السرعة: %1$s</string>
     <string name="waiting_to_start">في انتظار البدء…</string>
     <string name="waiting_for_a_network_connection_2">في انتظار اتصال بالشبكة…</string>
-    <string name="x_up_next_starts_it_now">%1$s · «ابدأ الآن» يبدؤه فورًا</string>
     <string name="temporarily_rate_limited_by_the_site">الموقع يحدّ المعدّل مؤقتًا — لن تحل إعادة المحاولة الفورية المشكلة. عادةً يمنحك تبديل وضع الطيران أو إعادة تشغيل الموجّه عنوان IP جديدًا ويزيل التقييد.</string>
     <string name="error_details">تفاصيل الخطأ</string>
     <string name="add_cookies">إضافة ملفات تعريف الارتباط</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">الأقدم أولًا</string>
     <string name="sort_name">الاسم</string>
     <string name="sort_size">الحجم</string>
+    <string name="sort_by">ترتيب حسب</string>
+    <string name="sort_date">التاريخ</string>
+    <string name="sort_a_to_z">من أ إلى ي</string>
+    <string name="sort_z_to_a">من ي إلى أ</string>
+    <string name="sort_largest_first">الأكبر أولًا</string>
+    <string name="sort_smallest_first">الأصغر أولًا</string>
+    <string name="sort_reverse">عكس الترتيب</string>
     <string name="the_page_didn_t_load">لم تُحمَّل الصفحة.</string>
     <string name="recording_play_the_video_to_the">جارٍ التسجيل. شغّل الفيديو حتى نهايته، ثم انقر «إيقاف وحفظ».</string>
     <string name="added_to_queue">تمت الإضافة إلى القائمة</string>

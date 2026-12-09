@@ -724,7 +724,6 @@
     <string name="speed_x">Скорость: %1$s</string>
     <string name="waiting_to_start">Ожидание запуска…</string>
     <string name="waiting_for_a_network_connection_2">Ожидание подключения к сети…</string>
-    <string name="x_up_next_starts_it_now">%1$s · «Начать сейчас» запустит сразу</string>
     <string name="temporarily_rate_limited_by_the_site">Сайт временно ограничил запросы — сразу повторять бесполезно. Обычно помогает включить и выключить режим полёта или перезагрузить роутер: так вы получите новый IP.</string>
     <string name="error_details">Подробности ошибки</string>
     <string name="add_cookies">Добавить cookie</string>
@@ -869,6 +868,13 @@
     <string name="sort_oldest_first">Сначала старые</string>
     <string name="sort_name">Название</string>
     <string name="sort_size">Размер</string>
+    <string name="sort_by">Сортировать по</string>
+    <string name="sort_date">Дата</string>
+    <string name="sort_a_to_z">От А до Я</string>
+    <string name="sort_z_to_a">От Я до А</string>
+    <string name="sort_largest_first">Сначала большие</string>
+    <string name="sort_smallest_first">Сначала маленькие</string>
+    <string name="sort_reverse">Обратный порядок</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d дубликат</item>
         <item quantity="few">%d дубликата</item>

@@ -657,7 +657,6 @@
     <string name="speed_x">Tốc độ: %1$s</string>
     <string name="waiting_to_start">Đang chờ bắt đầu…</string>
     <string name="waiting_for_a_network_connection_2">Đang chờ kết nối mạng…</string>
-    <string name="x_up_next_starts_it_now">%1$s · Bắt đầu ngay sẽ chạy nó tức thì</string>
     <string name="temporarily_rate_limited_by_the_site">Trang đang tạm giới hạn tần suất — thử lại ngay sẽ không khắc phục được. Bật/tắt chế độ máy bay hoặc khởi động lại bộ định tuyến thường sẽ có IP mới và hết bị chặn.</string>
     <string name="error_details">Chi tiết lỗi</string>
     <string name="add_cookies">Thêm cookie</string>
@@ -784,6 +783,13 @@
     <string name="sort_oldest_first">Cũ nhất trước</string>
     <string name="sort_name">Tên</string>
     <string name="sort_size">Dung lượng</string>
+    <string name="sort_by">Sắp xếp theo</string>
+    <string name="sort_date">Ngày</string>
+    <string name="sort_a_to_z">A đến Z</string>
+    <string name="sort_z_to_a">Z đến A</string>
+    <string name="sort_largest_first">Lớn nhất trước</string>
+    <string name="sort_smallest_first">Nhỏ nhất trước</string>
+    <string name="sort_reverse">Đảo ngược thứ tự</string>
     <string name="the_page_didn_t_load">Trang không tải được.</string>
     <string name="recording_play_the_video_to_the">Đang ghi. Phát video đến hết, rồi nhấn Dừng và lưu.</string>
     <string name="added_to_queue">Đã thêm vào hàng đợi</string>

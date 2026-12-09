@@ -236,6 +236,30 @@ internal fun ownStartText(context: android.content.Context, at: Long, now: Long 
     return context.getString(R.string.starts_at_x_in_x, startsAt, inText(context, at - now))
 }
 
+/** A scheduled card's pieces: the start time in large type ([clock], null once it's come), its day
+ * ("Today", "Tomorrow", in the system's own words), the countdown ("In 3 h 20 min") and why it starts
+ * then: a time set for it, a random time in the window, or the window itself ("Downloads run…"). */
+internal class ScheduleParts(val clock: String?, val day: String?, val countdown: String?, val reason: String)
+
+internal fun scheduleParts(context: android.content.Context, scheduledAt: Long?, randomStart: Boolean, now: Long = System.currentTimeMillis()): ScheduleParts {
+    val at: Long
+    val reason: String
+    if (scheduledAt != null) {
+        at = scheduledAt
+        reason = context.getString(if (randomStart) R.string.random_time_in_the_window else R.string.your_start_time)
+    } else {
+        at = now + com.comfort.app.data.DownloadDispatcher.scheduleDelayMillis(context).coerceAtLeast(0)
+        reason = scheduleTexts(context).second
+    }
+    if (at <= now) return ScheduleParts(null, null, null, reason)
+    return ScheduleParts(
+        clock = android.text.format.DateFormat.getTimeFormat(context).format(Date(at)),
+        day = android.text.format.DateUtils.getRelativeTimeSpanString(at, now, android.text.format.DateUtils.DAY_IN_MILLIS).toString(),
+        countdown = context.getString(R.string.in_x, inText(context, at - now)),
+        reason = reason,
+    )
+}
+
 /** The next time the clock shows [minutesOfDay] after [now]: later today, or tomorrow once it's
  * passed. Seconds at 0, so it starts on the minute picked. */
 internal fun nextOccurrence(minutesOfDay: Int, now: Long): Long = java.util.Calendar.getInstance().apply {

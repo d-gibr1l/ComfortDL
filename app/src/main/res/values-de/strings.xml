@@ -698,7 +698,6 @@
     <string name="speed_x">Tempo: %1$s</string>
     <string name="waiting_to_start">Wartet auf Start…</string>
     <string name="waiting_for_a_network_connection_2">Warte auf Netzwerkverbindung…</string>
-    <string name="x_up_next_starts_it_now">%1$s · „Jetzt starten“ startet ihn sofort</string>
     <string name="temporarily_rate_limited_by_the_site">Vorübergehend von der Seite gedrosselt – sofortiges Wiederholen hilft nicht. Flugmodus an und aus oder ein Router-Neustart bringt meist eine neue IP und behebt das.</string>
     <string name="error_details">Fehlerdetails</string>
     <string name="add_cookies">Cookies hinzufügen</string>
@@ -837,6 +836,13 @@
     <string name="sort_oldest_first">Älteste zuerst</string>
     <string name="sort_name">Name</string>
     <string name="sort_size">Größe</string>
+    <string name="sort_by">Sortieren nach</string>
+    <string name="sort_date">Datum</string>
+    <string name="sort_a_to_z">A bis Z</string>
+    <string name="sort_z_to_a">Z bis A</string>
+    <string name="sort_largest_first">Größte zuerst</string>
+    <string name="sort_smallest_first">Kleinste zuerst</string>
+    <string name="sort_reverse">Reihenfolge umkehren</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d Duplikat</item>
         <item quantity="other">%d Duplikate</item>

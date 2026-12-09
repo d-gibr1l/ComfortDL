@@ -809,7 +809,7 @@ fun QueueItemCard(
                     }
                 }
             } else if (item.status == DownloadStatus.SCHEDULED) {
-                // When it starts, counted down live, and the window from Settings › Downloads.
+                // When it starts, counted down live, and why then (ScheduleTicket).
                 val context = LocalContext.current
                 val now by produceState(System.currentTimeMillis()) {
                     while (true) {
@@ -817,34 +817,11 @@ fun QueueItemCard(
                         value = System.currentTimeMillis()
                     }
                 }
-                // Its own start time ("Start at…", or a random one in the window), or the window's.
-                val (startsText, windowText) = remember(now, item.scheduledAt) {
-                    item.scheduledAt?.let {
-                        val random = com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
-                        ownStartText(context, it) to context.getString(if (random) R.string.random_time_in_the_window else R.string.your_start_time)
-                    }
-                        ?: scheduleTexts(context)
+                val parts = remember(now, item.scheduledAt) {
+                    val random = item.scheduledAt != null && com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
+                    scheduleParts(context, item.scheduledAt, random, now)
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = startsText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.x_up_next_starts_it_now, windowText),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                ScheduleTicket(parts)
             }
 
             if (item.status == DownloadStatus.ERRORED && item.errorMessage != null) {
@@ -985,6 +962,81 @@ fun QueueItemCard(
                     }
                 }
             }
+        }
+    }
+}
+
+/** A scheduled card's start: the time in large type on a tinted stub ("1:00 AM", "Tomorrow"
+ * under it), and beside it the countdown and why it starts then. "Starting soon" on the stub once
+ * the time has come. */
+@Composable
+private fun ScheduleTicket(parts: ScheduleParts) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(min = 104.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.primaryContainer)
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Text(
+                text = parts.clock ?: stringResource(R.string.starting_soon),
+                style = if (parts.clock != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+            )
+            parts.day?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    maxLines = 1,
+                )
+            }
+        }
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            parts.countdown?.let {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+            }
+            Text(
+                text = parts.reason,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

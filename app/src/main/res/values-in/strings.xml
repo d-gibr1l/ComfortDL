@@ -695,7 +695,6 @@
     <string name="speed_x">Kecepatan: %1$s</string>
     <string name="waiting_to_start">Menunggu dimulai…</string>
     <string name="waiting_for_a_network_connection_2">Menunggu koneksi jaringan…</string>
-    <string name="x_up_next_starts_it_now">%1$s · Mulai sekarang untuk langsung memulai</string>
     <string name="temporarily_rate_limited_by_the_site">Sementara dibatasi oleh situs — mencoba lagi sekarang tidak akan membantu. Menyalakan-matikan mode pesawat atau memulai ulang router biasanya memberi IP baru dan mengatasinya.</string>
     <string name="error_details">Detail error</string>
     <string name="add_cookies">Tambahkan cookie</string>
@@ -830,6 +829,13 @@
     <string name="sort_oldest_first">Terlama dulu</string>
     <string name="sort_name">Nama</string>
     <string name="sort_size">Ukuran</string>
+    <string name="sort_by">Urutkan menurut</string>
+    <string name="sort_date">Tanggal</string>
+    <string name="sort_a_to_z">A ke Z</string>
+    <string name="sort_z_to_a">Z ke A</string>
+    <string name="sort_largest_first">Terbesar dulu</string>
+    <string name="sort_smallest_first">Terkecil dulu</string>
+    <string name="sort_reverse">Balik urutan</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d duplikat</item>
         <item quantity="other">%d duplikat</item>
