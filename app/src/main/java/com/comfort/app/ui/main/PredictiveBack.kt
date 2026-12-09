@@ -73,6 +73,10 @@ class BackRevealState internal constructor(
     internal val frontScale = Animatable(1f)
     internal val behindScale = Animatable(1f)
     internal val corner = Animatable(0f)
+    /** How round the corners are, on screen, at [corner] 1: the screen's own corners (a page the
+     * size of the screen looks unchanged), or 32 dp where the phone doesn't say. Set as a gesture
+     * starts (rememberBackRevealState). */
+    internal var cornerPx by androidx.compose.runtime.mutableFloatStateOf(0f)
     // The one transition in progress (open, back, a gesture's finish/cancel). Starting another
     // cancels it first, and every transition ends in a consistent state (fully open, fully back or
     // at rest) — so the newest action always wins. This replaced a "finishing" flag: a back
@@ -188,7 +192,10 @@ class BackRevealState internal constructor(
         // waiting at the left, darker.
         val p = progress.coerceIn(0f, 1f)
         frontScale.snapTo(1f - FRONT_SHRINK * p)
-        corner.snapTo(p)
+        // Round almost at once: the first few percent of the swipe take the corners to the
+        // screen's own (they were square at the start and only 24 dp at the end, reported).
+        val c = (p / CORNER_RAMP).coerceAtMost(1f)
+        corner.snapTo(1f - (1f - c) * (1f - c))
         // 12% of the width early on, as a quick flick sees it, then on to 35% by the end of a long
         // swipe (the extra grows with p³, so a flick moves as it did).
         frontX.snapTo(p * FRONT_DRAG + p * p * p * (FRONT_REACH - FRONT_DRAG))
@@ -281,6 +288,8 @@ class BackRevealState internal constructor(
 
     private companion object {
         const val FRONT_DRAG = 0.12f
+        // The swipe's progress by which the corners are fully round.
+        const val CORNER_RAMP = 0.06f
         // How far a long swipe takes the page in front, and how much it shrinks (to 85%): raised
         // from 25% and 90% (user, 2026-12-01) for a back that follows the finger further.
         const val FRONT_REACH = 0.35f
@@ -337,7 +346,9 @@ fun rememberBackRevealState(enabled: Boolean, onBack: () -> Unit): BackRevealSta
         BackBackdrop.states += state
         onDispose { BackBackdrop.states -= state }
     }
+    val view = androidx.compose.ui.platform.LocalView.current
     PredictiveBackHandler(enabled = enabled) { gestureProgress ->
+        state.cornerPx = screenCornerPx(view)
         try {
             gestureProgress.collect { backEvent -> state.track(backEvent.progress) }
             // Gesture completed (finger lifted past the commit threshold).
@@ -347,6 +358,14 @@ fun rememberBackRevealState(enabled: Boolean, onBack: () -> Unit): BackRevealSta
         }
     }
     return state
+}
+
+/** The screen's corner radius in pixels (the phone's rounded display), or 32 dp where it's unknown. */
+private fun screenCornerPx(view: android.view.View): Float {
+    val px = if (android.os.Build.VERSION.SDK_INT >= 31) {
+        view.rootWindowInsets?.getRoundedCorner(android.view.RoundedCorner.POSITION_TOP_LEFT)?.radius ?: 0
+    } else 0
+    return if (px > 0) px.toFloat() else 32f * view.resources.displayMetrics.density
 }
 
 /** The page in front: slides right and fades, with J2K's soft shadow along its left edge (drawn
@@ -359,7 +378,8 @@ fun Modifier.predictiveBackReveal(state: BackRevealState): Modifier = this
         scaleY = state.frontScale.value
         val r = state.corner.value
         if (r > 0f) {
-            shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * r).dp)
+            // In the layer's own (unscaled) size: divided by the scale, it's [cornerPx] on screen.
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(state.cornerPx * r / state.frontScale.value)
             clip = true
         }
     }
@@ -409,7 +429,7 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
                     val h = size.height * scale
                     val left = (size.width - w) / 2f + state.behindX.value * size.width * state.dir
                     val top = (size.height - h) / 2f
-                    val r = (28 * state.corner.value.coerceAtLeast(0.5f)).dp.toPx() * scale
+                    val r = state.cornerPx * state.corner.value.coerceAtLeast(0.5f)
                     val around = androidx.compose.ui.graphics.Path().apply {
                         fillType = androidx.compose.ui.graphics.PathFillType.EvenOdd
                         addRect(androidx.compose.ui.geometry.Rect(Offset.Zero, size))
@@ -424,7 +444,7 @@ fun Modifier.predictiveBackBehind(state: BackRevealState, active: Boolean): Modi
             scaleX = state.behindScale.value
             scaleY = state.behindScale.value
             if (state.behindScale.value < 1f) {
-                shape = androidx.compose.foundation.shape.RoundedCornerShape((28 * state.corner.value.coerceAtLeast(0.5f)).dp)
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(state.cornerPx * state.corner.value.coerceAtLeast(0.5f) / state.behindScale.value)
                 clip = true
             }
         }.drawWithContent {

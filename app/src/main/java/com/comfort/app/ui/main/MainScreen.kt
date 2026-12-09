@@ -746,7 +746,7 @@ fun MainScreen(
                             val fh = rootHeightPx * scale
                             val fLeft = (size.width - fw) / 2f + state.frontX.value * size.width * state.dir
                             val fTop = (rootHeightPx - fh) / 2f - (rootHeightPx - size.height)
-                            val fr = (28 * state.corner.value).dp.toPx() * scale
+                            val fr = state.cornerPx * state.corner.value
                             scrimClipPath.reset()
                             scrimClipPath.addRoundRect(
                                 androidx.compose.ui.geometry.RoundRect(
