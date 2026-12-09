@@ -1,6 +1,7 @@
 package com.comfort.app.ui.main
 
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.ui.res.stringResource
 import android.icu.util.MeasureUnit
 import com.comfort.app.util.LocalFormat
@@ -160,9 +161,14 @@ data class DownloadEventVisuals(
  * the action in inversePrimary and a ✕ — drawn here rather than with Snackbar() so it can also be
  * swiped away. */
 @Composable
-fun DownloadEventSnackbarHost(hostState: SnackbarHostState, modifier: Modifier = Modifier) {
-    SnackbarHost(hostState = hostState, modifier = modifier) { data ->
-        val visuals = data.visuals
+fun DownloadEventSnackbarHost(snackbars: AppSnackbars, modifier: Modifier = Modifier) {
+    // How long a snackbar stays is counted by AppSnackbars while a host is up, not by this one.
+    androidx.compose.runtime.DisposableEffect(snackbars) {
+        snackbars.hostShown(+1)
+        onDispose { snackbars.hostShown(-1) }
+    }
+    SnackbarHost(hostState = snackbars.host, modifier = modifier) { data ->
+        val visuals = (data.visuals as? TimedVisuals)?.shown ?: data.visuals
         // A finished download and a failed one look different: a green check on the usual bar, and
         // an error-coloured bar with a warning sign. Any other snackbar (a delete's Undo) is plain.
         val kind = (visuals as? DownloadEventVisuals)?.isSuccess
@@ -274,7 +280,63 @@ fun DownloadEventSnackbarHost(hostState: SnackbarHostState, modifier: Modifier =
  *   download events doesn't replay old ones one by one; different kinds wait their turn.
  * SnackbarHostState alone queues every call, so after a burst each dismissed snackbar made an older
  * one appear. Main thread only. */
-class AppSnackbars(val host: SnackbarHostState, private val scope: kotlinx.coroutines.CoroutineScope) {
+class AppSnackbars(
+    val host: SnackbarHostState,
+    private val scope: kotlinx.coroutines.CoroutineScope,
+    private val context: android.content.Context,
+) {
+    // Hosts showing the snackbar now (one at most: MainScreen's or the Queue's).
+    private var hostsShowing by androidx.compose.runtime.mutableIntStateOf(0)
+
+    internal fun hostShown(delta: Int) {
+        hostsShowing += delta
+    }
+
+    /** Shows [visuals] for its duration, timed here: Material's host timed it itself and started
+     * again each time a host appeared, so going back and forth between the Queue and the Library
+     * (each draws its own) kept a 4-second snackbar up until one page was left open 4 seconds
+     * (reported 2026-12-09). Counted only while a host is up, so it waits behind the media viewer
+     * as before, and picks up where it was rather than starting over. */
+    suspend fun show(visuals: SnackbarVisuals): androidx.compose.material3.SnackbarResult =
+        host.showSnackbar(TimedVisuals(visuals))
+
+    suspend fun show(message: String, actionLabel: String? = null, duration: SnackbarDuration = SnackbarDuration.Short) =
+        show(PlainVisuals(message, actionLabel, duration))
+
+    init {
+        scope.launch {
+            androidx.compose.runtime.snapshotFlow { host.currentSnackbarData }.collectLatest { data ->
+                val visuals = (data?.visuals as? TimedVisuals)?.shown ?: return@collectLatest
+                var left = timeoutMillis(visuals) ?: return@collectLatest
+                while (left > 0) {
+                    androidx.compose.runtime.snapshotFlow { hostsShowing > 0 }.first { it }
+                    val start = android.os.SystemClock.uptimeMillis()
+                    kotlinx.coroutines.withTimeoutOrNull(left) {
+                        androidx.compose.runtime.snapshotFlow { hostsShowing > 0 }.first { !it }
+                    }
+                    left -= android.os.SystemClock.uptimeMillis() - start
+                }
+                data.dismiss()
+            }
+        }
+    }
+
+    /** Material's times (4 s, 10 s), lengthened as Android's accessibility "Time to take action"
+     * asks, as Material's own host does. Null: until dismissed. */
+    private fun timeoutMillis(visuals: SnackbarVisuals): Long? {
+        val base = when (visuals.duration) {
+            SnackbarDuration.Short -> 4_000L
+            SnackbarDuration.Long -> 10_000L
+            SnackbarDuration.Indefinite -> return null
+        }
+        if (android.os.Build.VERSION.SDK_INT < 29) return base
+        val manager = context.getSystemService(android.view.accessibility.AccessibilityManager::class.java) ?: return base
+        var flags = android.view.accessibility.AccessibilityManager.FLAG_CONTENT_TEXT or
+            android.view.accessibility.AccessibilityManager.FLAG_CONTENT_ICONS
+        if (visuals.actionLabel != null) flags = flags or android.view.accessibility.AccessibilityManager.FLAG_CONTENT_CONTROLS
+        return manager.getRecommendedTimeoutMillis(base.toInt(), flags).toLong()
+    }
+
     private var undoJob: kotlinx.coroutines.Job? = null
     private var eventJob: kotlinx.coroutines.Job? = null
     private var eventKind: String? = null
@@ -313,6 +375,23 @@ class AppSnackbars(val host: SnackbarHostState, private val scope: kotlinx.corou
             }
         }
     }
+}
+
+/** What the hosts are handed: [shown] with no time limit for Material's host to count, since
+ * AppSnackbars times it. */
+private class TimedVisuals(val shown: SnackbarVisuals) : SnackbarVisuals {
+    override val message: String get() = shown.message
+    override val actionLabel: String? get() = shown.actionLabel
+    override val withDismissAction: Boolean get() = shown.withDismissAction
+    override val duration: SnackbarDuration get() = SnackbarDuration.Indefinite
+}
+
+private class PlainVisuals(
+    override val message: String,
+    override val actionLabel: String?,
+    override val duration: SnackbarDuration,
+) : SnackbarVisuals {
+    override val withDismissAction: Boolean = false
 }
 
 /** Provided by MainScreen (see [AppSnackbars]). */
@@ -361,7 +440,7 @@ fun DownloadEventSnackbars(
             }
             if (message != null) snackbars.showEvent("downloads") {
                 waitTillShown()
-                snackbars.host.showSnackbar(DownloadEventVisuals(isSuccess = true, message = message))
+                snackbars.show(DownloadEventVisuals(isSuccess = true, message = message))
             }
         }
         seenFinishedIds = currentIds
@@ -388,7 +467,7 @@ fun DownloadEventSnackbars(
             }
             if (message != null) snackbars.showEvent("downloads") {
                 waitTillShown()
-                snackbars.host.showSnackbar(DownloadEventVisuals(isSuccess = false, message = message))
+                snackbars.show(DownloadEventVisuals(isSuccess = false, message = message))
             }
         }
         seenErroredIds = erroredNow
@@ -578,7 +657,7 @@ fun rememberUndoableDelete(
             snackbars.showUndo {
                 var undone = false
                 try {
-                    val result = snackbars.host.showSnackbar(
+                    val result = snackbars.show(
                         message = removeContext.resources.getQuantityString(
                             if (fromPhone) R.plurals.downloads_deleted_from_phone else R.plurals.downloads_removed, ids.size, ids.size,
                         ),

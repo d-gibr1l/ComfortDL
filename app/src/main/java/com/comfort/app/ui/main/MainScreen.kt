@@ -170,7 +170,8 @@ fun MainScreen(
     // The app's one snackbar host and its rules (AppSnackbars), with this screen's scope so a
     // delete's Undo outlives the screen it came from. Drawn in exactly one place at a time (below).
     val snackbarScope = rememberCoroutineScope()
-    val appSnackbars = remember { AppSnackbars(SnackbarHostState(), snackbarScope) }
+    val snackbarContext = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    val appSnackbars = remember { AppSnackbars(SnackbarHostState(), snackbarScope, snackbarContext) }
     val librarySnackbarHostState = appSnackbars.host
     // The media viewer's deletes (see MediaViewerHost).
     val viewerDelete = rememberUndoableDelete(viewModel, snackbars = appSnackbars)
@@ -847,7 +848,7 @@ fun MainScreen(
             // Above a floating button showing at the bottom (Paste, scroll to top), not over it.
             val fabClearance by androidx.compose.animation.core.animateDpAsState(FabInset.current, label = "snackbarOverFab")
             DownloadEventSnackbarHost(
-                librarySnackbarHostState,
+                appSnackbars,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navBarClearance() + fabClearance),
             )
         }
@@ -859,7 +860,7 @@ fun MainScreen(
         LaunchedEffect(updatingText) {
             val text = updatingText ?: return@LaunchedEffect
             appSnackbars.showEvent("engines") {
-                librarySnackbarHostState.showSnackbar(DownloadEventVisuals(isSuccess = true, message = text, inProgress = true))
+                appSnackbars.show(DownloadEventVisuals(isSuccess = true, message = text, inProgress = true))
             }
         }
         val engineUpdatedOne = stringResource(R.string.engine_updated_to)
@@ -876,7 +877,7 @@ fun MainScreen(
                     if (summary.failed.isNotEmpty()) add(enginesFailed.format(joinNames(summary.failed)))
                 }
                 appSnackbars.showEvent("engines") {
-                    librarySnackbarHostState.showSnackbar(DownloadEventVisuals(isSuccess = summary.failed.isEmpty(), message = lines.joinToString("\n")))
+                    appSnackbars.show(DownloadEventVisuals(isSuccess = summary.failed.isEmpty(), message = lines.joinToString("\n")))
                 }
             }
         }
@@ -907,7 +908,7 @@ fun MainScreen(
             LaunchedEffect(blocked) {
                 router.close()
                 appSnackbars.showEvent("blocked") {
-                    librarySnackbarHostState.showSnackbar(DownloadEventVisuals(isSuccess = false, message = message))
+                    appSnackbars.show(DownloadEventVisuals(isSuccess = false, message = message))
                 }
             }
         }

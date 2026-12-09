@@ -267,7 +267,7 @@ fun QueueScreen(
         // No floating bottom nav bar overlaying this screen (it's a full-screen overlay on top of
         // MainScreen, not one of its tabs — see MainScreen's own showQueueScreen handling), so
         // unlike Library's own snackbarHost this needs no extra bottom padding to clear one.
-        snackbarHost = { if (isVisible) DownloadEventSnackbarHost(snackbars.host) },
+        snackbarHost = { if (isVisible) DownloadEventSnackbarHost(snackbars) },
         // Selecting: across the width (the split button at the end, where the Pause/Resume button
         // sits, and the Scheduled tab's Start now at the start).
         floatingActionButtonPosition = if (selectionMode) FabPosition.Center else FabPosition.End,
