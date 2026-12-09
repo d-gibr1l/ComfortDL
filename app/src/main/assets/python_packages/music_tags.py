@@ -21,8 +21,10 @@ Never fails the download: no network, no match or a file mutagen can't tag just 
 import json
 import os
 import re
+import shutil
 import ssl
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -321,8 +323,14 @@ def _cached(cache, title, seconds):
     return found, hit.get("source")
 
 
+# DownloadWorker kills this script at 25 s (MUSIC_TAGS_CAP_MS): past this, no cover is fetched.
+_COVER_BUDGET_SECONDS = 18
+
+
 def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None, fallback_seconds=None, keep_names=False, cache=None):
     result = {"source": "none"}
+    started = time.monotonic()
+    work = None
     try:
         t, a, seconds = _tags(path)
         artist = (artist or a or fallback_artist or "").strip()
@@ -345,16 +353,27 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
             found, source = _lookup(title, artist, seconds)
         if not found:
             return result
+        # Written to a copy that replaces the song in one step: saving tags and a cover moves the
+        # whole audio in place, and the worker's kill at its time limit, landing mid-save, left the
+        # download corrupted. (In the app's cache, TMPDIR: the same filesystem as the staging
+        # folder, whose leftovers would be saved to the gallery.)
+        fd, work = tempfile.mkstemp(suffix=os.path.splitext(path)[1])
+        os.close(fd)
+        shutil.copyfile(path, work)
         # A name set by hand is written as given; otherwise the catalogue's.
-        _write(path, found, title if keep_title else found.get("title"), artist if keep_names else found.get("artist"))
+        _write(work, found, title if keep_title else found.get("title"), artist if keep_names else found.get("artist"))
         for url in ([None] if cover else []) + (found.get("covers") or []):
+            if url is not None and time.monotonic() - started > _COVER_BUDGET_SECONDS:
+                break
             data = cover if url is None else _get_bytes(url)
             if data:
                 try:
-                    _embed_cover(path, data)
+                    _embed_cover(work, data)
                 except Exception:
                     pass
                 break
+        os.replace(work, path)
+        work = None
         result = {
             "source": source,
             "title": title if keep_title else found.get("title"),
@@ -363,6 +382,12 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
         }
     except Exception:
         pass
+    finally:
+        if work is not None:
+            try:
+                os.remove(work)
+            except OSError:
+                pass
     return result
 
 
