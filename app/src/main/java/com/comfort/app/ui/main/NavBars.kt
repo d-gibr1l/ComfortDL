@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.comfort.app.R
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
@@ -388,11 +389,13 @@ internal fun FloatingNavBar(
                                 // tab's second action (the queue, resetting Settings) doesn't run.
                                 if (!swallowClick) onSelect(index) else { swallowClick = false; if (index != selectedTab) onSelect(index) }
                             }
-                            .padding(horizontal = if (lit) 20.dp else 16.dp, vertical = 12.dp),
+                            // 46 dp tall whatever the icon's size: the highlight keeps its 11 dp
+                            // gap to the bar's top and bottom.
+                            .padding(horizontal = if (lit) 20.dp else 16.dp, vertical = (46.dp - NAV_ICON_SIZE) / 2),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val icon = if (litFraction > 0.5f) tab.selectedIcon else tab.icon
-                        val iconModifier = Modifier.size(22.dp)
+                        val iconModifier = Modifier.size(NAV_ICON_SIZE)
                         if (index == downloadsTab && activeDownloadsCount > 0) {
                             BadgedBox(badge = {
                                 Badge(
@@ -420,7 +423,7 @@ internal fun FloatingNavBar(
                         ) {
                             Row {
                                 Spacer(Modifier.width(8.dp))
-                                Text(tab.label, color = tint, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                Text(tab.label, color = tint, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontSize = 15.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
                             }
                         }
                     }
@@ -446,9 +449,14 @@ private class NavTabArrangement(private val appear: Float, private val queueAt: 
         val n = sizes.size
         val sum = sizes.sum()
         val slack = (totalSize - sum).toFloat().coerceAtLeast(0f)
-        val endGap = minOf(11.dp.toPx(), slack / n)
-        val innerSlack = (slack - 2f * endGap).coerceAtLeast(0f)
+        // At most NAV_TAB_GAP between tabs (spread over the whole bar they sat far apart, reported):
+        // the room left over goes to the bar's two ends, so the tabs keep together in its middle.
         val besideQueue = 0.5f + 0.5f * appear
+        val gapWeights = (0 until n - 1).sumOf { i ->
+            (if (queueAt >= 0 && (i == queueAt - 1 || i == queueAt)) besideQueue else 1f).toDouble()
+        }.toFloat()
+        val endGap = maxOf(minOf(11.dp.toPx(), slack / n), (slack - gapWeights * NAV_TAB_GAP.toPx()) / 2f)
+        val innerSlack = (slack - 2f * endGap).coerceAtLeast(0f)
         val weights = FloatArray(n - 1) { i ->
             if (queueAt >= 0 && (i == queueAt - 1 || i == queueAt)) besideQueue else 1f
         }
@@ -465,6 +473,12 @@ private class NavTabArrangement(private val appear: Float, private val queueAt: 
         } else positions.copyInto(outPositions)
     }
 }
+
+/** The tabs' icons (22 dp before; a little bigger, reported). */
+private val NAV_ICON_SIZE = 25.dp
+
+/** The most room between two tabs. */
+private val NAV_TAB_GAP = 14.dp
 
 /** What the navigation bar last showed of the Queue's tab, for a bar drawn afresh to animate from. */
 private object QueueTabMemory {
