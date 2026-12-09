@@ -36,6 +36,10 @@ _CACERT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")
 _UA = "Comfort/1.0 ( https://github.com/d-gibr1l/ComfortDL )"
 # A match's length has to be within this of the file's.
 _LENGTH_SLACK_S = 5
+# Album names that give a compilation away when the catalogue doesn't say so.
+_COMPILATION_NAME = re.compile(
+    r"\b(best of|greatest|hits|collection|anthology|essentials?|anthems|party|megamix|originals|"
+    r"now that'?s|vol(ume)?\.? ?\d|ed\. ?\d|\d0'?s)\b", re.I)
 
 
 def _ctx():
@@ -118,7 +122,7 @@ def _musicbrainz(title, artist, seconds):
     found = _get_json("https://musicbrainz.org/ws/2/recording?" + urllib.parse.urlencode(
         {"query": q, "fmt": "json", "limit": "15"}))
     if not found:
-        return None
+        return None, False
     best, best_rank = None, None
     for rec in found.get("recordings") or []:
         if int(rec.get("score") or 0) < 85:
@@ -136,17 +140,22 @@ def _musicbrainz(title, artist, seconds):
             kind = (group.get("primary-type") or "").lower()
             secondary = [s.lower() for s in group.get("secondary-types") or []]
             official = (rel.get("status") or "").lower() == "official"
+            # A release credited to someone else ("Various Artists", a DJ's mix) is a compilation
+            # even when MusicBrainz doesn't label it one.
+            rel_artist = "".join((c.get("name") or "") + (c.get("joinphrase") or "") for c in rel.get("artist-credit") or [])
+            compilation = ("compilation" in secondary or "live" in secondary or "dj-mix" in secondary
+                           or (rel_artist and not _same(rel_artist, artist)))
             # An official album first, then an EP or single; compilations and live ones last.
             rank = (
                 0 if official else 1,
-                1 if ("compilation" in secondary or "live" in secondary) else 0,
+                1 if compilation else 0,
                 {"album": 0, "ep": 1, "single": 2}.get(kind, 3),
                 rel.get("date") or "9999",
             )
             if best_rank is None or rank < best_rank:
                 best, best_rank = (rec, rel, credit), rank
     if not best:
-        return None
+        return None, False
     rec, rel, credit = best
     media = (rel.get("media") or [{}])[0]
     track = (media.get("track") or [{}])[0]
@@ -170,36 +179,48 @@ def _musicbrainz(title, artist, seconds):
             "https://coverartarchive.org/release-group/%s/front-1200" % group.get("id"),
         ] if rel.get("id") else [],
     }
-    return out
+    return out, best_rank[1] == 1
 
 
 def _itunes(title, artist, seconds):
     found = _get_json("https://itunes.apple.com/search?" + urllib.parse.urlencode(
         {"term": artist + " " + title, "media": "music", "entity": "song", "limit": "15"}))
     if not found:
-        return None
-    for r in found.get("results") or []:
+        return None, False
+    best, best_rank = None, None
+    for i, r in enumerate(found.get("results") or []):
         if not _same(r.get("trackName"), title) or not _same(r.get("artistName"), artist):
             continue
         length = r.get("trackTimeMillis")
         if seconds and length and abs(length / 1000 - seconds) > _LENGTH_SLACK_S:
             continue
-        art = r.get("artworkUrl100") or ""
-        return {
-            "title": r.get("trackName"),
-            "artist": r.get("artistName"),
-            "album": r.get("collectionName"),
-            "albumartist": r.get("collectionArtistName") or r.get("artistName"),
-            "date": (r.get("releaseDate") or "")[:4] or None,
-            "tracknumber": r.get("trackNumber"),
-            "tracktotal": r.get("trackCount"),
-            "discnumber": r.get("discNumber"),
-            "genre": r.get("primaryGenreName"),
-            "isrc": None,
-            "length_s": round(length / 1000) if length else None,
-            "covers": [art.replace("100x100bb", "1200x1200bb")] if art else [],
-        }
-    return None
+        # The artist's own album before a various-artists or best-of one; otherwise Apple's order,
+        # which puts the original album first (release dates can't be trusted for that: reissues
+        # carry the original's year, often as January 1st).
+        compilation = bool(r.get("collectionArtistName") and not _same(r.get("collectionArtistName"), artist)) \
+            or bool(_COMPILATION_NAME.search(r.get("collectionName") or ""))
+        rank = (1 if compilation else 0, i)
+        if best_rank is None or rank < best_rank:
+            best, best_rank = r, rank
+    if best is None:
+        return None, False
+    r = best
+    length = r.get("trackTimeMillis")
+    art = r.get("artworkUrl100") or ""
+    return {
+        "title": r.get("trackName"),
+        "artist": r.get("artistName"),
+        "album": r.get("collectionName"),
+        "albumartist": r.get("collectionArtistName") or r.get("artistName"),
+        "date": (r.get("releaseDate") or "")[:4] or None,
+        "tracknumber": r.get("trackNumber"),
+        "tracktotal": r.get("trackCount"),
+        "discnumber": r.get("discNumber"),
+        "genre": r.get("primaryGenreName"),
+        "isrc": None,
+        "length_s": round(length / 1000) if length else None,
+        "covers": [art.replace("100x100bb", "1200x1200bb")] if art else [],
+    }, best_rank[0] == 1
 
 
 def _write(path, found, title, artist):
@@ -264,20 +285,25 @@ def _embed_cover(path, data):
 
 
 def _lookup(title, artist, seconds):
-    """(match, source) from MusicBrainz, else Apple Music; (None, None) when neither fits."""
+    """(match, source) from MusicBrainz, else Apple Music; (None, None) when neither fits.
+    A MusicBrainz match that only found the song on compilations asks Apple Music too: a famous
+    song has hundreds of recordings there, and the search's first 15 can all be compilations."""
+    fallback = None
     try:
-        found = _musicbrainz(title, artist, seconds)
-        if found:
+        found, compilation = _musicbrainz(title, artist, seconds)
+        if found and not compilation:
             return found, "musicbrainz"
+        if found:
+            fallback = (found, "musicbrainz")
     except Exception:
         pass
     try:
-        found = _itunes(title, artist, seconds)
-        if found:
+        found, compilation = _itunes(title, artist, seconds)
+        if found and (not compilation or not fallback):
             return found, "itunes"
     except Exception:
         pass
-    return None, None
+    return fallback or (None, None)
 
 
 def fetch(cache, title, artist):
