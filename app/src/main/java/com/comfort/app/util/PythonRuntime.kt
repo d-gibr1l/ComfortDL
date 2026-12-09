@@ -631,7 +631,12 @@ object PythonRuntime {
         if (!ensureProvisioned(context)) {
             error("Failed to provision the Python runtime")
         }
-        if (USE_FORK_SERVER && server?.isRunning() == true) {
+        // The server only takes the engine wrappers (py_server.py refuses any other script). The
+        // rest (music_tags.py, lyrics.py, engine_check.py, engine_sites.py) run as their own
+        // process: sent to the server they were refused, and that read as the server failing,
+        // so it was killed and rebuilt up to four times per song.
+        val serverTakes = script.endsWith("_wrapper.py") && '/' !in script
+        if (USE_FORK_SERVER && serverTakes && server?.isRunning() == true) {
             runViaServer(context, script, args, onLine)?.let { return@withContext it }
             restartServer() // it didn't take the job; start over below
         }
