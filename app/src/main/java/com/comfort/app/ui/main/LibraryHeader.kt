@@ -301,6 +301,9 @@ internal fun LibraryHeader(
                     LibraryToolbarChip(
                         icon = Icons.Outlined.Tune,
                         label = stringResource(R.string.sort),
+                        // Lit while its card is open, and while a sort other than the usual
+                        // newest-first is on, like Deleted and Duplicates when they're on.
+                        active = sortMenuExpanded || sortOption != LibrarySort.DATE_NEWEST,
                         onClick = { onSortMenuExpandedChange(true) },
                         groupIndex = 0, groupSize = chipCount,
                     )
@@ -318,18 +321,24 @@ internal fun LibraryHeader(
                         hostView.addOnAttachStateChangeListener(listener)
                         onDispose { hostView.removeOnAttachStateChangeListener(listener) }
                     }
-                    if (sortMenuExpanded && onScreen) {
+                    // Kept while on screen, not only while open: removed at once on closing, its
+                    // exit animation never ran.
+                    if (onScreen) {
                         DropdownMenu(
                             expanded = sortMenuExpanded,
                             onDismissRequest = { onSortMenuExpandedChange(false) },
                             shape = RoundedCornerShape(28.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            // A tone above the Library's cards (surfaceContainerHigh), and an outline:
+                            // on a black page a shadow doesn't show, and the card ran into the list.
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                             shadowElevation = 6.dp,
                         ) {
                             LibrarySortCard(
                                 sortOption = sortOption,
                                 onPick = { onSortOptionChange(it); onSortMenuExpandedChange(false) },
                                 onReverse = { onSortOptionChange(LibrarySort.of(sortOption.key, !sortOption.reversed)) },
+                                reducedMotion = reducedMotion,
                             )
                         }
                     }
@@ -686,13 +695,14 @@ private fun LibrarySortCard(
     sortOption: LibrarySort,
     onPick: (LibrarySort) -> Unit,
     onReverse: () -> Unit,
+    reducedMotion: Boolean = false,
 ) {
     Column(modifier = Modifier.width(272.dp).padding(horizontal = 12.dp, vertical = 4.dp)) {
         Text(
             text = stringResource(R.string.sort_by),
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 8.dp, top = 6.dp, bottom = 10.dp),
+            modifier = Modifier.sortCardEntrance(0, reducedMotion).padding(start = 8.dp, top = 6.dp, bottom = 10.dp),
         )
         val keys = LibrarySortKey.entries
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -704,13 +714,14 @@ private fun LibrarySortCard(
                     bottomStart = if (i == keys.lastIndex) 20.dp else 6.dp, bottomEnd = if (i == keys.lastIndex) 20.dp else 6.dp,
                 )
                 val container by animateColorAsState(
-                    if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                    if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
                     label = "sortRow",
                 )
                 val content = if (picked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
+                        .sortCardEntrance(i + 1, reducedMotion)
                         .fillMaxWidth()
                         .clip(shape)
                         .background(container)
@@ -723,7 +734,7 @@ private fun LibrarySortCard(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh),
+                            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                     ) {
                         Icon(
                             key.icon,
@@ -771,5 +782,22 @@ private fun LibrarySortCard(
             }
         }
         Spacer(Modifier.height(4.dp))
+    }
+}
+
+
+/** The sort card's header and rows coming in one after another as it opens: each fades in and
+ * rises 12dp, [index] × 35ms after the last. None with reduced motion. */
+@Composable
+private fun Modifier.sortCardEntrance(index: Int, reducedMotion: Boolean): Modifier {
+    val shown = remember { androidx.compose.animation.core.Animatable(if (reducedMotion) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (reducedMotion) return@LaunchedEffect
+        delay(35L * index)
+        shown.animateTo(1f, tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+    }
+    return graphicsLayer {
+        alpha = shown.value
+        translationY = (1f - shown.value) * 12.dp.toPx()
     }
 }
