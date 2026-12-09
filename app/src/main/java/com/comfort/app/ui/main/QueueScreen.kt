@@ -637,6 +637,12 @@ fun QueueScreen(
                 val pageItems = remember(queueItems, filter) { itemsFor(filter) }
                 val pageListState = listStateFor(filter)
                 val pageRiseClock = rememberRiseClock(pageListState)
+                // Opened over the Library (no bar over it), the list keeps the bar's bottom
+                // padding to scroll clear of Retry All, but nothing covers that space: cards rise
+                // from the screen's real bottom. Measured from the padding, a card resting there in
+                // plain view stayed shrunk and 16dp low, a wide gap above it (2026-12-09).
+                val riseCovered = if (navBarShown) null else
+                    androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 Box(
                     modifier = Modifier.fillMaxSize().then(
                         when {
@@ -739,7 +745,7 @@ fun QueueScreen(
                             Box(
                                 Modifier
                                     .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                    .riseIn(pageRiseClock, item.id, riseSlot, enabled = !reducedMotion)
+                                    .riseIn(pageRiseClock, item.id, riseSlot, enabled = !reducedMotion, coveredBottom = riseCovered)
                                     .padding(horizontal = 16.dp)
                                     .clip(if (stopped) MaterialTheme.shapes.large else MaterialTheme.shapes.medium)
                                     .combinedClickable(

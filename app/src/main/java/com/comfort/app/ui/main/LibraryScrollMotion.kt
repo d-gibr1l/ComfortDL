@@ -42,10 +42,17 @@ internal fun LazyListState.viewportPosition(key: Any): Float {
 /** How far [key]'s card has come up from behind the bars at the bottom: 0 at their top, 1 once
  * it's cleared a distance proportional to its own height (at least 160dp, or 90% of its height so
  * tall Queue cards still have a full, visible rise); null while it isn't on screen. */
-internal fun LazyListState.riseProgress(key: Any, density: androidx.compose.ui.unit.Density): Float? {
+internal fun LazyListState.riseProgress(
+    key: Any,
+    density: androidx.compose.ui.unit.Density,
+    coveredBottom: androidx.compose.ui.unit.Dp? = null,
+): Float? {
     val info = layoutInfo
     val item = info.visibleItemsInfo.firstOrNull { it.key == key } ?: return null
-    val edge = info.viewportEndOffset - info.afterContentPadding + with(density) { 24.dp.toPx() }
+    // The bars' top: where the list's bottom padding starts, unless [coveredBottom] says how much
+    // of the bottom is really covered (padding kept clear of a button, no bar over it).
+    val covered = coveredBottom?.let { with(density) { it.toPx() } } ?: info.afterContentPadding.toFloat()
+    val edge = info.viewportEndOffset - covered + with(density) { 24.dp.toPx() }
     val distance = maxOf(with(density) { 160.dp.toPx() }, item.size * 0.9f)
     return ((edge - item.offset) / distance).coerceIn(0f, 1f)
 }
@@ -128,11 +135,13 @@ internal fun Modifier.riseIn(
     key: Any,
     slot: RiseSlot,
     enabled: Boolean = true,
+    // See riseProgress: null, the list's bottom padding.
+    coveredBottom: androidx.compose.ui.unit.Dp? = null,
 ): Modifier {
     if (!enabled) return this
     return graphicsLayer {
         val state = clock.state
-        val posP = state.riseProgress(key, this) ?: return@graphicsLayer
+        val posP = state.riseProgress(key, this, coveredBottom) ?: return@graphicsLayer
         val now = System.nanoTime()
 
         if (slot.startNanos == RISE_UNSEEN) {
