@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">تبديل عملاء المشغل</string>
     <string name="automatically_switches_between_android_ios_and">يبدّل تلقائيًا بين عملاء Android وiOS والويب إذا حظر يوتيوب تنزيلًا أو أبطأه.</string>
     <string name="bot_detection">كشف الروبوتات</string>
-    <string name="impersonate_a_browser">انتحال متصفح</string>
+    <string name="impersonate_a_browser">انتحال متصفح (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">يجعل التطبيق يبدو كمتصفح ويب حقيقي لتجاوز كشف الروبوتات في المواقع الصارمة.</string>
     <string name="yt_dlp_extractor_arguments">وسائط مستخرِج yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">ضبط yt-dlp خاص بكل موقع (حلول للتقييد، اختيار عميل المشغل، إلخ). بصياغة سطر الأوامر، مثل \"youtube:player_client=android,web\". افصل بين المستخرِجات بمسافة.</string>

@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">החלפת לקוחות נגן</string>
     <string name="automatically_switches_between_android_ios_and">עובר אוטומטית בין לקוחות Android‏, iOS ו-Web אם יוטיוב חוסם או מאט הורדה.</string>
     <string name="bot_detection">זיהוי בוטים</string>
-    <string name="impersonate_a_browser">התחזות לדפדפן</string>
+    <string name="impersonate_a_browser">התחזות לדפדפן (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">גורם לאפליקציה להיראות כמו דפדפן אמיתי כדי לעקוף זיהוי בוטים באתרים קפדניים.</string>
     <string name="yt_dlp_extractor_arguments">ארגומנטים של מחלץ yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">כוונון yt-dlp לפי אתר (עקיפת האטות, בחירת לקוח נגן וכו׳). בתחביר שורת פקודה, למשל \"youtube:player_client=android,web\". הפרד בין מחלצים ברווח.</string>

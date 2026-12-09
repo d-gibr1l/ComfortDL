@@ -276,7 +276,7 @@
     <string name="rotate_player_clients">Alternar clientes do player</string>
     <string name="automatically_switches_between_android_ios_and">Alterna automaticamente entre os clientes Android, iOS e Web se o YouTube bloquear ou deixar um download lento.</string>
     <string name="bot_detection">Detecção de robôs</string>
-    <string name="impersonate_a_browser">Imitar um navegador</string>
+    <string name="impersonate_a_browser">Imitar um navegador (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">Faz o app parecer um navegador de verdade, para passar pela detecção de robôs de sites mais rígidos.</string>
     <string name="yt_dlp_extractor_arguments">Argumentos de extrator do yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">Ajustes do yt-dlp por site (contornos de limitação, escolha de cliente do player etc.). Sintaxe de linha de comando, ex.: \"youtube:player_client=android,web\". Separe vários extratores com espaço.</string>

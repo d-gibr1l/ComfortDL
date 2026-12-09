@@ -1139,15 +1139,15 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_PLAYLIST_LOOK_AHEAD, enabled).apply()
     }
 
-    /** yt-dlp only — spoofs a real browser's TLS handshake (via curl_cffi) for every download,
-     * not just requests, so the site sees a genuine browser fingerprint instead of a recognizable
-     * script signature. yt_dlp_wrapper.py already does this unconditionally for one specific,
-     * reproduced case (a Reddit share-link redirect getting WAF-blocked) — this is the general,
-     * opt-in "try it everywhere" version for other sites hitting bot detection. Off by default:
-     * curl_cffi's impersonation profiles track real browser versions and can go stale, and a site
-     * that already works fine shouldn't pay that overhead or risk for nothing. */
+    /** yt-dlp and Instaloader: a real browser's TLS handshake (via curl_cffi, arm64 only) for every
+     * request and download, so the site sees a genuine browser fingerprint instead of a
+     * recognizable script signature. yt_dlp_wrapper.py also does this unconditionally for one
+     * specific, reproduced case (a Reddit share-link redirect getting WAF-blocked). On by default
+     * since 2026-12-09 (the user's choice): Instagram's requests looked like a script's without it
+     * (instaloader_wrapper's _ChromeTlsAdapter). Was off by default: curl_cffi's profiles track
+     * real browser versions and can go stale. */
     fun isImpersonateEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_IMPERSONATE_ENABLED, false)
+        return prefs(context).getBoolean(KEY_IMPERSONATE_ENABLED, true)
     }
 
     fun setImpersonateEnabled(context: Context, enabled: Boolean) {

@@ -258,6 +258,7 @@ internal class EngineCommands(
         limitRate = limitRate, retries = networkRetries, maxFilesize = maxFilesize,
         restrictFilenames = restrictFilenames, forceIpv4 = forceIpv4, noCheckCertificates = noCheckCertificates,
         userAgent = GalleryDlPreferences.instagramUserAgent(context),
+        impersonate = GalleryDlPreferences.isImpersonateEnabled(context),
     )
 
     // curl_cffi, yt-dlp's only impersonation backend, is only in the arm64-v8a Python runtime
@@ -269,7 +270,7 @@ internal class EngineCommands(
         DownloadEngine.GALLERY_DL -> CommandPreview.galleryDl(galleryDlArgs(excludeVideo))
         DownloadEngine.YT_DLP -> CommandPreview.ytDlp(ytDlpArgs(), impersonateAvailable = impersonateAvailable)
         DownloadEngine.SPOTIFY -> CommandPreview.spotify(spotifyArgs(), impersonateAvailable = impersonateAvailable)
-        DownloadEngine.INSTALOADER -> CommandPreview.instaloader(instaloaderArgs())
+        DownloadEngine.INSTALOADER -> CommandPreview.instaloader(instaloaderArgs(), impersonateAvailable = impersonateAvailable)
     }
 
     private companion object {

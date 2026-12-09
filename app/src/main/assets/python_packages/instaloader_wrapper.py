@@ -361,12 +361,14 @@ try:
     _CHROME_TLS = True
 except Exception:  # noqa: BLE001
     _CHROME_TLS = False
+# Settings › Advanced › Impersonate a browser (curl_cffi), on by default; set from the command line.
+_IMPERSONATE = True
 _ADAPTERS = {}
 
 
 def _chrome_tls(session, ua):
     """[session] sending through Chrome's TLS (_ChromeTlsAdapter), where curl_cffi is bundled."""
-    if _CHROME_TLS:
+    if _CHROME_TLS and _IMPERSONATE:
         adapter = _ADAPTERS.get(ua)
         if adapter is None:
             adapter = _ADAPTERS[ua] = _ChromeTlsAdapter(ua)
@@ -980,9 +982,10 @@ if __name__ == "__main__":
         sys.exit(2)
 
     _cmd, _rest = sys.argv[1], sys.argv[2:]
-    _rest += [""] * (18 - len(_rest))
+    _rest += [""] * (19 - len(_rest))
     if _cmd == "download":
         _USER_AGENT = _s(_rest[17])
+        _IMPERSONATE = _rest[18] != "0"
         _status = download(
             url=_rest[0], download_dir=_rest[1], cookies_path=_s(_rest[2]),
             item_filter=_s(_rest[3]), archive_path=_s(_rest[4]),
@@ -998,6 +1001,7 @@ if __name__ == "__main__":
         print(event("exit", status=_status), flush=True)
     elif _cmd == "list":
         _USER_AGENT = _s(_rest[5])
+        _IMPERSONATE = _rest[6] != "0"
         print(list_items(url=_rest[0], cookies_path=_s(_rest[1]), proxy_url=_s(_rest[2]),
                          socket_timeout_seconds=_s(_rest[3]), info_cache_path=_s(_rest[4])), flush=True)
     else:

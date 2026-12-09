@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">Oynatıcı istemcilerini değiştir</string>
     <string name="automatically_switches_between_android_ios_and">YouTube bir indirmeyi engellerse veya yavaşlatırsa Android, iOS ve Web istemcileri arasında otomatik geçiş yapar.</string>
     <string name="bot_detection">Bot algılama</string>
-    <string name="impersonate_a_browser">Tarayıcı taklidi</string>
+    <string name="impersonate_a_browser">Tarayıcı taklidi (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">Katı sitelerde bot algılamayı aşmak için uygulamayı gerçek bir web tarayıcısı gibi gösterir.</string>
     <string name="yt_dlp_extractor_arguments">yt-dlp çıkarıcı argümanları</string>
     <string name="site_specific_yt_dlp_tuning_throttling">Siteye özel yt-dlp ayarı (yavaşlatma çözümleri, oynatıcı istemcisi seçimi vb.). Komut satırı söz dizimi, ör. \"youtube:player_client=android,web\". Birden çok çıkarıcıyı boşlukla ayır.</string>

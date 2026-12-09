@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">چرخش کلاینت‌های پخش‌کننده</string>
     <string name="automatically_switches_between_android_ios_and">اگر یوتیوب دانلودی را مسدود یا کند کند، به‌طور خودکار بین کلاینت‌های Android، iOS و وب جابه‌جا می‌شود.</string>
     <string name="bot_detection">تشخیص ربات</string>
-    <string name="impersonate_a_browser">جعل مرورگر</string>
+    <string name="impersonate_a_browser">جعل مرورگر (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">برنامه را شبیه یک مرورگر واقعی نشان می‌دهد تا از تشخیص ربات در سایت‌های سخت‌گیر عبور کند.</string>
     <string name="yt_dlp_extractor_arguments">آرگومان‌های استخراج‌گر yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">تنظیم yt-dlp مخصوص هر سایت (راه‌حل‌های محدودیت سرعت، انتخاب کلاینت پخش‌کننده و غیره). با نحو خط فرمان، مثلاً \"youtube:player_client=android,web\". استخراج‌گرها را با فاصله جدا کنید.</string>

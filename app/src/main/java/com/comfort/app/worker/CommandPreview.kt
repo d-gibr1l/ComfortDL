@@ -215,7 +215,7 @@ internal object CommandPreview {
     // instaloader_wrapper drives Instaloader's Python API; where its CLI has the same option it's
     // written as that, the rest are the app's own steps.
 
-    fun instaloader(a: InstaloaderArgs): Block {
+    fun instaloader(a: InstaloaderArgs, impersonateAvailable: Boolean = true): Block {
         val o = mutableListOf<String>()
         val notes = mutableListOf<Note>()
         if (a.cookies.isNotEmpty()) notes += Note(R.string.command_note_app, listOf("cookies ${File(a.cookies).name}"))
@@ -226,6 +226,11 @@ internal object CommandPreview {
         if (a.socketTimeout.isNotEmpty()) o += "--request-timeout ${a.socketTimeout}"
         o += "--max-connection-attempts ${(a.retries.toIntOrNull() ?: 2) + 1}"
         if (a.userAgent.isNotEmpty()) o += "--user-agent '${a.userAgent}'"
+        // Chrome's connection (instaloader_wrapper's _ChromeTlsAdapter): the app's own step.
+        if (a.impersonate) {
+            if (impersonateAvailable) notes += Note(R.string.command_note_app, listOf("--impersonate chrome"))
+            else notes += Note(R.string.command_note_impersonate_unavailable)
+        }
         if (a.proxy.isNotEmpty()) notes += Note(R.string.command_note_app, listOf("--proxy ${maskProxy(a.proxy)}"))
         a.sleepInterval.toIntOrNull()?.let { notes += Note(R.string.command_note_app, listOf("--sleep 2-${maxOf(2, it)}")) }
         if (a.limitRate.isNotEmpty()) notes += Note(R.string.command_note_app, listOf("--limit-rate ${a.limitRate}"))

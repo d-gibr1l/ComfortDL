@@ -280,7 +280,7 @@
     <string name="rotate_player_clients">Менять клиенты плеера</string>
     <string name="automatically_switches_between_android_ios_and">Автоматически переключается между клиентами Android, iOS и Web, если YouTube блокирует или замедляет загрузку.</string>
     <string name="bot_detection">Защита от ботов</string>
-    <string name="impersonate_a_browser">Имитировать браузер</string>
+    <string name="impersonate_a_browser">Имитировать браузер (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">Приложение выдаёт себя за настоящий браузер, чтобы обойти защиту от ботов на строгих сайтах.</string>
     <string name="yt_dlp_extractor_arguments">Аргументы экстракторов yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">Настройка yt-dlp для отдельных сайтов (обход замедления, выбор клиента плеера и т. д.). Синтаксис CLI, например «youtube:player_client=android,web». Несколько экстракторов разделяйте пробелами.</string>

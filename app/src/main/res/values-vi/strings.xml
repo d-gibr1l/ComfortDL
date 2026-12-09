@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">Luân phiên trình phát</string>
     <string name="automatically_switches_between_android_ios_and">Tự chuyển giữa các trình phát Android, iOS và Web nếu YouTube chặn hoặc làm chậm lượt tải.</string>
     <string name="bot_detection">Phát hiện bot</string>
-    <string name="impersonate_a_browser">Giả lập trình duyệt</string>
+    <string name="impersonate_a_browser">Giả lập trình duyệt (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">Làm ứng dụng trông như trình duyệt web thật để vượt qua phát hiện bot trên các trang khắt khe.</string>
     <string name="yt_dlp_extractor_arguments">Tham số trình trích xuất yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">Tinh chỉnh yt-dlp theo trang (cách vượt giới hạn tốc độ, chọn trình phát, v.v.). Cú pháp CLI, vd: \"youtube:player_client=android,web\". Ngăn cách nhiều trình trích xuất bằng khoảng trắng.</string>

@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">प्लेयर क्लाइंट बदलते रहें</string>
     <string name="automatically_switches_between_android_ios_and">अगर YouTube किसी डाउनलोड को रोकता या धीमा करता है, तो Android, iOS और Web क्लाइंट के बीच अपने-आप बदलता है।</string>
     <string name="bot_detection">बॉट पहचान</string>
-    <string name="impersonate_a_browser">ब्राउज़र की नकल</string>
+    <string name="impersonate_a_browser">ब्राउज़र की नकल (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">सख़्त वेबसाइटों पर बॉट पहचान से बचने के लिए ऐप को असली वेब ब्राउज़र जैसा दिखाता है।</string>
     <string name="yt_dlp_extractor_arguments">yt-dlp एक्सट्रैक्टर आर्ग्युमेंट</string>
     <string name="site_specific_yt_dlp_tuning_throttling">साइट के हिसाब से yt-dlp की ट्यूनिंग (थ्रॉटलिंग से बचाव, प्लेयर क्लाइंट चुनना आदि)। CLI सिंटैक्स, जैसे \"youtube:player_client=android,web\"। कई एक्सट्रैक्टर को स्पेस से अलग करें।</string>

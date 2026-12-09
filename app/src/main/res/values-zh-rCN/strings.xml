@@ -256,7 +256,7 @@
     <string name="rotate_player_clients">轮换播放器客户端</string>
     <string name="automatically_switches_between_android_ios_and">当 YouTube 拦截或限速下载时，自动在 Android、iOS 和 Web 客户端之间切换。</string>
     <string name="bot_detection">机器人检测</string>
-    <string name="impersonate_a_browser">伪装成浏览器</string>
+    <string name="impersonate_a_browser">伪装成浏览器 (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">让应用看起来像真正的网页浏览器，以绕过严格网站的机器人检测。</string>
     <string name="yt_dlp_extractor_arguments">yt-dlp 提取器参数</string>
     <string name="site_specific_yt_dlp_tuning_throttling">针对特定网站的 yt-dlp 调整（限速对策、播放器客户端选择等）。使用命令行语法，例如 \"youtube:player_client=android,web\"。多个提取器用空格分隔。</string>

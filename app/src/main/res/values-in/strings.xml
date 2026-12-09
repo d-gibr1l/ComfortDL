@@ -268,7 +268,7 @@
     <string name="rotate_player_clients">Gilir klien pemutar</string>
     <string name="automatically_switches_between_android_ios_and">Otomatis berganti antara klien Android, iOS, dan Web jika YouTube memblokir atau memperlambat unduhan.</string>
     <string name="bot_detection">Deteksi bot</string>
-    <string name="impersonate_a_browser">Menyamar sebagai browser</string>
+    <string name="impersonate_a_browser">Menyamar sebagai browser (curl_cffi)</string>
     <string name="makes_the_app_look_like_a">Membuat aplikasi terlihat seperti browser web sungguhan untuk melewati deteksi bot di situs yang ketat.</string>
     <string name="yt_dlp_extractor_arguments">Argumen extractor yt-dlp</string>
     <string name="site_specific_yt_dlp_tuning_throttling">Penyetelan yt-dlp per situs (solusi throttling, pilihan klien pemutar, dll). Sintaks CLI, mis. \"youtube:player_client=android,web\". Pisahkan beberapa extractor dengan spasi.</string>

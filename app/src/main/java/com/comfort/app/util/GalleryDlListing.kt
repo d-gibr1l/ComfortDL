@@ -401,6 +401,7 @@ object GalleryDlListing {
                         GalleryDlPreferences.getEffectiveSocketTimeoutSeconds(context),
                         instaloaderInfoCacheFile(context, url).absolutePath,
                         GalleryDlPreferences.instagramUserAgent(context),
+                        if (GalleryDlPreferences.isImpersonateEnabled(context)) "1" else "0",
                     ),
                 ) { line -> lines.add(line) }
                 // Last non-blank line only, same reasoning as runYtDlpListInfo: anything the
