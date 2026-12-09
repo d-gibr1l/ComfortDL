@@ -779,7 +779,9 @@ fun DownloadsHistoryScreen(
                         onDownloadMissing = { viewModel.downloadMissing(item.id) },
                         modifier = Modifier
                             .animateItem(fadeInSpec = null, fadeOutSpec = null, placementSpec = null)
-                            .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it },
+                            .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
+                            // Its item out in the viewer: an empty place.
+                            .graphicsLayer { alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else 1f },
                     )
                 }
             }

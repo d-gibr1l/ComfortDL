@@ -82,7 +82,20 @@ object ViewerOrigin {
     }
 
     /** The item the viewer shows now (its pager's page): what it shrinks back into on close. */
-    @Volatile var viewingId: String? = null
+    var viewingId by androidx.compose.runtime.mutableStateOf<String?>(null)
+
+    /**
+     * The card of the item the viewer shows is left empty, as in Samsung's Gallery (pulled down,
+     * the picture isn't in two places): from the frame the viewer starts to grow over it until
+     * the one it's gone in (MainScreen clears it with the viewer, see [closed]).
+     */
+    var cardHidden by androidx.compose.runtime.mutableStateOf(false)
+    val hiddenCardId: String? get() = if (cardHidden) viewingId?.substringBefore('#') else null
+
+    fun closed() {
+        cardHidden = false
+        viewingId = null
+    }
 
     /** Finds an item's thumbnail on the screen (the Library's list or grid registers it), for the
      * viewer to shrink back into; null when it isn't on the screen. */
@@ -372,10 +385,18 @@ class ViewerDismissPose {
     /** The current page's picture's width / height (0 not known yet). */
     var contentAspect by androidx.compose.runtime.mutableFloatStateOf(0f)
 
+    /**
+     * Growing out of its card or shrinking back (the host's part): as pulled down, the picture
+     * alone, the background and bars gone (1), coming in over the last part of the growth (0).
+     */
+    var hostFade by androidx.compose.runtime.mutableFloatStateOf(0f)
+
     private fun down() = y.value.coerceAtLeast(0f)
     private fun pull(density: Float) = (down() / (48f * density)).coerceIn(0f, 1f)
     fun scale(density: Float) = 1f - 0.1f * pull(density)
-    fun fade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value)
+    /** Pulled down: how far the background and bars are gone (the finger's part only). */
+    fun dragFade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value)
+    fun fade(density: Float) = maxOf(dragFade(density), hostFade)
     /** The picture's corners, on the screen: Samsung's, 25 dp, growing with the shrink. */
     fun cornerPx(density: Float) = 25f * density * pull(density)
 

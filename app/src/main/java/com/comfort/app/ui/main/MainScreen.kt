@@ -469,7 +469,7 @@ fun MainScreen(
             if (com.comfort.app.data.PlayerChoice.openExternallyIfChosen(context, entity)) {
                 // Settings › Look & feel › Players: opened in the phone's player.
             } else if (entity.isAudio) {
-                mediaViewer = null
+                mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
                 val audioList = if (history.any { it.id == entity.id } && !com.comfort.app.music.MusicSettings.playTappedOnly.current) {
                     history.filter { it.isAudio }
                 } else {
@@ -485,6 +485,7 @@ fun MainScreen(
                 } else {
                     listOf(entity)
                 }
+                com.comfort.app.ui.viewer.ViewerOrigin.closed()
                 mediaViewer = com.comfort.app.ui.viewer.MediaViewerRequest(
                     downloads = viewableList,
                     startId = entity.id,
@@ -521,6 +522,7 @@ fun MainScreen(
                 com.comfort.app.music.MusicPlayer.play(context, queue, request.startId)
                 if (!alreadyPlaying) showNowPlaying = true
             } else {
+                com.comfort.app.ui.viewer.ViewerOrigin.closed()
                 mediaViewer = request.copy(downloads = request.downloads.filter { !it.isAudio })
             }
         },
@@ -985,7 +987,7 @@ fun MainScreen(
     // pages' own handlers, so it's the one back reaches first; the viewer's own sheets and menus
     // are composed later still and close before it.
     val viewerBack = rememberBackRevealState(enabled = mediaViewer != null) {
-        mediaViewer = null
+        mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
         // A video with sound paused the music: it plays on once the viewer is gone.
         com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
     }
@@ -1003,6 +1005,15 @@ fun MainScreen(
         // Not shown while it waits to grow: the Library's own thumbnail stays as it is meanwhile
         // (shown, it sat there frozen, the video's first frame in place of the thumbnail).
         var viewerGrowing by remember(request) { mutableStateOf(false) }
+        // Pulled down: where the picture is (the shrink back into the card starts from there).
+        val dismissPose = remember(request) {
+            com.comfort.app.ui.viewer.ViewerDismissPose().apply {
+                // Growing out of a card: the picture alone at first (its shape from the card's
+                // own picture until the viewer knows it), the rest coming in at the end.
+                if (origin != null) hostFade = 1f
+                look?.picture?.takeIf { it.height > 0 }?.let { contentAspect = it.width.toFloat() / it.height }
+            }
+        }
         LaunchedEffect(request) {
             // Not timed from the viewer's first frames (its pager, the picture or video, built
             // then): held until six frames in a row come in on time, 0.35 s at most. Two weren't
@@ -1019,10 +1030,12 @@ fun MainScreen(
             // Material's standard curve: an even start (a steep one put most of the growth into
             // the first frames, where a slow one shows most).
             viewerGrowing = true
-            viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            // The card's own thumbnail emptied (it's out in the viewer, as in Samsung's Gallery),
+            // in the same frame its copy is first drawn over it.
+            if (com.comfort.app.ui.viewer.ViewerOrigin.viewingId == null) com.comfort.app.ui.viewer.ViewerOrigin.viewingId = request.startId
+            com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = true
+            viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
         }
-        // Pulled down: where the picture is (the shrink back into the card starts from there).
-        val dismissPose = remember(request) { com.comfort.app.ui.viewer.ViewerDismissPose() }
         val viewerScope = androidx.compose.runtime.rememberCoroutineScope()
         val dismissInto: () -> Boolean = {
             val into = com.comfort.app.ui.viewer.ViewerOrigin.locate(
@@ -1032,9 +1045,9 @@ fun MainScreen(
                 viewerLook = into
                 viewerGrowing = true
                 viewerScope.launch {
-                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
                     if (mediaViewer == request) {
-                        mediaViewer = null
+                        mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
                         com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
                     }
                 }
@@ -1049,11 +1062,22 @@ fun MainScreen(
                 val shrink: suspend () -> Unit = {
                     viewerLook = into
                     viewerGrowing = true
-                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
                 }
                 shrink
             }
             onDispose { viewerBack.closeInto = null }
+        }
+        // Behind the growing picture: the viewer's background coming in (going, as it shrinks
+        // back), all over the screen; none when it was pulled down (already gone then).
+        if (origin != null) {
+            val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
+            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+                val p = viewerOpen.value
+                if (!viewerGrowing || p >= 1f) return@Canvas
+                val a = p * (1f - dismissPose.dragFade(density))
+                if (a > 0f) drawRect(scrimColor, alpha = a)
+            }
         }
         Box(
             Modifier
@@ -1120,14 +1144,14 @@ fun MainScreen(
                 onClose = { viewerBack.animateBack() },
                 // Pulled down and away: it's already off the screen.
                 onDismissed = {
-                    mediaViewer = null
+                    mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
                     com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
                 },
                 dismissPose = dismissPose,
                 onDismissInto = dismissInto,
                 // Re-download: the viewer closes and the link's configure sheet opens.
                 onRedownload = { url ->
-                    mediaViewer = null
+                    mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
                     router.open(url)
                 },
             )
@@ -1307,6 +1331,16 @@ private const val VIEWER_GROW_MS = 450
 private const val VIEWER_SHRINK_MS = 420
 /** Pulled down and let go: quicker, as in Samsung's Gallery (it's partly there already). */
 private const val VIEWER_DRAG_SHRINK_MS = 300
+
+/**
+ * Growing (or shrinking) between its card and the screen, how far the background and the bars
+ * are gone: all the way at first, only the picture growing into its place (as in Samsung's
+ * Gallery), coming in over the last third.
+ */
+private fun viewerChromeHidden(p: Float): Float {
+    val k = ((p - 0.65f) / 0.35f).coerceIn(0f, 1f)
+    return 1f - k * k * (3f - 2f * k)
+}
 
 /**
  * Where the full-screen viewer is drawn at [p] (0 the thumbnail, 1 the screen), on the screen:

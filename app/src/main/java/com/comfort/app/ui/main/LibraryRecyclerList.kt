@@ -284,6 +284,8 @@ internal fun LibraryRecyclerList(
         }
     }
 
+    LibraryHiddenCard(state)
+
     AndroidView(
         modifier = modifier,
         factory = { context ->
@@ -401,6 +403,20 @@ internal fun LibraryRecyclerList(
             state.recyclerView = rv
         },
     )
+}
+
+/**
+ * The card whose item is out in the viewer, emptied (ViewerOrigin.hiddenCardId). Its own scope:
+ * read in the list's, the change re-ran the AndroidView's update (the whole list resubmitted).
+ * Applied before the frame is drawn, the same frame the viewer goes or starts to grow.
+ */
+@Composable
+private fun LibraryHiddenCard(state: LibraryRecyclerState) {
+    val id = com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId
+    androidx.compose.runtime.SideEffect {
+        val rv = state.recyclerView ?: return@SideEffect
+        (rv.adapter as? LibraryRecyclerAdapter)?.setHiddenCard(rv, id)
+    }
 }
 
 private class LibraryGridLayoutManager(context: Context, spanCount: Int) : GridLayoutManager(context, spanCount) {
@@ -538,6 +554,18 @@ private class LibraryRecyclerAdapter(
         return CardViewHolder(parent.context, density, colors, callbacks)
     }
 
+    /** The card whose item is out in the viewer: its thumbnail left empty. */
+    private var hiddenCardId: String? = null
+
+    fun setHiddenCard(rv: RecyclerView, id: String?) {
+        if (id == hiddenCardId) return
+        hiddenCardId = id
+        for (i in 0 until rv.childCount) {
+            val holder = rv.getChildViewHolder(rv.getChildAt(i)) as? CardViewHolder ?: continue
+            holder.setThumbHidden(holder.itemId != null && holder.itemId == id)
+        }
+    }
+
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         if (position == 0) return
         val cardHolder = holder as CardViewHolder
@@ -549,6 +577,7 @@ private class LibraryRecyclerAdapter(
             twoColumns = twoColumns,
             thumbPx = thumbPx,
         )
+        cardHolder.setThumbHidden(model.item.id == hiddenCardId)
         // Continuous smooth rise-in matching the original LibraryScrollMotion: mark newly bound
         // cards RISE_PENDING during scroll without pre-shrinking them before layout (so cards
         // entering from the top on a direction reversal or carried past the bottom rise zone in a
@@ -789,6 +818,8 @@ private class CardViewHolder(
     private val cardBgDrawable: GradientDrawable
     private val thumbBgDrawable: GradientDrawable
     private val thumbClip: ArchClipFrameLayout
+    /** The thumbnail and its badges. */
+    private val thumbContainer: FrameLayout
     private val thumbImage: ImageView
     private val thumbPlaceholderIcon: ImageView
     private val durationBadge: TextView
@@ -866,7 +897,7 @@ private class CardViewHolder(
             cornerRadii = floatArrayOf(rTop, rTop, rTop, rTop, rBot, rBot, rBot, rBot)
             setColor(initialColors.thumbBg)
         }
-        val thumbContainer = FrameLayout(context).apply {
+        thumbContainer = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(thumbSize, thumbSize)
             clipChildren = false
             clipToPadding = false
@@ -1133,6 +1164,11 @@ private class CardViewHolder(
     }
 
     val itemId: String? get() = currentModel?.item?.id
+
+    /** Its item out in the viewer: an empty place (alpha, not hidden: thumbnailLook needs it shown). */
+    fun setThumbHidden(hidden: Boolean) {
+        thumbContainer.alpha = if (hidden) 0f else 1f
+    }
 
     /**
      * The thumbnail as it is on the screen, for the viewer to grow out of and shrink back into:

@@ -385,12 +385,13 @@ fun MediaViewerScreen(
     // away with it when the controls hid by themselves.
     val sheetOpen = showMoreMenu || videoSettingsOpen || videoDetailsOpen || showInfoCard
     // Pulled down (or going back into its card): the picture alone, the controls hidden for it.
-    val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing } }
+    val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.hostFade > 0.5f } }
     // Each page's picture's shape (width / height), once loaded: the current one's is what's
     // rounded as it's pulled down.
     val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
     val currentAspect = pageAspects[pagerState.currentPage] ?: 0f
-    LaunchedEffect(currentAspect) { dismissPose.contentAspect = currentAspect }
+    // (Not cleared while unknown: the host starts it from the card's own picture's shape.)
+    LaunchedEffect(currentAspect) { if (currentAspect > 0f) dismissPose.contentAspect = currentAspect }
     // Not while it's pulled down either: hiding the system bars then moved the page behind it
     // (the status bar's height) under the picture, and back again once it closed.
     LaunchedEffect(showUi, autoHide, pagerState.isScrollInProgress, pagerState.currentPage, pausedVideo, sheetOpen, pulledDown) {
