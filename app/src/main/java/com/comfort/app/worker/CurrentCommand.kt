@@ -23,7 +23,9 @@ internal object CurrentCommand {
         val engines = engines(context, url, choices)
         return engines.mapIndexed { i, engine ->
             val block = when {
-                engine == DownloadEngine.GALLERY_DL -> CommandPreview.galleryDl(commands.galleryDlArgs(galleryDlExcludesVideo(engines)), redditLogin)
+                engine == DownloadEngine.GALLERY_DL -> CommandPreview.galleryDl(commands.galleryDlArgs(galleryDlExcludesVideo(engines)), redditLogin,
+                    // curl_cffi is in the arm64 runtime only, which follows the primary ABI.
+                    impersonateAvailable = android.os.Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a")
                 // Instaloader runs as a library, without the download's extra commands: said where
                 // they'd seem to be missing.
                 engine == DownloadEngine.INSTALOADER && !choices.extraCommands.isNullOrBlank() ->

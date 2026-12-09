@@ -76,7 +76,7 @@ object PythonRuntime {
     private val SCRIPTS = listOf(
         "gallery_dl_wrapper.py", "yt_dlp_wrapper.py", "spotify_wrapper.py", "instaloader_wrapper.py",
         "py_server.py", "net_resilience.py", "comfort_events.py", "engine_sites.py", "lyrics.py", "music_tags.py", "cacert.pem",
-        "custom_names.py", "engine_check.py",
+        "custom_names.py", "engine_check.py", "browser_tls.py",
     )
 
     private fun runtimeRoot(context: Context) = File(context.noBackupFilesDir, RUNTIME_DIR_NAME)

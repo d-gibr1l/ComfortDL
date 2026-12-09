@@ -33,6 +33,7 @@ import instaloader
 from instaloader import Instaloader, Post, RateController
 import net_resilience
 import custom_names
+import browser_tls
 from comfort_events import event
 net_resilience.install()  # stalled connects retry on a fresh connection; see its docstring
 
@@ -256,125 +257,14 @@ def _media_headers(ua, url):
     return headers
 
 
-def _impersonate_target(ua):
-    """curl_cffi's Chrome for [ua]: Chrome on Android (the phone's WebView) or on a computer."""
-    return "chrome131_android" if "Android" in (ua or "") else "chrome"
-
-
-class _ChromeTlsAdapter(object):
-    """A requests transport that sends through curl_cffi as Chrome: its TLS handshake and HTTP/2,
-    where Python's own (OpenSSL through urllib3, HTTP/1.1) told Instagram at once it wasn't a
-    browser, whatever the headers said. The headers and cookies stay requests' own (the curl side
-    keeps none), so Instaloader works with it unchanged. Only where curl_cffi is bundled (the arm64
-    runtime); elsewhere requests goes on as before. One curl session per thread: its connections
-    are reused, as a browser's are."""
-
-    def __init__(self, ua):
-        import threading
-        from curl_cffi import requests as curl_requests
-        self._curl = curl_requests
-        self._target = _impersonate_target(ua)
-        self._local = threading.local()
-
-    def _session(self):
-        s = getattr(self._local, "session", None)
-        if s is None:
-            s = self._local.session = self._curl.Session(impersonate=self._target, default_headers=False)
-        return s
-
-    def send(self, request, stream=False, timeout=None, verify=True, cert=None, proxies=None):
-        import email.message
-        import requests
-        from requests.structures import CaseInsensitiveDict
-        headers = dict(request.headers)
-        encoding = headers.pop("Accept-Encoding", None)
-        proxy = (proxies or {}).get("https" if request.url.startswith("https") else "http")
-        try:
-            resp = self._session().request(
-                request.method, request.url, headers=headers, data=request.body,
-                timeout=timeout if timeout is not None else 30, allow_redirects=False, stream=stream,
-                # A CA bundle's path (requests' own setting) as on: curl_cffi checks with its own.
-                verify=verify if isinstance(verify, bool) else True, proxy=proxy, accept_encoding=encoding, discard_cookies=True)
-        except self._curl.exceptions.Timeout as err:
-            raise requests.exceptions.ReadTimeout(str(err), request=request) from err
-        except self._curl.exceptions.RequestException as err:
-            raise requests.exceptions.ConnectionError(str(err), request=request) from err
-
-        out = requests.Response()
-        out.status_code = resp.status_code
-        out.reason = getattr(resp, "reason", "") or ""
-        out.url = request.url
-        out.request = request
-        out.connection = self
-        items = resp.headers.multi_items()
-        # curl already undid the compression: requests mustn't try again.
-        out.headers = CaseInsensitiveDict((k, v) for k, v in items if k.lower() not in ("content-encoding", "set-cookie"))
-        out.encoding = requests.utils.get_encoding_from_headers(out.headers)
-        # Set-Cookie, all of them, where requests looks for them (extract_cookies_to_jar).
-        msg = email.message.Message()
-        for k, v in items:
-            msg[k] = v
-        out.raw = _CurlRaw(resp, stream, msg)
-        requests.cookies.extract_cookies_to_jar(out.cookies, request, out.raw)
-        return out
-
-    def close(self):
-        # Kept open: shared by every requests session of the job (one process), which close theirs
-        # after each file; closed with the process.
-        pass
-
-
-class _CurlRaw(object):
-    """The response body for requests (read(n)), from curl_cffi's stream or its whole content."""
-
-    def __init__(self, resp, stream, msg):
-        self._resp = resp
-        self._chunks = resp.iter_content(chunk_size=64 * 1024) if stream else iter([resp.content])
-        self._buffer = b""
-        self._original_response = type("_Original", (), {"msg": msg})()
-        self.decode_content = True
-
-    def read(self, amt=None, **_kwargs):
-        while amt is None or len(self._buffer) < amt:
-            chunk = next(self._chunks, None)
-            if chunk is None:
-                break
-            self._buffer += chunk
-        if amt is None:
-            data, self._buffer = self._buffer, b""
-        else:
-            data, self._buffer = self._buffer[:amt], self._buffer[amt:]
-        return data
-
-    def close(self):
-        try:
-            self._resp.close()
-        except Exception:  # noqa: BLE001
-            pass
-
-    def release_conn(self):
-        self.close()
-
-
-try:
-    import curl_cffi  # noqa: F401 — bundled with the arm64 runtime only
-    _CHROME_TLS = True
-except Exception:  # noqa: BLE001
-    _CHROME_TLS = False
 # Settings › Advanced › Impersonate a browser (curl_cffi), on by default; set from the command line.
+# The browser's own TLS and HTTP/2 (browser_tls), where curl_cffi is bundled (arm64).
 _IMPERSONATE = True
-_ADAPTERS = {}
 
 
 def _chrome_tls(session, ua):
-    """[session] sending through Chrome's TLS (_ChromeTlsAdapter), where curl_cffi is bundled."""
-    if _CHROME_TLS and _IMPERSONATE:
-        adapter = _ADAPTERS.get(ua)
-        if adapter is None:
-            adapter = _ADAPTERS[ua] = _ChromeTlsAdapter(ua)
-        session.mount("https://", adapter)
-        session.mount("http://", adapter)
-    return session
+    """[session] sending through the browser [ua] names (browser_tls), when impersonating."""
+    return browser_tls.mount(session, ua) if _IMPERSONATE else session
 
 
 def _headers_as(session, headers):

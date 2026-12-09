@@ -428,7 +428,8 @@ object GalleryDlListing {
             // the single block of text list_items() originally returned before parsing it as JSON.
             val lines = mutableListOf<String>()
             val rawText = runCatching {
-                PythonRuntime.run(context, "gallery_dl_wrapper.py", listOf("list_items", url, cookiesArg, extraArgs, sharedExtraArgs)) { line ->
+                PythonRuntime.run(context, "gallery_dl_wrapper.py", listOf("list_items", url, cookiesArg, extraArgs, sharedExtraArgs,
+                    if (GalleryDlPreferences.isImpersonateEnabled(context)) "1" else "0")) { line ->
                     lines.add(line)
                 }
                 lines.joinToString("\n")

@@ -133,6 +133,8 @@ internal data class GalleryDlArgs(
     val noCheckCertificates: Boolean = false,
     // Settings' "both" set plus the download's own extra commands; extraArgs is gallery-dl's own set.
     val sharedExtraArgs: String = "",
+    // Settings › Advanced › Impersonate a browser: the browser's TLS and HTTP/2 (browser_tls.py).
+    val impersonate: Boolean = false,
 ) {
     fun toArgs() = listOf(
         "download", url, downloadDir, cookies,
@@ -142,7 +144,7 @@ internal data class GalleryDlArgs(
         socketTimeout,
         sleepInterval,
         flag(restrictFilenames), flag(forceIpv4), flag(noCheckCertificates),
-        sharedExtraArgs,
+        sharedExtraArgs, flag(impersonate),
     )
 }
 

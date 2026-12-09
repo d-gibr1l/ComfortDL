@@ -162,8 +162,14 @@ internal object CommandPreview {
     // ── gallery-dl ──────────────────────────────────────────────────────────────────────────────
     // gallery_dl_wrapper.download builds a real gallery-dl argv; this is that argv.
 
-    fun galleryDl(a: GalleryDlArgs, redditLogin: Boolean = false): Block {
+    fun galleryDl(a: GalleryDlArgs, redditLogin: Boolean = false, impersonateAvailable: Boolean = true): Block {
         val o = mutableListOf<String>()
+        val notes = mutableListOf<Note>()
+        // The browser's connection (browser_tls.py): the app's own step, gallery-dl has no option for it.
+        if (a.impersonate) {
+            if (impersonateAvailable) notes += Note(R.string.command_note_app, listOf("--impersonate"))
+            else notes += Note(R.string.command_note_impersonate_unavailable)
+        }
         if (isReddit(a.url) && !redditLogin) o += "-o extractor.reddit.client-id=6N9uN0krSDE-ig"
         if (a.cookies.isNotEmpty()) o += "--cookies ${File(a.cookies).name}"
         if (a.filenameFormat.startsWith("{poster_name|category}")) {
@@ -192,7 +198,7 @@ internal object CommandPreview {
         if (a.writeInfoFiles) o += "--write-metadata"
         if (a.extraArgs.isNotBlank()) o += maskArgs(a.extraArgs.trim())
         if (a.sharedExtraArgs.isNotBlank()) o += maskArgs(a.sharedExtraArgs.trim())
-        return Block("gallery-dl", o, a.url)
+        return Block("gallery-dl", o, a.url, notes)
     }
 
     // ── Spotify ─────────────────────────────────────────────────────────────────────────────────

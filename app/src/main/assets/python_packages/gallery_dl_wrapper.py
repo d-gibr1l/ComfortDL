@@ -15,6 +15,30 @@ import gallery_dl.path
 import net_resilience
 from comfort_events import event
 net_resilience.install()  # stalled connects retry on a fresh connection; see its docstring
+import browser_tls
+
+# Settings › Advanced › Impersonate a browser (curl_cffi), on by default; set from the command line.
+_IMPERSONATE = True
+
+
+def _patch_browser_tls():
+    """Every extractor's session (its requests and its file downloads) through the browser its
+    user agent names, with that browser's TLS and HTTP/2 (browser_tls), where curl_cffi is bundled
+    (arm64). gallery-dl's own "browser" emulation only reorders Python's ciphers, still HTTP/1.1
+    (measured: t13d1613h1_ for Instagram's "chrome", t13d1713h1_ for X's "firefox", Python's
+    t13d1812h1_ elsewhere). Its headers and cookies stay as gallery-dl sets them."""
+    from gallery_dl.extractor import common
+    init_session = common.Extractor._init_session
+
+    def _init_session(self):
+        init_session(self)
+        if _IMPERSONATE:
+            browser_tls.mount(self.session, self.session.headers.get("User-Agent"))
+
+    common.Extractor._init_session = _init_session
+
+
+_patch_browser_tls()
 
 
 # Sites name a file's poster differently — uploader, author (Reddit's "name", X's {"name": ...}),
@@ -814,6 +838,11 @@ if __name__ == "__main__":
         _sys.exit(2)
 
     _cmd, _rest = _sys.argv[1], _sys.argv[2:]
+    # Impersonate a browser: download's 20th argument, list_items' 5th ("0" off).
+    if _cmd == "download" and len(_rest) > 19:
+        _IMPERSONATE = _rest[19] != "0"
+    elif _cmd == "list_items" and len(_rest) > 4:
+        _IMPERSONATE = _rest[4] != "0"
     if _cmd == "download":
         _status = download(
             url=_rest[0], download_dir=_rest[1], cookies_path=_s(_rest[2]),

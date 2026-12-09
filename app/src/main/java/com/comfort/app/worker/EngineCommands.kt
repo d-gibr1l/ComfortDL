@@ -183,6 +183,7 @@ internal class EngineCommands(
         sleepInterval = if (sleepIntervalSeconds > 0) sleepIntervalSeconds.toString() else "",
         restrictFilenames = restrictFilenames, forceIpv4 = forceIpv4, noCheckCertificates = noCheckCertificates,
         sharedExtraArgs = sharedExtraArgs,
+        impersonate = impersonate,
     )
 
     // A custom filename format (gallery-dl's syntax) is filled in by the wrapper itself.
@@ -267,7 +268,7 @@ internal class EngineCommands(
 
     /** The command [engine] would run with, as the preview sheet and Settings show it. */
     fun preview(engine: DownloadEngine, excludeVideo: Boolean = false): CommandPreview.Block = when (engine) {
-        DownloadEngine.GALLERY_DL -> CommandPreview.galleryDl(galleryDlArgs(excludeVideo))
+        DownloadEngine.GALLERY_DL -> CommandPreview.galleryDl(galleryDlArgs(excludeVideo), impersonateAvailable = impersonateAvailable)
         DownloadEngine.YT_DLP -> CommandPreview.ytDlp(ytDlpArgs(), impersonateAvailable = impersonateAvailable)
         DownloadEngine.SPOTIFY -> CommandPreview.spotify(spotifyArgs(), impersonateAvailable = impersonateAvailable)
         DownloadEngine.INSTALOADER -> CommandPreview.instaloader(instaloaderArgs(), impersonateAvailable = impersonateAvailable)
