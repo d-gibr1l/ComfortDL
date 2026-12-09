@@ -398,6 +398,15 @@ fun MediaViewerScreen(
     val screenDensity = androidx.compose.ui.platform.LocalDensity.current.density
     val draggedDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing } }
     val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.hostFade > 0.5f } }
+    // Comfort: the bars, the counter and a video's controls built only once the viewer has grown
+    // out of its card (then for good, shrinking back included: they fade with it there). Built
+    // before or during the growth, they took ~90 ms of a slow phone's main thread (with the
+    // player's), holding the growth up and making it stutter.
+    var chromeBuilt by remember { mutableStateOf(dismissPose.hostFade == 0f) }
+    if (!chromeBuilt) LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { dismissPose.hostFade == 0f }.first { it }
+        chromeBuilt = true
+    }
     // Each page's picture's shape (width / height), once loaded: the current one's is what's
     // rounded as it's pulled down.
     val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
@@ -666,9 +675,9 @@ fun MediaViewerScreen(
                             uri = resolvedUri,
                             sideControls = sideControls,
                             isCurrentPage = page == pagerState.currentPage,
-                            // Composed with the viewer, before it grows (built as the growth's fade-in
-                            // passed half way, they held it up ~25 ms there), faded in with it.
-                            showControls = showUi && !draggedDown,
+                            // Once the viewer has grown (chromeBuilt): built as it grew, they held
+                            // the growth up (~25 ms on a fast phone, ~90 ms with the bars on a slow one).
+                            showControls = showUi && chromeBuilt && !draggedDown,
                             controlsAlpha = { 1f - dismissPose.fade(screenDensity) },
                             muted = videosMuted,
                             onMutedChange = { videosMuted = it },
@@ -932,7 +941,7 @@ fun MediaViewerScreen(
             showCounter = false
         }
         AnimatedVisibility(
-            visible = showCounter && galleryItems.size > 1,
+            visible = showCounter && chromeBuilt && galleryItems.size > 1,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     scaleIn(MotionTokens.bouncySpring(), initialScale = 0.8f),
             exit  = fadeOut(MotionTokens.gentleSpring()) +
@@ -972,7 +981,7 @@ fun MediaViewerScreen(
 
         // UI Overlay — Top bar: back button (left) + info button (right)
         AnimatedVisibility(
-            visible = showUi,
+            visible = showUi && chromeBuilt,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     slideInVertically(MotionTokens.gentleSpring()) { -it },
             exit  = fadeOut(MotionTokens.gentleSpring()) +
@@ -1037,7 +1046,7 @@ fun MediaViewerScreen(
 
         AnimatedVisibility(
             // Not over the info sheet, which takes the bottom of the screen.
-            visible = showUi && !showInfoCard,
+            visible = showUi && chromeBuilt && !showInfoCard,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     slideInVertically(MotionTokens.gentleSpring()) { it },
             exit  = fadeOut(MotionTokens.gentleSpring()) +

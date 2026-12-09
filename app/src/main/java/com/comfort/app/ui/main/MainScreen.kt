@@ -991,6 +991,13 @@ fun MainScreen(
         // A video with sound paused the music: it plays on once the viewer is gone.
         com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
     }
+    // A video's player view built ahead, with the viewer shut: 2 s after the app comes up or the
+    // viewer closes, at a quiet moment (PlayerViewPool), not as the next video opens.
+    val poolContext = androidx.compose.ui.platform.LocalContext.current
+    val poolOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(mediaViewer == null) {
+        if (mediaViewer == null) com.comfort.app.ui.viewer.PlayerViewPool.prepare(poolContext, poolOwner, 2000L)
+    }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
     mediaViewer?.let { request ->
         // Opening: out of the tapped thumbnail (ViewerOrigin) — clipped to it and scaled down to

@@ -429,7 +429,8 @@ fun VideoPlayerItemWithResolvedUri(
             }
             if (surfaceReady) AndroidView(
                 factory = { ctx ->
-                    (android.view.LayoutInflater.from(ctx).inflate(R.layout.viewer_player_view, null) as PlayerView).apply {
+                    // Comfort: the one built ahead (PlayerViewPool), when there is one.
+                    PlayerViewPool.take(ctx).apply {
                         // Comfort: the built-in controller off before the player is attached:
                         // attaching it first showed the controller, and turning it off after
                         // only faded it out, so it flashed on every video swiped to.
@@ -543,14 +544,15 @@ fun VideoPlayerItemWithResolvedUri(
                         .padding(horizontal = 14.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = formatTime(dragPosition ?: currentPosition),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
+                    // Comfort: the position is read only inside these two (a lambda, not a value):
+                    // read here, the whole card was rebuilt, measured and drawn on every frame of
+                    // playback (most of a frame on a slow phone), for a clock that changes once a
+                    // second and a bar that moves a pixel.
+                    val shownPosition = { dragPosition ?: currentPosition }
+                    PositionText(shownPosition)
 
-                    Slider(
-                        value = (dragPosition ?: currentPosition).toFloat(),
+                    PositionSlider(
+                        position = shownPosition,
                         // Live scrubbing: paused while dragged, the picture follows the finger
                         // frame by frame (ScrubSeek: one exact seek at a time, as fast as the
                         // video decodes); let go, it lands there and plays on if it was playing.
@@ -576,13 +578,6 @@ fun VideoPlayerItemWithResolvedUri(
                             scrubResume = false
                         },
                         valueRange = 0f..videoDuration.toFloat().coerceAtLeast(1f),
-                        colors = SliderDefaults.colors(
-                            thumbColor = MaterialTheme.colorScheme.primary,
-                            activeTrackColor = MaterialTheme.colorScheme.primary,
-                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                            activeTickColor = Color.Transparent,
-                            inactiveTickColor = Color.Transparent
-                        ),
                         modifier = Modifier
                             .weight(1f)
                             .padding(horizontal = 8.dp)
@@ -612,6 +607,42 @@ fun VideoPlayerItemWithResolvedUri(
             }
         }
     }
+}
+
+/** The time played: rebuilt only when the second shown changes. */
+@Composable
+private fun PositionText(position: () -> Long) {
+    val seconds by remember(position) { androidx.compose.runtime.derivedStateOf { position() / 1000 } }
+    Text(
+        text = formatTime(seconds * 1000),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface
+    )
+}
+
+/** The seek bar: the only part of the controls rebuilt as the video plays. */
+@Composable
+private fun PositionSlider(
+    position: () -> Long,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    modifier: Modifier = Modifier,
+) {
+    Slider(
+        value = position().toFloat(),
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange,
+        colors = SliderDefaults.colors(
+            thumbColor = MaterialTheme.colorScheme.primary,
+            activeTrackColor = MaterialTheme.colorScheme.primary,
+            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+            activeTickColor = Color.Transparent,
+            inactiveTickColor = Color.Transparent
+        ),
+        modifier = modifier,
+    )
 }
 
 private fun formatTime(ms: Long): String {
