@@ -1,5 +1,7 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
 
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 
 import androidx.compose.foundation.layout.windowInsetsPadding
 
@@ -189,7 +191,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .statusBarsPadding()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
                 .padding(top = 12.dp, bottom = 24.dp, start = 24.dp, end = 24.dp)
         ) {
             // A big, chunky wordmark instead of a name + tagline pair — no separate app-name

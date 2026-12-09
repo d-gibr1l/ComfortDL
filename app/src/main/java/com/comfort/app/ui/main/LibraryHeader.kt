@@ -1,4 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
+
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+
+import androidx.compose.foundation.layout.windowInsetsPadding
 
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
@@ -147,7 +152,7 @@ internal fun LibraryHeader(
         // under it is the page's background in the same colour.
         modifier = modifier
             .fillMaxWidth()
-            .then(LocalStatusBarTop.current?.let { Modifier.padding(top = it) } ?: Modifier.statusBarsPadding()),
+            .then(LocalStatusBarTop.current?.let { Modifier.padding(top = it) } ?: Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)),
     ) {
         // Favorites/Grid-List/Queue, pinned at a fixed top=12dp position independent of the
         // icon+title/search row below, same long-standing spot near the status bar as before.
@@ -430,7 +435,7 @@ internal fun LibraryCompactBar(
                     size = size.copy(height = size.height + currentTranslate)
                 )
             }
-            .statusBarsPadding(),
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility),
     ) {
         Row(
             modifier = Modifier

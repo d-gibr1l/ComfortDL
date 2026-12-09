@@ -1,4 +1,8 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.comfort.app.ui.main
+
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collectLatest
@@ -103,7 +107,7 @@ fun StatusBarScrim(alpha: () -> Float, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .windowInsetsTopHeight(WindowInsets.statusBars.add(WindowInsets(top = 24.dp)))
+            .windowInsetsTopHeight(WindowInsets.statusBarsIgnoringVisibility.add(WindowInsets(top = 24.dp)))
             .graphicsLayer { this.alpha = alpha() }
             .drawWithCache {
                 val steps = 32

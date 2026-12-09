@@ -1,4 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
+
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+
+import androidx.compose.foundation.layout.windowInsetsPadding
 
 // The navigation between Home, Library and Settings: the floating bar, and the side rail in wide windows.
 
@@ -201,7 +206,7 @@ internal fun FloatingNavBar(
             .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
             // Real system nav bar inset first (so the pill sits clear of it on every device), then
             // this bar's own fixed margin — see NAV_BAR_RESERVED_HEIGHT.
-            .navigationBarsPadding()
+            .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
             // Wider with the Queue's tab (12dp from the sides, not 24), so its ends keep their room.
             .padding(horizontal = androidx.compose.ui.unit.lerp(24.dp, 12.dp, appear.coerceIn(0f, 1f)), vertical = 16.dp),
     ) {

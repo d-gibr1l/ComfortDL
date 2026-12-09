@@ -1,4 +1,9 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
+
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+
+import androidx.compose.foundation.layout.windowInsetsPadding
 
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.viewmodel.LinkRouterViewModel
@@ -112,7 +117,13 @@ fun navBarClearance(): Dp = navBarOnlyClearance() + LocalMiniPlayerInset.current
 /** [navBarClearance] without the mini player: where the mini player itself sits. */
 @Composable
 private fun navBarOnlyClearance(): Dp {
-    val inset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    // The bar's height whether it shows or not. Outside the media viewer the system bars always
+    // show, so this is what shows; the viewer hides and shows them with its controls, and read
+    // as shown, every screen kept under it (Home, the Library, the Queue, the bar) was rebuilt
+    // and re-laid out on each step of the bars' animation, ~0.5 s of 80-250 ms frames on an A03
+    // Core that stuttered the video and its controls (traced 2026-12-09). The same in
+    // HomeScreen, LibraryHeader, LibraryRecyclerList, NavBars, QueueScreen and StatusBarScrim.
+    val inset = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
     // No floating pill on wide windows (a side rail replaces it), so only a small margin is needed.
     return if (LocalUseNavRail.current) 16.dp + inset else NAV_BAR_RESERVED_HEIGHT + inset
 }
@@ -558,7 +569,7 @@ fun MainScreen(
     Row(
         modifier = Modifier.fillMaxSize()
             .windowInsetsPadding(
-                androidx.compose.foundation.layout.WindowInsets.navigationBars
+                androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility
                     .union(androidx.compose.foundation.layout.WindowInsets.displayCutout)
                     .only(androidx.compose.foundation.layout.WindowInsetsSides.Horizontal),
             )

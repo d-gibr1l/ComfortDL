@@ -1,4 +1,7 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
+
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 
 import android.content.Context
 import android.content.res.ColorStateList
@@ -260,7 +263,7 @@ internal fun LibraryRecyclerList(
     callbacks.onScrollDelta = onScrollDelta
     callbacks.headerContentState.value = headerContent
     callbacks.densityState.value = outerDensity
-    callbacks.statusBarTopState.value = androidx.compose.foundation.layout.WindowInsets.statusBars
+    callbacks.statusBarTopState.value = androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility
         .asPaddingValues().calculateTopPadding()
 
     // Where an item's card is, for the media viewer to shrink back into (ViewerOrigin): a card

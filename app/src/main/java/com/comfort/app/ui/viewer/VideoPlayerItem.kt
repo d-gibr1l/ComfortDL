@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 /*
  * Ported from Photon Gallery (https://github.com/Bn5prS/Photon_Gallery), GPL-3.0, like Comfort.
  * Adapted for Comfort: package, imports and the pieces Photon's app provides that Comfort doesn't
@@ -5,8 +6,11 @@
  */
 package com.comfort.app.ui.viewer
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilledTonalIconButton
@@ -522,7 +526,10 @@ fun VideoPlayerItemWithResolvedUri(
                 // Comfort: measured from the top of the navigation bar, like the toolbar under it
                 // (navigationBarsPadding there too). Photon's fixed 76dp from the screen's edge
                 // only cleared a gesture bar: over a taller 3-button bar the card sat on the toolbar.
-                .navigationBarsPadding()
+                // The bar's height whether it shows or not: it hides and shows with the controls,
+                // and padded by what showed, the card jumped and re-laid out every step of the
+                // bar's animation as it slid (2026-12-09).
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
                 .padding(bottom = controlsBottomPadding, start = 16.dp, end = 16.dp)
                 .graphicsLayer { alpha = controlsAlpha() }
         ) {

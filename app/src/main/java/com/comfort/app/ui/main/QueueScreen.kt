@@ -1,4 +1,11 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
+
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+
+import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
+
+import androidx.compose.foundation.layout.windowInsetsPadding
 
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
@@ -258,7 +265,7 @@ fun QueueScreen(
     // Scaffold places them over its bottom inset, and nothing else here uses that inset (the
     // list clears the bar with its own padding).
     val barInset = if (navBarShown) {
-        (navBarClearance() - androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() - 16.dp).coerceAtLeast(0.dp)
+        (navBarClearance() - androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() - 16.dp).coerceAtLeast(0.dp)
     } else 0.dp
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -471,7 +478,7 @@ fun QueueScreen(
                         if (selecting()) selectionHeaderHeightPx = it.height
                         else maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it.height)
                     }
-                    .windowInsetsPadding(WindowInsets.statusBars),
+                    .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility),
             ) {
                 // Both always built, one shown, switched while laying out (hiddenWhile): building
                 // and dropping one or the other was most of the long frame starting or ending a
@@ -642,7 +649,7 @@ fun QueueScreen(
                 // from the screen's real bottom. Measured from the padding, a card resting there in
                 // plain view stayed shrunk and 16dp low, a wide gap above it (2026-12-09).
                 val riseCovered = if (navBarShown) null else
-                    androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding()
                 Box(
                     modifier = Modifier.fillMaxSize().then(
                         when {

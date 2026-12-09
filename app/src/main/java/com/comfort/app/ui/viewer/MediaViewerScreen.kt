@@ -5,6 +5,8 @@
  */
 package com.comfort.app.ui.viewer
 
+import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
+
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
@@ -981,7 +983,10 @@ fun MediaViewerScreen(
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
-                .statusBarsPadding()
+                // The bars' heights whether they show or not (also below): they hide and show
+                // with these, and padded by what showed, these jumped and re-laid out every step
+                // of the bars' animation as they slid (2026-12-09).
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
                 .padding(horizontal = 8.dp, vertical = 8.dp)
         ) {
             Row(
@@ -1045,7 +1050,7 @@ fun MediaViewerScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
-                .navigationBarsPadding()
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
                 .padding(bottom = 4.dp)
         ) {
             Column(
