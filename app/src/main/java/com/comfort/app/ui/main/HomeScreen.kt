@@ -1,5 +1,8 @@
 package com.comfort.app.ui.main
 
+
+import androidx.compose.foundation.layout.windowInsetsPadding
+
 // The Home tab: the link field, Browse the web, supported sources, recent downloads and tips.
 
 import androidx.compose.ui.res.stringResource
@@ -31,6 +34,8 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.isActive
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
@@ -62,6 +67,9 @@ import com.comfort.app.viewmodel.DownloadsViewModel
 private object ClipboardSuggestionState {
     var lastHandled: String? = null
 }
+
+/** How long the Recently downloaded row stays where the user scrolled it before drifting on. */
+private const val RECENT_HOLD_MS = 6_000L
 
 @Composable
 fun HomeScreen(
@@ -536,6 +544,30 @@ fun HomeScreen(
                 // typical screen): a fraction of a pixel moved nothing on screen but still cost a
                 // frame.
                 val driftStepMs = with(androidx.compose.ui.platform.LocalDensity.current) { (1000f / 25.dp.toPx()).toLong().coerceAtLeast(8L) }
+                // Where the user scrolled it, it stays a while (RECENT_HOLD_MS from letting go,
+                // a fling included) before drifting or going back to the start: it drifted on
+                // 0.2 s after a swipe, so a picture scrolled to slid away again (asked 2026-12-09).
+                // Long.MAX_VALUE while their finger is on it.
+                val userScrolledAt = remember { longArrayOf(0L) }
+                LaunchedEffect(recentListState) {
+                    androidx.compose.runtime.snapshotFlow { isRecentListDragged }.drop(1).collectLatest { dragged ->
+                        if (dragged) {
+                            userScrolledAt[0] = Long.MAX_VALUE
+                        } else {
+                            androidx.compose.runtime.snapshotFlow { recentListState.isScrollInProgress }.first { !it }
+                            userScrolledAt[0] = android.os.SystemClock.uptimeMillis()
+                        }
+                    }
+                }
+                suspend fun holdForUser() {
+                    while (true) {
+                        val at = userScrolledAt[0]
+                        if (at == Long.MAX_VALUE) { kotlinx.coroutines.delay(200); continue }
+                        val left = at + RECENT_HOLD_MS - android.os.SystemClock.uptimeMillis()
+                        if (left <= 0) return
+                        kotlinx.coroutines.delay(left)
+                    }
+                }
                 LaunchedEffect(recentDownloads.size, reducedMotion, homeWindowFocused) {
                     if (recentDownloads.size <= 1 || reducedMotion || !homeWindowFocused) return@LaunchedEffect
                     // Only while Home is on screen and the app is in front (see `active`).
@@ -547,15 +579,20 @@ fun HomeScreen(
                     // (~100 redraws a second, traced). Coming back to Home, or a new download,
                     // starts it again.
                     while (true) {
-                        if (isRecentListDragged) {
-                            kotlinx.coroutines.delay(200)
-                            continue
-                        }
+                        holdForUser()
                         if (!recentListState.canScrollForward) break
-                        recentListState.scrollBy(1f)
+                        // A swipe takes the list over from a step under way (a higher scroll
+                        // priority), which cancels the step: the drift then waits as above
+                        // rather than ending.
+                        try {
+                            recentListState.scrollBy(1f)
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            if (!kotlinx.coroutines.currentCoroutineContext().isActive) throw e
+                        }
                         kotlinx.coroutines.delay(driftStepMs)
                     }
                     kotlinx.coroutines.delay(1800)
+                    holdForUser()
                     recentListState.animateScrollToItem(0)
                     }
                 }
