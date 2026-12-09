@@ -211,6 +211,10 @@ object MusicPlayer {
             if (c == null) {
                 future = null
                 waiting.clear()
+                // A song shown early (play, playQueue) with nothing to play it: no player left open
+                // on "playing" with controls that do nothing. Without a controller, whatever is
+                // shown is that one.
+                _state.value = MusicState()
                 return@addListener
             }
             controller = c
@@ -252,7 +256,8 @@ object MusicPlayer {
             }
         }
         playScope.launch {
-            val queue = songsFor(app, downloads)
+            // Unreadable: like no songs (and not an uncaught error, which would close the app).
+            val queue = runCatching { songsFor(app, downloads) }.getOrDefault(emptyList())
             if (queue.isNotEmpty()) playQueue(app, queue, startId, shuffle, shownEarly != null)
             // Its file gone since: nothing plays, so the song shown early goes again.
             else if (shownEarly != null && _state.value.song === shownEarly) _state.value = MusicState()
