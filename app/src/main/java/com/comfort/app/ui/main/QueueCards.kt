@@ -980,58 +980,73 @@ fun QueueItemCard(
     }
 }
 
-/** Compact inline schedule strip for a scheduled queue card: a tappable time pill on the left
- * (opens the reschedule picker directly) paired with the live countdown and schedule reason on one
- * tidy row. */
+/** Connected split-pill schedule bar for a scheduled queue card (matching the Start now / Cancel
+ * split-button language): left filled pill (tappable to reschedule) joined with a 2dp gap to a
+ * right outlined pill showing the live countdown and schedule reason. */
 @Composable
 private fun ScheduleStrip(
     parts: ScheduleParts,
     onReschedule: () -> Unit,
 ) {
     val startAtDesc = stringResource(R.string.start_at)
+    val leftShape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 4.dp, bottomEnd = 4.dp)
+    val rightShape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(IntrinsicSize.Min)
             .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(12.dp))
+                .fillMaxHeight()
+                .clip(leftShape)
                 .background(MaterialTheme.colorScheme.primaryContainer)
                 .clickable(
                     onClickLabel = startAtDesc,
                     role = androidx.compose.ui.semantics.Role.Button,
                     onClick = onReschedule,
                 )
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
                 ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(18.dp),
             )
-            Text(
-                text = parts.clock ?: stringResource(R.string.starting_soon),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-            )
-            parts.day?.let { day ->
+            Column(verticalArrangement = Arrangement.Center) {
                 Text(
-                    text = "· $day",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                    text = parts.clock ?: stringResource(R.string.starting_soon),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
                     maxLines = 1,
                 )
+                parts.day?.let { day ->
+                    Text(
+                        text = day,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                        maxLines = 1,
+                    )
+                }
             }
         }
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+                .clip(rightShape)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, rightShape)
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
             parts.countdown?.let { countdown ->
                 Text(
                     text = countdown,
