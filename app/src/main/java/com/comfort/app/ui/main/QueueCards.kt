@@ -809,7 +809,8 @@ fun QueueItemCard(
                     }
                 }
             } else if (item.status == DownloadStatus.SCHEDULED) {
-                // When it starts, counted down live, and why then (ScheduleTicket).
+                // Compact inline schedule strip (tappable time pill to reschedule + countdown &
+                // reason) and the download's link (QueueLink).
                 val context = LocalContext.current
                 val now by produceState(System.currentTimeMillis()) {
                     while (true) {
@@ -821,7 +822,16 @@ fun QueueItemCard(
                     val random = item.scheduledAt != null && com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
                     scheduleParts(context, item.scheduledAt, random, now)
                 }
-                ScheduleTicket(parts)
+                ScheduleStrip(
+                    parts = parts,
+                    onReschedule = { if (selecting()) onToggleSelect() else onStartAt() },
+                )
+                QueueLink(
+                    item.url,
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    selecting = selecting,
+                    onSelectionTap = onToggleSelect,
+                )
             }
 
             if (item.status == DownloadStatus.ERRORED && item.errorMessage != null) {
@@ -943,9 +953,13 @@ fun QueueItemCard(
                                 // Back to the button if it never started (it stays in the queue).
                                 if (starting) { kotlinx.coroutines.delay(20_000L); starting = false }
                             }
-                            // Set or change when it starts (StartAtDialog).
-                            IconButton(onClick = onStartAt) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down), contentDescription = stringResource(R.string.start_at))
+                            // Set or change when it starts (StartAtDialog). On SCHEDULED cards the
+                            // inline time pill itself opens the reschedule picker, so skip the
+                            // duplicate icon button here.
+                            if (item.status == DownloadStatus.QUEUED) {
+                                IconButton(onClick = onStartAt) {
+                                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down), contentDescription = stringResource(R.string.start_at))
+                                }
                             }
                             ConfirmCancelSplitButton(
                                 label = stringResource(R.string.up_next),
@@ -966,75 +980,73 @@ fun QueueItemCard(
     }
 }
 
-/** A scheduled card's start: the time in large type on a tinted stub ("1:00 AM", "Tomorrow"
- * under it), and beside it the countdown and why it starts then. "Starting soon" on the stub once
- * the time has come. */
+/** Compact inline schedule strip for a scheduled queue card: a tappable time pill on the left
+ * (opens the reschedule picker directly) paired with the live countdown and schedule reason on one
+ * tidy row. */
 @Composable
-private fun ScheduleTicket(parts: ScheduleParts) {
+private fun ScheduleStrip(
+    parts: ScheduleParts,
+    onReschedule: () -> Unit,
+) {
+    val startAtDesc = stringResource(R.string.start_at)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
-            verticalArrangement = Arrangement.Center,
+        Row(
             modifier = Modifier
-                .fillMaxHeight()
-                .widthIn(min = 104.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .clickable(
+                    onClickLabel = startAtDesc,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onReschedule,
+                )
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            Icon(
+                ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(16.dp),
+            )
             Text(
                 text = parts.clock ?: stringResource(R.string.starting_soon),
-                style = if (parts.clock != null) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleSmall,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 maxLines = 1,
             )
-            parts.day?.let {
+            parts.day?.let { day ->
                 Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    text = "· $day",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
                     maxLines = 1,
                 )
             }
         }
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-        ) {
-            parts.countdown?.let {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        Icons.Outlined.Schedule,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.height(2.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            parts.countdown?.let { countdown ->
+                Text(
+                    text = countdown,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Text(
                 text = parts.reason,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
