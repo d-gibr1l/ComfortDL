@@ -521,52 +521,60 @@ fun QueueItemCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    val statusText = when (item.status) {
-                        DownloadStatus.RUNNING -> {
-                            // A playlist: the song (or video) on its way now, after the word —
-                            // ahead of "Extracting audio", which an audio playlist always is.
-                            val current = currentItemName
-                            // What it's doing besides downloading (finding lyrics, packing a comic).
-                            val note = downloadNote
-                            if (note != null) {
-                                note
-                            } else if (current != null) {
-                                stringResource(R.string.downloading_x, current)
-                            } else if (item.downloadingAudioTrack) {
-                                // A video+audio merge's own separate audio sub-file looks, from
-                                // the queue card alone, like a second download starting out of
-                                // nowhere with a much smaller size — this is what actually
-                                // distinguishes it from a stuck/wrong progress bar.
-                                stringResource(R.string.extracting_audio)
-                            } else if (item.expectedBytes > 0 || item.totalBytes > 0 || item.liveBytes > 0 || item.totalItems > 0) {
-                                stringResource(R.string.downloading)
-                            } else {
-                                stringResource(R.string.fetching_info)
+                    if (item.status == DownloadStatus.SCHEDULED) {
+                        QueueLink(
+                            item.url,
+                            modifier = Modifier.fillMaxWidth(),
+                            selecting = selecting,
+                            onSelectionTap = onToggleSelect,
+                        )
+                    } else {
+                        val statusText = when (item.status) {
+                            DownloadStatus.RUNNING -> {
+                                // A playlist: the song (or video) on its way now, after the word —
+                                // ahead of "Extracting audio", which an audio playlist always is.
+                                val current = currentItemName
+                                // What it's doing besides downloading (finding lyrics, packing a comic).
+                                val note = downloadNote
+                                if (note != null) {
+                                    note
+                                } else if (current != null) {
+                                    stringResource(R.string.downloading_x, current)
+                                } else if (item.downloadingAudioTrack) {
+                                    // A video+audio merge's own separate audio sub-file looks, from
+                                    // the queue card alone, like a second download starting out of
+                                    // nowhere with a much smaller size — this is what actually
+                                    // distinguishes it from a stuck/wrong progress bar.
+                                    stringResource(R.string.extracting_audio)
+                                } else if (item.expectedBytes > 0 || item.totalBytes > 0 || item.liveBytes > 0 || item.totalItems > 0) {
+                                    stringResource(R.string.downloading)
+                                } else {
+                                    stringResource(R.string.fetching_info)
+                                }
                             }
+                            // The Queue tabs' own names, so the card reads in the app's language (it
+                            // showed the status's English code name, "Queued", in every language).
+                            // Or what it's waiting for: a random gap's start time (PacingGate).
+                            DownloadStatus.QUEUED -> downloadNote
+                                ?: stringResource(R.string.queue_filter_in_queue)
+                            DownloadStatus.PAUSED -> stringResource(R.string.queue_filter_paused)
+                            DownloadStatus.ERRORED -> stringResource(R.string.queue_filter_errored)
+                            DownloadStatus.CANCELLED -> stringResource(R.string.queue_filter_cancelled)
+                            DownloadStatus.FINISHED, DownloadStatus.SAVED -> stringResource(R.string.succeeded)
+                            DownloadStatus.DELETED -> stringResource(R.string.deleted)
                         }
-                        // The Queue tabs' own names, so the card reads in the app's language (it
-                        // showed the status's English code name, "Queued", in every language).
-                        // Or what it's waiting for: a random gap's start time (PacingGate).
-                        DownloadStatus.QUEUED -> downloadNote
-                            ?: stringResource(R.string.queue_filter_in_queue)
-                        DownloadStatus.SCHEDULED -> stringResource(R.string.queue_filter_scheduled)
-                        DownloadStatus.PAUSED -> stringResource(R.string.queue_filter_paused)
-                        DownloadStatus.ERRORED -> stringResource(R.string.queue_filter_errored)
-                        DownloadStatus.CANCELLED -> stringResource(R.string.queue_filter_cancelled)
-                        DownloadStatus.FINISHED, DownloadStatus.SAVED -> stringResource(R.string.succeeded)
-                        DownloadStatus.DELETED -> stringResource(R.string.deleted)
+                        Text(
+                            text = statusText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = when (item.status) {
+                                DownloadStatus.ERRORED -> MaterialTheme.colorScheme.error
+                                DownloadStatus.RUNNING -> MaterialTheme.colorScheme.primary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
                     }
-                    Text(
-                        text = statusText,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = when (item.status) {
-                            DownloadStatus.ERRORED -> MaterialTheme.colorScheme.error
-                            DownloadStatus.RUNNING -> MaterialTheme.colorScheme.primary
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
                 }
             }
 
@@ -808,30 +816,6 @@ fun QueueItemCard(
                         )
                     }
                 }
-            } else if (item.status == DownloadStatus.SCHEDULED) {
-                // Compact inline schedule strip (tappable time pill to reschedule + countdown &
-                // reason) and the download's link (QueueLink).
-                val context = LocalContext.current
-                val now by produceState(System.currentTimeMillis()) {
-                    while (true) {
-                        kotlinx.coroutines.delay(30_000)
-                        value = System.currentTimeMillis()
-                    }
-                }
-                val parts = remember(now, item.scheduledAt) {
-                    val random = item.scheduledAt != null && com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
-                    scheduleParts(context, item.scheduledAt, random, now)
-                }
-                ScheduleStrip(
-                    parts = parts,
-                    onReschedule = { if (selecting()) onToggleSelect() else onStartAt() },
-                )
-                QueueLink(
-                    item.url,
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    selecting = selecting,
-                    onSelectionTap = onToggleSelect,
-                )
             }
 
             if (item.status == DownloadStatus.ERRORED && item.errorMessage != null) {
@@ -854,6 +838,43 @@ fun QueueItemCard(
                 QueueLink(item.url, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), selecting = selecting, onSelectionTap = onToggleSelect)
             }
 
+            if (item.status == DownloadStatus.SCHEDULED) {
+                val context = LocalContext.current
+                val now by produceState(System.currentTimeMillis()) {
+                    while (true) {
+                        kotlinx.coroutines.delay(30_000)
+                        value = System.currentTimeMillis()
+                    }
+                }
+                val parts = remember(now, item.scheduledAt) {
+                    val random = item.scheduledAt != null && com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
+                    scheduleParts(context, item.scheduledAt, random, now)
+                }
+                var starting by remember(item.id) { mutableStateOf(false) }
+                LaunchedEffect(starting) {
+                    if (starting) { kotlinx.coroutines.delay(20_000L); starting = false }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ScheduleAccentBlock(
+                        parts = parts,
+                        onReschedule = { if (selecting()) onToggleSelect() else onStartAt() },
+                        modifier = Modifier.weight(1f),
+                    )
+                    ConfirmCancelSplitButton(
+                        label = stringResource(R.string.up_next),
+                        icon = Icons.Outlined.PlayArrow,
+                        onConfirm = { if (!starting) { starting = true; onStartNow() } },
+                        onCancel = onCancel,
+                        cancelDescription = stringResource(R.string.cancel_download),
+                        leadingContent = { StartNowLabel(starting) },
+                        modifier = Modifier.hiddenWhile(selecting, collapse = false),
+                    )
+                }
+            } else {
             // Hidden while selecting, laid out but not placed (see hiddenWhile): removed, its
             // buttons were rebuilt on every card at once as selecting ended.
             run {
@@ -941,7 +962,7 @@ fun QueueItemCard(
                                 cancelIcon = Icons.Outlined.Delete,
                             )
                         }
-                        DownloadStatus.QUEUED, DownloadStatus.SCHEDULED -> {
+                        DownloadStatus.QUEUED -> {
                             // Same split button as Settings' edit sheets: "Start now" starts this
                             // download right away, past any schedule wait — when every slot is busy
                             // the newest running download steps aside for it (see
@@ -953,13 +974,8 @@ fun QueueItemCard(
                                 // Back to the button if it never started (it stays in the queue).
                                 if (starting) { kotlinx.coroutines.delay(20_000L); starting = false }
                             }
-                            // Set or change when it starts (StartAtDialog). On SCHEDULED cards the
-                            // inline time pill itself opens the reschedule picker, so skip the
-                            // duplicate icon button here.
-                            if (item.status == DownloadStatus.QUEUED) {
-                                IconButton(onClick = onStartAt) {
-                                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down), contentDescription = stringResource(R.string.start_at))
-                                }
+                            IconButton(onClick = onStartAt) {
+                                Icon(ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down), contentDescription = stringResource(R.string.start_at))
                             }
                             ConfirmCancelSplitButton(
                                 label = stringResource(R.string.up_next),
@@ -976,94 +992,59 @@ fun QueueItemCard(
                     }
                 }
             }
+            }
         }
     }
 }
 
-/** Connected split-pill schedule bar for a scheduled queue card (matching the Start now / Cancel
- * split-button language): left filled pill (tappable to reschedule) joined with a 2dp gap to a
- * right outlined pill showing the live countdown and schedule reason. */
+/** Editorial left-accent schedule block for a scheduled queue card: a sleek vertical primary bar
+ * beside the bold start time and live countdown underneath, sitting on the same row as Start now.
+ * Tapping opens the reschedule picker. */
 @Composable
-private fun ScheduleStrip(
+private fun ScheduleAccentBlock(
     parts: ScheduleParts,
     onReschedule: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val startAtDesc = stringResource(R.string.start_at)
-    val leftShape = RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp, topEnd = 4.dp, bottomEnd = 4.dp)
-    val rightShape = RoundedCornerShape(topStart = 4.dp, bottomStart = 4.dp, topEnd = 18.dp, bottomEnd = 18.dp)
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(IntrinsicSize.Min)
-            .padding(vertical = 2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(
+                onClickLabel = startAtDesc,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = onReschedule,
+            )
+            .padding(vertical = 2.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(
+        Box(
             modifier = Modifier
-                .fillMaxHeight()
-                .clip(leftShape)
-                .background(MaterialTheme.colorScheme.primaryContainer)
-                .clickable(
-                    onClickLabel = startAtDesc,
-                    role = androidx.compose.ui.semantics.Role.Button,
-                    onClick = onReschedule,
-                )
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Icon(
-                ImageVector.vectorResource(R.drawable.ic_ms_timer_arrow_down),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(18.dp),
+                .width(3.dp)
+                .height(36.dp)
+                .clip(RoundedCornerShape(50))
+                .background(MaterialTheme.colorScheme.primary),
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(verticalArrangement = Arrangement.Center) {
+            Text(
+                text = parts.clock ?: stringResource(R.string.starting_soon),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            Column(verticalArrangement = Arrangement.Center) {
-                Text(
-                    text = parts.clock ?: stringResource(R.string.starting_soon),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                )
-                parts.day?.let { day ->
-                    Text(
-                        text = day,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-        Column(
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight()
-                .clip(rightShape)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f))
-                .border(1.dp, MaterialTheme.colorScheme.outlineVariant, rightShape)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
             parts.countdown?.let { countdown ->
                 Text(
                     text = countdown,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = parts.reason,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
