@@ -37,6 +37,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
 
     var fabMode by remember { mutableStateOf(GalleryDlPreferences.getBrowserFabMode(context)) }
     var mediaSniffer by remember { mutableStateOf(GalleryDlPreferences.isBrowserMediaSniffer(context)) }
+    var routeInstagram by remember { mutableStateOf(GalleryDlPreferences.isBrowserRouteInstagram(context)) }
 
     var blockAds by remember { mutableStateOf(GalleryDlPreferences.isBrowserAdblock(context)) }
     var allowed by remember { mutableStateOf(GalleryDlPreferences.adblockAllowedSites(context).sorted()) }
@@ -194,6 +195,24 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                         GalleryDlPreferences.setBrowserMediaSniffer(context, it)
                     },
                 )
+
+                if (GalleryDlPreferences.isDebugBuild(context)) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+
+                    IconToggleRow(
+                        icon = Icons.Outlined.Language,
+                        title = stringResource(R.string.browser_route_instagram),
+                        subtitle = stringResource(R.string.browser_route_instagram_subtitle),
+                        checked = routeInstagram,
+                        onCheckedChange = {
+                            routeInstagram = it
+                            GalleryDlPreferences.setBrowserRouteInstagram(context, it)
+                        },
+                    )
+                }
             }
             Spacer(Modifier.height(24.dp))
         }

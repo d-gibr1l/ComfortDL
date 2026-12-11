@@ -178,6 +178,7 @@ object GalleryDlPreferences {
     const val KEY_BROWSER_FAB_LEFT = "browser_fab_left"
     const val KEY_BROWSER_FAB_Y = "browser_fab_y"
     const val KEY_BROWSER_MEDIA_SNIFFER = "browser_media_sniffer"
+    const val KEY_BROWSER_ROUTE_INSTAGRAM = "browser_route_instagram"
     const val KEY_BROWSER_BLOCK_POPUPS = "browser_block_popups"
     const val KEY_BROWSER_BLOCK_3P_COOKIES = "browser_block_3p_cookies"
     const val KEY_BROWSER_CLEAR_ON_EXIT = "browser_clear_on_exit"
@@ -1648,6 +1649,16 @@ object GalleryDlPreferences {
 
     fun setBrowserMediaSniffer(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_BROWSER_MEDIA_SNIFFER, enabled).apply()
+    }
+
+    fun isDebugBuild(context: Context): Boolean =
+        (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
+
+    fun isBrowserRouteInstagram(context: Context): Boolean =
+        isDebugBuild(context) && prefs(context).getBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, true)
+
+    fun setBrowserRouteInstagram(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, enabled).apply()
     }
 
     fun isBrowserBlockPopups(context: Context): Boolean =

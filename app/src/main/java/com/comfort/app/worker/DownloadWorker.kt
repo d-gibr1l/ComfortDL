@@ -716,9 +716,52 @@ class DownloadWorker(
                         GalleryDlPreferences.getDisabledCookieDomains(applicationContext),
                     )
                 } else null
+                val browserExtracted = if (
+                    engineOverride == null &&
+                    entity?.itemFilter == null &&
+                    VideoSiteRouter.isInstagramPost(url) &&
+                    GalleryDlPreferences.isBrowserRouteInstagram(applicationContext)
+                ) {
+                    DownloadLog.line(applicationContext, downloadId, "Instagram: trying passive background browser extraction")
+                    com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url).also { got ->
+                        if (got != null) {
+                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null})")
+                            runCatching {
+                                val cm = android.webkit.CookieManager.getInstance()
+                                val cookies = linkedMapOf<String, String>()
+                                for (link in listOfNotNull(url, got.primaryUrl, got.pairedAudioUrl)) {
+                                    val host = android.net.Uri.parse(link).host ?: continue
+                                    cm.getCookie(link)?.takeIf { it.isNotBlank() }?.let { cookies[host] = it }
+                                }
+                                com.comfort.app.data.BrowserCookies.save(applicationContext, got.primaryUrl, cookies)
+                            }
+                        } else {
+                            DownloadLog.line(applicationContext, downloadId, "Instagram: background browser found no direct media, falling back to engines")
+                        }
+                    }
+                } else null
+                val effectiveUrl = browserExtracted?.primaryUrl ?: url
+                val effectiveEntity = if (browserExtracted != null && entity != null) {
+                    fun shellQ(v: String) = "'" + v.replace("'", "'\\''") + "'"
+                    fun metaLit(v: String) = "#" + v.replace("\\", "/").replace("%", "%%").replace(":", "\\:")
+                    val extra = buildString {
+                        if (!entity.extraCommands.isNullOrBlank()) append(entity.extraCommands).append(' ')
+                        append("--referer ").append(shellQ(browserExtracted.referer))
+                        if (browserExtracted.userAgent.isNotBlank()) append(" --user-agent ").append(shellQ(browserExtracted.userAgent))
+                        append(" --comfort-direct-fallback")
+                        browserExtracted.pairedAudioUrl?.let { append(" --comfort-merge-audio ").append(shellQ(it)) }
+                        append(" --parse-metadata ").append(shellQ(metaLit("instagram.com") + ":#(?P<uploader>.+)"))
+                        val cleanTitle = browserExtracted.pageTitle.trim().removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
+                        if (cleanTitle.isNotBlank()) {
+                            append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
+                        }
+                    }
+                    entity.copy(extraCommands = extra)
+                } else entity
+
                 // A file caught in the in-app browser: the browser's cookies for it, for this
                 // download alone (BrowserCookies), never the cookie list's.
-                val withBrowserCookies = com.comfort.app.data.BrowserCookies.mergeInto(applicationContext, url, savedCookies.orEmpty())
+                val withBrowserCookies = com.comfort.app.data.BrowserCookies.mergeInto(applicationContext, effectiveUrl, savedCookies.orEmpty())
                 val normalizedCookiesPath = (withBrowserCookies ?: savedCookies)?.let { text ->
                     // Always this download's own copy, filtered or not: the engines write their
                     // cookie jar back to the file they were given when they finish (yt-dlp with a
@@ -1344,7 +1387,9 @@ class DownloadWorker(
                 val cookiesArg = normalizedCookiesPath?.absolutePath ?: ""
                 // Each engine's command line, from this download's own choices and the Settings.
                 val commands = EngineCommands(
-                    applicationContext, entity, url, downloadId, engine, stagingDir, cookiesArg, overrideTitle, overrideArtist,
+                    applicationContext, effectiveEntity, effectiveUrl, downloadId,
+                    if (browserExtracted != null) DownloadEngine.YT_DLP else engine,
+                    stagingDir, cookiesArg, overrideTitle, overrideArtist,
                 )
 
                 // Each download is its own OS subprocess (see PythonRuntime), so downloads run
@@ -1396,7 +1441,8 @@ class DownloadWorker(
                 // download also hands its video to yt-dlp when its listing found one, or on hosts
                 // whose listings miss them (VideoSiteRouter.alwaysSupplementsVideo — an Instagram
                 // carousel's video can be missing from the API response entirely).
-                val plan = if (instaloaderOnly) EnginePlan.Single(DownloadEngine.INSTALOADER)
+                val plan = if (browserExtracted != null) EnginePlan.Single(DownloadEngine.YT_DLP)
+                else if (instaloaderOnly) EnginePlan.Single(DownloadEngine.INSTALOADER)
                 else if (engineOverride != null) EnginePlan.Single(engineOverride) else EnginePlan.planFor(
                     engine,
                     classicEngine = VideoSiteRouter.classify(url),

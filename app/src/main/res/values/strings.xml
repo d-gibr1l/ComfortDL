@@ -1528,6 +1528,8 @@
     <string name="browser_fab_off">Off</string>
     <string name="browser_media_sniffer">Auto-detect media</string>
     <string name="browser_media_sniffer_subtitle">Detect video, audio, and image streams while pages play. Turn off if a site fails to play.</string>
+    <string name="browser_route_instagram">Route Instagram through browser</string>
+    <string name="browser_route_instagram_subtitle">Load Instagram posts and reels passively in a background browser session using your WebView cookies, falling back to engines if needed.</string>
     <string name="browser_section_privacy">Ad shield &amp; privacy</string>
     <string name="browser_block_popups">Block popups &amp; redirects</string>
     <string name="browser_block_popups_subtitle">Stop sites from opening unwanted popup windows or redirecting without a tap.</string>
