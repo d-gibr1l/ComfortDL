@@ -448,13 +448,22 @@ object EngineUpdater {
         PythonRuntime.ensureProvisioned(context)
         var statuses = checkAll(context)
         val deferredDueToRunning = java.util.concurrent.atomic.AtomicBoolean(false)
-        if (GalleryDlPreferences.isAutoUpdateEnginesEnabled(context)) {
+        val autoUpdate = GalleryDlPreferences.isAutoUpdateEnginesEnabled(context)
+        // Put off for a download (a tapped update too): installed now even with auto-update off.
+        val putOff = GalleryDlPreferences.getEngineUpdatesPutOff(context)
+        // One that's no longer offered (installed meanwhile, or switched off) isn't waited for.
+        statuses.filter { it.engine.packageDirName in putOff && !(it.updateAvailable && isOn(context, it.engine)) }
+            .forEach { GalleryDlPreferences.setEngineUpdatePutOff(context, it.engine.packageDirName, false) }
+        if (autoUpdate || putOff.isNotEmpty()) {
             // All of them at once, not one after another.
             statuses = coroutineScope { statuses.map { status -> async {
-                if (status.updateAvailable && status.artifactUrl != null && isOn(context, status.engine)) {
+                if (status.updateAvailable && status.artifactUrl != null && isOn(context, status.engine) &&
+                    (autoUpdate || status.engine.packageDirName in putOff)
+                ) {
                     val isRunning = AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()
                     if (isRunning) {
                         deferredDueToRunning.set(true)
+                        putOffForDownloads(context, status.engine)
                         status
                     } else {
                         onStarting(status)
@@ -518,7 +527,12 @@ object EngineUpdater {
     suspend fun update(context: Context, status: VersionStatus): Result<String> =
         installMutexes.getOrPut(status.engine.packageDirName) { Mutex() }.withLock {
         withContext(Dispatchers.IO) {
-            runCatching {
+            val result = runCatching {
+                // Already in (a put-off update installed by the background run and by the app's
+                // own retry both): not downloaded and swapped a second time.
+                status.latestVersion?.let { latest ->
+                    if (installedVersion(context, status.engine) == latest) return@runCatching latest
+                }
                 val artifactUrl = status.artifactUrl ?: error("Nothing to install")
                 val artifactKind = status.artifactKind ?: error("Nothing to install")
                 val version = status.latestVersion ?: error("Nothing to install")
@@ -535,6 +549,8 @@ object EngineUpdater {
                     throw DownloadRunningException(context.getString(com.comfort.app.R.string.engine_update_download_running))
                 }
                 if (!PythonRuntime.ensureProvisioned(context)) error("Python runtime isn't provisioned yet")
+                // Declared here for the finally below; set once the staging folder exists.
+                var stagingName: String? = null
 
                 val tempFile = File(context.cacheDir, "${engine.packageDirName}_update.download")
                 if (!downloadArtifactWithRetry(artifactUrl, tempFile)) {
@@ -555,11 +571,9 @@ object EngineUpdater {
                 }
 
                 val sitePackages = PythonRuntime.sitePackagesDir(context)
-                // The version being replaced, set aside until the new one has loaded.
-                var previous: File? = null
                 // A failed earlier attempt's leftovers, this engine's only: another engine may be
-                // installing into its own staging folder right now. A kept previous version too
-                // (the app stopped during a load check: the new version stayed).
+                // installing into its own staging folder right now. A ".previous-" folder is from
+                // before the load check moved ahead of the swap (an app stopped mid-check).
                 sitePackages.parentFile?.listFiles { f ->
                     f.name.startsWith(".update-${engine.packageDirName}-") || f.name.startsWith(".previous-${engine.packageDirName}-")
                 }?.forEach { it.deleteRecursively() }
@@ -567,6 +581,8 @@ object EngineUpdater {
                     deleteRecursively()
                     mkdirs()
                 }
+                // Not swept away by a Python start meanwhile (PythonRuntime.recoverStaleEngineBackups).
+                stagingName = staging.name.also { PythonRuntime.stagingInUse += it }
                 try {
                     when (artifactKind) {
                         ArtifactKind.WHEEL -> tempFile.inputStream().use { PythonRuntime.unzipStreamTo(it, staging) }
@@ -586,6 +602,16 @@ object EngineUpdater {
                     val precompiled = PythonRuntime.precompile(context, pkgDir)
                     if (!precompiled) {
                         error("Precompilation failed for ${engine.displayName} update")
+                    }
+
+                    // It has to load the way Comfort uses it, through its wrapper: a fork (or a
+                    // broken release) that changed what the wrapper relies on, or needs native code
+                    // the app doesn't have, never goes in. Checked from the staging folder, before
+                    // the swap: checked after it, a download starting in between ran on the new
+                    // version, and taking it out again swapped the engine under that download.
+                    loadProblem(context, engine, staging)?.let { problem ->
+                        android.util.Log.w("EngineUpdater", "${engine.displayName} $version doesn't load: $problem")
+                        error(context.getString(com.comfort.app.R.string.engine_update_wont_load, engine.displayName, problem))
                     }
 
                     // Atomic swap with automatic rollback protection
@@ -636,31 +662,18 @@ object EngineUpdater {
                                     }
                                 }
                             } else {
-                                // Kept until the new version has loaded (below), under a name of
-                                // its own: every Python start (the load check's too) sweeps
-                                // ".backup-" folders away once the engine has a package again
-                                // (PythonRuntime.recoverStaleEngineBackups), which lost it.
-                                val kept = File(sitePackages.parentFile, ".previous-${engine.packageDirName}-${System.nanoTime()}")
-                                previous = if (backupDir.renameTo(kept)) kept else backupDir
+                                // The new version loaded before the swap (above): the old one goes.
+                                backupDir.deleteRecursively()
                             }
                         }
                     }
                 } finally {
                     staging.deleteRecursively()
+                    stagingName?.let { PythonRuntime.stagingInUse -= it }
                     tempFile.delete()
                 }
                 // The fork server still has the old version imported.
                 PythonRuntime.restartServer()
-                // It has to load the way Comfort uses it, through its wrapper: a fork (or a broken
-                // release) that changed what the wrapper relies on, or needs native code the app
-                // doesn't have, is taken out again and the previous version put back.
-                loadProblem(context, engine)?.let { problem ->
-                    android.util.Log.w("EngineUpdater", "${engine.displayName} $version doesn't load: $problem")
-                    PythonRuntime.withProvisionLock { putBack(sitePackages, engine, previous) }
-                    PythonRuntime.restartServer()
-                    error(context.getString(com.comfort.app.R.string.engine_update_wont_load, engine.displayName, problem))
-                }
-                previous?.deleteRecursively()
                 // The new version's modules have no .pyc yet — compile them now, in the background,
                 // instead of on the first preview/download that imports them (see
                 // PythonRuntime.warmUpInBackground for the measured cost).
@@ -668,37 +681,35 @@ object EngineUpdater {
 
                 installedVersion(context, engine) ?: error(context.getString(com.comfort.app.R.string.engine_update_version_unreadable))
             }
+            // Waiting for downloads, or done with (installed, or a real failure, not retried).
+            if (result.exceptionOrNull() is DownloadRunningException) putOffForDownloads(context, status.engine)
+            else GalleryDlPreferences.setEngineUpdatePutOff(context, status.engine.packageDirName, false)
+            result
         }
+    }
+
+    /** Marks [engine]'s update as waiting for downloads, and has EngineUpdateWorker install it once
+     * they're done, with the app open or not. */
+    private fun putOffForDownloads(context: Context, engine: EngineInfo) {
+        GalleryDlPreferences.setEngineUpdatePutOff(context, engine.packageDirName, true)
+        com.comfort.app.worker.EngineUpdateWorker.installWhenIdle(context)
     }
 
     /** Why [engine], just installed, doesn't load through Comfort's wrapper (the last line of the
      * error), or null when it does, or when the check itself couldn't run (that's no reason to
      * take the new version out). */
-    private suspend fun loadProblem(context: Context, engine: EngineInfo): String? {
+    private suspend fun loadProblem(context: Context, engine: EngineInfo, staging: File): String? {
         val wrapper = when (engine) {
             YT_DLP -> "yt_dlp_wrapper"
             INSTALOADER -> "instaloader_wrapper"
             else -> "gallery_dl_wrapper"
         }
         val lines = mutableListOf<String>()
-        val code = runCatching { PythonRuntime.run(context, "engine_check.py", listOf(wrapper)) { lines += it } }
+        val code = runCatching { PythonRuntime.run(context, "engine_check.py", listOf(wrapper, staging.absolutePath)) { lines += it } }
             .getOrElse { return null }
         if (code == 0 && lines.any { it.startsWith("ENGINE_OK") }) return null
         return lines.lastOrNull { it.startsWith("ENGINE_FAILED ") }?.removePrefix("ENGINE_FAILED ")?.take(200)
             ?: "exit code $code"
-    }
-
-    /** Takes [engine]'s new package and version out of [sitePackages] and moves [previous] (the
-     * version it replaced) back. */
-    private fun putBack(sitePackages: File, engine: EngineInfo, previous: File?) {
-        sitePackages.listFiles { f ->
-            f.name == engine.packageDirName || (f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info"))
-        }?.forEach { it.deleteRecursively() }
-        previous?.listFiles()?.forEach { entry ->
-            val target = File(sitePackages, entry.name)
-            if (!entry.renameTo(target)) entry.copyRecursively(target, overwrite = true)
-        }
-        previous?.deleteRecursively()
     }
 
     /** A GitHub/Codeberg source zip wraps everything in one top-level directory named after the

@@ -181,8 +181,16 @@ object PythonRuntime {
             }
             backupDir.deleteRecursively()
         }
-        parent.listFiles { f -> f.isDirectory && f.name.startsWith(".update-") }?.forEach { it.deleteRecursively() }
+        // Only an update's leftovers: every Python start comes through here (a preview, a
+        // download, another engine's update), and used to delete the folder an update was still
+        // unpacking or compiling into, failing it (found live: "precompile yt_dlp: ok=false",
+        // FileNotFoundError, as gallery-dl's update started).
+        parent.listFiles { f -> f.isDirectory && f.name.startsWith(".update-") && f.name !in stagingInUse }
+            ?.forEach { it.deleteRecursively() }
     }
+
+    /** The names of the ".update-" folders engine updates are working in now (EngineUpdater). */
+    internal val stagingInUse: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private fun keptEnginesDir(context: Context) = File(context.noBackupFilesDir, "python_engines_kept")
     private const val KEPT_MARKER = ".provisioned"

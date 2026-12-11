@@ -409,7 +409,14 @@ class DownloadWorker(
         },
     )
 
-    override suspend fun doWork(): Result {
+    // An engine update put off for this download goes in once the downloads are done.
+    override suspend fun doWork(): Result = try {
+        runDownload()
+    } finally {
+        runCatching { com.comfort.app.worker.EngineUpdateWorker.afterDownload(applicationContext) }
+    }
+
+    private suspend fun runDownload(): Result {
         // Result.success() here too (never expected to actually trigger — WorkManager's own input
         // is always set by DownloadDispatcher) — same reasoning throughout this file: failure()
         // would cascade and kill every other download sharing this WorkManager concurrency slot.

@@ -1262,6 +1262,21 @@ object GalleryDlPreferences {
     fun getPromptedEngineVersions(context: Context): String? = prefs(context).getString(KEY_PROMPTED_ENGINE_VERSIONS, null)
     fun setPromptedEngineVersions(context: Context, versions: String) = prefs(context).edit().putString(KEY_PROMPTED_ENGINE_VERSIONS, versions).apply()
 
+    /** Engines (EngineInfo.packageDirName) whose update was put off because a download was
+     * running, auto or tapped: EngineUpdateWorker installs them once downloads are done, even with
+     * the app closed and auto-update off (a tapped one was asked for). */
+    private const val KEY_ENGINE_UPDATES_PUT_OFF = "engine_updates_put_off"
+
+    fun getEngineUpdatesPutOff(context: Context): Set<String> =
+        prefs(context).getStringSet(KEY_ENGINE_UPDATES_PUT_OFF, emptySet()).orEmpty().toSet()
+
+    @Synchronized
+    fun setEngineUpdatePutOff(context: Context, engine: String, putOff: Boolean) {
+        val now = getEngineUpdatesPutOff(context)
+        val next = if (putOff) now + engine else now - engine
+        if (next != now) prefs(context).edit().putStringSet(KEY_ENGINE_UPDATES_PUT_OFF, next).commit()
+    }
+
     fun isAutoUpdateEnginesEnabled(context: Context): Boolean {
         return prefs(context).getBoolean(KEY_AUTO_UPDATE_ENGINES, true)
     }
