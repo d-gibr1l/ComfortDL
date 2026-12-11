@@ -1142,7 +1142,7 @@ private fun QueueLayout(
             }
             Column(modifier = Modifier.weight(1f).then(titleModifier)) {
                 Text(state.song?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                state.song?.artist?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = Ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                state.song?.artist?.let { Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
             }
             // Previous, play, next in any language (see MediaLtr).

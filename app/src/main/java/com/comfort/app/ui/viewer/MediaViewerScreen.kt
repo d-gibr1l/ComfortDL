@@ -965,7 +965,7 @@ fun MediaViewerScreen(
                 ) {
                     Text(
                         text = "${pagerState.currentPage + 1} / ${galleryItems.size}",
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     )
                 }

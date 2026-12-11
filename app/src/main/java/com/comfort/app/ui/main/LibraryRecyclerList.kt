@@ -910,6 +910,11 @@ private class CardViewHolder(
     companion object {
         const val RISE_PENDING = -1L
         const val RISE_DONE = -2L
+        private var googleSansCache: Typeface? = null
+        private fun googleSans(context: Context): Typeface? =
+            googleSansCache ?: androidx.core.content.res.ResourcesCompat.getFont(
+                context, R.font.googlesans_bold_subset,
+            )?.also { googleSansCache = it }
     }
 
     var riseStartNanos: Long = RISE_DONE
@@ -993,12 +998,13 @@ private class CardViewHolder(
         thumbClip.addView(thumbPlaceholderIcon)
         thumbContainer.addView(thumbClip)
 
+        val headerTypeface = googleSans(context)
         // Bottom-left duration badge (single TextView with compound drawable)
         durationBadge = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setTextColor(AndroidColor.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = headerTypeface ?: Typeface.DEFAULT_BOLD
             compoundDrawablePadding = dp(2f)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -1019,7 +1025,7 @@ private class CardViewHolder(
         countBadge = TextView(context).apply {
             gravity = Gravity.CENTER_VERTICAL
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
-            typeface = Typeface.DEFAULT_BOLD
+            typeface = headerTypeface ?: Typeface.DEFAULT_BOLD
             compoundDrawablePadding = dp(2f)
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -1079,7 +1085,7 @@ private class CardViewHolder(
         }
         titleView = TextView(context).apply {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            typeface = headerTypeface ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)
             maxLines = 1
             ellipsize = TextUtils.TruncateAt.END
         }

@@ -160,7 +160,7 @@ private fun InfoBlock(label: String, value: String, modifier: Modifier = Modifie
         Text(
             text = label.uppercase(),
             style = MaterialTheme.typography.labelSmall.copy(
-
+                fontFamily = com.comfort.app.theme.HeaderFontFamily,
                 letterSpacing = 0.8.sp
             ),
             color = MaterialTheme.colorScheme.onSurfaceVariant

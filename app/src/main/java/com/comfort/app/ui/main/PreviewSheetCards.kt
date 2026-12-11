@@ -224,7 +224,7 @@ internal fun SongPreviewCard(
                             modifier = Modifier.size(14.dp),
                         )
                         Spacer(Modifier.width(4.dp))
-                        Text(stringResource(R.string.song), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.song), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = MaterialTheme.colorScheme.primary)
                     }
                     Spacer(Modifier.height(4.dp))
                     if (title != null) {
@@ -302,7 +302,7 @@ internal fun SongPreviewCard(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         stringResource(R.string.audio_x, formatFilesize(filesizeBytes)),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -387,7 +387,7 @@ internal fun AlbumHeader(
                     modifier = Modifier.size(14.dp),
                 )
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.album), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                Text(stringResource(R.string.album), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = MaterialTheme.colorScheme.primary)
             }
             Spacer(Modifier.height(2.dp))
             Text(

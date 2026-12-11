@@ -608,7 +608,7 @@ private fun LibraryHeaderActions(
                 containerColor = MaterialTheme.colorScheme.error,
                 modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp),
             ) {
-                Text(badgeCountText(activeDownloadsCount))
+                Text(badgeCountText(activeDownloadsCount), fontFamily = com.comfort.app.theme.HeaderFontFamily)
             }
         }
     }
@@ -688,7 +688,7 @@ private fun LibraryToolbarChip(
                 // -10dp so roughly half the badge overlaps the chip's own corner (the usual
                 // notification-badge look) instead of sitting fully outside it.
                 modifier = Modifier.offset(x = with(density) { chipWidthPx.toDp() } - 10.dp, y = (-6).dp),
-            ) { Text(badgeCountText(count)) }
+            ) { Text(badgeCountText(count), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
         }
     }
 }

@@ -609,7 +609,10 @@ fun QueueScreen(
                                 ) {
                                     // The full count, not badgeCountText's "99+": a chip has room
                                     // for it, unlike the icon badges that cap is for.
-                                    Text(java.text.NumberFormat.getIntegerInstance().format(count))
+                                    Text(
+                                        java.text.NumberFormat.getIntegerInstance().format(count),
+                                        fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                                    )
                                 }
                             }
                         }

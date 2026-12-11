@@ -220,7 +220,7 @@ private fun SearchResultRow(result: SearchResult, onClick: () -> Unit, onDownloa
             }
             if (badge != null) Text(
                 badge,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 color = Color.White,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)

@@ -595,7 +595,7 @@ fun VideoPlayerItemWithResolvedUri(
 
                     Text(
                         text = formatTime(videoDuration),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     
@@ -625,7 +625,7 @@ private fun PositionText(position: () -> Long) {
     val seconds by remember(position) { androidx.compose.runtime.derivedStateOf { position() / 1000 } }
     Text(
         text = formatTime(seconds * 1000),
-        style = MaterialTheme.typography.labelMedium,
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
         color = MaterialTheme.colorScheme.onSurface
     )
 }

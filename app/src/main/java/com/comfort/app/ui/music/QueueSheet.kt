@@ -387,7 +387,7 @@ private fun QueueRowContent(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 song.title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 fontWeight = if (current) FontWeight.Bold else FontWeight.Medium,
                 color = Ink,
                 maxLines = 1,

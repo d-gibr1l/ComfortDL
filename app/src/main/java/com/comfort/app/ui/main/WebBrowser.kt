@@ -479,7 +479,7 @@ fun WebBrowser(
                                         contentColor = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp),
                                     ) {
-                                        Text(mediaBadgeText)
+                                        Text(mediaBadgeText, fontFamily = com.comfort.app.theme.HeaderFontFamily)
                                     }
                                 }
                             }
@@ -662,7 +662,7 @@ private fun CaughtMediaSheet(
                     val size = com.comfort.app.util.MediaSniffer.sizeOf(item)
                     ListItem(
                         overlineContent = if (i == 0 && shown.size > 1) {
-                            { Text(stringResource(R.string.best_match), color = MaterialTheme.colorScheme.primary) }
+                            { Text(stringResource(R.string.best_match), fontFamily = com.comfort.app.theme.HeaderFontFamily, color = MaterialTheme.colorScheme.primary) }
                         } else null,
                         headlineContent = {
                             Text(
@@ -676,6 +676,7 @@ private fun CaughtMediaSheet(
                                     size?.let { (w, h) -> qualityLabel(item.kind, w, h) },
                                     item.bytes.takeIf { it > 0 }?.let { com.comfort.app.ui.main.formatFileSize(it) },
                                 ).joinToString(" · "),
+                                fontFamily = com.comfort.app.theme.HeaderFontFamily,
                             )
                         },
                         supportingContent = {

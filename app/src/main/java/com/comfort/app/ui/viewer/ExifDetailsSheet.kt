@@ -578,7 +578,7 @@ fun ExifDetailsSheet(
                                 Spacer(modifier = Modifier.height(2.dp))
                                 Text(
                                     text = exifData?.formatDescription ?: stringResource(R.string.image_file),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                     color = MaterialTheme.colorScheme.primary,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -848,7 +848,7 @@ fun ExifDetailsSheet(
                                         Icon(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), contentDescription = stringResource(R.string.copy), modifier = Modifier.size(14.dp))
                                         Text(
                                             stringResource(R.string.copy),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
                                             maxLines = 1,
                                             softWrap = false
                                         )
@@ -887,7 +887,7 @@ fun ExifDetailsSheet(
                                 Spacer(modifier = Modifier.width(8.dp))
                                 Text(
                                     stringResource(R.string.open_in_maps),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
                                     maxLines = 1,
                                     softWrap = false
                                 )
@@ -912,7 +912,7 @@ fun ExifDetailsSheet(
                     ) {
                         Text(
                             text = stringResource(R.string.storage_path_album),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                             softWrap = false
@@ -924,7 +924,7 @@ fun ExifDetailsSheet(
                             Icon(ImageVector.vectorResource(R.drawable.ic_ms_folder), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
                             Text(
                                 text = exifData?.albumName ?: stringResource(R.string.gallery),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
                                 maxLines = 1,
                                 softWrap = false
                             )
@@ -1058,7 +1058,7 @@ private fun DeepMetadataInspectorSheet(
                         Icon(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), contentDescription = null, modifier = Modifier.size(16.dp))
                         Text(
                             stringResource(R.string.copy_all_2),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
                             maxLines = 1,
                             softWrap = false
                         )
@@ -1132,7 +1132,7 @@ private fun DeepMetadataInspectorSheet(
                                 ) {
                                     Text(
                                         text = tagItem.tag,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.primary,
                                         maxLines = 1,
                                         softWrap = false
@@ -1144,7 +1144,7 @@ private fun DeepMetadataInspectorSheet(
                                     ) {
                                         Text(
                                             text = tagItem.category,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                             maxLines = 1,
                                             softWrap = false
@@ -1190,7 +1190,7 @@ private fun DetailKeyValueRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false
@@ -1222,7 +1222,7 @@ private fun MetricBadgeBlock(
         Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false

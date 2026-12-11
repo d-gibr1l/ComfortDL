@@ -125,8 +125,8 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
         )
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatTime(position), style = MaterialTheme.typography.labelMedium, color = Ink.copy(alpha = 0.7f))
-        Text(formatTime(duration), style = MaterialTheme.typography.labelMedium, color = Ink.copy(alpha = 0.7f))
+        Text(formatTime(position), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f))
+        Text(formatTime(duration), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f))
     }
     }
 }

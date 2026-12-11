@@ -10,6 +10,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 val TechnicalParamValueStyle = TextStyle(
+    fontFamily = com.comfort.app.theme.HeaderFontFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 14.sp,
     lineHeight = 18.sp,
@@ -17,6 +18,7 @@ val TechnicalParamValueStyle = TextStyle(
 )
 
 val TechnicalParamLabelStyle = TextStyle(
+    fontFamily = com.comfort.app.theme.HeaderFontFamily,
     fontWeight = FontWeight.SemiBold,
     fontSize = 11.sp,
     lineHeight = 14.sp,

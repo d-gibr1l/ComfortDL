@@ -79,7 +79,7 @@ internal fun SideNavRail(
                                 modifier = Modifier.semantics {
                                     contentDescription = activeDownloadsDescription
                                 },
-                            ) { Text(badgeCountText(activeDownloadsCount)) }
+                            ) { Text(badgeCountText(activeDownloadsCount), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
                         }) { Icon(tab.icon, contentDescription = tab.label) }
                         index == 2 && hasEngineUpdate -> BadgedBox(badge = {
                             Badge(
@@ -406,7 +406,7 @@ internal fun FloatingNavBar(
                                 Badge(
                                     containerColor = MaterialTheme.colorScheme.error,
                                     modifier = Modifier.semantics { contentDescription = activeDownloadsDescription },
-                                ) { Text(badgeCountText(activeDownloadsCount)) }
+                                ) { Text(badgeCountText(activeDownloadsCount), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
                             }) { Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier) }
                         } else if (index == 2 && hasEngineUpdate) {
                             BadgedBox(badge = {

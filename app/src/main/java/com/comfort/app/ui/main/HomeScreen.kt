@@ -787,7 +787,7 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                     if (progress != null) {
                         Text(
                             "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -806,7 +806,7 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                     } else if (item.speedMbs > 0f) {
                         Text(
                             com.comfort.app.util.LocalFormat.measure(item.speedMbs.toDouble(), android.icu.util.MeasureUnit.MEGABYTE, 2, perSecond = true),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

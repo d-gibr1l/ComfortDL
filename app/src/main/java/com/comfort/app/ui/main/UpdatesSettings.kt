@@ -368,7 +368,7 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
                     ) {
                         Text(
                             label,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             maxLines = 1,
@@ -411,7 +411,7 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.ua_sent_as), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                    Text(stringResource(R.string.ua_sent_as), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.height(2.dp))
                     Text(
                         shown,
@@ -753,10 +753,10 @@ private fun AppUpdateRow(status: AppUpdater.UpdateStatus, downloadProgress: Floa
             status.updateAvailable -> Button(
                 onClick = onUpdate,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-            ) { Text(stringResource(R.string.update_to_v_x, status.latestVersion.orEmpty()), style = MaterialTheme.typography.labelMedium) }
+            ) { Text(stringResource(R.string.update_to_v_x, status.latestVersion.orEmpty()), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily)) }
             status.latestVersion != null -> Text(
                 stringResource(R.string.up_to_date),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 color = MaterialTheme.colorScheme.primary,
             )
             else -> Text(
@@ -945,14 +945,14 @@ private fun EngineUpdateRowContent(status: EngineUpdater.VersionStatus, updating
             ) {
                 Text(
                     stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                     maxLines = 1,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
             }
             status.latestVersion != null -> Text(
                 stringResource(R.string.up_to_date),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 color = MaterialTheme.colorScheme.primary,
             )
             else -> Text(
@@ -1009,14 +1009,14 @@ private fun EngineCard(
                     status.updateAvailable -> Button(
                         onClick = onUpdate,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    ) { Text(stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)), style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
+                    ) { Text(stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                     status.latestVersion != null -> Surface(
                         shape = MaterialTheme.shapes.small,
                         color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
                     ) {
                         Text(
                             stringResource(R.string.up_to_date),
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                         )
@@ -1080,7 +1080,7 @@ private fun EngineChannelPicker(
                 Box(modifier = Modifier.padding(vertical = 8.dp).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
                         label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                         fontWeight = FontWeight.SemiBold,
                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                     )

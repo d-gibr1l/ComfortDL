@@ -516,11 +516,7 @@ fun QueueItemCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.title.ifBlank { item.url },
-                        style = if (item.status == DownloadStatus.SCHEDULED) {
-                            MaterialTheme.typography.titleMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily)
-                        } else {
-                            MaterialTheme.typography.titleMedium
-                        },
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -697,7 +693,7 @@ fun QueueItemCard(
                     }
                     Text(
                         text = leadingText,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     // Only for the genuine single-item byte-progress case (see byteProgress's own
@@ -706,7 +702,7 @@ fun QueueItemCard(
                     if (byteProgress != null) {
                         Text(
                             text = "${(byteProgress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -720,7 +716,11 @@ fun QueueItemCard(
                     }
                     Text(
                         text = note ?: stringResource(R.string.speed_x, speedStr),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = if (note == null) {
+                            MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily)
+                        } else {
+                            MaterialTheme.typography.labelMedium
+                        },
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -759,7 +759,7 @@ fun QueueItemCard(
                             Spacer(Modifier.width(5.dp))
                             Text(
                                 text = VideoSiteRouter.siteName(item.url, stringResource(R.string.this_link)),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
@@ -772,7 +772,7 @@ fun QueueItemCard(
                             InfoPill(shape = groupedChipShape(i + 1, pillCount, height = 24.dp)) {
                                 Text(
                                     text = tag,
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
@@ -786,7 +786,7 @@ fun QueueItemCard(
                         if (remainingSeconds > 0) {
                             Text(
                                 text = formatEta(remainingSeconds),
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )

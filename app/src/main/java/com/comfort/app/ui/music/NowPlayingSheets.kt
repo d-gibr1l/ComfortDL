@@ -73,7 +73,7 @@ internal fun SleepTimerSheet(onDismiss: () -> Unit) {
     var chosen by remember { mutableStateOf<Int?>(null) }
     PlayerSheet(stringResource(R.string.sleep_timer), onDismiss) {
         sleepTimerLabel()?.let {
-            Text(stringResource(R.string.sleep_stops_in, it), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.sleep_stops_in, it), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(8.dp))
         }
         @Composable
@@ -505,7 +505,7 @@ private fun LyricsSourceRow(title: String, wordSynced: Boolean, synced: Boolean,
                 Spacer(Modifier.width(8.dp))
                 Text(
                     stringResource(if (wordSynced) R.string.lyrics_word_by_word else if (synced) R.string.lyrics_by_line else R.string.lyrics_unsynced),
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))

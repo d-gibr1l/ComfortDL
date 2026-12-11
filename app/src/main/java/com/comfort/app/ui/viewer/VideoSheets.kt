@@ -101,7 +101,7 @@ internal fun ViewerMenuOption(
         val alpha = if (enabled) 1f else 0.38f
         Icon(icon, contentDescription = null, tint = tint.copy(alpha = alpha), modifier = Modifier.size(24.dp))
         Spacer(Modifier.width(16.dp))
-        Text(label, style = MaterialTheme.typography.bodyLarge, color = tint.copy(alpha = alpha), modifier = Modifier.weight(1f))
+        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = HeaderFontFamily), color = tint.copy(alpha = alpha), modifier = Modifier.weight(1f))
         if (value != null) {
             Text(value, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

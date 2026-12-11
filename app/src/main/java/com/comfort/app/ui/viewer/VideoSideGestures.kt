@@ -89,6 +89,7 @@ internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float
                     Text(
                         stringResource(R.string.x_seconds_short, seconds),
                         color = Color.White,
+                        fontFamily = com.comfort.app.theme.HeaderFontFamily,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -106,7 +107,7 @@ internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("${formatHoldSpeed(holdSpeed)}×", color = Color.White, fontWeight = FontWeight.SemiBold)
+            Text("${formatHoldSpeed(holdSpeed)}×", color = Color.White, fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.SemiBold)
             Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
         }
     }

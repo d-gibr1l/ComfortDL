@@ -309,7 +309,7 @@ private fun GridTile(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit,
             Box(Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 Thumb(item, Modifier.fillMaxSize())
                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
-                    Text("#${item.number}", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
+                    Text("#${item.number}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
                 IconButton(onClick = onDelete, modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(36.dp)) {
                     Surface(shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
@@ -318,7 +318,7 @@ private fun GridTile(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit,
                 }
             }
             Column(Modifier.padding(10.dp)) {
-                Text(item.shownName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(item.shownName, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
         }
@@ -334,7 +334,7 @@ private fun ListRow(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit, 
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("${item.number}. ${item.shownName}", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text("${item.number}. ${item.shownName}", style = MaterialTheme.typography.bodyMedium.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
             IconButton(onClick = onDelete) {

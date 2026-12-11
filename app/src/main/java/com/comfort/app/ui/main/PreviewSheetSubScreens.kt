@@ -156,7 +156,7 @@ internal fun ExtraCommandsScreen(
                     InputChip(
                         selected = true,
                         onClick = { onCommandsChange(commands.filterIndexed { i, _ -> i != index }) },
-                        label = { Text(cmd, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        label = { Text(cmd, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         trailingIcon = {
                             Icon(
                                 Icons.Outlined.Close,
@@ -582,13 +582,13 @@ internal fun TrimVideoScreen(
         ) {
             Text(
                 formatTimestamp(playheadMs),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 color = MaterialTheme.colorScheme.onSurface,
             )
             if (realDurationMs != null) {
                 Text(
                     formatTimestamp(realDurationMs),
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }

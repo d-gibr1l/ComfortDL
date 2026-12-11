@@ -269,7 +269,7 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                     Text(
                         "${current + 1} / ${pages.size}",
                         color = Color.White,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = HeaderFontFamily),
                         modifier = Modifier.navigationBarsPadding().padding(bottom = 8.dp)
                             .background(Color.Black.copy(alpha = 0.5f), com.comfort.app.theme.ContinuousCapsuleShape)
                             .padding(horizontal = 10.dp, vertical = 3.dp),
@@ -295,7 +295,7 @@ private fun TopBar(title: String, pageText: String, onClose: () -> Unit) {
         IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White) }
         Column(Modifier.weight(1f)) {
             Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(pageText, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium)
+            Text(pageText, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium.copy(fontFamily = HeaderFontFamily))
         }
     }
 }

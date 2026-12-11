@@ -176,7 +176,7 @@ internal fun DuplicatesList(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             attempt.title,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -419,7 +419,7 @@ private fun MediaBadge(
             Text(
                 text,
                 color = Color.White,
-                style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+                style = (if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium).copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 fontWeight = FontWeight.SemiBold,
             )
         }
@@ -605,7 +605,7 @@ internal fun HistoryRow(
                             Text(
                                 formatGridDuration(durationMs),
                                 color = Color.White,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }
@@ -634,7 +634,7 @@ internal fun HistoryRow(
                         Text(
                             if (incompleteHere) "$left/${maxOf(item.totalItems, item.downloadedItems)}" else "${item.downloadedItems}",
                             color = countTint,
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                         )
                     }

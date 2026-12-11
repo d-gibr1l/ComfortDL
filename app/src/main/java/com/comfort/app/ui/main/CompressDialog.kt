@@ -57,7 +57,7 @@ internal fun CompressDialog(item: DownloadEntity, fileUri: Uri, onDismiss: () ->
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "${(progress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }

@@ -208,7 +208,7 @@ private fun CreditChip(entry: CreditEntry, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             Text(
                 entry.title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
