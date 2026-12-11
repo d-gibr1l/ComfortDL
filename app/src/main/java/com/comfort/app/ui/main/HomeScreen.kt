@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 // The Home tab: the link field, Browse the web, supported sources, recent downloads and tips.
 
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import com.comfort.app.viewmodel.LinkRouterViewModel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
@@ -71,6 +72,13 @@ private object ClipboardSuggestionState {
 
 /** How long the Recently downloaded row stays where the user scrolled it before drifting on. */
 private const val RECENT_HOLD_MS = 6_000L
+
+private data class SupportedSource(
+    val name: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val tint: androidx.compose.ui.graphics.Color,
+    val url: String,
+)
 
 @Composable
 fun HomeScreen(
@@ -435,18 +443,21 @@ fun HomeScreen(
 
             // All four in primary: alternating primary/secondary looked mismatched in themes whose
             // secondary is a near-grey (reported live: Pixiv and "+ hundreds more" went grey).
+            val primaryTint = MaterialTheme.colorScheme.primary
+            val redditIcon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(R.drawable.ic_reddit)
             val sources = listOf(
-                Triple("Twitter / X", FeatherIcons.Twitter, MaterialTheme.colorScheme.primary),
-                Triple("Pixiv", Icons.Outlined.Image, MaterialTheme.colorScheme.primary),
-                Triple("Instagram", FeatherIcons.Instagram, MaterialTheme.colorScheme.primary),
-                Triple(stringResource(R.string.hundreds_more), Icons.Outlined.Public, MaterialTheme.colorScheme.primary),
+                SupportedSource("Twitter / X", FeatherIcons.Twitter, primaryTint, "https://x.com"),
+                SupportedSource("Reddit", redditIcon, primaryTint, "https://www.reddit.com"),
+                SupportedSource("Instagram", FeatherIcons.Instagram, primaryTint, "https://www.instagram.com"),
+                SupportedSource(stringResource(R.string.hundreds_more), Icons.Outlined.Public, primaryTint, ""),
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 sources.chunked(2).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { (name, icon, tint) ->
+                        row.forEach { source ->
                             Surface(
+                                onClick = { browserUrl = source.url },
                                 modifier = Modifier.weight(1f),
                                 shape = MaterialTheme.shapes.large,
                                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -459,14 +470,14 @@ fun HomeScreen(
                                         modifier = Modifier
                                             .size(32.dp)
                                             .clip(CircleShape)
-                                            .background(tint.copy(alpha = 0.15f)),
+                                            .background(source.tint.copy(alpha = 0.15f)),
                                         contentAlignment = Alignment.Center,
                                     ) {
-                                        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                                        Icon(source.icon, contentDescription = null, tint = source.tint, modifier = Modifier.size(16.dp))
                                     }
                                     Spacer(Modifier.width(10.dp))
                                     Text(
-                                        name,
+                                        source.name,
                                         style = MaterialTheme.typography.labelLarge,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
