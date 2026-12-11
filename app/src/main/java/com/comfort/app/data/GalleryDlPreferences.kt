@@ -175,6 +175,8 @@ object GalleryDlPreferences {
     const val KEY_BROWSER_START_MODE = "browser_start_mode"
     const val KEY_BROWSER_DESKTOP_DEFAULT = "browser_desktop_default"
     const val KEY_BROWSER_FAB_MODE = "browser_fab_mode"
+    const val KEY_BROWSER_FAB_LEFT = "browser_fab_left"
+    const val KEY_BROWSER_FAB_Y = "browser_fab_y"
     const val KEY_BROWSER_MEDIA_SNIFFER = "browser_media_sniffer"
     const val KEY_BROWSER_BLOCK_POPUPS = "browser_block_popups"
     const val KEY_BROWSER_BLOCK_3P_COOKIES = "browser_block_3p_cookies"
@@ -1626,6 +1628,16 @@ object GalleryDlPreferences {
 
     fun getBrowserFabMode(context: Context): BrowserFabMode =
         BrowserFabMode.fromKey(prefs(context).getString(KEY_BROWSER_FAB_MODE, null))
+
+    /** Where the browser's Download button was dragged to: its side, and how far down the page
+     * (0 the top, 1 the bottom, where it starts). */
+    fun isBrowserFabOnLeft(context: Context): Boolean = prefs(context).getBoolean(KEY_BROWSER_FAB_LEFT, false)
+
+    fun getBrowserFabY(context: Context): Float = prefs(context).getFloat(KEY_BROWSER_FAB_Y, 1f).coerceIn(0f, 1f)
+
+    fun setBrowserFabPlace(context: Context, onLeft: Boolean, y: Float) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_FAB_LEFT, onLeft).putFloat(KEY_BROWSER_FAB_Y, y.coerceIn(0f, 1f)).apply()
+    }
 
     fun setBrowserFabMode(context: Context, mode: BrowserFabMode) {
         prefs(context).edit().putString(KEY_BROWSER_FAB_MODE, mode.key).apply()

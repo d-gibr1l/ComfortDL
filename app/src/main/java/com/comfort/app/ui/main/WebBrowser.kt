@@ -51,6 +51,8 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -707,14 +709,12 @@ fun WebBrowser(
                                     com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF -> false
                                 }
                                 if (showFab) {
-                                    SnifferFloatingActionButton(
-                                        detectedCount = rankedMedia.size,
-                                        onClick = { mediaSheetOpen = true },
-                                        modifier = Modifier
-                                            .align(Alignment.BottomEnd)
-                                            .navigationBarsPadding()
-                                            .padding(end = 16.dp, bottom = 18.dp),
-                                    )
+                                    MovableFab {
+                                        SnifferFloatingActionButton(
+                                            detectedCount = rankedMedia.size,
+                                            onClick = { mediaSheetOpen = true },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1752,6 +1752,64 @@ private fun FallbackBrandCircle(accent: Color, label: String) {
             fontSize = 13.sp,
             color = Color.White,
         )
+    }
+}
+
+/** The Download button, draggable anywhere over the page so it can be moved off what it covers:
+ * let go and it slides to the nearer side, at that height; the place is kept for next time. A
+ * tap (no drag) still reaches the button. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.MovableFab(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.matchParentSize().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 12.dp),
+    ) {
+        val size = with(androidx.compose.ui.platform.LocalDensity.current) { 68.dp.toPx() }
+        val maxX = (constraints.maxWidth - size).coerceAtLeast(0f)
+        val maxY = (constraints.maxHeight - size).coerceAtLeast(0f)
+        var onLeft by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserFabOnLeft(context)) }
+        var yFraction by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserFabY(context)) }
+        var x by remember { mutableStateOf(if (onLeft) 0f else maxX) }
+        var y by remember { mutableStateOf(yFraction * maxY) }
+        var dragging by remember { mutableStateOf(false) }
+        val scope = rememberCoroutineScope()
+        var slide by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+        // A new size (rotation, the keyboard): the same side and the same share of the height.
+        LaunchedEffect(maxX, maxY) {
+            if (!dragging) {
+                slide?.cancel()
+                x = if (onLeft) 0f else maxX
+                y = yFraction * maxY
+            }
+        }
+        Box(
+            Modifier
+                .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+                .pointerInput(maxX, maxY) {
+                    fun settle() {
+                        dragging = false
+                        onLeft = x + size / 2 < (maxX + size) / 2
+                        yFraction = if (maxY > 0f) y / maxY else 1f
+                        com.comfort.app.data.GalleryDlPreferences.setBrowserFabPlace(context, onLeft, yFraction)
+                        val from = x
+                        slide = scope.launch {
+                            androidx.compose.animation.core.animate(
+                                from, if (onLeft) 0f else maxX,
+                                animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f),
+                            ) { value, _ -> x = value }
+                        }
+                    }
+                    detectDragGestures(
+                        onDragStart = { slide?.cancel(); dragging = true },
+                        onDragEnd = { settle() },
+                        onDragCancel = { settle() },
+                    ) { change, drag ->
+                        change.consume()
+                        x = (x + drag.x).coerceIn(0f, maxX)
+                        y = (y + drag.y).coerceIn(0f, maxY)
+                    }
+                },
+        ) { content() }
     }
 }
 
