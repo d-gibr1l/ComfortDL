@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">अगर लिंक पहले से कतार में, चल रहा या पूरा हो चुका है तो उसे डाउनलोड करना छोड़ देता है।</string>
     <string name="clean_links">लिंक साफ़ करें</string>
     <string name="clean_links_subtitle">डाउनलोड, कॉपी और शेयर किए गए लिंक से ट्रैकिंग हिस्से (?si=, utm_…) हटाएँ</string>
+    <string name="browser">ब्राउज़र</string>
+    <string name="browser_root_subtitle">इन-ऐप ब्राउज़र में विज्ञापन ब्लॉक करना</string>
+    <string name="block_ads">विज्ञापन ब्लॉक करें</string>
+    <string name="block_ads_subtitle">इन-ऐप ब्राउज़र में विज्ञापन और ट्रैकर लोड होने से रोकता है, हर हफ़्ते डाउनलोड होने वाली सूची से</string>
+    <string name="block_ads_on_this_site">इस साइट पर विज्ञापन ब्लॉक करें</string>
+    <string name="blocked_on_this_page">इस पेज पर ब्लॉक किए गए: %1$d</string>
+    <string name="ads_allowed_on">इन पर विज्ञापन की अनुमति</string>
+    <string name="ads_allowed_on_empty">जिन साइटों पर आपने ब्राउज़र मेन्यू से ब्लॉकिंग बंद की है, वे यहाँ दिखती हैं।</string>
+    <string name="adblock_list_not_downloaded">ब्लॉक सूची अभी डाउनलोड नहीं हुई</string>
+    <string name="adblock_list_downloading">ब्लॉक सूची डाउनलोड हो रही है…</string>
+    <string name="adblock_list_ready">%1$s डोमेन · अपडेट %2$s</string>
+    <string name="adblock_list_failed">ब्लॉक सूची डाउनलोड नहीं हो सकी। कनेक्शन जाँचें।</string>
     <string name="remember_last_quality">पिछली गुणवत्ता याद रखें</string>
     <string name="makes_the_quality_chosen_on_the">डाउनलोड शीट पर चुनी गुणवत्ता को आगे के डाउनलोड का नया डिफ़ॉल्ट बनाता है।</string>
     <string name="clean_up_leftover_downloads">बचे डाउनलोड साफ़ करें</string>

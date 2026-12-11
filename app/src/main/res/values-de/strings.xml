@@ -472,6 +472,18 @@
     <string name="skips_downloading_a_link_if_it">Überspringt einen Link, wenn er schon wartet, läuft oder fertig ist.</string>
     <string name="clean_links">Links bereinigen</string>
     <string name="clean_links_subtitle">Tracking-Teile (?si=, utm_…) aus Links entfernen, die du herunterlädst, kopierst und teilst</string>
+    <string name="browser">Browser</string>
+    <string name="browser_root_subtitle">Werbeblocker im integrierten Browser</string>
+    <string name="block_ads">Werbung blockieren</string>
+    <string name="block_ads_subtitle">Verhindert Werbung und Tracker im integrierten Browser, mit einer wöchentlich geladenen Sperrliste</string>
+    <string name="block_ads_on_this_site">Werbung auf dieser Seite blockieren</string>
+    <string name="blocked_on_this_page">Auf dieser Seite blockiert: %1$d</string>
+    <string name="ads_allowed_on">Werbung erlaubt auf</string>
+    <string name="ads_allowed_on_empty">Seiten, auf denen du das Blockieren im Browsermenü ausgeschaltet hast, erscheinen hier.</string>
+    <string name="adblock_list_not_downloaded">Sperrliste noch nicht geladen</string>
+    <string name="adblock_list_downloading">Sperrliste wird geladen…</string>
+    <string name="adblock_list_ready">%1$s Domains · aktualisiert %2$s</string>
+    <string name="adblock_list_failed">Sperrliste konnte nicht geladen werden. Prüfe deine Verbindung.</string>
     <string name="remember_last_quality">Letzte Qualität merken</string>
     <string name="makes_the_quality_chosen_on_the">Macht die im Download-Fenster gewählte Qualität zum neuen Standard für künftige Downloads.</string>
     <string name="clean_up_leftover_downloads">Download-Reste aufräumen</string>

@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">اگر پیوندی از قبل در صف، در حال اجرا یا تمام‌شده باشد، دانلودش را رد می‌کند.</string>
     <string name="clean_links">پاک‌سازی پیوندها</string>
     <string name="clean_links_subtitle">حذف بخش‌های ردیابی اشتراک (?si=، utm_…) از پیوندهایی که دانلود، کپی و هم‌رسانی می‌کنید</string>
+    <string name="browser">مرورگر</string>
+    <string name="browser_root_subtitle">مسدودسازی تبلیغات در مرورگر داخلی</string>
+    <string name="block_ads">مسدود کردن تبلیغات</string>
+    <string name="block_ads_subtitle">از بارگیری تبلیغات و ردیاب‌ها در مرورگر داخلی جلوگیری می‌کند، با فهرستی که هر هفته دانلود می‌شود</string>
+    <string name="block_ads_on_this_site">مسدود کردن تبلیغات در این سایت</string>
+    <string name="blocked_on_this_page">مسدودشده در این صفحه: %1$d</string>
+    <string name="ads_allowed_on">تبلیغات مجاز در</string>
+    <string name="ads_allowed_on_empty">سایت‌هایی که مسدودسازی را از منوی مرورگر خاموش کرده‌اید اینجا نشان داده می‌شوند.</string>
+    <string name="adblock_list_not_downloaded">فهرست مسدودسازی هنوز دانلود نشده</string>
+    <string name="adblock_list_downloading">در حال دانلود فهرست مسدودسازی…</string>
+    <string name="adblock_list_ready">%1$s دامنه · به‌روزشده %2$s</string>
+    <string name="adblock_list_failed">دانلود فهرست مسدودسازی ممکن نشد. اتصال را بررسی کنید.</string>
     <string name="remember_last_quality">به خاطر سپردن آخرین کیفیت</string>
     <string name="makes_the_quality_chosen_on_the">کیفیت انتخاب‌شده در برگه دانلود را پیش‌فرض دانلودهای بعدی می‌کند.</string>
     <string name="clean_up_leftover_downloads">پاک‌سازی باقی‌مانده دانلودها</string>

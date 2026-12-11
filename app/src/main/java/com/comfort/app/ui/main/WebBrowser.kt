@@ -140,6 +140,14 @@ fun WebBrowser(
     var mediaSheetOpen by remember { mutableStateOf(false) }
     // What's been queued from this browser, so a row keeps its check after the sheet closes.
     var queuedMedia by remember { mutableStateOf(setOf<String>()) }
+    // "Block ads" (Settings › Browser): read once per browser, the list loaded (or fetched) as it opens.
+    val adGate = remember {
+        AdGate(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)).apply {
+            allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
+            pageHost = runCatching { Uri.parse(normalizeBrowserAddress(startUrl)).host }.getOrNull()
+        }
+    }
+    LaunchedEffect(Unit) { if (adGate.on) runCatching { com.comfort.app.data.AdBlockList.ensure(context) } }
 
     fun navigateTo(input: String) {
         val target = normalizeBrowserAddress(input)
@@ -177,6 +185,7 @@ fun WebBrowser(
         runCatching {
             serviceWorkers?.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
                 override fun shouldInterceptRequest(request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                    adGate.block(request)?.let { return it }
                     sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
                     return null
                 }
@@ -338,7 +347,9 @@ fun WebBrowser(
                                         handleNonWebLink(view.context, view, request)
 
                                     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                                        // Only noted; the request goes ahead untouched.
+                                        // An ad or tracker, with "Block ads" on, is answered empty;
+                                        // anything else is only noted and goes ahead untouched.
+                                        adGate.block(request)?.let { return it }
                                         sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
                                         return null
                                     }
@@ -347,6 +358,7 @@ fun WebBrowser(
                                         isLoading = true
                                         loadError = null
                                         sniffer.reset()
+                                        adGate.newPage(url)
                                         if (url != null) currentUrl = url
                                         canGoBack = view.canGoBack()
                                         canGoForward = view.canGoForward()
@@ -363,6 +375,7 @@ fun WebBrowser(
                                     override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                                         // Single-page sites change the address without a page load.
                                         if (url != null) currentUrl = url
+                                        url?.let { u -> runCatching { Uri.parse(u).host }.getOrNull()?.let { adGate.pageHost = it } }
                                         canGoBack = view.canGoBack()
                                         canGoForward = view.canGoForward()
                                     }
@@ -518,6 +531,38 @@ fun WebBrowser(
                                             webView?.let { applyDesktopMode(it, desktopMode); it.reload() }
                                         },
                                     )
+                                    if (adGate.on) {
+                                        // Read as the menu opens: how many this page has had blocked.
+                                        val blockedCount = remember(menuOpen) { adGate.blocked.get() }
+                                        val blocking = !adGate.pageAllowed()
+                                        DropdownMenuItem(
+                                            text = {
+                                                Column {
+                                                    Text(stringResource(R.string.block_ads_on_this_site))
+                                                    if (blocking) {
+                                                        Text(
+                                                            stringResource(R.string.blocked_on_this_page, blockedCount),
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
+                                                }
+                                            },
+                                            leadingIcon = { Icon(Icons.Outlined.Block, contentDescription = null) },
+                                            trailingIcon = { Checkbox(checked = blocking, onCheckedChange = null) },
+                                            modifier = Modifier.semantics {
+                                                role = Role.Checkbox
+                                                toggleableState = ToggleableState(blocking)
+                                            },
+                                            onClick = {
+                                                menuOpen = false
+                                                val host = adGate.pageHost ?: return@DropdownMenuItem
+                                                com.comfort.app.data.GalleryDlPreferences.setAdblockAllowed(context, host, allowed = blocking)
+                                                adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
+                                                webView?.reload()
+                                            },
+                                        )
+                                    }
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.copy_link)) },
                                         leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
@@ -1225,3 +1270,33 @@ private const val DESKTOP_VIEWPORT_SCRIPT = """
   document.querySelectorAll('meta').forEach(fix);
 })();
 """
+
+/** "Block ads" for one browser: which page is open, the sites it's off for, and how many requests
+ * this page has had refused. Asked from WebView's request threads, so its fields are volatile. */
+private class AdGate(val on: Boolean) {
+    @Volatile var pageHost: String? = null
+    @Volatile var allowed: Set<String> = emptySet()
+    val blocked = java.util.concurrent.atomic.AtomicInteger()
+
+    fun newPage(url: String?) {
+        blocked.set(0)
+        url?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.let { pageHost = it }
+    }
+
+    /** Whether the open page's site (or a site it's under) is one the blocker is off for. */
+    fun pageAllowed(): Boolean {
+        val host = pageHost?.lowercase()?.removePrefix("www.") ?: return false
+        return allowed.any { host == it || host.endsWith(".$it") }
+    }
+
+    /** An empty answer for an ad or tracker request; null lets it through. The page itself is
+     * never blocked: a link the user opened loads, whatever its domain. */
+    fun block(request: WebResourceRequest): android.webkit.WebResourceResponse? {
+        if (!on || request.isForMainFrame || pageAllowed()) return null
+        if (!com.comfort.app.data.AdBlockList.isBlocked(request.url.host)) return null
+        blocked.incrementAndGet()
+        return android.webkit.WebResourceResponse(
+            "text/plain", "utf-8", 200, "OK", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)),
+        )
+    }
+}

@@ -164,6 +164,8 @@ object GalleryDlPreferences {
     const val KEY_CLEANUP_LEFTOVER_INTERVAL = "cleanup_leftover_interval"
     const val KEY_PREVENT_DUPLICATE_DOWNLOADS = "prevent_duplicate_downloads"
     const val KEY_CLEAN_LINKS = "clean_links"
+    const val KEY_BROWSER_ADBLOCK = "browser_adblock"
+    const val KEY_ADBLOCK_ALLOWED_SITES = "adblock_allowed_sites"
     const val KEY_REMEMBER_DOWNLOAD_TYPE = "remember_download_type"
     const val KEY_AUDIO_LOCATION_URI = "audio_location_uri"
     const val KEY_VIDEO_LOCATION_URI = "video_location_uri"
@@ -1525,6 +1527,22 @@ object GalleryDlPreferences {
 
     fun setCleanLinks(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_CLEAN_LINKS, enabled).apply()
+    }
+
+    /** "Block ads" in the in-app browser (AdBlockList). Off by default. */
+    fun isBrowserAdblock(context: Context): Boolean = prefs(context).getBoolean(KEY_BROWSER_ADBLOCK, false)
+
+    fun setBrowserAdblock(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_ADBLOCK, enabled).apply()
+    }
+
+    /** Sites (hosts, "www." left off) where the blocker is off: one it broke. */
+    fun adblockAllowedSites(context: Context): Set<String> = getSiteHosts(context, KEY_ADBLOCK_ALLOWED_SITES)
+
+    fun setAdblockAllowed(context: Context, host: String, allowed: Boolean) {
+        val site = host.lowercase().removePrefix("www.")
+        val now = adblockAllowedSites(context)
+        setSiteHosts(context, KEY_ADBLOCK_ALLOWED_SITES, if (allowed) now + site else now - site)
     }
 
     /** When enabled, changing the quality chip on the download preview sheet also updates the

@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">Bir bağlantı zaten kuyruktaysa, çalışıyorsa veya bittiyse indirmeyi atlar.</string>
     <string name="clean_links">Bağlantıları temizle</string>
     <string name="clean_links_subtitle">İndirdiğin, kopyaladığın ve paylaştığın bağlantılardan izleme kısımlarını (?si=, utm_…) kaldır</string>
+    <string name="browser">Tarayıcı</string>
+    <string name="browser_root_subtitle">Uygulama içi tarayıcıda reklam engelleme</string>
+    <string name="block_ads">Reklamları engelle</string>
+    <string name="block_ads_subtitle">Haftada bir indirilen bir engel listesiyle uygulama içi tarayıcıda reklam ve izleyicilerin yüklenmesini önler</string>
+    <string name="block_ads_on_this_site">Bu sitede reklamları engelle</string>
+    <string name="blocked_on_this_page">Bu sayfada engellenen: %1$d</string>
+    <string name="ads_allowed_on">Reklamlara izin verilen siteler</string>
+    <string name="ads_allowed_on_empty">Tarayıcı menüsünden engellemeyi kapattığın siteler burada görünür.</string>
+    <string name="adblock_list_not_downloaded">Engel listesi henüz indirilmedi</string>
+    <string name="adblock_list_downloading">Engel listesi indiriliyor…</string>
+    <string name="adblock_list_ready">%1$s alan adı · %2$s güncellendi</string>
+    <string name="adblock_list_failed">Engel listesi indirilemedi. Bağlantını kontrol et.</string>
     <string name="remember_last_quality">Son kaliteyi hatırla</string>
     <string name="makes_the_quality_chosen_on_the">İndirme sayfasında seçilen kaliteyi gelecekteki indirmeler için yeni varsayılan yapar.</string>
     <string name="clean_up_leftover_downloads">Artık indirmeleri temizle</string>

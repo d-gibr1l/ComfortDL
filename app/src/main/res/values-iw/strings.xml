@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">מדלג על הורדת קישור אם הוא כבר בתור, רץ או הסתיים.</string>
     <string name="clean_links">ניקוי קישורים</string>
     <string name="clean_links_subtitle">הסרת חלקי מעקב (?si=, utm_…) מקישורים שמורידים, מעתיקים ומשתפים</string>
+    <string name="browser">דפדפן</string>
+    <string name="browser_root_subtitle">חסימת פרסומות בדפדפן המובנה</string>
+    <string name="block_ads">חסימת פרסומות</string>
+    <string name="block_ads_subtitle">מונע טעינה של פרסומות ורכיבי מעקב בדפדפן המובנה, לפי רשימה שמורדת פעם בשבוע</string>
+    <string name="block_ads_on_this_site">חסימת פרסומות באתר הזה</string>
+    <string name="blocked_on_this_page">נחסמו בדף הזה: %1$d</string>
+    <string name="ads_allowed_on">פרסומות מותרות ב</string>
+    <string name="ads_allowed_on_empty">אתרים שבהם כיבית את החסימה מתפריט הדפדפן יופיעו כאן.</string>
+    <string name="adblock_list_not_downloaded">רשימת החסימה עדיין לא הורדה</string>
+    <string name="adblock_list_downloading">מוריד את רשימת החסימה…</string>
+    <string name="adblock_list_ready">%1$s דומיינים · עודכן %2$s</string>
+    <string name="adblock_list_failed">לא ניתן להוריד את רשימת החסימה. בדקו את החיבור.</string>
     <string name="remember_last_quality">זכירת האיכות האחרונה</string>
     <string name="makes_the_quality_chosen_on_the">הופך את האיכות שנבחרה בגיליון ההורדה לברירת המחדל להורדות הבאות.</string>
     <string name="clean_up_leftover_downloads">ניקוי שאריות הורדות</string>

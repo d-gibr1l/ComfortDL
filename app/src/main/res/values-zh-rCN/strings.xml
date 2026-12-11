@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">如果链接已在队列中、正在运行或已完成，则跳过下载。</string>
     <string name="clean_links">清理链接</string>
     <string name="clean_links_subtitle">从你下载、复制和分享的链接中去掉跟踪参数（?si=、utm_…）</string>
+    <string name="browser">浏览器</string>
+    <string name="browser_root_subtitle">应用内浏览器的广告拦截</string>
+    <string name="block_ads">拦截广告</string>
+    <string name="block_ads_subtitle">使用每周下载一次的拦截列表，阻止应用内浏览器加载广告和跟踪器</string>
+    <string name="block_ads_on_this_site">在此网站拦截广告</string>
+    <string name="blocked_on_this_page">此页面已拦截：%1$d</string>
+    <string name="ads_allowed_on">允许广告的网站</string>
+    <string name="ads_allowed_on_empty">你在浏览器菜单中关闭拦截的网站会显示在这里。</string>
+    <string name="adblock_list_not_downloaded">尚未下载拦截列表</string>
+    <string name="adblock_list_downloading">正在下载拦截列表…</string>
+    <string name="adblock_list_ready">%1$s 个域名 · %2$s更新</string>
+    <string name="adblock_list_failed">无法下载拦截列表。请检查网络连接。</string>
     <string name="remember_last_quality">记住上次的画质</string>
     <string name="makes_the_quality_chosen_on_the">将下载面板中选择的画质设为以后下载的默认值。</string>
     <string name="clean_up_leftover_downloads">清理残留下载</string>

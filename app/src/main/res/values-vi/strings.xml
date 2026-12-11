@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">Bỏ qua liên kết nếu nó đã ở trong hàng đợi, đang chạy hoặc đã xong.</string>
     <string name="clean_links">Làm sạch liên kết</string>
     <string name="clean_links_subtitle">Bỏ phần theo dõi (?si=, utm_…) khỏi liên kết bạn tải xuống, sao chép và chia sẻ</string>
+    <string name="browser">Trình duyệt</string>
+    <string name="browser_root_subtitle">Chặn quảng cáo trong trình duyệt của ứng dụng</string>
+    <string name="block_ads">Chặn quảng cáo</string>
+    <string name="block_ads_subtitle">Ngăn quảng cáo và trình theo dõi tải trong trình duyệt của ứng dụng, dùng danh sách chặn tải về mỗi tuần</string>
+    <string name="block_ads_on_this_site">Chặn quảng cáo trên trang này</string>
+    <string name="blocked_on_this_page">Đã chặn trên trang này: %1$d</string>
+    <string name="ads_allowed_on">Cho phép quảng cáo trên</string>
+    <string name="ads_allowed_on_empty">Các trang bạn đã tắt chặn từ menu trình duyệt sẽ hiện ở đây.</string>
+    <string name="adblock_list_not_downloaded">Chưa tải danh sách chặn</string>
+    <string name="adblock_list_downloading">Đang tải danh sách chặn…</string>
+    <string name="adblock_list_ready">%1$s tên miền · cập nhật %2$s</string>
+    <string name="adblock_list_failed">Không tải được danh sách chặn. Hãy kiểm tra kết nối.</string>
     <string name="remember_last_quality">Nhớ chất lượng lần trước</string>
     <string name="makes_the_quality_chosen_on_the">Đặt chất lượng đã chọn trong bảng tải xuống làm mặc định cho các lượt tải sau.</string>
     <string name="clean_up_leftover_downloads">Dọn dẹp lượt tải còn sót</string>

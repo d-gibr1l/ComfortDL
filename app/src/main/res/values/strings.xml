@@ -493,6 +493,18 @@
     <string name="skips_downloading_a_link_if_it">Skips downloading a link if it\'s already queued, running, or finished.</string>
     <string name="clean_links">Clean links</string>
     <string name="clean_links_subtitle">Remove share-tracking bits (?si=, utm_…) from links you download, copy and share</string>
+    <string name="browser">Browser</string>
+    <string name="browser_root_subtitle">Ad blocking in the in-app browser</string>
+    <string name="block_ads">Block ads</string>
+    <string name="block_ads_subtitle">Stops ads and trackers loading in the in-app browser, using a block list downloaded once a week</string>
+    <string name="block_ads_on_this_site">Block ads on this site</string>
+    <string name="blocked_on_this_page">Blocked on this page: %1$d</string>
+    <string name="ads_allowed_on">Ads allowed on</string>
+    <string name="ads_allowed_on_empty">Sites where you turned blocking off from the browser\'s menu show up here.</string>
+    <string name="adblock_list_not_downloaded">Block list not downloaded yet</string>
+    <string name="adblock_list_downloading">Downloading the block list…</string>
+    <string name="adblock_list_ready">%1$s domains · updated %2$s</string>
+    <string name="adblock_list_failed">Couldn\'t download the block list. Check your connection.</string>
     <string name="remember_last_quality">Remember last quality</string>
     <string name="makes_the_quality_chosen_on_the">Makes the quality chosen on the download sheet the new default for future downloads.</string>
     <string name="clean_up_leftover_downloads">Clean up leftover downloads</string>

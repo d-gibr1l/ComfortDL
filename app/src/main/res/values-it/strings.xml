@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">Salta il download di un link se è già in coda, in corso o completato.</string>
     <string name="clean_links">Pulisci i link</string>
     <string name="clean_links_subtitle">Rimuove le parti di tracciamento (?si=, utm_…) dai link che scarichi, copi e condividi</string>
+    <string name="browser">Browser</string>
+    <string name="browser_root_subtitle">Blocco annunci nel browser integrato</string>
+    <string name="block_ads">Blocca annunci</string>
+    <string name="block_ads_subtitle">Impedisce il caricamento di annunci e tracker nel browser integrato, con un elenco scaricato ogni settimana</string>
+    <string name="block_ads_on_this_site">Blocca annunci su questo sito</string>
+    <string name="blocked_on_this_page">Bloccati in questa pagina: %1$d</string>
+    <string name="ads_allowed_on">Annunci consentiti su</string>
+    <string name="ads_allowed_on_empty">Qui compaiono i siti in cui hai disattivato il blocco dal menu del browser.</string>
+    <string name="adblock_list_not_downloaded">Elenco di blocco non ancora scaricato</string>
+    <string name="adblock_list_downloading">Download dell\'elenco di blocco…</string>
+    <string name="adblock_list_ready">%1$s domini · aggiornato %2$s</string>
+    <string name="adblock_list_failed">Impossibile scaricare l\'elenco di blocco. Controlla la connessione.</string>
     <string name="remember_last_quality">Ricorda l\'ultima qualità</string>
     <string name="makes_the_quality_chosen_on_the">Rende la qualità scelta nella scheda di download la nuova predefinita per i download futuri.</string>
     <string name="clean_up_leftover_downloads">Pulisci i residui dei download</string>

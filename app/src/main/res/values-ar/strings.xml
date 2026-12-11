@@ -459,6 +459,18 @@
     <string name="skips_downloading_a_link_if_it">يتخطى تنزيل الرابط إذا كان في القائمة أو قيد التنزيل أو مكتملًا.</string>
     <string name="clean_links">تنظيف الروابط</string>
     <string name="clean_links_subtitle">إزالة أجزاء تتبع المشاركة (?si=، utm_…) من الروابط التي تنزّلها أو تنسخها أو تشاركها</string>
+    <string name="browser">المتصفح</string>
+    <string name="browser_root_subtitle">حظر الإعلانات في المتصفح المدمج</string>
+    <string name="block_ads">حظر الإعلانات</string>
+    <string name="block_ads_subtitle">يمنع تحميل الإعلانات وأدوات التتبع في المتصفح المدمج، باستخدام قائمة حظر تُنزَّل مرة أسبوعيًا</string>
+    <string name="block_ads_on_this_site">حظر الإعلانات في هذا الموقع</string>
+    <string name="blocked_on_this_page">المحظور في هذه الصفحة: %1$d</string>
+    <string name="ads_allowed_on">الإعلانات مسموحة في</string>
+    <string name="ads_allowed_on_empty">تظهر هنا المواقع التي أوقفت فيها الحظر من قائمة المتصفح.</string>
+    <string name="adblock_list_not_downloaded">لم يتم تنزيل قائمة الحظر بعد</string>
+    <string name="adblock_list_downloading">جارٍ تنزيل قائمة الحظر…</string>
+    <string name="adblock_list_ready">%1$s نطاق · تم التحديث %2$s</string>
+    <string name="adblock_list_failed">تعذّر تنزيل قائمة الحظر. تحقق من الاتصال.</string>
     <string name="remember_last_quality">تذكّر آخر جودة</string>
     <string name="makes_the_quality_chosen_on_the">يجعل الجودة المختارة في ورقة التنزيل هي الافتراضية للتنزيلات القادمة.</string>
     <string name="clean_up_leftover_downloads">تنظيف بقايا التنزيلات</string>

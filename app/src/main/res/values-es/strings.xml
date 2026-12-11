@@ -474,6 +474,18 @@
     <string name="skips_downloading_a_link_if_it">No descarga un enlace si ya está en cola, en curso o terminado.</string>
     <string name="clean_links">Limpiar enlaces</string>
     <string name="clean_links_subtitle">Quita los datos de rastreo (?si=, utm_…) de los enlaces que descargas, copias y compartes</string>
+    <string name="browser">Navegador</string>
+    <string name="browser_root_subtitle">Bloqueo de anuncios en el navegador integrado</string>
+    <string name="block_ads">Bloquear anuncios</string>
+    <string name="block_ads_subtitle">Evita que se carguen anuncios y rastreadores en el navegador integrado, con una lista que se descarga cada semana</string>
+    <string name="block_ads_on_this_site">Bloquear anuncios en este sitio</string>
+    <string name="blocked_on_this_page">Bloqueados en esta página: %1$d</string>
+    <string name="ads_allowed_on">Anuncios permitidos en</string>
+    <string name="ads_allowed_on_empty">Aquí aparecen los sitios en los que desactivaste el bloqueo desde el menú del navegador.</string>
+    <string name="adblock_list_not_downloaded">Aún no se ha descargado la lista de bloqueo</string>
+    <string name="adblock_list_downloading">Descargando la lista de bloqueo…</string>
+    <string name="adblock_list_ready">%1$s dominios · actualizada %2$s</string>
+    <string name="adblock_list_failed">No se pudo descargar la lista de bloqueo. Comprueba la conexión.</string>
     <string name="remember_last_quality">Recordar la última calidad</string>
     <string name="makes_the_quality_chosen_on_the">La calidad elegida en el panel de descarga pasa a ser la predeterminada para las siguientes descargas.</string>
     <string name="clean_up_leftover_downloads">Limpiar descargas sobrantes</string>

@@ -479,6 +479,18 @@
     <string name="skips_downloading_a_link_if_it">Ne télécharge pas un lien s\'il est déjà en file, en cours ou terminé.</string>
     <string name="clean_links">Nettoyer les liens</string>
     <string name="clean_links_subtitle">Retire les éléments de suivi (?si=, utm_…) des liens que vous téléchargez, copiez et partagez</string>
+    <string name="browser">Navigateur</string>
+    <string name="browser_root_subtitle">Blocage des pubs dans le navigateur intégré</string>
+    <string name="block_ads">Bloquer les pubs</string>
+    <string name="block_ads_subtitle">Empêche le chargement des pubs et des traqueurs dans le navigateur intégré, avec une liste téléchargée chaque semaine</string>
+    <string name="block_ads_on_this_site">Bloquer les pubs sur ce site</string>
+    <string name="blocked_on_this_page">Bloqués sur cette page : %1$d</string>
+    <string name="ads_allowed_on">Pubs autorisées sur</string>
+    <string name="ads_allowed_on_empty">Les sites où vous avez désactivé le blocage depuis le menu du navigateur apparaissent ici.</string>
+    <string name="adblock_list_not_downloaded">Liste de blocage pas encore téléchargée</string>
+    <string name="adblock_list_downloading">Téléchargement de la liste de blocage…</string>
+    <string name="adblock_list_ready">%1$s domaines · mise à jour %2$s</string>
+    <string name="adblock_list_failed">Impossible de télécharger la liste de blocage. Vérifiez votre connexion.</string>
     <string name="remember_last_quality">Mémoriser la dernière qualité</string>
     <string name="makes_the_quality_chosen_on_the">La qualité choisie dans le panneau de téléchargement devient la nouvelle valeur par défaut.</string>
     <string name="clean_up_leftover_downloads">Nettoyer les restes de téléchargement</string>

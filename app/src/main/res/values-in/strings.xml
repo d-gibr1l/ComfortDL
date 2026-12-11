@@ -469,6 +469,18 @@
     <string name="skips_downloading_a_link_if_it">Melewati tautan yang sudah ada di antrean, sedang berjalan, atau sudah selesai.</string>
     <string name="clean_links">Bersihkan tautan</string>
     <string name="clean_links_subtitle">Hapus bagian pelacak (?si=, utm_…) dari tautan yang Anda unduh, salin, dan bagikan</string>
+    <string name="browser">Browser</string>
+    <string name="browser_root_subtitle">Pemblokiran iklan di browser dalam aplikasi</string>
+    <string name="block_ads">Blokir iklan</string>
+    <string name="block_ads_subtitle">Mencegah iklan dan pelacak dimuat di browser dalam aplikasi, memakai daftar blokir yang diunduh tiap minggu</string>
+    <string name="block_ads_on_this_site">Blokir iklan di situs ini</string>
+    <string name="blocked_on_this_page">Diblokir di halaman ini: %1$d</string>
+    <string name="ads_allowed_on">Iklan diizinkan di</string>
+    <string name="ads_allowed_on_empty">Situs tempat Anda mematikan pemblokiran dari menu browser muncul di sini.</string>
+    <string name="adblock_list_not_downloaded">Daftar blokir belum diunduh</string>
+    <string name="adblock_list_downloading">Mengunduh daftar blokir…</string>
+    <string name="adblock_list_ready">%1$s domain · diperbarui %2$s</string>
+    <string name="adblock_list_failed">Tidak bisa mengunduh daftar blokir. Periksa koneksi Anda.</string>
     <string name="remember_last_quality">Ingat kualitas terakhir</string>
     <string name="makes_the_quality_chosen_on_the">Kualitas yang dipilih di lembar unduhan menjadi bawaan baru untuk unduhan berikutnya.</string>
     <string name="clean_up_leftover_downloads">Bersihkan sisa unduhan</string>

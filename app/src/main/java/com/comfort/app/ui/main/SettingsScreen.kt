@@ -41,7 +41,7 @@ import androidx.compose.material.icons.outlined.*
 
 // Settings: the root list, its search, and the route each subpage is reached by.
 
-enum class SettingsRoute { ROOT, APPEARANCE, LIBRARY, DOWNLOADS, PROCESSING, ADVANCED, COOKIES, UPDATES, BACKUP, SUBSCRIPTIONS, ABOUT }
+enum class SettingsRoute { ROOT, APPEARANCE, LIBRARY, DOWNLOADS, PROCESSING, ADVANCED, COOKIES, UPDATES, BACKUP, SUBSCRIPTIONS, BROWSER, ABOUT }
 
 /** The page's name, as a string resource. */
 @androidx.annotation.StringRes
@@ -56,6 +56,7 @@ private fun SettingsRoute.displayName(): Int = when (this) {
     SettingsRoute.UPDATES -> R.string.updates_and_engines
     SettingsRoute.BACKUP -> R.string.backup_title
     SettingsRoute.SUBSCRIPTIONS -> R.string.subscriptions_title
+    SettingsRoute.BROWSER -> R.string.browser
     SettingsRoute.ABOUT -> R.string.about
 }
 
@@ -70,6 +71,7 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
     SettingsRoute.UPDATES -> Icons.Outlined.Update
     SettingsRoute.BACKUP -> Icons.Outlined.SettingsBackupRestore
     SettingsRoute.SUBSCRIPTIONS -> Icons.Outlined.Subscriptions
+    SettingsRoute.BROWSER -> Icons.Outlined.Language
     SettingsRoute.ABOUT -> Icons.Outlined.Info
 }
 
@@ -162,6 +164,10 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     // Subscriptions
     SubpageSearchEntry(R.string.subscriptions_title, R.string.subscriptions_search_subtitle, SettingsRoute.SUBSCRIPTIONS),
 
+    // Browser
+    SubpageSearchEntry(R.string.block_ads, R.string.block_ads_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.ads_allowed_on, R.string.ads_allowed_on_empty, SettingsRoute.BROWSER),
+
     // Cookies & Login
     SubpageSearchEntry(R.string.cookies, R.string.sign_in_to_sites_that_require, SettingsRoute.COOKIES),
     SubpageSearchEntry(R.string.saved_cookies, R.string.sites_you_ve_already_signed_in, SettingsRoute.COOKIES),
@@ -249,6 +255,7 @@ fun MoreScreen(
                 SettingsRoute.UPDATES -> UpdatesSettingsScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.BACKUP -> BackupSettingsScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.SUBSCRIPTIONS -> SubscriptionsSettingsScreen(onBack = onBack, highlightKey = highlightKey)
+                SettingsRoute.BROWSER -> BrowserSettingsScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.ABOUT -> AboutScreen(onBack = onBack, highlightKey = highlightKey)
             }
         }
@@ -319,6 +326,7 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
             SettingsItemSpec(Icons.Outlined.Update, stringResource(R.string.updates_and_engines), stringResource(R.string.app_yt_dlp_gallery_dl_instaloader), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.UPDATES, null) },
             SettingsItemSpec(Icons.Outlined.SettingsBackupRestore, backupTitle, backupSubtitle, SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.BACKUP, null) },
             SettingsItemSpec(Icons.Outlined.Subscriptions, stringResource(R.string.subscriptions_title), stringResource(R.string.subscriptions_root_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.SUBSCRIPTIONS, null) },
+            SettingsItemSpec(Icons.Outlined.Language, stringResource(R.string.browser), stringResource(R.string.browser_root_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.BROWSER, null) },
         )
     }
     val aboutItems = run {

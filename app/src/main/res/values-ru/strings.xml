@@ -483,6 +483,18 @@
     <string name="skips_downloading_a_link_if_it">Пропускает ссылку, если она уже в очереди, загружается или скачана.</string>
     <string name="clean_links">Очищать ссылки</string>
     <string name="clean_links_subtitle">Удалять метки отслеживания (?si=, utm_…) из ссылок, которые вы скачиваете, копируете и отправляете</string>
+    <string name="browser">Браузер</string>
+    <string name="browser_root_subtitle">Блокировка рекламы во встроенном браузере</string>
+    <string name="block_ads">Блокировать рекламу</string>
+    <string name="block_ads_subtitle">Не даёт рекламе и трекерам загружаться во встроенном браузере, по списку, который скачивается раз в неделю</string>
+    <string name="block_ads_on_this_site">Блокировать рекламу на этом сайте</string>
+    <string name="blocked_on_this_page">Заблокировано на этой странице: %1$d</string>
+    <string name="ads_allowed_on">Реклама разрешена на</string>
+    <string name="ads_allowed_on_empty">Здесь появятся сайты, на которых вы отключили блокировку в меню браузера.</string>
+    <string name="adblock_list_not_downloaded">Список блокировки ещё не скачан</string>
+    <string name="adblock_list_downloading">Скачивается список блокировки…</string>
+    <string name="adblock_list_ready">%1$s доменов · обновлён %2$s</string>
+    <string name="adblock_list_failed">Не удалось скачать список блокировки. Проверьте подключение.</string>
     <string name="remember_last_quality">Запоминать качество</string>
     <string name="makes_the_quality_chosen_on_the">Качество, выбранное в окне загрузки, становится стандартным для следующих загрузок.</string>
     <string name="clean_up_leftover_downloads">Удалять остатки загрузок</string>
