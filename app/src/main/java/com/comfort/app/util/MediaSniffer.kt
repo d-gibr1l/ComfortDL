@@ -61,7 +61,19 @@ class MediaSniffer(val recorder: MseRecorder) {
         /** The file the same player takes this video's sound from, when that's a file of its own:
          * downloading the video merges it in (yt_dlp_wrapper's --comfort-merge-audio). */
         val pairedAudio: String? = null,
+        /** From the check, for an HLS master playlist: its qualities, best first. */
+        val variants: List<HlsVariant> = emptyList(),
+        /** From the check, for an HLS master: the video's length in seconds (one quality's segments
+         * added up), null for a live stream or until known. Sizes are estimated from it. */
+        val durationSec: Double? = null,
     )
+
+    /** One quality an HLS master playlist lists (#EXT-X-STREAM-INF). */
+    data class HlsVariant(val url: String, val width: Int, val height: Int, val bandwidth: Long) {
+        /** Roughly how big it is: its bitrate over the video's length. */
+        fun estimatedBytes(durationSec: Double?): Long? =
+            if (durationSec != null && durationSec > 0 && bandwidth > 0) (bandwidth * durationSec / 8).toLong() else null
+    }
 
     private val _items = MutableStateFlow<List<Caught>>(emptyList())
     val items: StateFlow<List<Caught>> = _items
@@ -304,24 +316,21 @@ class MediaSniffer(val recorder: MseRecorder) {
                 if (item.url.substringBefore('?').lowercase().endsWith(".mpd") || item.contentType?.contains("dash") == true) {
                     return@runCatching -1L to true
                 }
-                val text = open(item.url, "GET", headers).let { c ->
-                    try {
-                        c.inputStream.use { input ->
-                            // Only the start: #EXT-X-STREAM-INF lines come first in a master.
-                            val buf = ByteArray(64 * 1024)
-                            var n = 0
-                            while (n < buf.size) {
-                                val r = input.read(buf, n, buf.size - n)
-                                if (r < 0) break
-                                n += r
-                            }
-                            String(buf, 0, n)
-                        }
-                    } finally {
-                        c.disconnect()
+                // Only the start: #EXT-X-STREAM-INF lines come first in a master.
+                val (text, base) = readText(item.url, headers, 64 * 1024)
+                val isMaster = text.contains("#EXT-X-STREAM-INF")
+                if (isMaster) {
+                    val variants = hlsVariants(text, base)
+                    // The length, from one quality's own playlist (each lists the same segments):
+                    // the lowest, the shortest to read. Long videos have long playlists.
+                    val duration = variants.minByOrNull { it.bandwidth }?.let { v ->
+                        runCatching { hlsDuration(readText(v.url, headers, 2 * 1024 * 1024).first) }.getOrNull()
+                    }
+                    _items.update { list ->
+                        list.map { if (it.url == item.url) it.copy(variants = variants, durationSec = duration) else it }
                     }
                 }
-                -1L to text.contains("#EXT-X-STREAM-INF")
+                -1L to isMaster
             } else {
                 if (item.bytes >= 0) return@runCatching item.bytes to null
                 val c = open(item.url, "HEAD", headers)
@@ -331,6 +340,26 @@ class MediaSniffer(val recorder: MseRecorder) {
         }.getOrNull() ?: return
         _items.update { list ->
             list.map { if (it.url == item.url) it.copy(bytes = result.first, isMaster = result.second) else it }
+        }
+    }
+
+    /** Up to [max] bytes of [url] as text, and the address it came from in the end (a playlist's
+     * relative links are relative to that, after any redirect). */
+    private fun readText(url: String, headers: Map<String, String>, max: Int): Pair<String, String> {
+        val c = open(url, "GET", headers)
+        try {
+            val buf = ByteArray(max)
+            var n = 0
+            c.inputStream.use { input ->
+                while (n < buf.size) {
+                    val r = input.read(buf, n, buf.size - n)
+                    if (r < 0) break
+                    n += r
+                }
+            }
+            return String(buf, 0, n) to c.url.toString()
+        } finally {
+            c.disconnect()
         }
     }
 
@@ -481,6 +510,46 @@ class MediaSniffer(val recorder: MseRecorder) {
             if (text.startsWith("FLV")) return Kind.VIDEO
             if (text.startsWith("ID3") || (at(0) == 0xFF && (at(1) and 0xE0) == 0xE0 && (at(1) and 0x06) != 0)) return Kind.AUDIO
             return null
+        }
+
+        /** The qualities an HLS master playlist lists, best first: each #EXT-X-STREAM-INF line's
+         * RESOLUTION and bitrate (AVERAGE-BANDWIDTH when given, closer to the real size than the
+         * peak BANDWIDTH), and the address on the next line, resolved against [base]. A quality
+         * listed twice (the same playlist) is kept once. */
+        fun hlsVariants(text: String, base: String): List<HlsVariant> {
+            val lines = text.lines().map { it.trim() }
+            val out = mutableListOf<HlsVariant>()
+            for ((i, line) in lines.withIndex()) {
+                if (!line.startsWith("#EXT-X-STREAM-INF:")) continue
+                val attrs = line.substringAfter(':')
+                val next = lines.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
+                val url = runCatching { java.net.URI(base).resolve(next.replace(" ", "%20")).toString() }.getOrNull() ?: continue
+                val (w, h) = Regex("""RESOLUTION=(\d+)x(\d+)""").find(attrs)?.destructured?.let { (a, b) -> a.toInt() to b.toInt() } ?: (0 to 0)
+                val bandwidth = (Regex("""AVERAGE-BANDWIDTH=(\d+)""").find(attrs) ?: Regex("""(?<![-A-Z])BANDWIDTH=(\d+)""").find(attrs))
+                    ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+                out += HlsVariant(url, w, h, bandwidth)
+            }
+            return out.distinctBy { it.url }
+                .sortedWith(compareByDescending<HlsVariant> { minOf(it.width, it.height).takeIf { s -> s > 0 } ?: maxOf(it.width, it.height) }.thenByDescending { it.bandwidth })
+        }
+
+        /** The quality a stream downloads at with nothing picked: what Settings' video quality
+         * ([cap], its resolution cap; null for Best) gives — the best at or under the cap (by the
+         * shorter side, as the cap is), else the lowest. */
+        fun defaultVariant(variants: List<HlsVariant>, cap: Int?): HlsVariant? {
+            if (cap == null) return variants.firstOrNull()
+            return variants.firstOrNull { v -> minOf(v.width, v.height).let { it in 1..cap } } ?: variants.lastOrNull()
+        }
+
+        /** A media playlist's length in seconds (its #EXTINF durations added up); null for a live
+         * stream (no #EXT-X-ENDLIST: it has no end yet) or a playlist with no segments. */
+        fun hlsDuration(text: String): Double? {
+            if (!text.contains("#EXT-X-ENDLIST")) return null
+            var total = 0.0
+            for (line in text.lineSequence()) {
+                if (line.startsWith("#EXTINF:")) total += line.substringAfter(':').substringBefore(',').trim().toDoubleOrNull() ?: 0.0
+            }
+            return total.takeIf { it > 0 }
         }
 
         /** Width × height: the element's real size when the page script saw it, else a size in

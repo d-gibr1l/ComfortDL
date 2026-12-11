@@ -745,13 +745,13 @@ fun WebBrowser(
                             webView?.reload()
                             Toast.makeText(context, context.getString(R.string.recording_play_the_video_to_the), Toast.LENGTH_LONG).show()
                         },
-                        onQueue = { item ->
+                        onQueue = { item, quality ->
                             queuedMedia = queuedMedia + item.url
                             val userAgent = webView?.settings?.userAgentString.orEmpty()
                             val page = currentUrl
                             val title = pageTitle
                             scope.launch {
-                                queueCaught(context, item, page, title, userAgent)
+                                queueCaught(context, item, page, title, userAgent, quality)
                                 android.widget.Toast.makeText(context, context.getString(R.string.added_to_queue), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -881,11 +881,15 @@ private fun CaughtMediaSheet(
     streamPicture: String?,
     frameOf: suspend (com.comfort.app.util.MediaSniffer.Caught) -> android.graphics.Bitmap?,
     onRecord: () -> Unit,
-    onQueue: (com.comfort.app.util.MediaSniffer.Caught) -> Unit,
+    // The quality picked for an HLS stream, or null for what Settings' video quality gives.
+    onQueue: (com.comfort.app.util.MediaSniffer.Caught, com.comfort.app.util.MediaSniffer.HlsVariant?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val settingsCap = remember { com.comfort.app.data.GalleryDlPreferences.getVideoQuality(context).resolutionCap() }
+    // Per stream, while the sheet is open.
+    val pickedQuality = remember { androidx.compose.runtime.mutableStateMapOf<String, com.comfort.app.util.MediaSniffer.HlsVariant>() }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
         SheetHeader(
             icon = Icons.Outlined.PermMedia,
@@ -928,8 +932,15 @@ private fun CaughtMediaSheet(
                     val item = shown[i]
                     val isQueued = item.url in queued
                     val uri = Uri.parse(item.url)
-                    val size = com.comfort.app.util.MediaSniffer.sizeOf(item)
+                    // An HLS stream's qualities: the one it will download at (picked, or Settings').
+                    val variants = item.variants.takeIf { it.size >= 2 }
+                    val picked = pickedQuality[item.url]
+                    val shownVariant = variants?.let { picked ?: com.comfort.app.util.MediaSniffer.defaultVariant(it, settingsCap) }
+                    val size = shownVariant?.takeIf { it.width > 0 && it.height > 0 }?.let { it.width to it.height }
+                        ?: com.comfort.app.util.MediaSniffer.sizeOf(item)
+                    val estimate = shownVariant?.estimatedBytes(item.durationSec)
                     ListItem(
+
                         overlineContent = if (i == 0 && shown.size > 1) {
                             { Text(stringResource(R.string.best_match), fontFamily = com.comfort.app.theme.HeaderFontFamily, color = MaterialTheme.colorScheme.primary) }
                         } else null,
@@ -943,17 +954,28 @@ private fun CaughtMediaSheet(
                                         else -> stringResource(R.string.video)
                                     },
                                     size?.let { (w, h) -> qualityLabel(item.kind, w, h) },
-                                    item.bytes.takeIf { it > 0 }?.let { com.comfort.app.ui.main.formatFileSize(it) },
+                                    item.bytes.takeIf { it > 0 }?.let { com.comfort.app.ui.main.formatFileSize(it) }
+                                        ?: estimate?.let { "~" + com.comfort.app.ui.main.formatFileSize(it) },
                                 ).joinToString(" · "),
                                 fontFamily = com.comfort.app.theme.HeaderFontFamily,
                             )
                         },
                         supportingContent = {
-                            Text(
-                                listOfNotNull(uri.lastPathSegment, uri.host?.removePrefix("www.")).joinToString(" · "),
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
+                            Column {
+                                Text(
+                                    listOfNotNull(uri.lastPathSegment, uri.host?.removePrefix("www.")).joinToString(" · "),
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                )
+                                if (variants != null && shownVariant != null && !isQueued) {
+                                    StreamQualityPicker(
+                                        variants = variants,
+                                        shown = shownVariant,
+                                        durationSec = item.durationSec,
+                                        onPick = { pickedQuality[item.url] = it },
+                                    )
+                                }
+                            }
                         },
                         leadingContent = { MediaThumb(item, streamPicture, frameOf) },
                         // The sheet's own color behind every row, not ListItem's surface white.
@@ -969,7 +991,7 @@ private fun CaughtMediaSheet(
                             } else {
                                 FilledTonalIconButton(onClick = {
                                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-                                    onQueue(item)
+                                    onQueue(item, picked)
                                 }) {
                                     Icon(Icons.Outlined.Download, contentDescription = stringResource(R.string.search_download))
                                 }
@@ -987,7 +1009,7 @@ private fun CaughtMediaSheet(
                                 onClickLabel = stringResource(R.string.search_download),
                             ) {
                                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
-                                onQueue(item)
+                                onQueue(item, picked)
                             },
                     )
                 }
@@ -1064,6 +1086,51 @@ private fun RecordingBar(bytes: Long, ended: Boolean, saving: Boolean, onStop: (
             if (!saving) {
                 TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
                 Button(onClick = onStop, enabled = bytes > 0) { Text(stringResource(R.string.stop_and_save)) }
+            }
+        }
+    }
+}
+
+/** An HLS stream's quality, under its row: the one it will download at, and a menu of the others
+ * with their estimated sizes. */
+@Composable
+private fun StreamQualityPicker(
+    variants: List<com.comfort.app.util.MediaSniffer.HlsVariant>,
+    shown: com.comfort.app.util.MediaSniffer.HlsVariant,
+    durationSec: Double?,
+    onPick: (com.comfort.app.util.MediaSniffer.HlsVariant) -> Unit,
+) {
+    fun label(v: com.comfort.app.util.MediaSniffer.HlsVariant): String = listOfNotNull(
+        if (v.width > 0 && v.height > 0) qualityLabel(com.comfort.app.util.MediaSniffer.Kind.VIDEO, v.width, v.height)
+        else v.bandwidth.takeIf { it > 0 }?.let { "${it / 1000} kbps" },
+        v.estimatedBytes(durationSec)?.let { "~" + com.comfort.app.ui.main.formatFileSize(it) },
+    ).joinToString(" · ")
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.padding(top = 6.dp)) {
+        Surface(
+            onClick = { open = true },
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+            ) {
+                Text(
+                    stringResource(R.string.quality) + ": " + label(shown),
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Icon(Icons.Rounded.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))
+            }
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            variants.forEach { v ->
+                DropdownMenuItem(
+                    text = { Text(label(v)) },
+                    trailingIcon = if (v == shown) { { Icon(Icons.Outlined.Check, contentDescription = null) } } else null,
+                    onClick = { open = false; onPick(v) },
+                )
             }
         }
     }
@@ -1153,6 +1220,8 @@ private suspend fun queueCaught(
     pageUrl: String,
     pageTitle: String,
     userAgent: String,
+    // An HLS stream's quality picked in the sheet; null leaves it to Settings' video quality.
+    quality: com.comfort.app.util.MediaSniffer.HlsVariant? = null,
 ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
     // The browser's cookies for the page's site and the file's, for this download alone
     // (BrowserCookies): merged into the cookie list in Settings before, they showed up there
@@ -1188,6 +1257,11 @@ private suspend fun queueCaught(
         if (item.kind != com.comfort.app.util.MediaSniffer.Kind.STREAM) append(" --comfort-direct-fallback")
         // A video whose sound the player took from a separate file: merged in once it's saved.
         item.pairedAudio?.let { append(" --comfort-merge-audio ").append(shellQuote(it)) }
+        // That quality, by its height (yt-dlp reads the same RESOLUTION from the master), with the
+        // stream's own audio when it's separate; anything else if no format matches after all.
+        quality?.height?.takeIf { it > 0 }?.let { h ->
+            append(" -f ").append(shellQuote("bv*[height=$h]+ba/b[height=$h]/bv*+ba/b"))
+        }
         if (site.isNotBlank()) append(" --parse-metadata ").append(shellQuote(literal(site) + ":#(?P<uploader>.+)"))
         if (pageTitle.isNotBlank()) append(" --parse-metadata ").append(shellQuote(literal(pageTitle.trim()) + ":#(?P<title>.+)"))
     }

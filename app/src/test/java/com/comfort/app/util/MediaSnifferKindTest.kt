@@ -37,3 +37,46 @@ class MediaSnifferKindTest {
         assertNull(kind("abc"))
     }
 }
+
+/** An HLS master's qualities and length, for the media sheet's quality picker. */
+class MediaSnifferHlsTest {
+    private val master = """
+        #EXTM3U
+        #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud",URI="audio/index.m3u8",DEFAULT=YES
+        #EXT-X-STREAM-INF:BANDWIDTH=800000,AVERAGE-BANDWIDTH=600000,RESOLUTION=640x360,AUDIO="aud"
+        360/index.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,AUDIO="aud"
+        https://cdn.example/v/1080/index.m3u8
+        #EXT-X-STREAM-INF:BANDWIDTH=2500000,RESOLUTION=1280x720,AUDIO="aud"
+
+        720/index.m3u8
+    """.trimIndent()
+
+    @Test fun qualitiesBestFirstWithTheirAddresses() {
+        val v = MediaSniffer.hlsVariants(master, "https://cdn.example/v/master.m3u8")
+        assertEquals(listOf(1080, 720, 360), v.map { it.height })
+        assertEquals("https://cdn.example/v/720/index.m3u8", v[1].url)
+        assertEquals("https://cdn.example/v/1080/index.m3u8", v[0].url)
+        // The average bitrate when given, not the peak.
+        assertEquals(600_000L, v[2].bandwidth)
+        assertEquals(5_000_000L, v[0].bandwidth)
+    }
+
+    @Test fun lengthAndSize() {
+        val media = "#EXTM3U\n#EXTINF:10.0,\na.ts\n#EXTINF:10,\nb.ts\n#EXTINF:4.5,\nc.ts\n#EXT-X-ENDLIST\n"
+        assertEquals(24.5, MediaSniffer.hlsDuration(media)!!, 0.001)
+        assertNull(MediaSniffer.hlsDuration(media.replace("#EXT-X-ENDLIST\n", "")))
+        val v = MediaSniffer.HlsVariant("x", 1280, 720, 2_500_000)
+        assertEquals(7_656_250L, v.estimatedBytes(24.5))
+        assertNull(v.estimatedBytes(null))
+    }
+
+    @Test fun settingsQualityPicksTheDefault() {
+        val v = MediaSniffer.hlsVariants(master, "https://cdn.example/v/master.m3u8")
+        assertEquals(1080, MediaSniffer.defaultVariant(v, null)?.height)
+        assertEquals(720, MediaSniffer.defaultVariant(v, 720)?.height)
+        assertEquals(720, MediaSniffer.defaultVariant(v, 1000)?.height)
+        assertEquals(360, MediaSniffer.defaultVariant(v, 1)?.height)
+        assertEquals(360, MediaSniffer.defaultVariant(v, 240)?.height)
+    }
+}
