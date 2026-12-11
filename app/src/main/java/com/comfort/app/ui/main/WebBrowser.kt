@@ -155,11 +155,30 @@ fun WebBrowser(
     }
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
-    var isLoading by remember { mutableStateOf(false) }
+    var isLoading by remember { mutableStateOf(initialUrl.isNotBlank()) }
     var progress by remember { mutableFloatStateOf(0f) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var desktopMode by remember {
         mutableStateOf(startDesktop || com.comfort.app.data.GalleryDlPreferences.isBrowserDesktopDefault(context))
+    }
+    var longPressHit by remember { mutableStateOf<BrowserLongPressHit?>(null) }
+    val hitNonce = remember { java.util.UUID.randomUUID().toString().replace("-", "") }
+    val hitScript = remember(hitNonce) { buildLongPressHitScript(hitNonce) }
+    val hitBridge = remember(hitNonce) {
+        BrowserHitBridge(hitNonce) { hit ->
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                longPressHit = hit
+            }
+        }
+    }
+    // Defer WebView instantiation by 1 frame when entering a webpage so Compose draws the
+    // AddressBar header and loading indicator immediately instead of blocking frame 1 on WebView(ctx).
+    var webViewReady by remember(isHome) { mutableStateOf(false) }
+    LaunchedEffect(isHome) {
+        if (!isHome) {
+            kotlinx.coroutines.yield()
+            webViewReady = true
+        }
     }
     // The ⋮ menu's Clear browsing data, asked first.
     var confirmClear by remember { mutableStateOf(false) }
@@ -201,6 +220,8 @@ fun WebBrowser(
         if (trimmed.isBlank()) return
         val target = normalizeBrowserAddress(trimmed, searchEngine)
         isHome = false
+        isLoading = true
+        progress = 0f
         loadError = null
         currentUrl = target
         webView?.loadUrl(target)
@@ -489,16 +510,24 @@ fun WebBrowser(
                                     menuContent = overflowMenu,
                                 )
                                 AnimatedVisibility(
-                                    visible = isLoading && progress > 0f && progress < 1f,
+                                    visible = isLoading && progress < 1f,
                                     enter = fadeIn(),
                                     exit = fadeOut(),
                                 ) {
-                                    LinearProgressIndicator(
-                                        progress = { progress },
-                                        modifier = Modifier.fillMaxWidth().height(2.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        trackColor = Color.Transparent,
-                                    )
+                                    if (progress > 0f) {
+                                        LinearProgressIndicator(
+                                            progress = { progress },
+                                            modifier = Modifier.fillMaxWidth().height(2.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = Color.Transparent,
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier.fillMaxWidth().height(2.dp),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            trackColor = Color.Transparent,
+                                        )
+                                    }
                                 }
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
@@ -522,6 +551,7 @@ fun WebBrowser(
                             onOpenHowTo = { showHowToSheet = true },
                         )
                     } else {
+                        if (webViewReady) {
                         AndroidView(
                             factory = { ctx ->
                                 WebView(ctx).apply {
@@ -539,6 +569,7 @@ fun WebBrowser(
                                     applyDesktopMode(this, desktopMode)
                                     applyLiveWebSettings(this)
                                     addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
+                                    addJavascriptInterface(hitBridge, "ComfortHit")
                                     // In every frame (embedded players are iframes) and before the page's
                                     // own code, so its fetch/XHR and MediaSource are wrapped first.
                                     // Otherwise it's run after each load (onPageFinished), main frame only.
@@ -549,6 +580,9 @@ fun WebBrowser(
                                                     this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
                                                 )
                                             }
+                                        }
+                                        runCatching {
+                                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, hitScript, setOf("*"))
                                         }
                                         // Desktop site, as Chrome's: the page laid out at a desktop's width.
                                         // Only the User-Agent changed, a site's mobile viewport (width=device-
@@ -615,6 +649,7 @@ fun WebBrowser(
                                         override fun onPageFinished(view: WebView, url: String?) {
                                             isLoading = false
                                             if (mediaSnifferOn) view.evaluateJavascript(com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, null)
+                                            view.evaluateJavascript(hitScript, null)
                                             if (url != null) currentUrl = url
                                             canGoBack = view.canGoBack()
                                             canGoForward = view.canGoForward()
@@ -638,6 +673,7 @@ fun WebBrowser(
                             },
                             modifier = Modifier.fillMaxSize(),
                         )
+                        }
 
                         loadError?.let { message ->
                             PageError(
@@ -760,6 +796,59 @@ fun WebBrowser(
     }
     if (showHowToSheet) {
         BrowserHowToSheet(onDismiss = { showHowToSheet = false })
+    }
+    longPressHit?.let { hit ->
+        BrowserLongPressSheet(
+            hit = hit,
+            onOpenLink = { link ->
+                longPressHit = null
+                navigateTo(link)
+            },
+            onDownloadMedia = { mediaUrl, isVideo ->
+                longPressHit = null
+                val userAgent = webView?.settings?.userAgentString.orEmpty()
+                val page = currentUrl
+                val title = hit.label.ifBlank { pageTitle }
+                val kind = if (isVideo) com.comfort.app.util.MediaSniffer.Kind.VIDEO else com.comfort.app.util.MediaSniffer.Kind.IMAGE
+                val caught = com.comfort.app.util.MediaSniffer.Caught(url = mediaUrl, kind = kind)
+                scope.launch {
+                    queueCaught(context, caught, page, title, userAgent)
+                    Toast.makeText(context, context.getString(R.string.added_to_queue), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDownloadLink = { link ->
+                longPressHit = null
+                scope.launch {
+                    com.comfort.app.data.DownloadDispatcher.enqueueDownload(
+                        context,
+                        url = link,
+                        title = hit.label.ifBlank { link },
+                    )
+                    Toast.makeText(context, context.getString(R.string.added_to_queue), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onViewPageMedia = {
+                longPressHit = null
+                mediaSheetOpen = true
+            },
+            onCopy = { link ->
+                longPressHit = null
+                (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                    ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, link)))
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
+                }
+            },
+            onShare = { link ->
+                longPressHit = null
+                sharePage(context, link, hit.label)
+            },
+            onOpenExternal = { link ->
+                longPressHit = null
+                openExternally(context, link)
+            },
+            onDismiss = { longPressHit = null },
+        )
     }
     if (confirmClear) {
         ConfirmDeleteSheet(
@@ -2031,6 +2120,344 @@ private class AdGate(@Volatile var on: Boolean) {
         blockedCount.value = blocked.incrementAndGet()
         return android.webkit.WebResourceResponse(
             "text/plain", "utf-8", 200, "OK", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)),
+        )
+    }
+}
+
+private data class BrowserLongPressHit(
+    val mediaKind: String, // "image", "video", or ""
+    val mediaSrc: String,
+    val poster: String,
+    val linkHref: String,
+    val label: String,
+)
+
+private class BrowserHitBridge(
+    private val nonce: String,
+    private val onHitCallback: (BrowserLongPressHit) -> Unit,
+) {
+    @android.webkit.JavascriptInterface
+    fun onHit(json: String) {
+        if (json.length > 16_384) return
+        val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
+        if (o.optString("n") != nonce) return
+        val mediaKind = o.optString("mediaKind").takeIf { it == "image" || it == "video" }.orEmpty()
+        val mediaSrc = o.optString("mediaSrc").trim().take(2048)
+        val poster = o.optString("poster").trim().take(2048)
+        val linkHref = o.optString("linkHref").trim().take(2048)
+        val label = o.optString("label").trim().take(120)
+        if (mediaSrc.isEmpty() && poster.isEmpty() && linkHref.isEmpty()) return
+        onHitCallback(BrowserLongPressHit(mediaKind, mediaSrc, poster, linkHref, label))
+    }
+}
+
+// Long-press hit-test script (adapted from Maglev's mediaHitScript, GPL-3.0):
+// Detects images, videos (including behind transparent overlays via elementsFromPoint), and links.
+// Calls preventDefault() on contextmenu ONLY when media or a link is hit so plain text selection stays intact.
+private fun buildLongPressHitScript(nonce: String): String = """
+(function () {
+  try {
+    if (window.__comfortHit) return;
+    Object.defineProperty(window, '__comfortHit', { value: 1, enumerable: false });
+    var N = "$nonce";
+    var lastAt = 0, timer = 0, sx = 0, sy = 0;
+    var LAZY = ['data-src', 'data-original', 'data-lazy-src', 'data-lazy', 'data-url'];
+    function s(v) { return typeof v === 'string' ? v.trim() : ''; }
+    function abs(u) { try { return new URL(u, document.baseURI).href; } catch (e) { return s(u); } }
+    function largest(set) {
+      var best = '', bv = -1;
+      s(set).split(',').forEach(function (part) {
+        var a = part.trim().split(/\s+/);
+        if (!a[0]) return;
+        var d = a[1] || '', v = parseFloat(d) || 1;
+        if (d.charAt(d.length - 1) === 'x') v = v * 1000;
+        if (v >= bv) { bv = v; best = a[0]; }
+      });
+      return best;
+    }
+    function imgSrc(img) {
+      var u = largest(img.getAttribute('srcset')) || s(img.currentSrc) || s(img.getAttribute('src'));
+      if (!u || /^data:/i.test(u)) {
+        for (var i = 0; i < LAZY.length; i++) { var l = s(img.getAttribute(LAZY[i])); if (l) { u = l; break; } }
+      }
+      if (!u) {
+        var pic = img.parentNode;
+        if (pic && pic.tagName === 'PICTURE') {
+          var srcs = pic.querySelectorAll('source[srcset]');
+          for (var j = 0; j < srcs.length && !u; j++) u = largest(srcs[j].getAttribute('srcset'));
+        }
+      }
+      return u ? abs(u) : '';
+    }
+    function vidSrc(v) {
+      var u = s(v.currentSrc) || s(v.getAttribute('src'));
+      if (!u) { var src = v.querySelector('source[src]'); if (src) u = s(src.getAttribute('src')); }
+      return u ? abs(u) : '';
+    }
+    function mediaOf(el) {
+      if (!el || el.nodeType !== 1) return null;
+      var m = el.closest ? el.closest('img,video,picture,source') : null;
+      if (!m) return null;
+      if (m.tagName === 'PICTURE') m = m.querySelector('img') || m;
+      else if (m.tagName === 'SOURCE') m = m.closest('video') || (m.parentNode && m.parentNode.querySelector('img')) || m;
+      return m && (m.tagName === 'IMG' || m.tagName === 'VIDEO') ? m : null;
+    }
+    function hitFor(t, x, y) {
+      try {
+        var m = mediaOf(t);
+        if (!m && document.elementsFromPoint && typeof x === 'number') {
+          var stack = document.elementsFromPoint(x, y) || [];
+          for (var i = 0; i < stack.length && i < 8; i++) { m = mediaOf(stack[i]); if (m) break; }
+        }
+        var link = (t && t.closest ? t.closest('a[href]') : null) || (m && m.closest ? m.closest('a[href]') : null);
+        var href = link ? abs(s(link.getAttribute('href'))) : '';
+        if (!/^https?:/i.test(href)) href = '';
+        var mediaKind = '', mediaSrc = '', poster = '', label = '';
+        if (m) {
+          if (m.tagName === 'VIDEO') {
+            mediaKind = 'video';
+            mediaSrc = vidSrc(m);
+            var p = s(m.getAttribute('poster'));
+            if (p) poster = abs(p);
+            label = s(m.getAttribute('aria-label')) || s(m.title);
+          } else {
+            mediaKind = 'image';
+            mediaSrc = imgSrc(m);
+            label = s(m.getAttribute('alt')) || s(m.title);
+          }
+        }
+        if (!label && link) label = s(link.innerText || link.textContent || link.title).replace(/\s+/g, ' ');
+        if (!mediaSrc && !poster && !href) return null;
+        return { n: N, mediaKind: mediaKind, mediaSrc: mediaSrc, poster: poster, linkHref: href, label: label.slice(0, 120) };
+      } catch (e) { return null; }
+    }
+    function send(o) {
+      var now = Date.now();
+      if (now - lastAt < 800) return;
+      lastAt = now;
+      try { if (window.ComfortHit && window.ComfortHit.onHit) window.ComfortHit.onHit(JSON.stringify(o)); } catch (e) {}
+    }
+    function clearT() { if (timer) { clearTimeout(timer); timer = 0; } }
+    document.addEventListener('contextmenu', function (e) {
+      try {
+        var o = hitFor(e.target, e.clientX, e.clientY);
+        if (!o) return;
+        e.preventDefault();
+        send(o);
+      } catch (x) {}
+    }, true);
+    document.addEventListener('touchstart', function (e) {
+      try {
+        clearT();
+        if (!e.touches || e.touches.length !== 1) return;
+        var t = e.touches[0];
+        sx = t.clientX; sy = t.clientY;
+        var o = hitFor(e.target, sx, sy);
+        if (!o) return;
+        timer = setTimeout(function () { timer = 0; send(o); }, 550);
+      } catch (x) {}
+    }, { capture: true, passive: true });
+    document.addEventListener('touchmove', function (e) {
+      try {
+        var t = e.touches && e.touches[0];
+        if (t && (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10)) clearT();
+      } catch (x) {}
+    }, { capture: true, passive: true });
+    document.addEventListener('touchend', clearT, { capture: true, passive: true });
+    document.addEventListener('touchcancel', clearT, { capture: true, passive: true });
+  } catch (e) {}
+})();
+""".trimIndent()
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowserLongPressSheet(
+    hit: BrowserLongPressHit,
+    onOpenLink: (String) -> Unit,
+    onDownloadMedia: (url: String, isVideo: Boolean) -> Unit,
+    onDownloadLink: (String) -> Unit,
+    onViewPageMedia: () -> Unit,
+    onCopy: (String) -> Unit,
+    onShare: (String) -> Unit,
+    onOpenExternal: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(hit) {
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+    }
+    val hasHttpMedia = hit.mediaSrc.startsWith("http://") || hit.mediaSrc.startsWith("https://")
+    val isVideo = hit.mediaKind == "video"
+    val previewImage = when {
+        hit.mediaKind == "image" && hasHttpMedia -> hit.mediaSrc
+        hit.poster.startsWith("http") -> hit.poster
+        else -> null
+    }
+    val primaryUrl = hit.linkHref.ifBlank { hit.mediaSrc.ifBlank { hit.poster } }
+    val host = remember(primaryUrl) {
+        runCatching { java.net.URI(primaryUrl).host }.getOrNull()?.removePrefix("www.").orEmpty()
+    }
+    val headerTitle = hit.label.ifBlank {
+        when {
+            isVideo -> stringResource(R.string.video)
+            hit.mediaKind == "image" -> stringResource(R.string.picture)
+            else -> host.ifBlank { stringResource(R.string.link) }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+        ) {
+            // Header with thumbnail or link badge
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                if (previewImage != null) {
+                    SubcomposeAsyncImage(
+                        model = previewImage,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isVideo) Icons.Outlined.Movie else Icons.Rounded.Link,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = headerTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (primaryUrl.isNotBlank()) {
+                        Text(
+                            text = primaryUrl,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 8.dp),
+                color = MaterialTheme.colorScheme.outlineVariant,
+            )
+
+            if (hasHttpMedia) {
+                LongPressActionRow(
+                    icon = Icons.Outlined.Download,
+                    label = if (isVideo) "Download video" else "Download image",
+                    accent = true,
+                    onClick = { onDownloadMedia(hit.mediaSrc, isVideo) },
+                )
+            } else if (isVideo) {
+                LongPressActionRow(
+                    icon = Icons.Outlined.VideoLibrary,
+                    label = stringResource(R.string.media_on_this_page),
+                    accent = true,
+                    onClick = onViewPageMedia,
+                )
+            }
+
+            if (hit.linkHref.isNotBlank()) {
+                LongPressActionRow(
+                    icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                    label = "Open link",
+                    onClick = { onOpenLink(hit.linkHref) },
+                )
+                LongPressActionRow(
+                    icon = Icons.Outlined.Download,
+                    label = "Download link",
+                    accent = !hasHttpMedia && !isVideo,
+                    onClick = { onDownloadLink(hit.linkHref) },
+                )
+            }
+
+            if (hasHttpMedia) {
+                LongPressActionRow(
+                    icon = Icons.Outlined.ContentCopy,
+                    label = if (isVideo) "Copy video link" else "Copy image link",
+                    onClick = { onCopy(hit.mediaSrc) },
+                )
+            }
+
+            if (hit.linkHref.isNotBlank() && hit.linkHref != hit.mediaSrc) {
+                LongPressActionRow(
+                    icon = Icons.Outlined.ContentCopy,
+                    label = stringResource(R.string.copy_link),
+                    onClick = { onCopy(hit.linkHref) },
+                )
+            }
+
+            if (primaryUrl.startsWith("http")) {
+                LongPressActionRow(
+                    icon = Icons.Outlined.Share,
+                    label = stringResource(R.string.share_page),
+                    onClick = { onShare(primaryUrl) },
+                )
+                LongPressActionRow(
+                    icon = Icons.Outlined.Public,
+                    label = stringResource(R.string.open_in_another_browser),
+                    onClick = { onOpenExternal(primaryUrl) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LongPressActionRow(
+    icon: ImageVector,
+    label: String,
+    accent: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val tint = if (accent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.titleSmall,
+            color = tint,
         )
     }
 }
