@@ -1560,4 +1560,9 @@
     <string name="subtitle_timing_hint">Позже, если появляются слишком рано, раньше — если слишком поздно.</string>
     <string name="subtitle_timing_reset">Сбросить</string>
     <string name="lyrics_timing">Синхронизация текста</string>
+    <string name="browser_download_video">Скачать видео</string>
+    <string name="browser_download_image">Скачать изображение</string>
+    <string name="browser_download_link">Скачать по ссылке</string>
+    <string name="browser_copy_video_link">Копировать ссылку на видео</string>
+    <string name="browser_copy_image_link">Копировать ссылку на изображение</string>
 </resources>

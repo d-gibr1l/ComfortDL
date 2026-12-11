@@ -1494,4 +1494,9 @@
     <string name="subtitle_timing_hint">Più tardi se compaiono troppo presto, prima se troppo tardi.</string>
     <string name="subtitle_timing_reset">Reimposta</string>
     <string name="lyrics_timing">Sincronia del testo</string>
+    <string name="browser_download_video">Scarica video</string>
+    <string name="browser_download_image">Scarica immagine</string>
+    <string name="browser_download_link">Scarica link</string>
+    <string name="browser_copy_video_link">Copia link del video</string>
+    <string name="browser_copy_image_link">Copia link dell\'immagine</string>
 </resources>

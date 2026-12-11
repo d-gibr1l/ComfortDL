@@ -1456,4 +1456,9 @@
     <string name="subtitle_timing_hint">Muộn hơn nếu hiện quá sớm, sớm hơn nếu hiện quá muộn.</string>
     <string name="subtitle_timing_reset">Đặt lại</string>
     <string name="lyrics_timing">Thời gian lời bài hát</string>
+    <string name="browser_download_video">Tải video xuống</string>
+    <string name="browser_download_image">Tải ảnh xuống</string>
+    <string name="browser_download_link">Tải liên kết xuống</string>
+    <string name="browser_copy_video_link">Sao chép liên kết video</string>
+    <string name="browser_copy_image_link">Sao chép liên kết ảnh</string>
 </resources>

@@ -1490,4 +1490,9 @@
     <string name="subtitle_timing_hint">Erken görünüyorsa geciktir, geç görünüyorsa öne al.</string>
     <string name="subtitle_timing_reset">Sıfırla</string>
     <string name="lyrics_timing">Şarkı sözü zamanlaması</string>
+    <string name="browser_download_video">Videoyu indir</string>
+    <string name="browser_download_image">Resmi indir</string>
+    <string name="browser_download_link">Bağlantıyı indir</string>
+    <string name="browser_copy_video_link">Video bağlantısını kopyala</string>
+    <string name="browser_copy_image_link">Resim bağlantısını kopyala</string>
 </resources>

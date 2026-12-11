@@ -1525,4 +1525,9 @@
     <string name="subtitle_timing_hint">Plus tard s\'ils arrivent trop tôt, plus tôt s\'ils arrivent trop tard.</string>
     <string name="subtitle_timing_reset">Réinitialiser</string>
     <string name="lyrics_timing">Décalage des paroles</string>
+    <string name="browser_download_video">Télécharger la vidéo</string>
+    <string name="browser_download_image">Télécharger l\'image</string>
+    <string name="browser_download_link">Télécharger le lien</string>
+    <string name="browser_copy_video_link">Copier le lien de la vidéo</string>
+    <string name="browser_copy_image_link">Copier le lien de l\'image</string>
 </resources>

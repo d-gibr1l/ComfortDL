@@ -1525,4 +1525,9 @@
     <string name="subtitle_timing_hint">Más tarde si aparecen antes de tiempo, antes si aparecen tarde.</string>
     <string name="subtitle_timing_reset">Restablecer</string>
     <string name="lyrics_timing">Sincronía de la letra</string>
+    <string name="browser_download_video">Descargar video</string>
+    <string name="browser_download_image">Descargar imagen</string>
+    <string name="browser_download_link">Descargar enlace</string>
+    <string name="browser_copy_video_link">Copiar enlace del video</string>
+    <string name="browser_copy_image_link">Copiar enlace de la imagen</string>
 </resources>

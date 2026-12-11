@@ -1456,4 +1456,9 @@
     <string name="subtitle_timing_hint">出现太早就延后，太晚就提前。</string>
     <string name="subtitle_timing_reset">重置</string>
     <string name="lyrics_timing">歌词时间</string>
+    <string name="browser_download_video">下载视频</string>
+    <string name="browser_download_image">下载图片</string>
+    <string name="browser_download_link">下载链接</string>
+    <string name="browser_copy_video_link">复制视频链接</string>
+    <string name="browser_copy_image_link">复制图片链接</string>
 </resources>

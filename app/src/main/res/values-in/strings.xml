@@ -1487,4 +1487,9 @@
     <string name="subtitle_timing_hint">Lebih lambat jika muncul terlalu cepat, lebih cepat jika terlambat.</string>
     <string name="subtitle_timing_reset">Atur ulang</string>
     <string name="lyrics_timing">Waktu lirik</string>
+    <string name="browser_download_video">Unduh video</string>
+    <string name="browser_download_image">Unduh gambar</string>
+    <string name="browser_download_link">Unduh tautan</string>
+    <string name="browser_copy_video_link">Salin tautan video</string>
+    <string name="browser_copy_image_link">Salin tautan gambar</string>
 </resources>

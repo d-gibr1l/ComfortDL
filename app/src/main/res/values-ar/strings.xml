@@ -1630,4 +1630,9 @@
     <string name="subtitle_timing_hint">أخّرها إن ظهرت مبكرًا، وقدّمها إن ظهرت متأخرة.</string>
     <string name="subtitle_timing_reset">إعادة الضبط</string>
     <string name="lyrics_timing">توقيت الكلمات</string>
+    <string name="browser_download_video">تنزيل الفيديو</string>
+    <string name="browser_download_image">تنزيل الصورة</string>
+    <string name="browser_download_link">تنزيل الرابط</string>
+    <string name="browser_copy_video_link">نسخ رابط الفيديو</string>
+    <string name="browser_copy_image_link">نسخ رابط الصورة</string>
 </resources>

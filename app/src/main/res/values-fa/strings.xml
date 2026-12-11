@@ -1490,4 +1490,9 @@
     <string name="subtitle_timing_hint">اگر زود می‌آیند دیرتر، اگر دیر می‌آیند زودتر.</string>
     <string name="subtitle_timing_reset">بازنشانی</string>
     <string name="lyrics_timing">زمان‌بندی متن ترانه</string>
+    <string name="browser_download_video">دانلود ویدیو</string>
+    <string name="browser_download_image">دانلود تصویر</string>
+    <string name="browser_download_link">دانلود پیوند</string>
+    <string name="browser_copy_video_link">کپی پیوند ویدیو</string>
+    <string name="browser_copy_image_link">کپی پیوند تصویر</string>
 </resources>

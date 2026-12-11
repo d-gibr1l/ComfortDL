@@ -1490,4 +1490,9 @@
     <string name="subtitle_timing_hint">Später, wenn sie zu früh erscheinen, früher, wenn zu spät.</string>
     <string name="subtitle_timing_reset">Zurücksetzen</string>
     <string name="lyrics_timing">Songtext-Timing</string>
+    <string name="browser_download_video">Video herunterladen</string>
+    <string name="browser_download_image">Bild herunterladen</string>
+    <string name="browser_download_link">Link herunterladen</string>
+    <string name="browser_copy_video_link">Videolink kopieren</string>
+    <string name="browser_copy_image_link">Bildlink kopieren</string>
 </resources>

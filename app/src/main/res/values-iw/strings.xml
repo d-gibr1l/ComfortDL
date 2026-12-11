@@ -1525,4 +1525,9 @@
     <string name="subtitle_timing_hint">מאוחר יותר אם הן מופיעות מוקדם מדי, מוקדם יותר אם מאוחר מדי.</string>
     <string name="subtitle_timing_reset">איפוס</string>
     <string name="lyrics_timing">תזמון מילות השיר</string>
+    <string name="browser_download_video">הורדת הסרטון</string>
+    <string name="browser_download_image">הורדת התמונה</string>
+    <string name="browser_download_link">הורדת הקישור</string>
+    <string name="browser_copy_video_link">העתקת קישור הסרטון</string>
+    <string name="browser_copy_image_link">העתקת קישור התמונה</string>
 </resources>

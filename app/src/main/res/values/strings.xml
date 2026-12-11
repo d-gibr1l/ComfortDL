@@ -1543,4 +1543,9 @@
     <string name="browser_force_dark_subtitle">Darken bright web pages automatically while Comfort is in dark mode.</string>
     <string name="browser_text_zoom">Page text size</string>
     <string name="browser_text_zoom_subtitle">Scale text inside web pages independently of the app size.</string>
+    <string name="browser_download_video">Download video</string>
+    <string name="browser_download_image">Download image</string>
+    <string name="browser_download_link">Download link</string>
+    <string name="browser_copy_video_link">Copy video link</string>
+    <string name="browser_copy_image_link">Copy image link</string>
 </resources>

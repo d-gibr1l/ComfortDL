@@ -2623,7 +2623,7 @@ private fun BrowserLongPressSheet(
             if (hasHttpMedia) {
                 LongPressActionRow(
                     icon = Icons.Outlined.Download,
-                    label = if (isVideo) "Download video" else "Download image",
+                    label = stringResource(if (isVideo) R.string.browser_download_video else R.string.browser_download_image),
                     accent = true,
                     onClick = { onDownloadMedia(hit.mediaSrc, isVideo) },
                 )
@@ -2639,12 +2639,12 @@ private fun BrowserLongPressSheet(
             if (hit.linkHref.isNotBlank()) {
                 LongPressActionRow(
                     icon = Icons.AutoMirrored.Outlined.OpenInNew,
-                    label = "Open link",
+                    label = stringResource(R.string.open_link),
                     onClick = { onOpenLink(hit.linkHref) },
                 )
                 LongPressActionRow(
                     icon = Icons.Outlined.Download,
-                    label = "Download link",
+                    label = stringResource(R.string.browser_download_link),
                     accent = !hasHttpMedia && !isVideo,
                     onClick = { onDownloadLink(hit.linkHref) },
                 )
@@ -2653,7 +2653,7 @@ private fun BrowserLongPressSheet(
             if (hasHttpMedia) {
                 LongPressActionRow(
                     icon = Icons.Outlined.ContentCopy,
-                    label = if (isVideo) "Copy video link" else "Copy image link",
+                    label = stringResource(if (isVideo) R.string.browser_copy_video_link else R.string.browser_copy_image_link),
                     onClick = { onCopy(hit.mediaSrc) },
                 )
             }
