@@ -22,8 +22,8 @@ android {
         // update at all. versionCode has no reader of its own in this app (it's the Play Store's
         // own install/upgrade key, not used here) but real Android tooling still expects it to move
         // in step, so bump it anyway on principle.
-        versionCode = 17
-        versionName = "1.5.0"
+        versionCode = 18
+        versionName = "1.6.0"
         // The on-phone UI tests (app/src/androidTest). Run them with the test APK installed and
         // `adb shell am instrument -w com.comfort.app.test/androidx.test.runner.AndroidJUnitRunner`,
         // not connectedAndroidTest: that uninstalls the app afterwards, and its data with it.
