@@ -44,8 +44,8 @@ video, gallery, or song behind it with real quality, format, and trim control.
     </td>
     <td width="33%" valign="top">
       <h3>🖼️ Galleries</h3>
-      Instagram posts, reels and carousels, X, Reddit, Pixiv and many more. Pick just the pictures
-      you want, and they land in your gallery.
+      Instagram posts, reels, carousels, profiles and stories, X, Reddit, Pixiv and many more. Pick
+      just the pictures you want, and they land in your gallery.
     </td>
     <td width="33%" valign="top">
       <h3>🎵 Music</h3>
@@ -122,7 +122,7 @@ downloads.
 - Content detection: a link that resolves to video (from *any* site, not a fixed host list) or a
   song opens the preview sheet; a real multi-item gallery shows an item picker to choose which
   files to grab
-- Queue with pause/resume/cancel, configurable concurrent downloads, **Start now** to start a
+- Queue with pause/resume/cancel, up to 10 downloads at once, **Start now** to start a
   download at once (past the window and the line), and a scheduled download window (only download
   overnight, say) that starts everything waiting the moment it opens
 - **Start at…**: give any download its own start time — from the preview sheet, a queued or paused
@@ -136,12 +136,34 @@ downloads.
 - Resumable in-progress downloads survive process death — a killed app picks a download back up
   instead of restarting it
 - **Subscriptions**: subscribe to a channel or playlist from the download sheet, and its new uploads
-  download on their own (Settings › Subscriptions)
+  download on their own (Settings › Subscriptions). Check every hour up to once a week, on the days
+  and at the time you pick; catch up on the latest few uploads when you subscribe, and retry the
+  ones that failed on the next check
+- **Clean links**: share-tracking bits (`?si=`, `utm_…`) are taken off the links you download, copy
+  and share
+- A download that wouldn't fit in the phone's free space stops with a clear message instead of
+  leaving a half-written file
 - **Block a site** so nothing is downloaded from it, and see one download's own log lines from its
   menu in the Library
 - yt-dlp, gallery-dl and Instaloader update independently of the app itself — automatically by
   default, on a Stable or Bleeding Edge channel per engine (Settings › Updates and engines) — no need
   to wait for a new app release to pick up a site-extractor fix
+
+</details>
+
+<details>
+<summary><b>🌐 Browser</b></summary>
+
+- A built-in browser (Browse the web on Home) that finds the videos, audio and pictures on any page
+  as it plays, with a Download button you can move out of the way. A stream offered in several
+  qualities lists each one with its size
+- Long-press a link, picture or video to download, open, copy or share it
+- **Block ads**, from a block list downloaded on first use (off by default), with a per-site
+  exception and a count of what was blocked on the page
+- Your search engine (Google, DuckDuckGo, Brave, Bing or Startpage) or a start page, desktop sites
+  by default, popup and third-party-cookie blocking, clearing browsing data on exit, dark mode for
+  websites and page text size (Settings › Browser)
+- Sign in to a site here once and downloads use that login
 
 </details>
 
@@ -190,8 +212,8 @@ downloads.
 <details>
 <summary><b>🎛️ Per-download options (the preview sheet)</b></summary>
 
-- Video quality: Best / 4K / 1440p / 1080p / 720p / 480p / Audio-only, showing the size of the
-  quality you pick before you download
+- Video quality: Best / 4K / 1440p / 1080p / 720p / 480p / 360p / Lowest / Audio-only, showing the
+  size of the quality you pick before you download
 - Clip/section trimming — multi-segment, Set Start/Set End against the real video position
 - MP4 or MKV output; MP4 converts VP9/AV1-only videos to H.264 on the phone's hardware encoder
 - Audio language for videos with dubs (the original marked), and subtitles in your language and the
@@ -210,8 +232,9 @@ downloads.
 
 - Cookie import via an in-app login browser — logs in normally, then converts the session to a
   real Netscape `cookies.txt` automatically — with per-site management
-- Bot-detection bypass (`curl_cffi` browser impersonation) for TikTok, Reddit share links, and
-  others
+- **Impersonate a browser** (`curl_cffi`, on by default on arm64-v8a phones): yt-dlp, gallery-dl
+  and Instaloader send their requests with a real Chrome's TLS and HTTP/2, so TikTok, Reddit share
+  links, Instagram and other sites that block scripts let them through
 - Proxy support (HTTP or SOCKS) that every engine's requests go through, configurable network
   retries, and extractor arguments for site-specific throttling workarounds
 - File names that fit: a long caption in Japanese, Arabic or emoji is shortened to what Android
@@ -227,12 +250,16 @@ downloads.
 - Library with search, filters, favorites, duplicates, and a grid/list view toggle; swipe a card
   to remove it
 - Settings › Library & folders: whether Delete removes a download from your phone or only from the
-  Library, showing the Deleted and Duplicates sections, clearing Deleted after 7 or 30 days, and
+  Library (it asks first, with Don't ask again), showing the Deleted and Duplicates sections, clearing Deleted after 7 or 30 days, and
   where downloads are saved
 - A welcome screen on first launch, and layouts for landscape (the Library in two columns, the
   music player side by side)
 - Swipe sideways between Home, Library and Settings, and between the Queue's tabs
+- Optionally date downloads by when they were posted instead of when you downloaded them, so your
+  gallery sorts them that way (Settings › Processing)
 - Backup & restore of your settings, command templates, Library history and logins
+- If Comfort ever closes unexpectedly, it shows what went wrong the next time it opens, ready to copy
+  or share in a bug report
 - Material 3 Expressive design, with light/dark/system theme, several named color themes, dynamic
   color, and a pure-black OLED option
 - 16 languages — English, Spanish, Portuguese (Brazil), German, French, Italian, Russian, Turkish,
@@ -313,7 +340,9 @@ python tools/test_wrapper_resume.py   # resuming and conversion through yt_dlp_w
 ```
 
 The bundled Python runtime (`app/src/main/jniLibs/*/libpython.zip.so`, from ytdlnis-packages) is
-trimmed by `tools/trim_runtime_zips.py`; run it again after replacing those zips.
+trimmed and packed into one zstd stream by `tools/trim_runtime_zips.py` (needs `pip install
+zstandard`); run it again after replacing those files, and bump `RUNTIME_ZIP_VERSION` in
+`PythonRuntime.kt`. The app still unpacks a plain zip too.
 
 Ships as per-ABI APKs for `arm64-v8a`, `armeabi-v7a` (kept for real 32-bit-only budget devices,
 not just emulators) and `x86_64`, plus a universal APK with all three.
@@ -336,6 +365,14 @@ not just emulators) and `x86_64`, plus a universal APK with all three.
   runs in QuickJS to solve YouTube's challenges
 - [curl_cffi](https://github.com/lexiforest/curl_cffi) (MIT) — browser impersonation for sites that
   block scripted requests
+- [zstd-jni](https://github.com/luben/zstd-jni) (BSD-2-Clause) — unpacking the bundled Python
+  runtime on first launch
+- [KesTrel](https://github.com/littlefisheats/KesTrel) (MIT) — the built-in browser's toolbar, start
+  page and download button layout
+- [StevenBlack/hosts](https://github.com/StevenBlack/hosts) (MIT) — the browser's ad block list,
+  downloaded when you turn Block ads on
+- [Material Icons](https://github.com/google/material-design-icons) (Apache-2.0) — the icons the app
+  uses, copied in from Compose's icon set
 - [TachiyomiJ2K](https://github.com/Jays2Kings/tachiyomiJ2K) (Apache-2.0) — the Appearance
   screen's theme-picker layout (light/dark preview card rows) is ported from its own Settings UI
 - [Auxio](https://github.com/OxygenCobalt/Auxio) (GPLv3) — the music player's playback engine
@@ -356,5 +393,6 @@ directly (gallery-dl, aria2, the ytdlnis-packages Python/QuickJS binaries, and t
 from Auxio and Photon Gallery) — bundling
 GPL code into a distributed app means the combined work has to be GPL-compatible too, with source
 available to anyone who gets the APK (this repo). The permissively-licensed pieces (yt-dlp,
-Instaloader, QuickJS, yt-dlp-ejs, curl_cffi, the ported TachiyomiJ2K UI) are all GPL-compatible on their own terms; see
+Instaloader, QuickJS, yt-dlp-ejs, curl_cffi, zstd-jni, Material Icons, the ported TachiyomiJ2K and
+KesTrel UI) are all GPL-compatible on their own terms; see
 Credits above for each one's actual license.

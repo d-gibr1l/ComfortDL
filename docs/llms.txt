@@ -6,11 +6,12 @@ How it's used: share a link to Comfort (from X, Instagram, Reddit, YouTube, Spot
 
 ## What it does
 
-- Videos from YouTube and thousands of other sites (via yt-dlp): Best, 4K, 1440p, 1080p, 720p, 480p or audio only, with the size shown first; MP4 or MKV; trimming to a part of the video; subtitles; dubbed audio tracks; SponsorBlock.
-- Pictures and galleries (via gallery-dl and Instaloader): Instagram posts, reels and carousels, X posts, Reddit galleries, Pixiv and many more, picking the items to keep.
+- Videos from YouTube and thousands of other sites (via yt-dlp): Best, 4K, 1440p, 1080p, 720p, 480p, 360p, Lowest or audio only, with the size shown first; MP4 or MKV; trimming to a part of the video; subtitles; dubbed audio tracks; SponsorBlock.
+- Pictures and galleries (via gallery-dl and Instaloader): Instagram posts, reels, carousels, profiles, stories and highlights, X posts, Reddit galleries, Pixiv and many more, picking the items to keep.
 - Music: Spotify tracks, albums and playlists (no login), YouTube Music, SoundCloud and more, as MP3, M4A, Opus or FLAC, with the right title, artist, album and cover art, and synced lyrics saved in the file.
-- A download queue with pause, resume, retry and schedules (a time window, random start times in it, or a start time per download), and subscriptions to channels and playlists.
-- A built-in browser to sign in to sites for private or age-restricted posts, and to find media on any page.
+- A download queue with pause, resume, retry and schedules (a time window, random start times in it, or a start time per download), and subscriptions to channels and playlists, checked from every hour to once a week on chosen days and times.
+- A built-in browser to sign in to sites for private or age-restricted posts, and to find media on any page (each quality of a stream with its size), with optional ad blocking.
+- Browser impersonation (curl_cffi, on arm64-v8a phones) so sites that block scripts let downloads through, and share-tracking parameters removed from links.
 - A Library with a photo and video viewer, a music player, and a comic reader.
 - Material 3 Expressive design with dynamic color, light and dark themes and a pure-black mode.
 - Updates itself (the app from GitHub Releases, the engines separately), in 16 languages.
