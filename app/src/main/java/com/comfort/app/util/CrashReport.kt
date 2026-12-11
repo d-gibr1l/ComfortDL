@@ -77,7 +77,7 @@ fun CrashReportDialog() {
                 Spacer(Modifier.height(12.dp))
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousRoundedRectShape(16.dp),
                     modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
                 ) {
                     Text(

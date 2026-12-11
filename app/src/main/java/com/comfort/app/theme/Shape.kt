@@ -158,3 +158,38 @@ class CapsuleMorphShape(private val progress: Float, private val from: androidx.
         )
     }
 }
+
+/** A rectangle with squircle corners (iOS's "continuous" corners): each corner is a superellipse
+ * quarter that leaves the sides with no curvature at all, so the round grows out of the straight
+ * edge instead of meeting it with a kink, as a plain [RoundedCornerShape]'s circle does. [radius]
+ * reads like a rounded corner's: the curve reaches about 1.5 times as far along each side. */
+class ContinuousRoundedRectShape(private val radius: androidx.compose.ui.unit.Dp) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ): androidx.compose.ui.graphics.Outline {
+        val w = size.width
+        val h = size.height
+        val e = minOf(with(density) { radius.toPx() } * 1.5f, w / 2f, h / 2f)
+        if (e <= 0f) return androidx.compose.ui.graphics.Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, w, h))
+        val path = androidx.compose.ui.graphics.Path()
+        // One corner, from its side to its top, as offsets inward from the corner point.
+        val steps = 24
+        val exp = 2.0 / 5.0 // a superellipse of degree 5
+        val cs = FloatArray(steps + 1)
+        val sn = FloatArray(steps + 1)
+        for (i in 0..steps) {
+            val t = i * Math.PI / 2 / steps
+            cs[i] = (e * (1 - Math.pow(Math.cos(t), exp))).toFloat()
+            sn[i] = (e * (1 - Math.pow(Math.sin(t), exp))).toFloat()
+        }
+        // Clockwise from the top-left corner's left side: (x, y) offsets turned for each corner.
+        for (i in 0..steps) { val x = cs[i]; val y = sn[i]; if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
+        for (i in 0..steps) path.lineTo(w - sn[i], cs[i])
+        for (i in 0..steps) path.lineTo(w - cs[i], h - sn[i])
+        for (i in 0..steps) path.lineTo(sn[i], h - cs[i])
+        path.close()
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+}
