@@ -6,22 +6,27 @@ package com.comfort.app.data
  * "?a=<token>&s=09" (seen in October 2026), so the same post was never a duplicate. */
 object UrlKey {
 
-    /** Parameters that only say who shared the link and how, never what it points to. */
-    val TRACKING_PARAMS = setOf(
-        "si", "igsh", "igshid", "fbclid", "gclid", "feature", "pp", "share_id", "share_app_id",
-        "is_from_webapp", "sender_device", "web_id", "ref", "ref_src", "s", "t", "xmt", "mibextid", "rdt",
-        // Instagram's per-share tokens (seen in the Library's own links, 2026), and its carousel
-        // position: the post is the same whichever picture the link opened on.
-        "stkn", "vrfl", "rpxt", "img_index",
+    /** Share-tracking parameters that mean nothing on any site, so they can be cut from the link
+     * that's actually downloaded (LinkCleaner), not only from its key. Instagram's per-share
+     * tokens were seen in the Library's own links, 2026. */
+    val SHARE_PARAMS = setOf(
+        "si", "igsh", "igshid", "fbclid", "gclid", "share_id", "share_app_id", "is_from_webapp",
+        "sender_device", "web_id", "ref_src", "xmt", "mibextid", "rdt", "stkn", "vrfl", "rpxt",
     )
 
-    private val X_HOSTS = setOf("x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com")
-    private val X_STATUS = Regex("""^/(?:[^/]+/)?(?:i/web/)?status(?:es)?/(\d+)""")
-    private val YT_HOSTS = setOf("youtube.com", "youtu.be")
+    /** Parameters that only say who shared the link and how, never what it points to: the share
+     * ones, and some that mean that on the big sites but can name the page elsewhere ("t" is a
+     * forum topic, "s" and "ref" a search or a page), which is fine for telling two links apart.
+     * Instagram's carousel position too: the post is the same whichever picture it opened on. */
+    val TRACKING_PARAMS = SHARE_PARAMS + setOf("feature", "pp", "ref", "s", "t", "img_index")
+
+    internal val X_HOSTS = setOf("x.com", "twitter.com", "fxtwitter.com", "vxtwitter.com", "fixupx.com")
+    internal val X_STATUS = Regex("""^/(?:[^/]+/)?(?:i/web/)?status(?:es)?/(\d+)""")
+    internal val YT_HOSTS = setOf("youtube.com", "youtu.be")
 
     /** Sites whose path names the post on its own, the whole query being share data (TikTok's
      * copied links carry twenty-odd parameters): (host, path pattern, key prefix). */
-    private val PATH_IDS = listOf(
+    internal val PATH_IDS = listOf(
         Triple("instagram.com", Regex("""^/(?:[^/]+/)?(?:p|reel|reels|tv)/([\w-]+)"""), "instagram.com/p/"),
         Triple("tiktok.com", Regex("""^/(?:@[^/]+/)?(?:video|photo)/(\d+)"""), "tiktok.com/video/"),
         Triple("reddit.com", Regex("""^/(?:r/[^/]+/)?comments/(\w+)"""), "reddit.com/comments/"),

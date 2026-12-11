@@ -163,6 +163,7 @@ object GalleryDlPreferences {
     const val KEY_DELETE_LEFTOVER_ON_FAILURE = "delete_leftover_on_failure"
     const val KEY_CLEANUP_LEFTOVER_INTERVAL = "cleanup_leftover_interval"
     const val KEY_PREVENT_DUPLICATE_DOWNLOADS = "prevent_duplicate_downloads"
+    const val KEY_CLEAN_LINKS = "clean_links"
     const val KEY_REMEMBER_DOWNLOAD_TYPE = "remember_download_type"
     const val KEY_AUDIO_LOCATION_URI = "audio_location_uri"
     const val KEY_VIDEO_LOCATION_URI = "video_location_uri"
@@ -1516,6 +1517,14 @@ object GalleryDlPreferences {
 
     fun setPreventDuplicateDownloads(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_PREVENT_DUPLICATE_DOWNLOADS, enabled).apply()
+    }
+
+    /** "Clean links": share-tracking parameters are cut from links as they come in and as they're
+     * copied or shared (LinkCleaner). Off by default. */
+    fun isCleanLinks(context: Context): Boolean = prefs(context).getBoolean(KEY_CLEAN_LINKS, false)
+
+    fun setCleanLinks(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_CLEAN_LINKS, enabled).apply()
     }
 
     /** When enabled, changing the quality chip on the download preview sheet also updates the
