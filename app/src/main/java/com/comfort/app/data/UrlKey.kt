@@ -29,7 +29,9 @@ object UrlKey {
     internal val PATH_IDS = listOf(
         Triple("instagram.com", Regex("""^/(?:[^/]+/)?(?:p|reel|reels|tv)/([\w-]+)"""), "instagram.com/p/"),
         Triple("tiktok.com", Regex("""^/(?:@[^/]+/)?(?:video|photo)/(\d+)"""), "tiktok.com/video/"),
-        Triple("reddit.com", Regex("""^/(?:r/[^/]+/)?comments/(\w+)"""), "reddit.com/comments/"),
+        // A post wherever it's shown: in a subreddit, on a profile (/user/<name>/comments/<id>),
+        // or as a gallery (/gallery/<id>).
+        Triple("reddit.com", Regex("""^/(?:(?:r|u|user)/[^/]+/)?(?:comments|gallery)/(\w+)"""), "reddit.com/comments/"),
         Triple("open.spotify.com", Regex("""^/(?:intl-[\w-]+/)?(track|album|playlist|episode|show|artist)/(\w+)"""), "open.spotify.com/"),
     )
     private val YT_PATH_ID = Regex("""^/(?:shorts|live|embed)/([\w-]{11})""")

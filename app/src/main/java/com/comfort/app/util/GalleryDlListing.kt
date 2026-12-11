@@ -470,7 +470,11 @@ object GalleryDlListing {
             // downloading. Listed as-is, the preview fell back to yt-dlp — no images, no author, no
             // sizes. Followed once here, so the listing is the real post's.
             if (followRedirect && parsed.items.isEmpty() && parsed.errorMessage == null) {
-                redirectTarget(jsonText)?.let { target -> return listViaGalleryDl(context, target, followRedirect = false) }
+                redirectTarget(jsonText)?.let { target ->
+                    // Where a Reddit share link leads, noted for "Prevent duplicate downloads".
+                    com.comfort.app.data.ShareLinks.remember(context, url, target)
+                    return listViaGalleryDl(context, target, followRedirect = false)
+                }
             }
             return parsed
         } finally {

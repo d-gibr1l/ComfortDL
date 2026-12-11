@@ -76,6 +76,10 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
                     }
                 }
                 val result = GalleryDlListing.listItemsForSheet(context, trimmed)
+                // A Reddit share link's post is known once it's listed: checked again for it.
+                if (com.comfort.app.data.ShareLinks.isShareLink(trimmed) && !_isDuplicate.value) {
+                    _isDuplicate.value = runCatching { DownloadDispatcher.isDuplicate(context, trimmed) }.getOrDefault(false)
+                }
                 if (result.timedOut && !com.comfort.app.data.VideoSiteRouter.isGalleryDlOnly(trimmed)) {
                     // gallery-dl is stuck (a rate limit, typically), but yt-dlp reaches the site its own
                     // way — a video link still gets its normal preview. Only if yt-dlp can't show

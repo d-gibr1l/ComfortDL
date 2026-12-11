@@ -206,27 +206,21 @@ object DownloadDispatcher {
 
     /** The active or finished download of [url] — by [UrlKey], so the same link shared again with
      * a different tracking token (X's "?a=…&s=09") is still found, and a Reddit post by where its
-     * share links lead ([ShareLinks]). */
+     * share links are known to lead ([ShareLinks.known]). Never goes online: it answers at once. */
     private suspend fun findExisting(context: Context, dao: DownloadDao, url: String, itemFilter: String?): DownloadEntity? {
         dao.findActiveOrFinishedByUrl(url, itemFilter)?.let { return it }
         val key = UrlKey.of(url)
         dao.findActiveOrFinishedLike(UrlKey.likePattern(url), itemFilter).firstOrNull { UrlKey.of(it.url) == key }?.let { return it }
-        val postKey = if (ShareLinks.isShareLink(url)) (ShareLinks.postKey(context, url) ?: return null) else key
+        val postKey = (if (ShareLinks.isShareLink(url)) ShareLinks.known(context, url) else key) ?: return null
         if (!postKey.startsWith(ShareLinks.REDDIT_POST)) return null
         if (postKey != key) {
             // A share link: the post's own link, saved earlier.
             dao.findActiveOrFinishedLike(UrlKey.likePattern("https://$postKey"), itemFilter)
                 .firstOrNull { UrlKey.of(it.url) == postKey }?.let { return it }
         }
-        // Another share of the same post (each looked up once, then kept). Once one lookup fails
-        // (offline, Reddit refusing), the rest answer only from what's kept: each would wait out
-        // the same timeout.
-        var lookUp = true
+        // Another share of the same post, among those whose post is known.
         return dao.findActiveOrFinishedLike(ShareLinks.LIKE_PATTERN, itemFilter).firstOrNull { saved ->
-            if (UrlKey.of(saved.url) == key) return@firstOrNull false
-            val savedPost = ShareLinks.postKey(context, saved.url, lookUp)
-            if (savedPost == null && ShareLinks.failedRecently(saved.url)) lookUp = false
-            savedPost == postKey
+            UrlKey.of(saved.url) != key && ShareLinks.known(context, saved.url) == postKey
         }
     }
 
@@ -356,6 +350,8 @@ object DownloadDispatcher {
         val now = System.currentTimeMillis()
         val windowStart = scheduleDelayMillis(context).takeIf { it > 0 }?.let { now + it }
         val ownStart = scheduledAt?.takeIf { it > now }
+        // A share link queued without its preview: which post it is, noted for later checks.
+        ShareLinks.learnLater(context, trimmedUrl)
         return EnqueueResult.Started(id, listOfNotNull(windowStart, ownStart).maxOrNull(), globallyPaused)
     }
 

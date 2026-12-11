@@ -38,6 +38,9 @@ class UrlKeyTest {
         same("https://www.reddit.com/r/pics/comments/1abcde/some_title/?share_id=X&utm_source=share", "https://old.reddit.com/comments/1abcde")
         same("https://redd.it/1abcde", "https://www.reddit.com/r/pics/comments/1abcde/some_title/")
         differ("https://redd.it/1abcde", "https://redd.it/1zzzzz")
+        same("https://www.reddit.com/gallery/1abcde", "https://www.reddit.com/r/pics/comments/1abcde/some_title/")
+        same("https://www.reddit.com/user/someone/comments/1abcde/t/", "https://redd.it/1abcde")
+        same("https://www.reddit.com/u/someone/comments/1abcde/", "https://redd.it/1abcde")
         same("https://open.spotify.com/track/0nj9Bq5sHDiTxSHunhgkFb?si=HXhWoOW5S6WUekPq2nInFw", "https://open.spotify.com/intl-de/track/0nj9Bq5sHDiTxSHunhgkFb")
         differ("https://open.spotify.com/track/0nj9Bq5sHDiTxSHunhgkFb", "https://open.spotify.com/album/0nj9Bq5sHDiTxSHunhgkFb")
     }
