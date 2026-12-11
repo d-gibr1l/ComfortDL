@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">تبقى التنزيلات محفوظة على جهازك، لكنها لن تظهر في سجل التطبيق أو مكتبته.</string>
     <string name="prevent_duplicate_downloads">منع التنزيلات المكررة</string>
     <string name="skips_downloading_a_link_if_it">يتخطى تنزيل الرابط إذا كان في القائمة أو قيد التنزيل أو مكتملًا.</string>
+    <string name="clean_links">تنظيف الروابط</string>
+    <string name="clean_links_subtitle">إزالة أجزاء تتبع المشاركة (?si=، utm_…) من الروابط التي تنزّلها أو تنسخها أو تشاركها</string>
     <string name="remember_last_quality">تذكّر آخر جودة</string>
     <string name="makes_the_quality_chosen_on_the">يجعل الجودة المختارة في ورقة التنزيل هي الافتراضية للتنزيلات القادمة.</string>
     <string name="clean_up_leftover_downloads">تنظيف بقايا التنزيلات</string>

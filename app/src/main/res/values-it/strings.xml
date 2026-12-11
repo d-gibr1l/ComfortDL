@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">I download vengono comunque salvati sul dispositivo, ma non compaiono nella Cronologia o nella Libreria dell\'app.</string>
     <string name="prevent_duplicate_downloads">Evita download duplicati</string>
     <string name="skips_downloading_a_link_if_it">Salta il download di un link se è già in coda, in corso o completato.</string>
+    <string name="clean_links">Pulisci i link</string>
+    <string name="clean_links_subtitle">Rimuove le parti di tracciamento (?si=, utm_…) dai link che scarichi, copi e condividi</string>
     <string name="remember_last_quality">Ricorda l\'ultima qualità</string>
     <string name="makes_the_quality_chosen_on_the">Rende la qualità scelta nella scheda di download la nuova predefinita per i download futuri.</string>
     <string name="clean_up_leftover_downloads">Pulisci i residui dei download</string>

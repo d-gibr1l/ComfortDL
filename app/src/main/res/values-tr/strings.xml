@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">İndirmeler yine cihazına kaydedilir, ama uygulamanın Geçmiş\'inde veya Kitaplık\'ında görünmez.</string>
     <string name="prevent_duplicate_downloads">Yinelenen indirmeleri engelle</string>
     <string name="skips_downloading_a_link_if_it">Bir bağlantı zaten kuyruktaysa, çalışıyorsa veya bittiyse indirmeyi atlar.</string>
+    <string name="clean_links">Bağlantıları temizle</string>
+    <string name="clean_links_subtitle">İndirdiğin, kopyaladığın ve paylaştığın bağlantılardan izleme kısımlarını (?si=, utm_…) kaldır</string>
     <string name="remember_last_quality">Son kaliteyi hatırla</string>
     <string name="makes_the_quality_chosen_on_the">İndirme sayfasında seçilen kaliteyi gelecekteki indirmeler için yeni varsayılan yapar.</string>
     <string name="clean_up_leftover_downloads">Artık indirmeleri temizle</string>

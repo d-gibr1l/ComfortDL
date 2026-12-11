@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">डाउनलोड फिर भी आपके डिवाइस पर सहेजे जाते हैं, पर ऐप के इतिहास या लाइब्रेरी में नहीं दिखते।</string>
     <string name="prevent_duplicate_downloads">दोहरे डाउनलोड रोकें</string>
     <string name="skips_downloading_a_link_if_it">अगर लिंक पहले से कतार में, चल रहा या पूरा हो चुका है तो उसे डाउनलोड करना छोड़ देता है।</string>
+    <string name="clean_links">लिंक साफ़ करें</string>
+    <string name="clean_links_subtitle">डाउनलोड, कॉपी और शेयर किए गए लिंक से ट्रैकिंग हिस्से (?si=, utm_…) हटाएँ</string>
     <string name="remember_last_quality">पिछली गुणवत्ता याद रखें</string>
     <string name="makes_the_quality_chosen_on_the">डाउनलोड शीट पर चुनी गुणवत्ता को आगे के डाउनलोड का नया डिफ़ॉल्ट बनाता है।</string>
     <string name="clean_up_leftover_downloads">बचे डाउनलोड साफ़ करें</string>

@@ -472,6 +472,8 @@
     <string name="downloads_are_still_saved_to_your">Las descargas se siguen guardando en tu dispositivo, pero no aparecen en el Historial ni en la Biblioteca de la app.</string>
     <string name="prevent_duplicate_downloads">Evitar descargas duplicadas</string>
     <string name="skips_downloading_a_link_if_it">No descarga un enlace si ya está en cola, en curso o terminado.</string>
+    <string name="clean_links">Limpiar enlaces</string>
+    <string name="clean_links_subtitle">Quita los datos de rastreo (?si=, utm_…) de los enlaces que descargas, copias y compartes</string>
     <string name="remember_last_quality">Recordar la última calidad</string>
     <string name="makes_the_quality_chosen_on_the">La calidad elegida en el panel de descarga pasa a ser la predeterminada para las siguientes descargas.</string>
     <string name="clean_up_leftover_downloads">Limpiar descargas sobrantes</string>

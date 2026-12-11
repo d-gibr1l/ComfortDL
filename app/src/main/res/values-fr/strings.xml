@@ -477,6 +477,8 @@
     <string name="downloads_are_still_saved_to_your">Les téléchargements sont toujours enregistrés sur ton appareil, mais n\'apparaissent pas dans l\'Historique ni la Bibliothèque de l\'appli.</string>
     <string name="prevent_duplicate_downloads">Éviter les doublons</string>
     <string name="skips_downloading_a_link_if_it">Ne télécharge pas un lien s\'il est déjà en file, en cours ou terminé.</string>
+    <string name="clean_links">Nettoyer les liens</string>
+    <string name="clean_links_subtitle">Retire les éléments de suivi (?si=, utm_…) des liens que vous téléchargez, copiez et partagez</string>
     <string name="remember_last_quality">Mémoriser la dernière qualité</string>
     <string name="makes_the_quality_chosen_on_the">La qualité choisie dans le panneau de téléchargement devient la nouvelle valeur par défaut.</string>
     <string name="clean_up_leftover_downloads">Nettoyer les restes de téléchargement</string>

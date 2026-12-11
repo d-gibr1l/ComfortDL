@@ -117,6 +117,7 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.download_delay, R.string.adds_a_delay_between_a_finished, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.incognito_by_default, R.string.downloads_are_still_saved_to_your, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.prevent_duplicate_downloads, R.string.skips_downloading_a_link_if_it, SettingsRoute.DOWNLOADS),
+    SubpageSearchEntry(R.string.clean_links, R.string.clean_links_subtitle, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.remember_last_quality, R.string.makes_the_quality_chosen_on_the, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.clean_up_leftover_downloads, R.string.automatically_deletes_partial_files_when_a, SettingsRoute.DOWNLOADS),
 

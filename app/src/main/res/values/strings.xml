@@ -491,6 +491,8 @@
     <string name="downloads_are_still_saved_to_your">Downloads are still saved to your device, but won\'t appear in the app\'s History or Library.</string>
     <string name="prevent_duplicate_downloads">Prevent duplicate downloads</string>
     <string name="skips_downloading_a_link_if_it">Skips downloading a link if it\'s already queued, running, or finished.</string>
+    <string name="clean_links">Clean links</string>
+    <string name="clean_links_subtitle">Remove share-tracking bits (?si=, utm_…) from links you download, copy and share</string>
     <string name="remember_last_quality">Remember last quality</string>
     <string name="makes_the_quality_chosen_on_the">Makes the quality chosen on the download sheet the new default for future downloads.</string>
     <string name="clean_up_leftover_downloads">Clean up leftover downloads</string>

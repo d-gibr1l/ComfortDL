@@ -467,6 +467,8 @@
     <string name="downloads_are_still_saved_to_your">Unduhan tetap disimpan di perangkat, tapi tidak muncul di Riwayat atau Pustaka aplikasi.</string>
     <string name="prevent_duplicate_downloads">Cegah unduhan ganda</string>
     <string name="skips_downloading_a_link_if_it">Melewati tautan yang sudah ada di antrean, sedang berjalan, atau sudah selesai.</string>
+    <string name="clean_links">Bersihkan tautan</string>
+    <string name="clean_links_subtitle">Hapus bagian pelacak (?si=, utm_…) dari tautan yang Anda unduh, salin, dan bagikan</string>
     <string name="remember_last_quality">Ingat kualitas terakhir</string>
     <string name="makes_the_quality_chosen_on_the">Kualitas yang dipilih di lembar unduhan menjadi bawaan baru untuk unduhan berikutnya.</string>
     <string name="clean_up_leftover_downloads">Bersihkan sisa unduhan</string>

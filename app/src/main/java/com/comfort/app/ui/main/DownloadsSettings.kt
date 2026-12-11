@@ -64,6 +64,7 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
     var deleteLeftoverOnFailure by remember { mutableStateOf(GalleryDlPreferences.isDeleteLeftoverOnFailure(context)) }
     var cleanupLeftoverInterval by remember { mutableStateOf(GalleryDlPreferences.getCleanupLeftoverInterval(context)) }
     var preventDuplicateDownloads by remember { mutableStateOf(GalleryDlPreferences.isPreventDuplicateDownloads(context)) }
+    var cleanLinks by remember { mutableStateOf(GalleryDlPreferences.isCleanLinks(context)) }
     var rememberDownloadType by remember { mutableStateOf(GalleryDlPreferences.isRememberDownloadType(context)) }
     var networkRetries by remember { mutableStateOf(GalleryDlPreferences.getNetworkRetries(context)) }
     var networkRetriesEnabled by remember { mutableStateOf(GalleryDlPreferences.isNetworkRetriesEnabled(context)) }
@@ -711,6 +712,21 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                     onCheckedChange = {
                         preventDuplicateDownloads = it
                         GalleryDlPreferences.setPreventDuplicateDownloads(context, it)
+                    },
+                )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = Icons.Outlined.CleaningServices,
+                    title = stringResource(R.string.clean_links),
+                    subtitle = stringResource(R.string.clean_links_subtitle),
+                    checked = cleanLinks,
+                    onCheckedChange = {
+                        cleanLinks = it
+                        GalleryDlPreferences.setCleanLinks(context, it)
                     },
                 )
 

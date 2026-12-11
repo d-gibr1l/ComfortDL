@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">下载仍会保存到设备，但不会出现在应用的历史记录或媒体库中。</string>
     <string name="prevent_duplicate_downloads">防止重复下载</string>
     <string name="skips_downloading_a_link_if_it">如果链接已在队列中、正在运行或已完成，则跳过下载。</string>
+    <string name="clean_links">清理链接</string>
+    <string name="clean_links_subtitle">从你下载、复制和分享的链接中去掉跟踪参数（?si=、utm_…）</string>
     <string name="remember_last_quality">记住上次的画质</string>
     <string name="makes_the_quality_chosen_on_the">将下载面板中选择的画质设为以后下载的默认值。</string>
     <string name="clean_up_leftover_downloads">清理残留下载</string>

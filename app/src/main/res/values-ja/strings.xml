@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">ダウンロードは端末に保存されますが、アプリの履歴やライブラリには表示されません。</string>
     <string name="prevent_duplicate_downloads">重複ダウンロードを防ぐ</string>
     <string name="skips_downloading_a_link_if_it">リンクがすでにキューにある、実行中、または完了している場合はダウンロードをスキップします。</string>
+    <string name="clean_links">リンクをきれいにする</string>
+    <string name="clean_links_subtitle">ダウンロード・コピー・共有するリンクから追跡用の部分（?si=、utm_…）を取り除きます</string>
     <string name="remember_last_quality">最後の画質を記憶</string>
     <string name="makes_the_quality_chosen_on_the">ダウンロード画面で選んだ画質を今後のダウンロードの既定にします。</string>
     <string name="clean_up_leftover_downloads">残ったダウンロードを片付ける</string>

@@ -457,6 +457,8 @@
     <string name="downloads_are_still_saved_to_your">ההורדות עדיין נשמרות במכשיר, אבל לא יופיעו בהיסטוריה או בספרייה של האפליקציה.</string>
     <string name="prevent_duplicate_downloads">מניעת הורדות כפולות</string>
     <string name="skips_downloading_a_link_if_it">מדלג על הורדת קישור אם הוא כבר בתור, רץ או הסתיים.</string>
+    <string name="clean_links">ניקוי קישורים</string>
+    <string name="clean_links_subtitle">הסרת חלקי מעקב (?si=, utm_…) מקישורים שמורידים, מעתיקים ומשתפים</string>
     <string name="remember_last_quality">זכירת האיכות האחרונה</string>
     <string name="makes_the_quality_chosen_on_the">הופך את האיכות שנבחרה בגיליון ההורדה לברירת המחדל להורדות הבאות.</string>
     <string name="clean_up_leftover_downloads">ניקוי שאריות הורדות</string>
