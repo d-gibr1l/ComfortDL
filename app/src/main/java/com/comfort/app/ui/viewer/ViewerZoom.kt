@@ -51,6 +51,10 @@ internal fun Modifier.viewerZoom(
     // A video page's sides (VideoSideControls): a double-tap or a hold on the left or right third
     // goes there instead of zooming, while not zoomed in. Null on a photo.
     side: VideoSideControls? = null,
+    // True while a tap can only mean one thing (the info sheet's open: a tap closes it): [onTap]
+    // runs as the finger lifts, without waiting out the double-tap window first, and a second
+    // tap close behind doesn't zoom.
+    tapAtOnce: () -> Boolean = { false },
 ): Modifier = this
     .pointerInput(side) {
         // -1 left third, 1 right third, 0 the middle.
@@ -60,10 +64,16 @@ internal fun Modifier.viewerZoom(
             else -> 0
         }
         var held = false
+        var tappedEarly = false
         detectTapGestures(
-            onTap = { onTap() },
+            onTap = {
+                if (tappedEarly) tappedEarly = false else onTap()
+            },
             onPress = {
-                tryAwaitRelease()
+                if (tryAwaitRelease() && !held && tapAtOnce()) {
+                    tappedEarly = true
+                    onTap()
+                }
                 if (held) {
                     held = false
                     side?.holding = false
@@ -78,6 +88,10 @@ internal fun Modifier.viewerZoom(
                 }
             },
             onDoubleTap = { centroid ->
+                if (tappedEarly) {
+                    tappedEarly = false
+                    return@detectTapGestures
+                }
                 val tapped = sideOf(centroid.x)
                 if (side != null && tapped != 0 && scale.floatValue <= 1f) {
                     side.skip(tapped, VideoSettings.skipSeconds.value)

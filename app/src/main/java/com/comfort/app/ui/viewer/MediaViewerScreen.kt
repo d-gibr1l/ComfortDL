@@ -611,11 +611,15 @@ fun MediaViewerScreen(
                                     if (current < 0f && (current < -INFO_SWIPE_PX || velocity < -velocityThreshold)) {
                                         showInfoCard = true
                                     }
-                                    // Snap back with spring
+                                    // Snap back with spring. From above (a swipe up, to the info sheet)
+                                    // with no bounce: a bounce overshot below 0, into the pull-down
+                                    // that closes the viewer, and for a few frames it shrank and faded
+                                    // with the Library showing through as the sheet came up.
                                     launch { dismissOffsetX.animateTo(0f, animationSpec = MotionTokens.bouncySpring()) }
                                     dismissOffsetY.animateTo(
                                         0f,
-                                        animationSpec = MotionTokens.bouncySpring()
+                                        animationSpec = if (current < 0f) spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                                        else MotionTokens.bouncySpring()
                                     )
                                 }
                             }
@@ -627,7 +631,8 @@ fun MediaViewerScreen(
                                 dismissOffsetY.animateTo(
                                     0f,
                                     animationSpec = spring(
-                                        dampingRatio = Spring.DampingRatioMediumBouncy,
+                                        // From above, no bounce (see onDragEnd).
+                                        dampingRatio = if (dismissOffsetY.value < 0f) Spring.DampingRatioNoBouncy else Spring.DampingRatioMediumBouncy,
                                         stiffness = Spring.StiffnessMedium
                                     )
                                 )
@@ -737,7 +742,8 @@ fun MediaViewerScreen(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .viewerZoom(
-                                    scale, offsetX, offsetY, animJob, coroutineScope,
+                                    tapAtOnce = { showInfoCard },
+                                    scale = scale, offsetX = offsetX, offsetY = offsetY, animJob = animJob, scope = coroutineScope,
                                     currentScale = { currentScale },
                                     onScaleChange = { currentScale = it },
                                     onZoomIn = { showUi = false },
@@ -783,7 +789,8 @@ fun MediaViewerScreen(
                                 // pan to be 5x slower than the finger. With pointerInput first
                                 // (outer), events arrive in screen/layout space — 1:1 with finger.
                                 .viewerZoom(
-                                    scale, offsetX, offsetY, animJob, coroutineScope,
+                                    tapAtOnce = { showInfoCard },
+                                    scale = scale, offsetX = offsetX, offsetY = offsetY, animJob = animJob, scope = coroutineScope,
                                     currentScale = { currentScale },
                                     onScaleChange = { currentScale = it },
                                     onZoomIn = { showUi = false },
