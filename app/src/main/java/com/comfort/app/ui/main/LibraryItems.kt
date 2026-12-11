@@ -873,7 +873,7 @@ internal fun DownloadActionsMenu(
             onClick = {
                 onDismiss()
                 scope.launch {
-                    clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.post_link), item.url)))
+                    clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.post_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url))))
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                         Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
                     }

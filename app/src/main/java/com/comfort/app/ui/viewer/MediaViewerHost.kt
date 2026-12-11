@@ -245,7 +245,7 @@ fun MediaViewerHost(
                     ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), stringResource(R.string.copy_post_link_2), onClick = {
                         close()
                         scope.launch {
-                            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.post_link), download.url)))
+                            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.post_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, download.url))))
                         }
                     })
                 },

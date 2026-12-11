@@ -524,7 +524,7 @@ fun WebBrowser(
                                         onClick = {
                                             menuOpen = false
                                             (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                                                ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.link), currentUrl))
+                                                ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, currentUrl)))
                                             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                                 Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
                                             }
@@ -1163,7 +1163,7 @@ private fun handleNonWebLink(context: Context, view: WebView, request: WebResour
 private fun sharePage(context: Context, url: String, title: String) {
     val send = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, url)
+        putExtra(Intent.EXTRA_TEXT, com.comfort.app.data.LinkCleaner.cleanIfOn(context, url))
         if (title.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, title)
     }
     runCatching { context.startActivity(Intent.createChooser(send, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }

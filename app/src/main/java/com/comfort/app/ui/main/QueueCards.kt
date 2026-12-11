@@ -402,7 +402,7 @@ internal fun StoppedRow(
                                 onClick = {
                                     menuExpanded = false
                                     scope.launch {
-                                        clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), item.url)))
+                                        clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url))))
                                         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                             Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
                                         }
@@ -1123,7 +1123,7 @@ internal fun QueueLink(
                     if (selecting()) { onSelectionTap(); return@onLongClick }
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
-                        ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_link), url))
+                        ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, url)))
                     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                         Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
                     }

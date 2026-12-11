@@ -263,7 +263,9 @@ object DownloadDispatcher {
         incognito: Boolean? = null,
         forceDuplicate: Boolean = false,
     ): EnqueueResult {
-        val trimmedUrl = url.trim()
+        // "Clean links": what's saved and downloaded is the link without its share tracking (the
+        // in-app browser, subscriptions and redownloads come here without the preview's open()).
+        val trimmedUrl = LinkCleaner.cleanIfOn(context, url.trim())
         VideoSiteRouter.blockedSite(context, trimmedUrl)?.let { return EnqueueResult.Blocked(it) }
         // A blocked Instagram post goes to Instaloader alone, which only fetches the original
         // file: a clip, audio only or another engine would need the blocked ones.

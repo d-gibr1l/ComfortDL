@@ -55,7 +55,8 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
     /** Lists [url] to decide between the preview sheet and the item picker — so a pasted or shared
      * multi-image gallery gets a picker instead of a single-video card with nothing to pick. */
     fun open(url: String) {
-        val trimmed = url.trim()
+        // "Clean links": the preview shows, and downloads, the link without its share tracking.
+        val trimmed = com.comfort.app.data.LinkCleaner.cleanIfOn(context, url.trim())
         if (trimmed.isEmpty()) return
         listing?.cancel()
         com.comfort.app.data.VideoSiteRouter.blockedSite(getApplication(), trimmed)?.let { site ->
