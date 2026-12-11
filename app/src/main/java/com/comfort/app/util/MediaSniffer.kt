@@ -150,7 +150,7 @@ class MediaSniffer(val recorder: MseRecorder) {
         if (kind != null) {
             merge(Caught(url, kind, headers = kept))
         } else if (looksLikeMedia(url, headers) && probed.size < MAX_PROBES && probed.add(url.substringBefore('#'))) {
-            scope.launch { checks.withPermit { probe(url, kept) } }
+            scope.launch { checks.withPermit { probe(url, kept, destinationKind(headers)) } }
         }
     }
 
@@ -246,29 +246,56 @@ class MediaSniffer(val recorder: MseRecorder) {
         }
     }
 
-    /** For a request with no media extension that looks like media: its first byte, with the
-     * page's headers and cookies, to read the Content-Type (and the whole size from Content-Range).
-     * Media is listed; anything else (an image, a script) is forgotten. */
-    private fun probe(url: String, headers: Map<String, String>) {
+    /** For a request with no media extension that looks like media: its first kilobyte, with the
+     * page's headers and cookies, to read the Content-Type (and the whole size from Content-Range),
+     * and when that doesn't say, what the bytes themselves are ([kindOfBytes]): a video served as
+     * application/octet-stream, a playlist as text/plain. Media is listed; anything else (an image,
+     * a script) is forgotten. [sure]: the browser itself fetched it for a <video>/<audio>
+     * (Sec-Fetch-Dest), so it's listed as that even when this check is refused — some CDN links
+     * work only once, for the player. */
+    private fun probe(url: String, headers: Map<String, String>, sure: Kind? = null) {
         val c = runCatching {
-            open(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + ("Range" to "bytes=0-0"))
-        }.getOrNull() ?: return
+            open(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + ("Range" to "bytes=0-1023"))
+        }.getOrNull()
+        if (c == null) {
+            if (sure != null) merge(Caught(url, sure, headers = headers))
+            return
+        }
         try {
-            if (c.responseCode !in 200..299) return
+            if (c.responseCode !in 200..299) {
+                if (sure != null) merge(Caught(url, sure, headers = headers))
+                return
+            }
             val type = c.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
             val disposition = c.getHeaderField("Content-Disposition").orEmpty()
+            val total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                ?: c.contentLengthLong.takeIf { c.responseCode == 200 } ?: -1L
             val kind = kindOfType(type)
                 ?: Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""").find(disposition)?.groupValues?.get(1)
                     ?.let { kindOf("http://x/$it") }?.takeIf { it != Kind.IMAGE && it != Kind.SEGMENT }
+                ?: firstBytes(c)?.let { (bytes, n) -> kindOfBytes(bytes, n) }
+                ?: sure?.takeIf { !type.startsWith("text/html") && !type.startsWith("image/") }
                 ?: return
-            val total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                ?: c.contentLengthLong.takeIf { c.responseCode == 200 } ?: -1L
-            merge(Caught(url, kind, headers = headers, bytes = total, contentType = type))
+            merge(Caught(url, kind, headers = headers, bytes = total, contentType = type.ifBlank { null }))
         } catch (_: Exception) {
         } finally {
             c.disconnect()
         }
     }
+
+    /** Up to the first 1 KB of [c]'s body; a server that ignored the Range is cut off there. */
+    private fun firstBytes(c: HttpURLConnection): Pair<ByteArray, Int>? = runCatching {
+        val buf = ByteArray(1024)
+        var n = 0
+        c.inputStream.use { input ->
+            while (n < buf.size) {
+                val r = input.read(buf, n, buf.size - n)
+                if (r < 0) break
+                n += r
+            }
+        }
+        buf to n
+    }.getOrNull()
 
     /** One small request per file: its size (HEAD), or for a playlist, its first lines (master
      * playlists list their qualities with #EXT-X-STREAM-INF; a DASH .mpd is always the whole). */
@@ -432,9 +459,40 @@ class MediaSniffer(val recorder: MseRecorder) {
             if (NOT_MEDIA.containsMatchIn(path) || IMAGE.containsMatchIn(path)) return false
             val h = headers.mapKeys { it.key.lowercase() }
             val accept = h["accept"].orEmpty().lowercase()
-            return h["range"]?.startsWith("bytes=") == true ||
+            return destinationKind(headers) != null ||
+                h["range"]?.startsWith("bytes=") == true ||
                 "video/" in accept || "audio/" in accept ||
                 Regex("""[?&]mime=(video|audio)""").containsMatchIn(url.lowercase())
+        }
+
+        /** What the browser says a request is for (Sec-Fetch-Dest), when that's a media element:
+         * a <video> or <audio> fetching its file, whatever the URL looks like. */
+        fun destinationKind(headers: Map<String, String>): Kind? =
+            when (headers.entries.firstOrNull { it.key.equals("sec-fetch-dest", ignoreCase = true) }?.value?.lowercase()) {
+                "video" -> Kind.VIDEO
+                "audio" -> Kind.AUDIO
+                else -> null
+            }
+
+        /** What a file is from its first bytes, when its Content-Type doesn't say: an HLS
+         * playlist (#EXTM3U), a DASH manifest (<MPD), an MP4/MOV ("ftyp"; an M4A brand is
+         * sound), WebM/Matroska (EBML), Ogg, MP3 (ID3 or a frame sync), FLV. Null for anything
+         * else, an image or a web page included. */
+        fun kindOfBytes(bytes: ByteArray, n: Int): Kind? {
+            if (n < 4) return null
+            fun at(i: Int) = bytes[i].toInt() and 0xFF
+            val text = String(bytes, 0, minOf(n, 1024), Charsets.ISO_8859_1).removePrefix("\u00EF\u00BB\u00BF").trimStart(' ', '\t', '\r', '\n')
+            if (text.startsWith("#EXTM3U")) return Kind.STREAM
+            if (text.startsWith("<MPD") || (text.startsWith("<?xml") && text.contains("<MPD"))) return Kind.STREAM
+            if (n >= 12 && String(bytes, 4, 4, Charsets.ISO_8859_1) == "ftyp") {
+                val brand = String(bytes, 8, 4, Charsets.ISO_8859_1).lowercase()
+                return if (brand.startsWith("m4a") || brand.startsWith("m4b")) Kind.AUDIO else Kind.VIDEO
+            }
+            if (at(0) == 0x1A && at(1) == 0x45 && at(2) == 0xDF && at(3) == 0xA3) return Kind.VIDEO
+            if (text.startsWith("OggS")) return Kind.VIDEO
+            if (text.startsWith("FLV")) return Kind.VIDEO
+            if (text.startsWith("ID3") || (at(0) == 0xFF && (at(1) and 0xE0) == 0xE0 && (at(1) and 0x06) != 0)) return Kind.AUDIO
+            return null
         }
 
         /** Width × height: the element's real size when the page script saw it, else a size in
@@ -529,12 +587,12 @@ class MediaSniffer(val recorder: MseRecorder) {
                 return t.indexOf('#EXTM3U') === 0 || /<MPD[\s>]/.test(t);
               }
               var LINK = /https?:\/\/[^\s"'<>\\]+?\.(?:m3u8|mpd|mp4|webm|m4v|mov|m4a|mp3)(?:\?[^\s"'<>\\]*)?(?=["'\s<>\\,\]\}]|$)/gi;
-              function links(text) {
+              function links(text, most) {
                 if (!text || text.length > 4000000) return;
                 text = text.replace(/\\\//g, '/').replace(/\\u0026/gi, '&');
                 var m, n = 0;
                 LINK.lastIndex = 0;
-                while ((m = LINK.exec(text)) && n++ < 50) send({ u: m[0], t: 'net' });
+                while ((m = LINK.exec(text)) && n++ < (most || 50)) send({ u: m[0], t: 'net' });
               }
               // Which file each player's pieces come from, so the playing video's own file can be
               // told apart from others the page preloads (Instagram fetches the next reels too).
@@ -556,11 +614,13 @@ class MediaSniffer(val recorder: MseRecorder) {
                 if (seen.size > 3000) seen.clear();
                 seen.set(f, url);
               }
-              function inspect(url, ct, readText) {
+              function inspect(url, ct, readText, small) {
                 if (!url) return;
                 var k = kindOfType(ct);
                 if (k) { send({ u: url, t: k, ct: (ct || '').split(';')[0] }); return; }
-                if (!/json|text|mpegurl|xml|javascript/i.test(ct || 'text/plain')) return;
+                // A playlist served as binary (application/octet-stream): read only when it's small,
+                // so a video's own bytes are never read.
+                if (!/json|text|mpegurl|xml|javascript/i.test(ct || 'text/plain') && !(small && /octet-stream|binary/i.test(ct))) return;
                 readText(function (text) {
                   if (manifest(text)) send({ u: url, t: 'stream' });
                   else links(text);
@@ -573,11 +633,13 @@ class MediaSniffer(val recorder: MseRecorder) {
                 var x = this;
                 x.addEventListener('load', function () {
                   try {
-                    if (x.responseType === 'arraybuffer' && x.response) note(new Uint8Array(x.response), x.responseURL || abs(x.__cu));
+                    var ab = x.responseType === 'arraybuffer' && x.response ? new Uint8Array(x.response) : null;
+                    if (ab) note(ab, x.responseURL || abs(x.__cu));
                     inspect(x.responseURL || abs(x.__cu), x.getResponseHeader('content-type'), function (cb) {
                       if (x.responseType === '' || x.responseType === 'text') cb(x.responseText);
                       else if (x.responseType === 'json' && x.response) cb(JSON.stringify(x.response));
-                    });
+                      else if (ab) cb(String.fromCharCode.apply(null, ab.subarray(0, 1024)));
+                    }, !ab || ab.byteLength < 262144);
                   } catch (e) {}
                 });
                 return XS.apply(this, arguments);
@@ -593,7 +655,7 @@ class MediaSniffer(val recorder: MseRecorder) {
                     inspect(r.url, r.headers.get('content-type'), function (cb) {
                       if (len > 4000000) return;
                       r.clone().text().then(cb, function () {});
-                    });
+                    }, len > 0 && len < 262144);
                   } catch (e) {}
                 }, function () {});
                 return p;
@@ -741,8 +803,22 @@ class MediaSniffer(val recorder: MseRecorder) {
                   var og = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
                   if (og && og.content) out.push({ u: abs(og.content), t: 'og' });
                 }
+                // Before anything plays: the page's own video tag (og:video; a player page, not a
+                // file, is dropped by its extension) and the links in players' inline settings
+                // (JW Player, Video.js, a file host's <script>), each script read once.
+                document.querySelectorAll('meta[property="og:video"], meta[property="og:video:url"], meta[property="og:video:secure_url"], meta[name="twitter:player:stream"]').forEach(function (m) {
+                  var u = m.content && abs(m.content);
+                  if (u) out.push({ u: u, t: 'net' });
+                });
+                document.querySelectorAll('script:not([src])').forEach(function (sc) {
+                  if (read.has(sc)) return;
+                  read.add(sc);
+                  var t = sc.textContent;
+                  if (t && t.length < 500000) links(t, 8);
+                });
                 if (out.length) try { B.report(JSON.stringify(out)); } catch (e) {}
               }
+              var read = new WeakSet();
               setInterval(scan, 2000);
               document.addEventListener('DOMContentLoaded', scan);
               document.addEventListener('play', function () { setTimeout(scan, 300); }, true);
