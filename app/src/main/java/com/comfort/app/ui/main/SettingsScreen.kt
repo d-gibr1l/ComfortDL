@@ -166,8 +166,18 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.subscriptions_title, R.string.subscriptions_search_subtitle, SettingsRoute.SUBSCRIPTIONS),
 
     // Browser
+    SubpageSearchEntry(R.string.browser_search_engine, R.string.browser_search_engine_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_start_mode, R.string.browser_start_mode_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_desktop_default, R.string.browser_desktop_default_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_fab_mode, R.string.browser_fab_mode_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_media_sniffer, R.string.browser_media_sniffer_subtitle, SettingsRoute.BROWSER),
     SubpageSearchEntry(R.string.block_ads, R.string.block_ads_subtitle, SettingsRoute.BROWSER),
     SubpageSearchEntry(R.string.ads_allowed_on, R.string.ads_allowed_on_empty, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_block_popups, R.string.browser_block_popups_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_block_3p_cookies, R.string.browser_block_3p_cookies_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_clear_on_exit, R.string.browser_clear_on_exit_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_force_dark, R.string.browser_force_dark_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_text_zoom, R.string.browser_text_zoom_subtitle, SettingsRoute.BROWSER),
 
     // Cookies & Login
     SubpageSearchEntry(R.string.cookies, R.string.sign_in_to_sites_that_require, SettingsRoute.COOKIES),

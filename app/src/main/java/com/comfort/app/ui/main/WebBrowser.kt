@@ -125,10 +125,26 @@ fun WebBrowser(
     var focusManager by remember { mutableStateOf<androidx.compose.ui.focus.FocusManager?>(null) }
     // What's actually loaded; the address field keeps an in-progress edit separately, so the
     // page's own callbacks don't overwrite what's being typed.
-    var isHome by remember { mutableStateOf(startUrl.isBlank()) }
-    var currentUrl by remember { mutableStateOf(startUrl) }
+    var searchEngine by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserSearchEngine(context)) }
+    var startMode by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserStartMode(context)) }
+    var fabMode by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserFabMode(context)) }
+    var mediaSnifferOn by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserMediaSniffer(context)) }
+    var blockPopups by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserBlockPopups(context)) }
+    var blockThirdPartyCookies by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserBlockThirdPartyCookies(context)) }
+    var forceDark by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserForceDark(context)) }
+    var textZoom by remember { mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserTextZoom(context)) }
+    var adBlockOn by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)) }
+    var settingsOpen by remember { mutableStateOf(false) }
+
+    val initialUrl = remember(startUrl, startMode, searchEngine) {
+        if (startUrl.isNotBlank()) startUrl
+        else if (startMode == com.comfort.app.data.GalleryDlPreferences.BrowserStartMode.SEARCH_ENGINE) searchEngine.homeUrl
+        else ""
+    }
+    var isHome by remember { mutableStateOf(initialUrl.isBlank()) }
+    var currentUrl by remember { mutableStateOf(initialUrl) }
     var pageTitle by remember { mutableStateOf("") }
-    var addressField by remember { mutableStateOf(TextFieldValue(startUrl)) }
+    var addressField by remember { mutableStateOf(TextFieldValue(initialUrl)) }
     var editingAddress by remember { mutableStateOf(false) }
     var showHowToSheet by remember { mutableStateOf(false) }
 
@@ -142,7 +158,9 @@ fun WebBrowser(
     var isLoading by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
     var webView by remember { mutableStateOf<WebView?>(null) }
-    var desktopMode by remember { mutableStateOf(startDesktop) }
+    var desktopMode by remember {
+        mutableStateOf(startDesktop || com.comfort.app.data.GalleryDlPreferences.isBrowserDesktopDefault(context))
+    }
     // The ⋮ menu's Clear browsing data, asked first.
     var confirmClear by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -170,18 +188,18 @@ fun WebBrowser(
     var queuedMedia by remember { mutableStateOf(setOf<String>()) }
     // "Block ads" (Settings › Browser): read once per browser, the list loaded (or fetched) as it opens.
     val adGate = remember {
-        AdGate(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)).apply {
+        AdGate(adBlockOn).apply {
             allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
-            pageHost = if (startUrl.isNotBlank()) runCatching { Uri.parse(normalizeBrowserAddress(startUrl)).host }.getOrNull() else null
+            pageHost = if (initialUrl.isNotBlank()) runCatching { Uri.parse(normalizeBrowserAddress(initialUrl, searchEngine)).host }.getOrNull() else null
         }
     }
     val pageAdsBlocked by adGate.blockedCount.collectAsState()
-    LaunchedEffect(Unit) { if (adGate.on) runCatching { com.comfort.app.data.AdBlockList.ensure(context) } }
+    LaunchedEffect(adBlockOn) { if (adBlockOn) runCatching { com.comfort.app.data.AdBlockList.ensure(context) } }
 
     fun navigateTo(input: String) {
         val trimmed = input.trim()
         if (trimmed.isBlank()) return
-        val target = normalizeBrowserAddress(trimmed)
+        val target = normalizeBrowserAddress(trimmed, searchEngine)
         isHome = false
         loadError = null
         currentUrl = target
@@ -247,7 +265,7 @@ fun WebBrowser(
             serviceWorkers?.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
                 override fun shouldInterceptRequest(request: WebResourceRequest): android.webkit.WebResourceResponse? {
                     adGate.block(request)?.let { return it }
-                    sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
+                    if (mediaSnifferOn) sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
                     return null
                 }
             })
@@ -257,6 +275,9 @@ fun WebBrowser(
             sniffer.recorder.cancel()
             sniffer.close()
             exitFullScreen()
+            if (com.comfort.app.data.GalleryDlPreferences.isBrowserClearOnExit(context) && primaryAction == null) {
+                clearBrowsingData(context, webView)
+            }
             webView?.apply {
                 stopLoading()
                 (parent as? ViewGroup)?.removeView(this)
@@ -298,8 +319,41 @@ fun WebBrowser(
         val dialogFocusManager = LocalFocusManager.current
         SideEffect { focusManager = dialogFocusManager }
 
-        BackHandler(enabled = fullScreenView != null || findOpen || canGoBack || (!isHome && startUrl.isBlank())) {
+        fun applyLiveWebSettings(view: WebView) {
+            view.settings.textZoom = textZoom
+            view.settings.javaScriptCanOpenWindowsAutomatically = !blockPopups
+            view.settings.setSupportMultipleWindows(false)
+            CookieManager.getInstance().setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
+            if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
+                runCatching {
+                    androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(
+                        view.settings, forceDark && !isLightSurface,
+                    )
+                }
+            }
+        }
+
+        fun reloadBrowserSettings() {
+            searchEngine = com.comfort.app.data.GalleryDlPreferences.getBrowserSearchEngine(context)
+            startMode = com.comfort.app.data.GalleryDlPreferences.getBrowserStartMode(context)
+            fabMode = com.comfort.app.data.GalleryDlPreferences.getBrowserFabMode(context)
+            mediaSnifferOn = com.comfort.app.data.GalleryDlPreferences.isBrowserMediaSniffer(context)
+            blockPopups = com.comfort.app.data.GalleryDlPreferences.isBrowserBlockPopups(context)
+            blockThirdPartyCookies = com.comfort.app.data.GalleryDlPreferences.isBrowserBlockThirdPartyCookies(context)
+            forceDark = com.comfort.app.data.GalleryDlPreferences.isBrowserForceDark(context)
+            textZoom = com.comfort.app.data.GalleryDlPreferences.getBrowserTextZoom(context)
+            adBlockOn = com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)
+            adGate.on = adBlockOn
+            adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
+            webView?.let { applyLiveWebSettings(it) }
+        }
+
+        BackHandler(enabled = settingsOpen || fullScreenView != null || findOpen || canGoBack || (!isHome && startUrl.isBlank())) {
             when {
+                settingsOpen -> {
+                    settingsOpen = false
+                    reloadBrowserSettings()
+                }
                 fullScreenView != null -> exitFullScreen()
                 findOpen -> closeFind()
                 canGoBack -> webView?.goBack()
@@ -307,7 +361,7 @@ fun WebBrowser(
             }
         }
 
-        val adBlockingHere = adGate.on && !adGate.pageAllowed()
+        val adBlockingHere = adBlockOn && !adGate.pageAllowed()
         val overflowMenu: @Composable () -> Unit = {
             BrowserOverflowMenu(
                 expanded = menuOpen,
@@ -315,14 +369,17 @@ fun WebBrowser(
                 canGoBack = canGoBack,
                 canGoForward = canGoForward,
                 desktopMode = desktopMode,
-                adGateOn = adGate.on,
+                adGateOn = adBlockOn,
                 adBlockingHere = adBlockingHere,
                 blockedCount = pageAdsBlocked,
+                showMediaMenuItem = fabMode == com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF && primaryAction == null,
+                detectedMediaCount = rankedMedia.size,
                 onDismiss = { menuOpen = false },
                 onBack = { webView?.goBack() },
                 onForward = { webView?.goForward() },
                 onShare = { sharePage(context, currentUrl, pageTitle) },
                 onFind = { findOpen = true },
+                onOpenMediaSheet = { mediaSheetOpen = true },
                 onToggleDesktop = {
                     desktopMode = !desktopMode
                     webView?.let { applyDesktopMode(it, desktopMode); it.reload() }
@@ -336,6 +393,7 @@ fun WebBrowser(
                     }
                 },
                 onOpenExternal = { openExternally(context, currentUrl) },
+                onOpenSettings = { settingsOpen = true },
                 onClearData = { confirmClear = true },
                 onCloseBrowser = { exitFullScreen(); onDismiss() },
             )
@@ -376,18 +434,19 @@ fun WebBrowser(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(20.dp))
+                                            .clickable { settingsOpen = true }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     ) {
-                                        if (adGate.on) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Shield,
-                                                contentDescription = stringResource(R.string.block_ads_on_this_site),
-                                                tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.Shield,
+                                            contentDescription = stringResource(R.string.browser_settings),
+                                            tint = if (adBlockOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(20.dp),
+                                        )
                                     }
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         IconButton(onClick = onDismiss) {
@@ -408,7 +467,7 @@ fun WebBrowser(
                                     editing = editingAddress,
                                     isLoading = isLoading,
                                     showHome = primaryAction == null,
-                                    adGateOn = adGate.on,
+                                    adGateOn = adBlockOn,
                                     adBlockingHere = adBlockingHere,
                                     blockedCount = pageAdsBlocked,
                                     menuOpen = menuOpen,
@@ -478,16 +537,18 @@ fun WebBrowser(
                                     settings.builtInZoomControls = true
                                     settings.displayZoomControls = false
                                     applyDesktopMode(this, desktopMode)
-                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                    applyLiveWebSettings(this)
                                     addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
                                     // In every frame (embedded players are iframes) and before the page's
                                     // own code, so its fetch/XHR and MediaSource are wrapped first.
                                     // Otherwise it's run after each load (onPageFinished), main frame only.
                                     if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                                        runCatching {
-                                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
-                                                this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
-                                            )
+                                        if (mediaSnifferOn) {
+                                            runCatching {
+                                                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                                                    this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
+                                                )
+                                            }
                                         }
                                         // Desktop site, as Chrome's: the page laid out at a desktop's width.
                                         // Only the User-Agent changed, a site's mobile viewport (width=device-
@@ -526,14 +587,18 @@ fun WebBrowser(
                                         }
                                     }
                                     webViewClient = object : WebViewClient() {
-                                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                            handleNonWebLink(view.context, view, request)
+                                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                            if (blockPopups && !request.hasGesture() && com.comfort.app.data.AdBlockList.isBlocked(request.url.host)) {
+                                                return true
+                                            }
+                                            return handleNonWebLink(view.context, view, request)
+                                        }
 
                                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
                                             // An ad or tracker, with "Block ads" on, is answered empty;
                                             // anything else is only noted and goes ahead untouched.
                                             adGate.block(request)?.let { return it }
-                                            sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
+                                            if (mediaSnifferOn) sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
                                             return null
                                         }
 
@@ -549,7 +614,7 @@ fun WebBrowser(
 
                                         override fun onPageFinished(view: WebView, url: String?) {
                                             isLoading = false
-                                            view.evaluateJavascript(com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, null)
+                                            if (mediaSnifferOn) view.evaluateJavascript(com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, null)
                                             if (url != null) currentUrl = url
                                             canGoBack = view.canGoBack()
                                             canGoForward = view.canGoForward()
@@ -567,7 +632,7 @@ fun WebBrowser(
                                             if (request.isForMainFrame) loadError = error.description?.toString()?.ifBlank { null } ?: context.getString(R.string.the_page_didn_t_load)
                                         }
                                     }
-                                    loadUrl(normalizeBrowserAddress(currentUrl))
+                                    loadUrl(normalizeBrowserAddress(currentUrl, searchEngine))
                                     webView = this
                                 }
                             },
@@ -600,14 +665,21 @@ fun WebBrowser(
                                         .padding(end = 16.dp, bottom = 18.dp),
                                 )
                             } else {
-                                SnifferFloatingActionButton(
-                                    detectedCount = rankedMedia.size,
-                                    onClick = { mediaSheetOpen = true },
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .navigationBarsPadding()
-                                        .padding(end = 16.dp, bottom = 18.dp),
-                                )
+                                val showFab = when (fabMode) {
+                                    com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.ALWAYS -> true
+                                    com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.WHEN_FOUND -> rankedMedia.isNotEmpty()
+                                    com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF -> false
+                                }
+                                if (showFab) {
+                                    SnifferFloatingActionButton(
+                                        detectedCount = rankedMedia.size,
+                                        onClick = { mediaSheetOpen = true },
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .navigationBarsPadding()
+                                            .padding(end = 16.dp, bottom = 18.dp),
+                                    )
+                                }
                             }
                         }
 
@@ -671,6 +743,16 @@ fun WebBrowser(
                             }
                         },
                         onCancel = { sniffer.recorder.cancel() },
+                    )
+                }
+            }
+            if (settingsOpen) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    BrowserSettingsScreen(
+                        onBack = {
+                            settingsOpen = false
+                            reloadBrowserSettings()
+                        },
                     )
                 }
             }
@@ -1194,15 +1276,19 @@ private fun BrowserOverflowMenu(
     adGateOn: Boolean,
     adBlockingHere: Boolean,
     blockedCount: Int,
+    showMediaMenuItem: Boolean,
+    detectedMediaCount: Int,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onForward: () -> Unit,
     onShare: () -> Unit,
     onFind: () -> Unit,
+    onOpenMediaSheet: () -> Unit,
     onToggleDesktop: () -> Unit,
     onToggleAdblock: () -> Unit,
     onCopyLink: () -> Unit,
     onOpenExternal: () -> Unit,
+    onOpenSettings: () -> Unit,
     onClearData: () -> Unit,
     onCloseBrowser: () -> Unit,
 ) {
@@ -1226,6 +1312,21 @@ private fun BrowserOverflowMenu(
                 }
             }
             HorizontalDivider()
+            if (showMediaMenuItem) {
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (detectedMediaCount > 0) {
+                                pluralStringResource(R.plurals.media_on_page_found, detectedMediaCount, detectedMediaCount)
+                            } else {
+                                stringResource(R.string.media_on_this_page)
+                            },
+                        )
+                    },
+                    leadingIcon = { Icon(Icons.Outlined.VideoLibrary, contentDescription = null) },
+                    onClick = { onDismiss(); onOpenMediaSheet() },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.desktop_site)) },
                 leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
@@ -1271,6 +1372,11 @@ private fun BrowserOverflowMenu(
             )
             HorizontalDivider()
         }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.browser_settings)) },
+            leadingIcon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+            onClick = { onDismiss(); onOpenSettings() },
+        )
         DropdownMenuItem(
             text = { Text(stringResource(R.string.clear_browsing_data)) },
             leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
@@ -1846,20 +1952,23 @@ private fun openExternally(context: Context, url: String) {
 
 /** Whatever's typed in the address bar as a URL to load: a bare domain gets "https://", anything
  * else (no dot, a space, ...) is a search. */
-private fun normalizeBrowserAddress(input: String): String {
+private fun normalizeBrowserAddress(
+    input: String,
+    searchEngine: com.comfort.app.data.GalleryDlPreferences.BrowserSearchEngine = com.comfort.app.data.GalleryDlPreferences.BrowserSearchEngine.GOOGLE,
+): String {
     val trimmed = input.trim()
     return when {
-        trimmed.isBlank() -> "https://www.google.com"
+        trimmed.isBlank() -> searchEngine.homeUrl
         trimmed.startsWith("http://") || trimmed.startsWith("https://") -> trimmed
         !trimmed.contains(' ') && trimmed.contains('.') && !trimmed.contains("://") -> "https://$trimmed"
-        else -> "https://www.google.com/search?q=" + java.net.URLEncoder.encode(trimmed, "UTF-8")
+        else -> searchEngine.searchUrl(trimmed)
     }
 }
 
 /** The in-app browser's own data: its back and forward history, cache, sites' stored data, form
  * entries and saved HTTP logins, and its sign-ins (the WebView's cookies). The cookies saved for
  * downloads (Settings › Cookies & Login, a file of their own) aren't touched. */
-private fun clearBrowsingData(context: Context, webView: WebView?) {
+internal fun clearBrowsingData(context: Context, webView: WebView?) {
     webView?.clearHistory()
     webView?.clearCache(true)
     webView?.clearFormData()
@@ -1896,7 +2005,7 @@ private const val DESKTOP_VIEWPORT_SCRIPT = """
 
 /** "Block ads" for one browser: which page is open, the sites it's off for, and how many requests
  * this page has had refused. Asked from WebView's request threads, so its fields are volatile. */
-private class AdGate(val on: Boolean) {
+private class AdGate(@Volatile var on: Boolean) {
     @Volatile var pageHost: String? = null
     @Volatile var allowed: Set<String> = emptySet()
     val blocked = java.util.concurrent.atomic.AtomicInteger()

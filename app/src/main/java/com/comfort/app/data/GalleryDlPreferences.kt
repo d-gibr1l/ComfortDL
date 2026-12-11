@@ -171,6 +171,16 @@ object GalleryDlPreferences {
     const val KEY_PREVENT_DUPLICATE_DOWNLOADS = "prevent_duplicate_downloads"
     const val KEY_CLEAN_LINKS = "clean_links"
     const val KEY_BROWSER_ADBLOCK = "browser_adblock"
+    const val KEY_BROWSER_SEARCH_ENGINE = "browser_search_engine"
+    const val KEY_BROWSER_START_MODE = "browser_start_mode"
+    const val KEY_BROWSER_DESKTOP_DEFAULT = "browser_desktop_default"
+    const val KEY_BROWSER_FAB_MODE = "browser_fab_mode"
+    const val KEY_BROWSER_MEDIA_SNIFFER = "browser_media_sniffer"
+    const val KEY_BROWSER_BLOCK_POPUPS = "browser_block_popups"
+    const val KEY_BROWSER_BLOCK_3P_COOKIES = "browser_block_3p_cookies"
+    const val KEY_BROWSER_CLEAR_ON_EXIT = "browser_clear_on_exit"
+    const val KEY_BROWSER_FORCE_DARK = "browser_force_dark"
+    const val KEY_BROWSER_TEXT_ZOOM = "browser_text_zoom"
     const val KEY_UPLOAD_DATE_AS_FILE_DATE = "upload_date_as_file_date"
     const val KEY_ADBLOCK_ALLOWED_SITES = "adblock_allowed_sites"
     const val KEY_REMEMBER_DOWNLOAD_TYPE = "remember_download_type"
@@ -1544,8 +1554,9 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_UPLOAD_DATE_AS_FILE_DATE, enabled).apply()
     }
 
-    /** "Block ads" in the in-app browser (AdBlockList). Off by default. */
-    fun isBrowserAdblock(context: Context): Boolean = prefs(context).getBoolean(KEY_BROWSER_ADBLOCK, false)
+    /** "Block ads" in the in-app browser (AdBlockList). On by default (user, 2026-12-11): the list
+     * downloads the first time the browser opens. */
+    fun isBrowserAdblock(context: Context): Boolean = prefs(context).getBoolean(KEY_BROWSER_ADBLOCK, true)
 
     fun setBrowserAdblock(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_BROWSER_ADBLOCK, enabled).apply()
@@ -1558,6 +1569,108 @@ object GalleryDlPreferences {
         val site = host.lowercase().removePrefix("www.")
         val now = adblockAllowedSites(context)
         setSiteHosts(context, KEY_ADBLOCK_ALLOWED_SITES, if (allowed) now + site else now - site)
+    }
+
+    enum class BrowserSearchEngine(val key: String, val label: String, val homeUrl: String, private val queryPrefix: String) {
+        GOOGLE("google", "Google", "https://www.google.com", "https://www.google.com/search?q="),
+        DUCKDUCKGO("ddg", "DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q="),
+        BRAVE("brave", "Brave", "https://search.brave.com", "https://search.brave.com/search?q="),
+        BING("bing", "Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
+        STARTPAGE("startpage", "Startpage", "https://www.startpage.com", "https://www.startpage.com/do/search?query="),
+        ;
+        fun searchUrl(query: String): String = queryPrefix + java.net.URLEncoder.encode(query, "UTF-8")
+        companion object {
+            fun fromKey(key: String?): BrowserSearchEngine = entries.firstOrNull { it.key == key } ?: GOOGLE
+        }
+    }
+
+    enum class BrowserStartMode(val key: String) {
+        START_PAGE("start_page"),
+        SEARCH_ENGINE("search_engine"),
+        ;
+        companion object {
+            fun fromKey(key: String?): BrowserStartMode = entries.firstOrNull { it.key == key } ?: START_PAGE
+        }
+    }
+
+    enum class BrowserFabMode(val key: String) {
+        ALWAYS("always"),
+        WHEN_FOUND("when_found"),
+        OFF("off"),
+        ;
+        companion object {
+            fun fromKey(key: String?): BrowserFabMode = entries.firstOrNull { it.key == key } ?: ALWAYS
+        }
+    }
+
+    fun getBrowserSearchEngine(context: Context): BrowserSearchEngine =
+        BrowserSearchEngine.fromKey(prefs(context).getString(KEY_BROWSER_SEARCH_ENGINE, null))
+
+    fun setBrowserSearchEngine(context: Context, engine: BrowserSearchEngine) {
+        prefs(context).edit().putString(KEY_BROWSER_SEARCH_ENGINE, engine.key).apply()
+    }
+
+    fun getBrowserStartMode(context: Context): BrowserStartMode =
+        BrowserStartMode.fromKey(prefs(context).getString(KEY_BROWSER_START_MODE, null))
+
+    fun setBrowserStartMode(context: Context, mode: BrowserStartMode) {
+        prefs(context).edit().putString(KEY_BROWSER_START_MODE, mode.key).apply()
+    }
+
+    fun isBrowserDesktopDefault(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BROWSER_DESKTOP_DEFAULT, false)
+
+    fun setBrowserDesktopDefault(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_DESKTOP_DEFAULT, enabled).apply()
+    }
+
+    fun getBrowserFabMode(context: Context): BrowserFabMode =
+        BrowserFabMode.fromKey(prefs(context).getString(KEY_BROWSER_FAB_MODE, null))
+
+    fun setBrowserFabMode(context: Context, mode: BrowserFabMode) {
+        prefs(context).edit().putString(KEY_BROWSER_FAB_MODE, mode.key).apply()
+    }
+
+    fun isBrowserMediaSniffer(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BROWSER_MEDIA_SNIFFER, true)
+
+    fun setBrowserMediaSniffer(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_MEDIA_SNIFFER, enabled).apply()
+    }
+
+    fun isBrowserBlockPopups(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BROWSER_BLOCK_POPUPS, true)
+
+    fun setBrowserBlockPopups(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_BLOCK_POPUPS, enabled).apply()
+    }
+
+    fun isBrowserBlockThirdPartyCookies(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BROWSER_BLOCK_3P_COOKIES, false)
+
+    fun setBrowserBlockThirdPartyCookies(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_BLOCK_3P_COOKIES, enabled).apply()
+    }
+
+    fun isBrowserClearOnExit(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BROWSER_CLEAR_ON_EXIT, false)
+
+    fun setBrowserClearOnExit(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_CLEAR_ON_EXIT, enabled).apply()
+    }
+
+    fun isBrowserForceDark(context: Context): Boolean =
+        prefs(context).getBoolean(KEY_BROWSER_FORCE_DARK, true)
+
+    fun setBrowserForceDark(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_BROWSER_FORCE_DARK, enabled).apply()
+    }
+
+    fun getBrowserTextZoom(context: Context): Int =
+        prefs(context).getInt(KEY_BROWSER_TEXT_ZOOM, 100).coerceIn(75, 150)
+
+    fun setBrowserTextZoom(context: Context, percent: Int) {
+        prefs(context).edit().putInt(KEY_BROWSER_TEXT_ZOOM, percent.coerceIn(75, 150)).apply()
     }
 
     /** When enabled, changing the quality chip on the download preview sheet also updates the
