@@ -914,6 +914,8 @@ internal fun WebBrowserContent(
     longPressHit?.let { hit ->
         BrowserLongPressSheet(
             hit = hit,
+            pageUrl = currentUrl,
+            userAgent = webView?.settings?.userAgentString.orEmpty(),
             onOpenLink = { link ->
                 longPressHit = null
                 navigateTo(link)
@@ -2518,6 +2520,8 @@ private fun buildLongPressHitScript(nonce: String): String = """
 @Composable
 private fun BrowserLongPressSheet(
     hit: BrowserLongPressHit,
+    pageUrl: String,
+    userAgent: String,
     onOpenLink: (String) -> Unit,
     onDownloadMedia: (url: String, isVideo: Boolean) -> Unit,
     onDownloadLink: (String) -> Unit,
@@ -2537,6 +2541,23 @@ private fun BrowserLongPressSheet(
         hit.mediaKind == "image" && hasHttpMedia -> hit.mediaSrc
         hit.poster.startsWith("http") -> hit.poster
         else -> null
+    }
+    // Fetched as the page fetched it: many image hosts refuse the image loader's own OkHttp user
+    // agent (Wikimedia answers 403), or want the page as Referer, or the site's cookies.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val previewRequest = remember(previewImage, pageUrl, userAgent) {
+        previewImage?.let { url ->
+            coil.request.ImageRequest.Builder(context)
+                .data(url)
+                .apply {
+                    if (userAgent.isNotBlank()) addHeader("User-Agent", userAgent)
+                    if (pageUrl.startsWith("http")) addHeader("Referer", pageUrl)
+                    runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                        ?.takeIf { it.isNotBlank() }?.let { addHeader("Cookie", it) }
+                }
+                .crossfade(true)
+                .build()
+        }
     }
     val primaryUrl = hit.linkHref.ifBlank { hit.mediaSrc.ifBlank { hit.poster } }
     val host = remember(primaryUrl) {
@@ -2569,31 +2590,41 @@ private fun BrowserLongPressSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (previewImage != null) {
-                    SubcomposeAsyncImage(
-                        model = previewImage,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                    )
-                } else {
+                val badge: @Composable () -> Unit = {
                     Box(
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(48.dp)
                             .clip(RoundedCornerShape(12.dp))
                             .background(MaterialTheme.colorScheme.primaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
-                            imageVector = if (isVideo) Icons.Outlined.Movie else Icons.Rounded.Link,
+                            imageVector = when {
+                                isVideo -> Icons.Outlined.Movie
+                                hit.mediaKind == "image" -> Icons.Outlined.Image
+                                else -> Icons.Rounded.Link
+                            },
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(22.dp),
                         )
                     }
+                }
+                if (previewRequest != null) {
+                    // The icon until the picture arrives, and in its place if it can't be fetched,
+                    // never an empty square.
+                    SubcomposeAsyncImage(
+                        model = previewRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(RoundedCornerShape(12.dp)),
+                        loading = { badge() },
+                        error = { badge() },
+                    )
+                } else {
+                    badge()
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
