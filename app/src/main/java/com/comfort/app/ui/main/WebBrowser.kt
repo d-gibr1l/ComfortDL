@@ -32,6 +32,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -61,7 +62,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -268,15 +271,29 @@ fun WebBrowser(
             exitFullScreen()
             onDismiss()
         },
-        // Without this the platform's dialog width leaves margins around the page.
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        // Without this the platform's dialog width leaves margins around the page, and
+        // decorFitsSystemWindows = false lets the header extend seamlessly under the status bar.
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        // Resize for the keyboard rather than pan: panning slid the whole browser up, find bar and
-        // address bar off the top, as soon as the keyboard opened.
-        val dialogWindow = (androidx.compose.ui.platform.LocalView.current.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+        // Resize for the keyboard rather than pan, and match the status/nav bar appearance to
+        // Comfort's active theme so the Dialog doesn't draw a dark system scrim over the header.
+        val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+        val dialogView = androidx.compose.ui.platform.LocalView.current
+        val dialogWindow = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
         SideEffect {
-            @Suppress("DEPRECATION")
-            dialogWindow?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            dialogWindow?.let { win ->
+                @Suppress("DEPRECATION")
+                win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                @Suppress("DEPRECATION")
+                win.statusBarColor = android.graphics.Color.TRANSPARENT
+                @Suppress("DEPRECATION")
+                win.navigationBarColor = android.graphics.Color.TRANSPARENT
+                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+                androidx.core.view.WindowCompat.getInsetsController(win, dialogView).apply {
+                    isAppearanceLightStatusBars = isLightSurface
+                    isAppearanceLightNavigationBars = isLightSurface
+                }
+            }
         }
         val dialogFocusManager = LocalFocusManager.current
         SideEffect { focusManager = dialogFocusManager }
@@ -320,6 +337,7 @@ fun WebBrowser(
                 },
                 onOpenExternal = { openExternally(context, currentUrl) },
                 onClearData = { confirmClear = true },
+                onCloseBrowser = { exitFullScreen(); onDismiss() },
             )
         }
 
@@ -327,7 +345,7 @@ fun WebBrowser(
             Column {
                 if (fullScreenView == null) {
                     Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
+                        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
                             if (findOpen && !isHome) {
                                 FindInPageBar(
                                     query = findQuery,
@@ -348,34 +366,39 @@ fun WebBrowser(
                                     onClose = { closeFind() },
                                 )
                             } else if (isHome) {
-                                // Clean, uncluttered New-Tab Top Bar (Close + Shield left, Menu right)
+                                // Clean, uncluttered KesTrel-style New-Tab Top Bar (Shield left, Close + Menu right)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .windowInsetsPadding(WindowInsets.statusBars)
                                         .height(52.dp)
-                                        .padding(horizontal = 4.dp),
+                                        .padding(horizontal = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = onDismiss) {
-                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
-                                        }
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
                                         if (adGate.on) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Shield,
                                                 contentDescription = stringResource(R.string.block_ads_on_this_site),
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                                                modifier = Modifier.size(20.dp),
                                             )
                                         }
                                     }
-                                    Box {
-                                        IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
-                                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = onDismiss) {
+                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
                                         }
-                                        overflowMenu()
+                                        Box {
+                                            IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
+                                                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+                                            }
+                                            overflowMenu()
+                                        }
                                     }
                                 }
                             } else {
@@ -1041,17 +1064,17 @@ private fun AddressBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
             .height(56.dp)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser), modifier = Modifier.size(22.dp))
-        }
         if (showHome) {
-            IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onHome) {
                 Icon(Icons.Rounded.Home, contentDescription = stringResource(R.string.nav_home), modifier = Modifier.size(22.dp))
+            }
+        } else {
+            IconButton(onClick = onClose) {
+                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser), modifier = Modifier.size(22.dp))
             }
         }
         Surface(
@@ -1125,7 +1148,7 @@ private fun AddressBar(
             }
         }
         if (adGateOn) {
-            IconButton(onClick = onToggleAdShield, modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onToggleAdShield) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = Icons.Rounded.Shield,
@@ -1153,7 +1176,7 @@ private fun AddressBar(
             }
         }
         Box {
-            IconButton(onClick = onOpenMenu, colors = menuButtonColors(menuOpen), modifier = Modifier.size(40.dp)) {
+            IconButton(onClick = onOpenMenu, colors = menuButtonColors(menuOpen)) {
                 Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
             }
             menuContent()
@@ -1181,6 +1204,7 @@ private fun BrowserOverflowMenu(
     onCopyLink: () -> Unit,
     onOpenExternal: () -> Unit,
     onClearData: () -> Unit,
+    onCloseBrowser: () -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (!isHome) {
@@ -1252,6 +1276,13 @@ private fun BrowserOverflowMenu(
             leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
             onClick = { onDismiss(); onClearData() },
         )
+        if (!isHome) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.close_browser)) },
+                leadingIcon = { Icon(Icons.Rounded.Close, contentDescription = null) },
+                onClick = { onDismiss(); onCloseBrowser() },
+            )
+        }
     }
 }
 
@@ -1280,8 +1311,14 @@ private fun BrowserStartPage(
     onPasteAndGo: () -> Unit,
     onOpenHowTo: () -> Unit,
 ) {
+    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     var searchQuery by remember { mutableStateOf("") }
+    val appIconBitmap = remember(context) {
+        runCatching {
+            context.packageManager.getApplicationIcon(context.packageName).toBitmap(144, 144).asImageBitmap()
+        }.getOrNull()
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().navigationBarsPadding(),
@@ -1294,19 +1331,30 @@ private fun BrowserStartPage(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.TravelExplore,
+                if (appIconBitmap != null) {
+                    Image(
+                        bitmap = appIconBitmap,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(20.dp),
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp)),
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.TravelExplore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
                 Text(
                     text = "Comfort",
@@ -1668,7 +1716,6 @@ private fun FindInPageBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBars)
             .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
