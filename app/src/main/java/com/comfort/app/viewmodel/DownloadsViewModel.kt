@@ -523,7 +523,25 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * nothing here is irreversible on its own. */
     fun hideForDeletion(ids: Set<String>) {
         if (ids.isEmpty()) return
-        _deletingIds.update { it + ids }
+        // Marked leaving first, so their cards fade out and the rest close up (as for files deleted
+        // outside the app, scanForDeletedMedia); hidden a moment later, once the lists have seen it.
+        com.comfort.app.data.DeletedFiles.leaving.update { it + ids }
+        hiding[ids] = viewModelScope.launch {
+            kotlinx.coroutines.delay(50)
+            _deletingIds.update { it + ids }
+        }
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1500)
+            com.comfort.app.data.DeletedFiles.leaving.update { it - ids }
+        }
+    }
+
+    /** [hideForDeletion]'s hiding of [ids], still to come: waited for before they're shown again
+     * or deleted, or a delete done sooner left them hidden for good. */
+    private val hiding = java.util.concurrent.ConcurrentHashMap<Set<String>, kotlinx.coroutines.Job>()
+
+    private suspend fun hidden(ids: Set<String>) {
+        hiding.remove(ids)?.join()
     }
 
     /** Second half of an undoable delete: performs the real, irreversible
@@ -537,6 +555,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         if (ids.isEmpty()) return
         viewModelScope.launch {
             val context = getApplication<Application>()
+            hidden(ids)
             try {
                 ids.map { id -> async { DownloadDispatcher.deleteDownload(context, id) } }.awaitAll()
             } finally {
@@ -560,6 +579,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         if (ids.isEmpty()) return
         viewModelScope.launch {
             val context = getApplication<Application>()
+            hidden(ids)
             try {
                 val needConsent = withContext(Dispatchers.IO) {
                     val uris = ids.flatMap { DownloadDispatcher.savedFileUris(context, it) }
@@ -586,7 +606,18 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * nothing was actually deleted and this just un-hides the ids. */
     fun cancelDeletion(ids: Set<String>) {
         if (ids.isEmpty()) return
-        _deletingIds.update { it - ids }
+        viewModelScope.launch {
+            hidden(ids)
+            _deletingIds.update { it - ids }
+        }
+    }
+
+    /** Of [ids]' saved files, the gallery ones Android deletes only with the user's OK (not this
+     * app's own: saved by another install, say). Asked about before anything leaves the Library:
+     * the card stays until the user allows it, and stays put if they don't. */
+    suspend fun filesNeedingDeleteOk(ids: Set<String>): List<Uri> = withContext(Dispatchers.IO) {
+        val context = getApplication<Application>()
+        MediaStoreHelper.needsDeleteConsent(context, ids.flatMap { DownloadDispatcher.savedFileUris(context, it) })
     }
 
     fun setFavorite(id: String, isFavorite: Boolean) {

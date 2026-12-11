@@ -681,8 +681,23 @@ fun rememberUndoableDelete(
     snackbars: AppSnackbars = LocalAppSnackbars.current,
 ): (Set<String>) -> Unit {
     val removeContext = androidx.compose.ui.platform.LocalContext.current
-    return { ids ->
-        if (ids.isNotEmpty()) {
+    // From the phone, files Android deletes only with the user's OK (not this app's own) are asked
+    // about first, in its own dialog: the cards leave once it's allowed (the files are gone then,
+    // so there's no Undo), and stay if it isn't. They used to leave at once, the dialog coming
+    // after the Undo window, and a refusal brought them back only on the next scan.
+    val consentScope = rememberCoroutineScope()
+    var awaitingOk by remember { mutableStateOf<Set<String>?>(null) }
+    val consent = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val ids = awaitingOk ?: return@rememberLauncherForActivityResult
+        awaitingOk = null
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            viewModel.hideForDeletion(ids)
+            viewModel.confirmDeleteFromPhone(ids)
+        }
+    }
+    fun withUndo(ids: Set<String>) {
             viewModel.hideForDeletion(ids)
             snackbars.showUndo {
                 var undone = false
@@ -703,6 +718,24 @@ fun rememberUndoableDelete(
                             else -> viewModel.confirmDelete(ids)
                         }
                     }
+                }
+            }
+    }
+    return { ids ->
+        when {
+            ids.isEmpty() -> Unit
+            !fromPhone || android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R -> withUndo(ids)
+            else -> consentScope.launch {
+                val needOk = viewModel.filesNeedingDeleteOk(ids)
+                val request = needOk.takeIf { it.isNotEmpty() }?.let {
+                    runCatching { android.provider.MediaStore.createDeleteRequest(removeContext.contentResolver, it) }.getOrNull()
+                }
+                if (request == null) {
+                    withUndo(ids)
+                } else {
+                    awaitingOk = ids
+                    runCatching { consent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build()) }
+                        .onFailure { awaitingOk = null; withUndo(ids) }
                 }
             }
         }

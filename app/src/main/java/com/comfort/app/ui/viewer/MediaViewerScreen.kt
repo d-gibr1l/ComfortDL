@@ -222,6 +222,38 @@ fun MediaViewerScreen(
         }
     }
 
+    // Delete: the page shrinks and fades away, then the one that takes its place fades in. Not
+    // deleted after all (Android's own dialog turned down, the Library-only question dismissed):
+    // it comes back. Reduced motion: at once.
+    val deleteReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
+    val pageShown = remember { androidx.compose.animation.core.Animatable(1f) }
+    var deletingId by remember { mutableStateOf<String?>(null) }
+    val deleteScope = rememberCoroutineScope()
+    val itemsNow by androidx.compose.runtime.rememberUpdatedState(galleryItems)
+    LaunchedEffect(galleryItems) {
+        val gone = deletingId ?: return@LaunchedEffect
+        if (galleryItems.any { it.id == gone }) return@LaunchedEffect
+        deletingId = null
+        pageShown.snapTo(0f)
+        pageShown.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+    }
+    val deleteWithMotion: (GalleryItem) -> Unit = { item ->
+        if (deleteReducedMotion || deletingId != null) {
+            if (deletingId == null) onDelete(item)
+        } else {
+            deletingId = item.id
+            deleteScope.launch {
+                pageShown.animateTo(0f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+                onDelete(item)
+                kotlinx.coroutines.delay(700)
+                if (deletingId == item.id && itemsNow.any { it.id == item.id }) {
+                    deletingId = null
+                    pageShown.animateTo(1f, androidx.compose.animation.core.tween(220))
+                }
+            }
+        }
+    }
+
     val currentItem = galleryItems.getOrNull(pagerState.currentPage)
     // What closing shrinks back into (MainScreen): the item on the screen now, not the one tapped.
     LaunchedEffect(currentItem?.id) { ViewerOrigin.viewingId = currentItem?.id }
@@ -658,7 +690,14 @@ fun MediaViewerScreen(
             val pagerScale = 1f - (absoluteOffset.coerceIn(0f, 1f) * 0.05f)
             val pagerAlpha = 1f - (absoluteOffset.coerceIn(0f, 1f) * 0.5f)
 
-            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize().graphicsLayer {
+                if (page == pagerState.currentPage) {
+                    val shown = pageShown.value
+                    alpha = shown
+                    scaleX = 0.88f + 0.12f * shown
+                    scaleY = 0.88f + 0.12f * shown
+                }
+            }) {
                 val parentWidth = constraints.maxWidth.toFloat()
                 val parentHeight = constraints.maxHeight.toFloat()
                 if (item.isVideo) {
@@ -1167,7 +1206,7 @@ fun MediaViewerScreen(
                                 Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = stringResource(R.string.edit))
                             }
                             IconButton(
-                                onClick = { currentItem?.let(onDelete) }
+                                onClick = { currentItem?.let(deleteWithMotion) }
                             ) {
                                 Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = stringResource(R.string.delete))
                             }

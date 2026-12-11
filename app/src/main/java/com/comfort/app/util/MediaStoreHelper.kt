@@ -262,6 +262,21 @@ object MediaStoreHelper {
         }.getOrDefault(failOpen)
     }
 
+    /** Of [uris], the gallery files Android deletes only with the user's OK (Android 11+): one
+     * another app (or an earlier install) saved, whatever its owner. A file whose owner can't be
+     * read counts when it's on the phone but closed to this app. */
+    fun needsDeleteConsent(context: Context, uris: Collection<Uri>): List<Uri> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        return uris.filter { uri ->
+            if (uri.authority != MediaStore.AUTHORITY) return@filter false
+            val foreign = runCatching {
+                context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) != context.packageName else null }
+            }.getOrNull()
+            foreign ?: !reallyGone(context, uri)
+        }
+    }
+
     /** Deletes saved files from the phone (the Library's "Delete from phone"): a gallery file
      * through MediaStore, one in a folder the user picked through that folder's grant. Returns the
      * gallery files Android won't let the app delete on its own — ones it didn't create, such as
