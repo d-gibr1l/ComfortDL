@@ -308,6 +308,8 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) { window.setBackgroundDrawable(null) }
             MainNavigation(openQueueSignal = openQueueSignal.intValue, shortcut = shortcut.value, openDownload = openDownloadRequest.value)
             if (showWelcome) com.comfort.app.ui.main.WelcomeScreen(onDone = { showWelcome = false })
+            // The last crash's report, once (CrashReport).
+            com.comfort.app.util.CrashReportDialog()
             // A comic being read, over everything.
             com.comfort.app.ui.comic.ComicReaderRequest.request?.let { comic ->
               androidx.compose.runtime.key(comic) {

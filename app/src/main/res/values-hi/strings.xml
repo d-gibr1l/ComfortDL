@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">ब्लॉक सूची डाउनलोड हो रही है…</string>
     <string name="adblock_list_ready">%1$s डोमेन · अपडेट %2$s</string>
     <string name="adblock_list_failed">ब्लॉक सूची डाउनलोड नहीं हो सकी। कनेक्शन जाँचें।</string>
+    <string name="quality_lowest">सबसे कम</string>
+    <string name="not_enough_space_x_free">फ़ोन में पर्याप्त जगह नहीं: %1$s खाली</string>
+    <string name="upload_date_as_file_date">अपलोड की तारीख को फ़ाइल की तारीख बनाएँ</string>
+    <string name="upload_date_as_file_date_subtitle">डाउनलोड को उनके पोस्ट होने की तारीख दें, डाउनलोड की नहीं, ताकि गैलरी उसी से क्रम लगाए</string>
+    <string name="crash_title">Comfort अचानक बंद हो गया</string>
+    <string name="crash_body">यह रहा क्या गलत हुआ। रिपोर्ट करना हो तो कॉपी या शेयर करें।</string>
     <string name="remember_last_quality">पिछली गुणवत्ता याद रखें</string>
     <string name="makes_the_quality_chosen_on_the">डाउनलोड शीट पर चुनी गुणवत्ता को आगे के डाउनलोड का नया डिफ़ॉल्ट बनाता है।</string>
     <string name="clean_up_leftover_downloads">बचे डाउनलोड साफ़ करें</string>

@@ -495,6 +495,12 @@
     <string name="adblock_list_downloading">Скачивается список блокировки…</string>
     <string name="adblock_list_ready">%1$s доменов · обновлён %2$s</string>
     <string name="adblock_list_failed">Не удалось скачать список блокировки. Проверьте подключение.</string>
+    <string name="quality_lowest">Самое низкое</string>
+    <string name="not_enough_space_x_free">Недостаточно места на телефоне: свободно %1$s</string>
+    <string name="upload_date_as_file_date">Дата загрузки как дата файла</string>
+    <string name="upload_date_as_file_date_subtitle">Ставить файлам дату публикации, а не скачивания, чтобы галерея сортировала по ней</string>
+    <string name="crash_title">Comfort неожиданно закрылся</string>
+    <string name="crash_body">Вот что пошло не так. Скопируйте или отправьте, если хотите сообщить об ошибке.</string>
     <string name="remember_last_quality">Запоминать качество</string>
     <string name="makes_the_quality_chosen_on_the">Качество, выбранное в окне загрузки, становится стандартным для следующих загрузок.</string>
     <string name="clean_up_leftover_downloads">Удалять остатки загрузок</string>

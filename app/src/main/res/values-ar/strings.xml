@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">جارٍ تنزيل قائمة الحظر…</string>
     <string name="adblock_list_ready">%1$s نطاق · تم التحديث %2$s</string>
     <string name="adblock_list_failed">تعذّر تنزيل قائمة الحظر. تحقق من الاتصال.</string>
+    <string name="quality_lowest">الأدنى</string>
+    <string name="not_enough_space_x_free">لا توجد مساحة كافية على الهاتف: %1$s متاحة</string>
+    <string name="upload_date_as_file_date">استخدام تاريخ الرفع كتاريخ للملف</string>
+    <string name="upload_date_as_file_date_subtitle">تأريخ التنزيلات بوقت نشرها لا بوقت تنزيلها، ليرتّبها المعرض حسبه</string>
+    <string name="crash_title">أُغلق Comfort بشكل غير متوقع</string>
+    <string name="crash_body">إليك ما حدث. انسخه أو شاركه إذا أردت الإبلاغ عنه.</string>
     <string name="remember_last_quality">تذكّر آخر جودة</string>
     <string name="makes_the_quality_chosen_on_the">يجعل الجودة المختارة في ورقة التنزيل هي الافتراضية للتنزيلات القادمة.</string>
     <string name="clean_up_leftover_downloads">تنظيف بقايا التنزيلات</string>

@@ -484,6 +484,12 @@
     <string name="adblock_list_downloading">Sperrliste wird geladen…</string>
     <string name="adblock_list_ready">%1$s Domains · aktualisiert %2$s</string>
     <string name="adblock_list_failed">Sperrliste konnte nicht geladen werden. Prüfe deine Verbindung.</string>
+    <string name="quality_lowest">Niedrigste</string>
+    <string name="not_enough_space_x_free">Nicht genug Speicher auf dem Telefon: %1$s frei</string>
+    <string name="upload_date_as_file_date">Upload-Datum als Dateidatum</string>
+    <string name="upload_date_as_file_date_subtitle">Downloads mit dem Datum ihrer Veröffentlichung statt des Downloads versehen, damit die Galerie danach sortiert</string>
+    <string name="crash_title">Comfort wurde unerwartet beendet</string>
+    <string name="crash_body">Das ist schiefgelaufen. Kopiere oder teile es, wenn du es melden möchtest.</string>
     <string name="remember_last_quality">Letzte Qualität merken</string>
     <string name="makes_the_quality_chosen_on_the">Macht die im Download-Fenster gewählte Qualität zum neuen Standard für künftige Downloads.</string>
     <string name="clean_up_leftover_downloads">Download-Reste aufräumen</string>

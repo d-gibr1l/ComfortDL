@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">Đang tải danh sách chặn…</string>
     <string name="adblock_list_ready">%1$s tên miền · cập nhật %2$s</string>
     <string name="adblock_list_failed">Không tải được danh sách chặn. Hãy kiểm tra kết nối.</string>
+    <string name="quality_lowest">Thấp nhất</string>
+    <string name="not_enough_space_x_free">Không đủ dung lượng trên điện thoại: còn trống %1$s</string>
+    <string name="upload_date_as_file_date">Dùng ngày đăng làm ngày của tệp</string>
+    <string name="upload_date_as_file_date_subtitle">Đặt ngày cho bản tải theo lúc được đăng, không phải lúc tải, để thư viện sắp xếp theo đó</string>
+    <string name="crash_title">Comfort đã đóng bất ngờ</string>
+    <string name="crash_body">Đây là lỗi đã xảy ra. Hãy sao chép hoặc chia sẻ nếu bạn muốn báo lỗi.</string>
     <string name="remember_last_quality">Nhớ chất lượng lần trước</string>
     <string name="makes_the_quality_chosen_on_the">Đặt chất lượng đã chọn trong bảng tải xuống làm mặc định cho các lượt tải sau.</string>
     <string name="clean_up_leftover_downloads">Dọn dẹp lượt tải còn sót</string>

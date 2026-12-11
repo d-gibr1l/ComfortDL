@@ -44,6 +44,7 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
     var liveFromStart by remember { mutableStateOf(GalleryDlPreferences.isLiveFromStart(context)) }
     var embedThumbnail by remember { mutableStateOf(GalleryDlPreferences.isEmbedThumbnail(context)) }
     var embedMetadata by remember { mutableStateOf(GalleryDlPreferences.isEmbedMetadata(context)) }
+    var uploadDate by remember { mutableStateOf(GalleryDlPreferences.isUploadDateAsFileDate(context)) }
     var embedChapters by remember { mutableStateOf(GalleryDlPreferences.isEmbedChapters(context)) }
     var splitChapters by remember { mutableStateOf(GalleryDlPreferences.isSplitChapters(context)) }
     var sponsorBlockMode by remember { mutableStateOf(GalleryDlPreferences.getSponsorBlockMode(context)) }
@@ -260,6 +261,21 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                     onCheckedChange = {
                         embedMetadata = it
                         GalleryDlPreferences.setEmbedMetadata(context, it)
+                    },
+                )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = Icons.Outlined.Event,
+                    title = stringResource(R.string.upload_date_as_file_date),
+                    subtitle = stringResource(R.string.upload_date_as_file_date_subtitle),
+                    checked = uploadDate,
+                    onCheckedChange = {
+                        uploadDate = it
+                        GalleryDlPreferences.setUploadDateAsFileDate(context, it)
                     },
                 )
 

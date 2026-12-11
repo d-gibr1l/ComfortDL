@@ -15,7 +15,7 @@ from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 from yt_dlp.postprocessor.modify_chapters import ModifyChaptersPP
 import net_resilience
 import custom_names
-from comfort_events import event, parse
+from comfort_events import event, parse, uploaded_field
 
 
 def _cache_preprocessed_player():
@@ -1571,7 +1571,7 @@ class _FinalFilePP(PostProcessor):
             # Split by chapter (_SplitChaptersPP): each part is a file of its own, and the full one
             # is gone. No title override: every part would get the same title.
             for path in parts:
-                self._callback(event("file", path=os.path.abspath(path)))
+                self._callback(event("file", path=os.path.abspath(path), **uploaded_field(info)))
             return [], info
         filepath = info.get("filepath")
         if filepath:
@@ -1583,7 +1583,7 @@ class _FinalFilePP(PostProcessor):
             # happen before that line fires, not after.
             if self._override_title or self._override_artist:
                 _apply_title_artist_override(filepath, self._override_title, self._override_artist)
-            self._callback(event("file", path=os.path.abspath(filepath)))
+            self._callback(event("file", path=os.path.abspath(filepath), **uploaded_field(info)))
         return [], info
 
 
@@ -2812,7 +2812,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             # at all when ffmpeg_path is falsy, meaning no Merger can exist to consume it either;
             # kept as a defensive no-op rather than reporting a fragment DownloadWorker can't use.
             return
-        callback(event("file", path=os.path.abspath(filename)))
+        callback(event("file", path=os.path.abspath(filename), **uploaded_field(d.get("info_dict") or {})))
 
     # "bestvideo+bestaudio" (yt-dlp's own default) needs ffmpeg to mux the separately-fetched
     # streams together — without the bundled ffmpeg binary (see FfmpegRuntime.kt) that would abort

@@ -491,6 +491,12 @@
     <string name="adblock_list_downloading">Téléchargement de la liste de blocage…</string>
     <string name="adblock_list_ready">%1$s domaines · mise à jour %2$s</string>
     <string name="adblock_list_failed">Impossible de télécharger la liste de blocage. Vérifiez votre connexion.</string>
+    <string name="quality_lowest">La plus basse</string>
+    <string name="not_enough_space_x_free">Pas assez d\'espace sur le téléphone : %1$s libres</string>
+    <string name="upload_date_as_file_date">Utiliser la date de mise en ligne</string>
+    <string name="upload_date_as_file_date_subtitle">Date les téléchargements selon leur publication, pas leur téléchargement, pour que la galerie les trie ainsi</string>
+    <string name="crash_title">Comfort s\'est fermé de façon inattendue</string>
+    <string name="crash_body">Voici ce qui s\'est passé. Copiez-le ou partagez-le si vous voulez le signaler.</string>
     <string name="remember_last_quality">Mémoriser la dernière qualité</string>
     <string name="makes_the_quality_chosen_on_the">La qualité choisie dans le panneau de téléchargement devient la nouvelle valeur par défaut.</string>
     <string name="clean_up_leftover_downloads">Nettoyer les restes de téléchargement</string>

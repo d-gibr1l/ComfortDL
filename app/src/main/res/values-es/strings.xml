@@ -486,6 +486,12 @@
     <string name="adblock_list_downloading">Descargando la lista de bloqueo…</string>
     <string name="adblock_list_ready">%1$s dominios · actualizada %2$s</string>
     <string name="adblock_list_failed">No se pudo descargar la lista de bloqueo. Comprueba la conexión.</string>
+    <string name="quality_lowest">Mínima</string>
+    <string name="not_enough_space_x_free">No hay espacio suficiente en el teléfono: %1$s libres</string>
+    <string name="upload_date_as_file_date">Usar la fecha de subida como fecha del archivo</string>
+    <string name="upload_date_as_file_date_subtitle">Fecha las descargas por cuándo se publicaron, no por cuándo las descargaste, para que la galería las ordene así</string>
+    <string name="crash_title">Comfort se cerró inesperadamente</string>
+    <string name="crash_body">Esto es lo que falló. Cópialo o compártelo si quieres informar del problema.</string>
     <string name="remember_last_quality">Recordar la última calidad</string>
     <string name="makes_the_quality_chosen_on_the">La calidad elegida en el panel de descarga pasa a ser la predeterminada para las siguientes descargas.</string>
     <string name="clean_up_leftover_downloads">Limpiar descargas sobrantes</string>

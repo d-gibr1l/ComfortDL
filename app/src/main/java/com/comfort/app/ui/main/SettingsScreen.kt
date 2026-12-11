@@ -135,6 +135,7 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.live_streams_from_the_start, R.string.downloads_live_streams_from_the_beginning, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.embed_thumbnail, R.string.save_the_video_s_thumbnail_as, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.embed_metadata, R.string.tag_the_file_with_its_title, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.upload_date_as_file_date, R.string.upload_date_as_file_date_subtitle, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.embed_chapters, R.string.saves_chapter_markers_inside_the_video, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.split_chapters_title, R.string.saves_a_video_that_has_chapters, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.backup_section, R.string.save_your_settings_library_history_and, SettingsRoute.BACKUP),

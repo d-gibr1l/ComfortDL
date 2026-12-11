@@ -15,6 +15,7 @@ val VideoQuality.displayLabel: String
     @Composable get() = when (this) {
         VideoQuality.BEST -> stringResource(R.string.quality_best_available)
         VideoQuality.AUDIO_ONLY -> stringResource(R.string.quality_audio_only)
+        VideoQuality.LOWEST -> stringResource(R.string.quality_lowest)
         else -> label
     }
 

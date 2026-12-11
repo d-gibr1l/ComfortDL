@@ -34,7 +34,7 @@ from instaloader import Instaloader, Post, RateController
 import net_resilience
 import custom_names
 import browser_tls
-from comfort_events import event
+from comfort_events import event, uploaded_field
 net_resilience.install()  # stalled connects retry on a fresh connection; see its docstring
 
 _SHORTCODE_RE = re.compile(
@@ -771,7 +771,7 @@ def _download_post(loader, post, from_cache, items, url, download_dir, cookies_p
         if not produced:
             continue
         _append_archive(archive_path, key)
-        emit(event("file", path=os.path.abspath(os.path.join(download_dir, produced[0]))))
+        emit(event("file", path=os.path.abspath(os.path.join(download_dir, produced[0])), **uploaded_field(post.date_utc)))
         saved += 1
 
     if write_info_files and saved:

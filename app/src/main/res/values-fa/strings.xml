@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">در حال دانلود فهرست مسدودسازی…</string>
     <string name="adblock_list_ready">%1$s دامنه · به‌روزشده %2$s</string>
     <string name="adblock_list_failed">دانلود فهرست مسدودسازی ممکن نشد. اتصال را بررسی کنید.</string>
+    <string name="quality_lowest">پایین‌ترین</string>
+    <string name="not_enough_space_x_free">فضای کافی روی گوشی نیست: %1$s آزاد</string>
+    <string name="upload_date_as_file_date">تاریخ بارگذاری به‌عنوان تاریخ فایل</string>
+    <string name="upload_date_as_file_date_subtitle">تاریخ دانلودها را زمان انتشارشان بگذارید نه زمان دانلود، تا گالری بر همان اساس مرتب کند</string>
+    <string name="crash_title">Comfort به‌طور غیرمنتظره بسته شد</string>
+    <string name="crash_body">این چیزی است که خراب شد. اگر می‌خواهید گزارش دهید، آن را کپی یا هم‌رسانی کنید.</string>
     <string name="remember_last_quality">به خاطر سپردن آخرین کیفیت</string>
     <string name="makes_the_quality_chosen_on_the">کیفیت انتخاب‌شده در برگه دانلود را پیش‌فرض دانلودهای بعدی می‌کند.</string>
     <string name="clean_up_leftover_downloads">پاک‌سازی باقی‌مانده دانلودها</string>

@@ -491,6 +491,12 @@
     <string name="adblock_list_downloading">Baixando a lista de bloqueio…</string>
     <string name="adblock_list_ready">%1$s domínios · atualizada %2$s</string>
     <string name="adblock_list_failed">Não foi possível baixar a lista de bloqueio. Verifique a conexão.</string>
+    <string name="quality_lowest">Mínima</string>
+    <string name="not_enough_space_x_free">Espaço insuficiente no celular: %1$s livres</string>
+    <string name="upload_date_as_file_date">Usar a data de envio como data do arquivo</string>
+    <string name="upload_date_as_file_date_subtitle">Data os downloads pela publicação, não pelo download, para a galeria ordená-los assim</string>
+    <string name="crash_title">O Comfort fechou inesperadamente</string>
+    <string name="crash_body">Isto é o que deu errado. Copie ou compartilhe se quiser relatar.</string>
     <string name="remember_last_quality">Lembrar a última qualidade</string>
     <string name="makes_the_quality_chosen_on_the">Faz da qualidade escolhida na tela de download o novo padrão para os próximos downloads.</string>
     <string name="clean_up_leftover_downloads">Limpar restos de downloads</string>

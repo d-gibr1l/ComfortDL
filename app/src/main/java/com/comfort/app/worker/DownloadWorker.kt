@@ -732,6 +732,13 @@ class DownloadWorker(
                 // then move each finished file into the public gallery via MediaStore so it's
                 // actually visible in the Photos/Gallery app instead of stuck in private storage.
                 val stagingDir = File(applicationContext.cacheDir, "gallery-dl-staging/$downloadId").apply { mkdirs() }
+                // Not started on a full phone: it would fail part-way with a half-written file and
+                // an engine's I/O error instead of saying why (the error lands in the catch below).
+                StorageCheck.shortfall(stagingDir, entity?.expectedBytes ?: 0)?.let { free ->
+                    throw java.io.IOException(applicationContext.getString(
+                        R.string.not_enough_space_x_free, android.text.format.Formatter.formatShortFileSize(applicationContext, free),
+                    ))
+                }
                 val savedCount = AtomicInteger(entity?.downloadedItems ?: 0)
                 val bytesSoFar = AtomicLong(0)
                 // Local mirror of the [size] line's DB column for the notification's own percent —
@@ -886,6 +893,9 @@ class DownloadWorker(
                 // extension -> the longer name to save the file under (EngineEvent.File.fullName):
                 // renamed in the staging folder just before it's copied into the gallery.
                 val savedNames = java.util.concurrent.ConcurrentHashMap<String, String>()
+                // Staging path -> when it was published (ms), for "Use upload date as file date".
+                val uploadDates = java.util.concurrent.ConcurrentHashMap<String, Long>()
+                val useUploadDate = GalleryDlPreferences.isUploadDateAsFileDate(applicationContext)
 
                 // [firstOfDownload]: the download's first file, whose thumbnail is the Library's.
                 suspend fun saveFile(original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0) {
@@ -898,13 +908,16 @@ class DownloadWorker(
                         if (!target.exists() && candidate.renameTo(target)) candidate = target
                     }
                     val fileSize = candidate.length()
+                    // A file fetched again keeps the download's own date; otherwise, with the option
+                    // on, the date it was published.
+                    val savedAt = originalSavedAt ?: uploadDates[original.absolutePath]?.takeIf { useUploadDate }
                     // Lyrics go into the staging file's tags before it's saved;
                     // a synced .lrc lands beside it and is saved after the song.
                     // The song's details from a music catalogue, then its lyrics (looked up by those).
                     if (isAudioFile) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY)
                     val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId) else null
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
-                        applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = originalSavedAt,
+                        applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt,
                     )
                     if (savedUri != null && lrcFile != null) {
                         // Named after the song as it was saved: a name already taken makes it
@@ -917,7 +930,7 @@ class DownloadWorker(
                         }.getOrNull()
                         val lrc = savedName?.substringBeforeLast('.')?.takeIf { it != candidate.nameWithoutExtension }
                             ?.let { base -> File(lrcFile.parentFile, "$base.lrc").takeIf { lrcFile.renameTo(it) } } ?: lrcFile
-                        runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = originalSavedAt) }
+                        runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = savedAt) }
                         lrc.delete()
                     }
                     lrcFile?.delete()
@@ -1279,6 +1292,7 @@ class DownloadWorker(
                                         candidate.delete()
                                         return@actualCallback
                                     }
+                                    event.uploadedAt?.let { uploadDates[candidate.absolutePath] = it * 1000 }
                                     event.fullName?.let { full ->
                                         val dotExt = if (candidate.extension.isEmpty()) "" else ".${candidate.extension}"
                                         savedNames[candidate.nameWithoutExtension] = if (dotExt.isNotEmpty() && full.endsWith(dotExt)) full.dropLast(dotExt.length) else full.substringBeforeLast('.', full)

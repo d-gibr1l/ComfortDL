@@ -13,7 +13,7 @@ import gallery_dl.util
 import custom_names
 import gallery_dl.path
 import net_resilience
-from comfort_events import event
+from comfort_events import event, uploaded_field
 net_resilience.install()  # stalled connects retry on a fresh connection; see its docstring
 import browser_tls
 
@@ -180,6 +180,10 @@ class CallbackWriter:
 # This reports them in the exact same [size]/[progress] line shape DownloadWorker.kt already
 # parses, patched in for download() only (see its own use, below) — list_items()'s --dump-json
 # pass never downloads anything, so there's nothing for this to report there.
+# The date of the file gallery-dl named last (download(): its set_filename is wrapped).
+_naming_date = {}
+
+
 class _CallbackOutput:
     def __init__(self, emit):
         self._emit = emit
@@ -207,7 +211,7 @@ class _CallbackOutput:
     # problem) as the download's final error — masking that gallery-dl had actually already
     # succeeded.
     def success(self, path):
-        self._emit(event("file", path=path))
+        self._emit(event("file", path=path, **uploaded_field(_naming_date.get("date"))))
 
     def progress(self, bytes_total, bytes_downloaded, bytes_per_second):
         if bytes_total is not None and bytes_total != self._last_total:
@@ -675,6 +679,21 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     original_output_select = gallery_dl.output.select
     if callback:
         gallery_dl.output.select = lambda: _CallbackOutput(writer._emit)
+    # Each file's post date ("Use upload date as file date"), noted as gallery-dl names it: its
+    # success() report only gets the path. One file at a time, so the last one named is the one
+    # being saved.
+    import gallery_dl.path
+    original_set_filename = gallery_dl.path.PathFormat.set_filename
+
+    def _noting_set_filename(pathfmt, kwdict):
+        result = original_set_filename(pathfmt, kwdict)
+        try:
+            _naming_date["date"] = kwdict.get("date")
+        except Exception:  # noqa: BLE001 — the file still downloads, undated
+            pass
+        return result
+
+    gallery_dl.path.PathFormat.set_filename = _noting_set_filename
 
     with redirect_stdout(writer), redirect_stderr(writer):
         try:
@@ -700,6 +719,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             print(f"Exception: {e}")
         finally:
             gallery_dl.output.select = original_output_select
+            gallery_dl.path.PathFormat.set_filename = original_set_filename
+            _naming_date.clear()
             if callback and not (should_cancel is not None and should_cancel()):
                 writer.flush()
             sys.argv = original_argv

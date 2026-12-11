@@ -11,6 +11,10 @@ enum class VideoQuality(val label: String) {
     P1080("1080p"),
     P720("720p"),
     P480("480p"),
+    P360("360p"),
+    // The smallest the site has: res:1 sorts the lowest resolution first (yt-dlp takes the
+    // smallest above a cap nothing fits under), with its audio, not "worst", which can be audio only.
+    LOWEST("Lowest"),
     AUDIO_ONLY("Audio only");
 
     /** null means "no cap" (BEST) or "meaningless" (AUDIO_ONLY, which overrides the format
@@ -30,6 +34,8 @@ enum class VideoQuality(val label: String) {
         P1080 -> 1080
         P720 -> 720
         P480 -> 480
+        P360 -> 360
+        LOWEST -> 1
     }
 }
 
@@ -165,6 +171,7 @@ object GalleryDlPreferences {
     const val KEY_PREVENT_DUPLICATE_DOWNLOADS = "prevent_duplicate_downloads"
     const val KEY_CLEAN_LINKS = "clean_links"
     const val KEY_BROWSER_ADBLOCK = "browser_adblock"
+    const val KEY_UPLOAD_DATE_AS_FILE_DATE = "upload_date_as_file_date"
     const val KEY_ADBLOCK_ALLOWED_SITES = "adblock_allowed_sites"
     const val KEY_REMEMBER_DOWNLOAD_TYPE = "remember_download_type"
     const val KEY_AUDIO_LOCATION_URI = "audio_location_uri"
@@ -1527,6 +1534,14 @@ object GalleryDlPreferences {
 
     fun setCleanLinks(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_CLEAN_LINKS, enabled).apply()
+    }
+
+    /** "Use upload date as file date": a download is saved dated when it was published, not when it
+     * was downloaded, where the engine reports it. Off by default (the gallery shows downloads as new). */
+    fun isUploadDateAsFileDate(context: Context): Boolean = prefs(context).getBoolean(KEY_UPLOAD_DATE_AS_FILE_DATE, false)
+
+    fun setUploadDateAsFileDate(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_UPLOAD_DATE_AS_FILE_DATE, enabled).apply()
     }
 
     /** "Block ads" in the in-app browser (AdBlockList). Off by default. */

@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">Engel listesi indiriliyor…</string>
     <string name="adblock_list_ready">%1$s alan adı · %2$s güncellendi</string>
     <string name="adblock_list_failed">Engel listesi indirilemedi. Bağlantını kontrol et.</string>
+    <string name="quality_lowest">En düşük</string>
+    <string name="not_enough_space_x_free">Telefonda yeterli alan yok: %1$s boş</string>
+    <string name="upload_date_as_file_date">Yükleme tarihini dosya tarihi yap</string>
+    <string name="upload_date_as_file_date_subtitle">İndirmeleri indirdiğin zamana değil yayınlandıkları zamana göre tarihle, galeri buna göre sıralasın</string>
+    <string name="crash_title">Comfort beklenmedik şekilde kapandı</string>
+    <string name="crash_body">Sorun bu. Bildirmek istersen kopyala veya paylaş.</string>
     <string name="remember_last_quality">Son kaliteyi hatırla</string>
     <string name="makes_the_quality_chosen_on_the">İndirme sayfasında seçilen kaliteyi gelecekteki indirmeler için yeni varsayılan yapar.</string>
     <string name="clean_up_leftover_downloads">Artık indirmeleri temizle</string>

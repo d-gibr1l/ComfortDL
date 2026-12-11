@@ -38,6 +38,8 @@ class ComfortApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // First: a crash anywhere after this is kept for the next launch (CrashReportDialog).
+        com.comfort.app.util.CrashReport.install(this)
         // The swipe switches (Settings › Look & feel › Gestures), read before any screen is built.
         com.comfort.app.data.GestureSettings.init(this)
         com.comfort.app.theme.AppSize.init(this)

@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">ブロックリストをダウンロード中…</string>
     <string name="adblock_list_ready">%1$s 件のドメイン · %2$s に更新</string>
     <string name="adblock_list_failed">ブロックリストをダウンロードできませんでした。接続を確認してください。</string>
+    <string name="quality_lowest">最低</string>
+    <string name="not_enough_space_x_free">スマホの空き容量が足りません: 空き %1$s</string>
+    <string name="upload_date_as_file_date">投稿日をファイルの日付にする</string>
+    <string name="upload_date_as_file_date_subtitle">ダウンロードした日ではなく投稿された日を日付にして、ギャラリーでその順に並べます</string>
+    <string name="crash_title">Comfort が予期せず終了しました</string>
+    <string name="crash_body">問題の内容です。報告する場合はコピーまたは共有してください。</string>
     <string name="remember_last_quality">最後の画質を記憶</string>
     <string name="makes_the_quality_chosen_on_the">ダウンロード画面で選んだ画質を今後のダウンロードの既定にします。</string>
     <string name="clean_up_leftover_downloads">残ったダウンロードを片付ける</string>

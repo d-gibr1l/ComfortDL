@@ -463,6 +463,8 @@ internal val VideoQuality.chipLabel: String
         VideoQuality.P1080 -> "1080"
         VideoQuality.P720 -> "720"
         VideoQuality.P480 -> "480"
+        VideoQuality.P360 -> "360"
+        VideoQuality.LOWEST -> stringResource(R.string.quality_lowest)
         VideoQuality.AUDIO_ONLY -> stringResource(R.string.audio)
     }
 

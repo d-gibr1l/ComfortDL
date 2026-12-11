@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">מוריד את רשימת החסימה…</string>
     <string name="adblock_list_ready">%1$s דומיינים · עודכן %2$s</string>
     <string name="adblock_list_failed">לא ניתן להוריד את רשימת החסימה. בדקו את החיבור.</string>
+    <string name="quality_lowest">הנמוכה ביותר</string>
+    <string name="not_enough_space_x_free">אין מספיק מקום בטלפון: %1$s פנויים</string>
+    <string name="upload_date_as_file_date">תאריך ההעלאה כתאריך הקובץ</string>
+    <string name="upload_date_as_file_date_subtitle">לתארך הורדות לפי מועד הפרסום ולא מועד ההורדה, כדי שהגלריה תמיין לפיו</string>
+    <string name="crash_title">Comfort נסגרה באופן בלתי צפוי</string>
+    <string name="crash_body">זה מה שהשתבש. אפשר להעתיק או לשתף כדי לדווח.</string>
     <string name="remember_last_quality">זכירת האיכות האחרונה</string>
     <string name="makes_the_quality_chosen_on_the">הופך את האיכות שנבחרה בגיליון ההורדה לברירת המחדל להורדות הבאות.</string>
     <string name="clean_up_leftover_downloads">ניקוי שאריות הורדות</string>

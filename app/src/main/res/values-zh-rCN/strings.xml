@@ -471,6 +471,12 @@
     <string name="adblock_list_downloading">正在下载拦截列表…</string>
     <string name="adblock_list_ready">%1$s 个域名 · %2$s更新</string>
     <string name="adblock_list_failed">无法下载拦截列表。请检查网络连接。</string>
+    <string name="quality_lowest">最低</string>
+    <string name="not_enough_space_x_free">手机空间不足：剩余 %1$s</string>
+    <string name="upload_date_as_file_date">使用上传日期作为文件日期</string>
+    <string name="upload_date_as_file_date_subtitle">按发布时间而不是下载时间给下载内容定日期，图库会按此排序</string>
+    <string name="crash_title">Comfort 意外关闭</string>
+    <string name="crash_body">这是出错的信息。如需报告，可复制或分享。</string>
     <string name="remember_last_quality">记住上次的画质</string>
     <string name="makes_the_quality_chosen_on_the">将下载面板中选择的画质设为以后下载的默认值。</string>
     <string name="clean_up_leftover_downloads">清理残留下载</string>
