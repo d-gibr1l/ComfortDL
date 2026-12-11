@@ -196,7 +196,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     },
                 )
 
-                if (GalleryDlPreferences.isDebugBuild(context)) {
+                if (GalleryDlPreferences.hasDevFeatures(context)) {
                     HorizontalDivider(
                         modifier = Modifier.padding(vertical = 12.dp),
                         color = MaterialTheme.colorScheme.outlineVariant,

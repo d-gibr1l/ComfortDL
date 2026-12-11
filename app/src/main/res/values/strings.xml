@@ -1528,7 +1528,7 @@
     <string name="browser_fab_off">Off</string>
     <string name="browser_media_sniffer">Auto-detect media</string>
     <string name="browser_media_sniffer_subtitle">Detect video, audio, and image streams while pages play. Turn off if a site fails to play.</string>
-    <!-- Debug builds only (BrowserSettings, isDebugBuild): not translated. -->
+    <!-- Debug and side-by-side release builds only (hasDevFeatures): not translated. -->
     <string name="browser_route_instagram" translatable="false">Route Instagram reels through browser</string>
     <string name="browser_route_instagram_subtitle" translatable="false">Load Instagram reels passively in a background browser session using your WebView cookies; /p/ posts and carousels stay on engines.</string>
     <string name="browser_section_privacy">Ad shield &amp; privacy</string>

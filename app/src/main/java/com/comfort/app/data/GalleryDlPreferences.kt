@@ -1654,8 +1654,13 @@ object GalleryDlPreferences {
     fun isDebugBuild(context: Context): Boolean =
         (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
+    /** Features still being tried out: debug builds, and the side-by-side release build
+     * (releaseSideBySide's dev_features); never the release everyone gets. */
+    fun hasDevFeatures(context: Context): Boolean =
+        isDebugBuild(context) || context.resources.getBoolean(com.comfort.app.R.bool.dev_features)
+
     fun isBrowserRouteInstagram(context: Context): Boolean =
-        isDebugBuild(context) && prefs(context).getBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, true)
+        hasDevFeatures(context) && prefs(context).getBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, true)
 
     fun setBrowserRouteInstagram(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, enabled).apply()

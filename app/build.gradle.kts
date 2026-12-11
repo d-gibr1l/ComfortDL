@@ -10,6 +10,9 @@ android {
     compileSdk = 36
     defaultConfig {
         applicationId = "com.comfort.app"
+        // Features still being tried out (GalleryDlPreferences.hasDevFeatures): on in debug builds,
+        // and in a build type that sets this true; off in the release everyone gets.
+        resValue("bool", "dev_features", "false")
         minSdk = 24
         targetSdk = 36
         // Bump both on every release you publish to github.com/d-gibr1l/ComfortDL — versionName is
@@ -85,6 +88,8 @@ android {
             applicationIdSuffix = ".release"
             versionNameSuffix = "-release"
             matchingFallbacks += listOf("release")
+            // The release as it will ship, plus what's still being tried out in debug builds.
+            resValue("bool", "dev_features", "true")
         }
         // The debug build beside the everyday one (own package name, fresh data): first-run and
         // backup-restore checks without clearing the everyday install.
@@ -124,6 +129,7 @@ android {
       compose = true
       aidl = false
       buildConfig = false
+      resValues = true // dev_features (see defaultConfig)
       shaders = false
     }
 
