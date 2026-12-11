@@ -53,6 +53,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 
 // Building blocks shared by the Settings pages: headers, scaffold, sections, rows, sliders, sheets.
 

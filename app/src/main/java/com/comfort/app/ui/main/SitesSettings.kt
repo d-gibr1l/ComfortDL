@@ -44,7 +44,9 @@ import com.comfort.app.data.VideoSiteRouter
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
+import com.comfort.app.ui.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 
 /** Which engine each site's links go to. On the page it's one row; tapping it opens a sheet with
  * an add form and the three lists — sites only gallery-dl supports, only yt-dlp, and both — read

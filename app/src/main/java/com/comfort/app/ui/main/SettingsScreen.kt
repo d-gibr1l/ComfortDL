@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 
 // Settings: the root list, its search, and the route each subpage is reached by.
 

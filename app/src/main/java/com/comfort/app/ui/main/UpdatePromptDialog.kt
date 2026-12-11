@@ -22,9 +22,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.NewReleases
-import androidx.compose.material.icons.outlined.Update
+import com.comfort.app.ui.icons.outlined.Download
+import com.comfort.app.ui.icons.outlined.NewReleases
+import com.comfort.app.ui.icons.outlined.Update
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon

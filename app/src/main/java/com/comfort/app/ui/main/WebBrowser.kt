@@ -45,10 +45,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.automirrored.outlined.HelpOutline
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import com.comfort.app.ui.icons.automirrored.outlined.HelpOutline
+import com.comfort.app.ui.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
+import com.comfort.app.ui.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.pointer.pointerInput

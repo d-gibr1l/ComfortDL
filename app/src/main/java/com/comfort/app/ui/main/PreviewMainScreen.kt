@@ -33,6 +33,7 @@ import com.comfort.app.data.VideoQuality
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 
 /** The end of a list that's only partly loaded (a channel's newest videos): load the next page,
  * or everything. Everything can take most of a minute for a big channel, so it says so. */

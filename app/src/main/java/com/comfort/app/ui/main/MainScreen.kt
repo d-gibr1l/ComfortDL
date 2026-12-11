@@ -45,7 +45,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
-import androidx.compose.material.icons.filled.DownloadForOffline
+import com.comfort.app.ui.icons.outlined.*
+import com.comfort.app.ui.icons.filled.DownloadForOffline
 import kotlinx.coroutines.launch
 import compose.icons.feathericons.*
 import com.comfort.app.viewmodel.DownloadsViewModel

@@ -77,6 +77,7 @@ import com.comfort.app.theme.ThemeMode
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 
 // Ported from TachiyomiJ2K's "Appearance" settings screen: a big title, a labeled row of light
 // theme preview cards and a labeled row of dark theme preview cards (each a tiny mockup of the

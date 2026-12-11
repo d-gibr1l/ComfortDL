@@ -180,9 +180,10 @@ dependencies {
   // state, since coil-compose alone has no decoder that understands video content at all.
   implementation("io.coil-kt:coil-video:2.6.0")
   implementation("br.com.devsrsouza.compose.icons:feather:1.1.0")
-  // Material Symbols (the real MD3 icon set) — version-less, resolved by composeBom above like
-  // every other androidx.compose.* artifact here.
-  implementation("androidx.compose.material:material-icons-extended")
+  // Material icons: the core set (version-less, resolved by composeBom above). The other icons the
+  // app uses are copied into com.comfort.app.ui.icons rather than taking material-icons-extended,
+  // whose ~2,000 icon classes made up most of the debug APK's code.
+  implementation("androidx.compose.material:material-icons-core")
   implementation("androidx.documentfile:documentfile:1.0.1")
   // The media viewer's info sheet (ported from Photon Gallery) reads a picture's EXIF.
   implementation("androidx.exifinterface:exifinterface:1.3.7")

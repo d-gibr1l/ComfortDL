@@ -80,6 +80,7 @@ import com.comfort.app.util.shouldUsePreviewSheet
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 

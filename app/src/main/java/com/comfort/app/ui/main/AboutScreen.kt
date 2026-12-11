@@ -31,7 +31,9 @@ import androidx.compose.ui.unit.dp
 import com.comfort.app.data.VideoSiteRouter
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
+import com.comfort.app.ui.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.outlined.*
 
 @Composable
 internal fun AboutScreen(onBack: () -> Unit, highlightKey: String? = null) {

@@ -12,10 +12,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.focusable
-import androidx.compose.material.icons.outlined.AvTimer
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material.icons.outlined.Tune
+import com.comfort.app.ui.icons.outlined.AvTimer
+import com.comfort.app.ui.icons.outlined.Language
+import com.comfort.app.ui.icons.outlined.Subtitles
+import com.comfort.app.ui.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.ui.focus.focusRequester
 
