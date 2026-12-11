@@ -516,7 +516,11 @@ fun QueueItemCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.title.ifBlank { item.url },
-                        style = MaterialTheme.typography.titleMedium,
+                        style = if (item.status == DownloadStatus.SCHEDULED) {
+                            MaterialTheme.typography.titleMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily)
+                        } else {
+                            MaterialTheme.typography.titleMedium
+                        },
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1029,8 +1033,8 @@ private fun ScheduleAccentBlock(
         Column(verticalArrangement = Arrangement.Center) {
             Text(
                 text = parts.clock ?: stringResource(R.string.starting_soon),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1038,7 +1042,7 @@ private fun ScheduleAccentBlock(
             parts.countdown?.let { countdown ->
                 Text(
                     text = countdown,
-                    style = MaterialTheme.typography.labelMedium,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.primary,
                     maxLines = 1,
@@ -1076,7 +1080,10 @@ private fun StartNowLabel(starting: Boolean) {
                 Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(SplitButtonDefaults.LeadingIconSize))
             }
             Spacer(Modifier.width(8.dp))
-            Text(stringResource(if (isStarting) R.string.starting else R.string.up_next))
+            Text(
+                stringResource(if (isStarting) R.string.starting else R.string.up_next),
+                fontFamily = com.comfort.app.theme.HeaderFontFamily,
+            )
         }
     }
 }
