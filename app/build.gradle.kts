@@ -185,6 +185,8 @@ dependencies {
   // whose ~2,000 icon classes made up most of the debug APK's code.
   implementation("androidx.compose.material:material-icons-core")
   implementation("androidx.documentfile:documentfile:1.0.1")
+  // Unpacks the Python runtime (jniLibs/<abi>/libpython.zip.so, a zstd tar: PythonRuntime.unpackRuntime).
+  implementation("com.github.luben:zstd-jni:1.5.7-6@aar")
   // The media viewer's info sheet (ported from Photon Gallery) reads a picture's EXIF.
   implementation("androidx.exifinterface:exifinterface:1.3.7")
   // The in-app browser's media catcher runs its page script in every frame from the start of

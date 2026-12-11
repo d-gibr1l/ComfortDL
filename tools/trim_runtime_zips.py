@@ -9,13 +9,16 @@ Every other entry is copied as it is, attributes included: the zips store symlin
 (`libz.so -> libz.so.1.3.2`), which PythonRuntime.unzipStreamTo repairs from the entry's
 contents, so their bytes and modes must not change.
 
-Run it on fresh zips from ytdlnis-packages after replacing them, then bump
-PythonRuntime.RUNTIME_VERSION so installed copies are unpacked again:
+libpython.zip.so is then written as a zstd-compressed tar (tools/runtime_zst.py: about 3.7 MB
+smaller than the zip); one already packed is read back as a zip first, so running this again still
+works. Run it on fresh zips from ytdlnis-packages after replacing them, then bump
+PythonRuntime.RUNTIME_ZIP_VERSION so installed copies are unpacked again:
 
     python tools/trim_runtime_zips.py            # rewrite in place
     python tools/trim_runtime_zips.py --dry-run  # only report
 
-Needs llvm-strip (any target architecture) on PATH. Running it twice changes nothing.
+Needs llvm-strip (any target architecture) on PATH, and the zstandard package. Running it twice
+changes nothing.
 """
 import argparse
 import os
@@ -25,6 +28,8 @@ import subprocess
 import sys
 import tempfile
 import zipfile
+
+import runtime_zst
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "app", "src", "main", "jniLibs")
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "release-assets")
@@ -61,6 +66,9 @@ DROP_IN = {
         # C++ runtime (curl_cffi brings its own, curl_cffi.libs/libc++_shared-*.so) and libpng
         # (only Tk used it): nothing in the runtime links them.
         "usr/lib/libc++_shared.so*", "usr/lib/libpng16.so*",
+        # decimal's C version: decimal.py falls back to the pure-Python _pydecimal (mutagen is the
+        # only importer, for a few tag values).
+        "usr/lib/python3.*/lib-dynload/_decimal*",
         # Debugger, docs browser, the interactive shell, the test framework, and what only they use.
         "usr/lib/python3.*/unittest/**", "usr/lib/python3.*/_pyrepl/**",
         "usr/lib/python3.*/pdb.py", "usr/lib/python3.*/bdb.py", "usr/lib/python3.*/pydoc.py",
@@ -220,6 +228,30 @@ def trim(path, dry_run, zname=None):
             os.remove(out_path)
 
 
+def trim_packed(path, dry_run):
+    """[trim] on the runtime, which is kept as a zstd tar: a packed one is read back as a zip,
+    trimmed, and packed again."""
+    tmp = path + ".work.zip"
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+        was_zst = data[:4] == runtime_zst.MAGIC
+        with open(tmp, "wb") as f:
+            f.write(runtime_zst.zst_to_zip(data) if was_zst else data)
+        trim(tmp, dry_run, zname=os.path.basename(path))
+        if dry_run:
+            return
+        with open(tmp, "rb") as f:
+            packed = runtime_zst.zip_to_zst(f.read())
+        if packed != data:
+            with open(path, "wb") as f:
+                f.write(packed)
+            print(f"  packed: {len(data) / 1048576:.2f} -> {len(packed) / 1048576:.2f} MB")
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
@@ -230,7 +262,7 @@ def main():
         for z in ZIPS:
             p = os.path.join(ROOT, abi, z)
             if os.path.exists(p):
-                trim(p, args.dry_run)
+                trim_packed(p, args.dry_run)
     # aria2c's libraries: a release asset, no longer in the APK (Aria2Runtime downloads it). After
     # changing one, publish it again and update Aria2Runtime's checksums and LIBS_TAG.
     for f in sorted(os.listdir(ASSETS)):

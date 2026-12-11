@@ -66,7 +66,9 @@ object PythonRuntime {
     // 3: curl_cffi.libs/libc++_shared back as it was: stripped, it didn't load (no impersonation).
     // 4: trimmed again: an unused libc++/libpng, the debugger/docs/test modules, pycryptodome's
     // elliptic curves and other unused ciphers (~4.3 MB less unpacked on arm64).
-    private const val RUNTIME_ZIP_VERSION = "4"
+    // 5: a zstd tar instead of a zip (tools/runtime_zst.py; ~3.7 MB smaller APK per ABI), without
+    // _decimal (decimal falls back to _pydecimal).
+    private const val RUNTIME_ZIP_VERSION = "5"
     private const val RUNTIME_ZIP_MARKER = "runtime_zip.txt"
     // Top-level site-packages entries that are engines (package, .dist-info, .data), the ones
     // EngineUpdater can replace in-app.
@@ -134,7 +136,7 @@ object PythonRuntime {
         val provisionStarted = System.currentTimeMillis()
         root.deleteRecursively()
         root.mkdirs()
-        zipSo.inputStream().use { unzipStreamTo(it, root) }
+        unpackRuntime(zipSo, root)
         fixBrokenSymlinks(File(root, "usr/lib"))
 
         val sitePackages = sitePackagesDir(context)
@@ -203,7 +205,7 @@ object PythonRuntime {
         }
         root.deleteRecursively()
         root.mkdirs()
-        zipSo.inputStream().use { unzipStreamTo(it, root) }
+        unpackRuntime(zipSo, root)
         fixBrokenSymlinks(File(root, "usr/lib"))
         sitePackages.mkdirs()
         keep.listFiles { f -> f.name != KEPT_MARKER }?.forEach { entry ->
@@ -577,6 +579,83 @@ object PythonRuntime {
                 zis.closeEntry()
                 entry = zis.nextEntry
             }
+        }
+    }
+
+    /** Unpacks the runtime file into [destDir]: a zstd-compressed tar (tools/runtime_zst.py), or a
+     * zip as it was before RUNTIME_ZIP_VERSION 5, told apart by its first bytes. A symlink in the
+     * tar is written as a small file naming its target, as the zip had it, for [fixBrokenSymlinks]. */
+    private fun unpackRuntime(file: File, destDir: File) {
+        val zstd = file.inputStream().use { input ->
+            val head = ByteArray(4)
+            input.read(head) == 4 && head.contentEquals(byteArrayOf(0x28, 0xB5.toByte(), 0x2F, 0xFD.toByte()))
+        }
+        if (!zstd) {
+            file.inputStream().use { unzipStreamTo(it, destDir) }
+            return
+        }
+        com.github.luben.zstd.ZstdInputStream(file.inputStream().buffered(1 shl 16)).use { untarTo(it.buffered(1 shl 16), destDir) }
+    }
+
+    /** A plain POSIX (ustar) tar: files, directories and symlinks, nothing outside [destDir]. */
+    internal fun untarTo(input: InputStream, destDir: File) {
+        destDir.mkdirs()
+        val canonicalDest = destDir.canonicalFile
+        val header = ByteArray(512)
+        val buffer = ByteArray(1 shl 16)
+        fun readFully(b: ByteArray, len: Int): Boolean {
+            var n = 0
+            while (n < len) {
+                val r = input.read(b, n, len - n)
+                // The end of the stream: fine between entries, not inside one.
+                if (r < 0) {
+                    if (n == 0) return false
+                    throw java.io.EOFException("Tar cut short")
+                }
+                n += r
+            }
+            return true
+        }
+        fun text(from: Int, len: Int): String {
+            var end = from
+            while (end < from + len && header[end] != 0.toByte()) end++
+            return String(header, from, end - from, Charsets.UTF_8)
+        }
+        while (readFully(header, 512)) {
+            val name = text(0, 100)
+            if (name.isEmpty()) break // the end: two empty blocks
+            val prefix = if (text(257, 5) == "ustar") text(345, 155) else ""
+            val path = if (prefix.isEmpty()) name else "$prefix/$name"
+            val size = text(124, 12).trim().ifEmpty { "0" }.toLong(8)
+            val type = header[156].toInt().toChar()
+            val outFile = File(destDir, path)
+            val canonicalOut = outFile.canonicalFile
+            if (!canonicalOut.path.startsWith(canonicalDest.path + File.separator) && canonicalOut != canonicalDest) {
+                throw SecurityException("Tar entry is outside destination directory: $path")
+            }
+            when (type) {
+                '5' -> outFile.mkdirs()
+                '2' -> {
+                    outFile.parentFile?.mkdirs()
+                    outFile.writeText(text(157, 100))
+                }
+                '0', '\u0000' -> {
+                    outFile.parentFile?.mkdirs()
+                    outFile.outputStream().use { out ->
+                        var left = size
+                        while (left > 0) {
+                            val r = input.read(buffer, 0, minOf(buffer.size.toLong(), left).toInt())
+                            if (r < 0) throw java.io.EOFException("Tar entry cut short: $path")
+                            out.write(buffer, 0, r)
+                            left -= r
+                        }
+                    }
+                }
+                else -> throw java.io.IOException("Unexpected tar entry type '$type': $path")
+            }
+            // The entry's data is padded to a whole block.
+            val pad = if (type == '0' || type == '\u0000') ((512 - size % 512) % 512).toInt() else 0
+            if (pad > 0 && !readFully(header, pad)) throw java.io.EOFException("Tar cut short after $path")
         }
     }
 
