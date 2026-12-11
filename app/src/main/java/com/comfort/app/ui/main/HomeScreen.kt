@@ -378,7 +378,7 @@ fun HomeScreen(
             Surface(
                 onClick = {
                     val raw = url.trim()
-                    browserUrl = if (raw.isBlank()) "https://www.google.com" else normalizeInputUrl(raw)
+                    browserUrl = if (raw.isBlank()) "" else normalizeInputUrl(raw)
                     url = ""
                 },
                 modifier = Modifier.fillMaxWidth(),

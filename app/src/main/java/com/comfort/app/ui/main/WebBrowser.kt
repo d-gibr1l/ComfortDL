@@ -1,5 +1,8 @@
 package com.comfort.app.ui.main
 
+// Browser chrome, Start Page, and pulsing media FAB layout adapted from KesTrel
+// (https://github.com/littlefisheats/KesTrel, MIT License) to Comfort's Material 3 theme.
+
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import com.comfort.app.R
@@ -19,9 +22,21 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -29,13 +44,16 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -44,6 +62,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
@@ -54,14 +73,18 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import coil.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.launch
 
 /** The browser's one main action, shown as the bottom bar's button ("Extract cookies"); gets the
@@ -99,10 +122,12 @@ fun WebBrowser(
     var focusManager by remember { mutableStateOf<androidx.compose.ui.focus.FocusManager?>(null) }
     // What's actually loaded; the address field keeps an in-progress edit separately, so the
     // page's own callbacks don't overwrite what's being typed.
+    var isHome by remember { mutableStateOf(startUrl.isBlank()) }
     var currentUrl by remember { mutableStateOf(startUrl) }
     var pageTitle by remember { mutableStateOf("") }
     var addressField by remember { mutableStateOf(TextFieldValue(startUrl)) }
     var editingAddress by remember { mutableStateOf(false) }
+    var showHowToSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(currentUrl) {
         if (!editingAddress) {
@@ -144,13 +169,18 @@ fun WebBrowser(
     val adGate = remember {
         AdGate(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)).apply {
             allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
-            pageHost = runCatching { Uri.parse(normalizeBrowserAddress(startUrl)).host }.getOrNull()
+            pageHost = if (startUrl.isNotBlank()) runCatching { Uri.parse(normalizeBrowserAddress(startUrl)).host }.getOrNull() else null
         }
     }
+    val pageAdsBlocked by adGate.blockedCount.collectAsState()
     LaunchedEffect(Unit) { if (adGate.on) runCatching { com.comfort.app.data.AdBlockList.ensure(context) } }
 
     fun navigateTo(input: String) {
-        val target = normalizeBrowserAddress(input)
+        val trimmed = input.trim()
+        if (trimmed.isBlank()) return
+        val target = normalizeBrowserAddress(trimmed)
+        isHome = false
+        loadError = null
         currentUrl = target
         webView?.loadUrl(target)
         focusManager?.clearFocus()
@@ -177,6 +207,34 @@ fun WebBrowser(
         findActive = 0
         findTotal = 0
         webView?.clearMatches()
+    }
+
+    fun goHome() {
+        closeFind()
+        exitFullScreen()
+        webView?.apply {
+            stopLoading()
+            (parent as? ViewGroup)?.removeView(this)
+            destroy()
+        }
+        webView = null
+        isHome = true
+        isLoading = false
+        loadError = null
+        canGoBack = false
+        canGoForward = false
+        currentUrl = ""
+        pageTitle = ""
+        sniffer.reset()
+        adGate.newPage(null)
+    }
+
+    fun toggleAdShieldHere() {
+        val host = adGate.pageHost ?: return
+        val blocking = !adGate.pageAllowed()
+        com.comfort.app.data.GalleryDlPreferences.setAdblockAllowed(context, host, allowed = blocking)
+        adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
+        webView?.reload()
     }
 
     DisposableEffect(Unit) {
@@ -223,190 +281,320 @@ fun WebBrowser(
         val dialogFocusManager = LocalFocusManager.current
         SideEffect { focusManager = dialogFocusManager }
 
-        BackHandler(enabled = fullScreenView != null || findOpen || canGoBack) {
+        BackHandler(enabled = fullScreenView != null || findOpen || canGoBack || (!isHome && startUrl.isBlank())) {
             when {
                 fullScreenView != null -> exitFullScreen()
                 findOpen -> closeFind()
-                else -> webView?.goBack()
+                canGoBack -> webView?.goBack()
+                !isHome && startUrl.isBlank() -> goHome()
             }
+        }
+
+        val adBlockingHere = adGate.on && !adGate.pageAllowed()
+        val overflowMenu: @Composable () -> Unit = {
+            BrowserOverflowMenu(
+                expanded = menuOpen,
+                isHome = isHome,
+                canGoBack = canGoBack,
+                canGoForward = canGoForward,
+                desktopMode = desktopMode,
+                adGateOn = adGate.on,
+                adBlockingHere = adBlockingHere,
+                blockedCount = pageAdsBlocked,
+                onDismiss = { menuOpen = false },
+                onBack = { webView?.goBack() },
+                onForward = { webView?.goForward() },
+                onShare = { sharePage(context, currentUrl, pageTitle) },
+                onFind = { findOpen = true },
+                onToggleDesktop = {
+                    desktopMode = !desktopMode
+                    webView?.let { applyDesktopMode(it, desktopMode); it.reload() }
+                },
+                onToggleAdblock = { toggleAdShieldHere() },
+                onCopyLink = {
+                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                        ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, currentUrl)))
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                        Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onOpenExternal = { openExternally(context, currentUrl) },
+                onClearData = { confirmClear = true },
+            )
         }
 
         Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape, color = MaterialTheme.colorScheme.background) {
             Column {
                 if (fullScreenView == null) {
-                    if (findOpen) {
-                        FindInPageBar(
-                            query = findQuery,
-                            active = findActive,
-                            total = findTotal,
-                            onQueryChange = { q ->
-                                findQuery = q
-                                if (q.isEmpty()) {
-                                    webView?.clearMatches()
-                                    findActive = 0
-                                    findTotal = 0
-                                } else {
-                                    webView?.findAllAsync(q)
+                    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (findOpen && !isHome) {
+                                FindInPageBar(
+                                    query = findQuery,
+                                    active = findActive,
+                                    total = findTotal,
+                                    onQueryChange = { q ->
+                                        findQuery = q
+                                        if (q.isEmpty()) {
+                                            webView?.clearMatches()
+                                            findActive = 0
+                                            findTotal = 0
+                                        } else {
+                                            webView?.findAllAsync(q)
+                                        }
+                                    },
+                                    onNext = { webView?.findNext(true) },
+                                    onPrevious = { webView?.findNext(false) },
+                                    onClose = { closeFind() },
+                                )
+                            } else if (isHome) {
+                                // Clean, uncluttered New-Tab Top Bar (Close + Shield left, Menu right)
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .windowInsetsPadding(WindowInsets.statusBars)
+                                        .height(52.dp)
+                                        .padding(horizontal = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = onDismiss) {
+                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
+                                        }
+                                        if (adGate.on) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Shield,
+                                                contentDescription = stringResource(R.string.block_ads_on_this_site),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.padding(start = 4.dp).size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    Box {
+                                        IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
+                                            Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+                                        }
+                                        overflowMenu()
+                                    }
                                 }
-                            },
-                            onNext = { webView?.findNext(true) },
-                            onPrevious = { webView?.findNext(false) },
-                            onClose = { closeFind() },
-                        )
-                    } else {
-                        AddressBar(
-                            currentUrl = currentUrl,
-                            addressField = addressField,
-                            editing = editingAddress,
-                            isLoading = isLoading,
-                            onAddressChange = { addressField = it },
-                            onEditingChange = { focused ->
-                                if (focused && !editingAddress) {
-                                    addressField = TextFieldValue(currentUrl, selection = TextRange(0, currentUrl.length))
-                                } else if (!focused) {
-                                    addressField = TextFieldValue(currentUrl)
+                            } else {
+                                AddressBar(
+                                    currentUrl = currentUrl,
+                                    addressField = addressField,
+                                    editing = editingAddress,
+                                    isLoading = isLoading,
+                                    showHome = primaryAction == null,
+                                    adGateOn = adGate.on,
+                                    adBlockingHere = adBlockingHere,
+                                    blockedCount = pageAdsBlocked,
+                                    menuOpen = menuOpen,
+                                    onAddressChange = { addressField = it },
+                                    onEditingChange = { focused ->
+                                        if (focused && !editingAddress) {
+                                            addressField = TextFieldValue(currentUrl, selection = TextRange(0, currentUrl.length))
+                                        } else if (!focused) {
+                                            addressField = TextFieldValue(currentUrl)
+                                        }
+                                        editingAddress = focused
+                                    },
+                                    onGo = { navigateTo(addressField.text) },
+                                    onReloadOrStop = { if (isLoading) webView?.stopLoading() else { loadError = null; webView?.reload() } },
+                                    onHome = { goHome() },
+                                    onClose = onDismiss,
+                                    onToggleAdShield = { toggleAdShieldHere() },
+                                    onOpenMenu = { menuOpen = true },
+                                    menuContent = overflowMenu,
+                                )
+                                AnimatedVisibility(
+                                    visible = isLoading && progress > 0f && progress < 1f,
+                                    enter = fadeIn(),
+                                    exit = fadeOut(),
+                                ) {
+                                    LinearProgressIndicator(
+                                        progress = { progress },
+                                        modifier = Modifier.fillMaxWidth().height(2.dp),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        trackColor = Color.Transparent,
+                                    )
                                 }
-                                editingAddress = focused
-                            },
-                            onGo = { navigateTo(addressField.text) },
-                            onReloadOrStop = { if (isLoading) webView?.stopLoading() else { loadError = null; webView?.reload() } },
-                            onClose = onDismiss,
-                        )
-                    }
-                    // Real page progress; its 3dp is kept either way so the page doesn't jump.
-                    Box(Modifier.fillMaxWidth().height(3.dp)) {
-                        if (isLoading) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxSize())
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
                     }
                 }
 
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    AndroidView(
-                        factory = { ctx ->
-                            WebView(ctx).apply {
-                                // MATCH_PARENT, not AndroidView's WRAP_CONTENT: with wrap-content the
-                                // page can't resolve CSS viewport units (100vh = 0), and Instagram's
-                                // login sheet, sized calc(100vh - padding), collapsed to nothing.
-                                layoutParams = android.view.ViewGroup.LayoutParams(
-                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                                )
-                                settings.javaScriptEnabled = true
-                                settings.domStorageEnabled = true
-                                settings.builtInZoomControls = true
-                                settings.displayZoomControls = false
-                                applyDesktopMode(this, desktopMode)
-                                CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-                                addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
-                                // In every frame (embedded players are iframes) and before the page's
-                                // own code, so its fetch/XHR and MediaSource are wrapped first.
-                                // Otherwise it's run after each load (onPageFinished), main frame only.
-                                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                                    runCatching {
-                                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
-                                            this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
-                                        )
-                                    }
-                                    // Desktop site, as Chrome's: the page laid out at a desktop's width.
-                                    // Only the User-Agent changed, a site's mobile viewport (width=device-
-                                    // width, no zooming out) still sized its desktop layout to the phone,
-                                    // and Instagram's sign-up ran off both sides (reported).
-                                    runCatching {
-                                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, DESKTOP_VIEWPORT_SCRIPT, setOf("*"))
-                                    }
+                    if (isHome) {
+                        BrowserStartPage(
+                            onSearchOrUrl = { navigateTo(it) },
+                            onPasteAndGo = {
+                                val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                                    ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                if (clip.isNotBlank()) {
+                                    navigateTo(clip)
+                                } else {
+                                    Toast.makeText(context, context.getString(R.string.nothing_to_paste), Toast.LENGTH_SHORT).show()
                                 }
-                                setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
-                                    findTotal = numberOfMatches
-                                    findActive = if (numberOfMatches == 0) 0 else activeMatchOrdinal + 1
-                                }
-                                webChromeClient = object : WebChromeClient() {
-                                    override fun onProgressChanged(view: WebView, newProgress: Int) {
-                                        progress = newProgress / 100f
-                                    }
-
-                                    override fun onReceivedTitle(view: WebView, title: String?) {
-                                        pageTitle = title.orEmpty()
-                                    }
-
-                                    override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-                                        if (fullScreenView != null) {
-                                            callback.onCustomViewHidden()
-                                            return
-                                        }
-                                        fullScreenView = view
-                                        fullScreenCallback = callback
-                                    }
-
-                                    override fun onHideCustomView() {
-                                        (fullScreenView?.parent as? ViewGroup)?.removeView(fullScreenView)
-                                        fullScreenView = null
-                                        fullScreenCallback = null
-                                    }
-                                }
-                                webViewClient = object : WebViewClient() {
-                                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                                        handleNonWebLink(view.context, view, request)
-
-                                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                                        // An ad or tracker, with "Block ads" on, is answered empty;
-                                        // anything else is only noted and goes ahead untouched.
-                                        adGate.block(request)?.let { return it }
-                                        sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
-                                        return null
-                                    }
-
-                                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
-                                        isLoading = true
-                                        loadError = null
-                                        sniffer.reset()
-                                        adGate.newPage(url)
-                                        if (url != null) currentUrl = url
-                                        canGoBack = view.canGoBack()
-                                        canGoForward = view.canGoForward()
-                                    }
-
-                                    override fun onPageFinished(view: WebView, url: String?) {
-                                        isLoading = false
-                                        view.evaluateJavascript(com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, null)
-                                        if (url != null) currentUrl = url
-                                        canGoBack = view.canGoBack()
-                                        canGoForward = view.canGoForward()
-                                    }
-
-                                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
-                                        // Single-page sites change the address without a page load.
-                                        if (url != null) currentUrl = url
-                                        url?.let { u -> runCatching { Uri.parse(u).host }.getOrNull()?.let { adGate.pageHost = it } }
-                                        canGoBack = view.canGoBack()
-                                        canGoForward = view.canGoForward()
-                                    }
-
-                                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-                                        if (request.isForMainFrame) loadError = error.description?.toString()?.ifBlank { null } ?: context.getString(R.string.the_page_didn_t_load)
-                                    }
-                                }
-                                loadUrl(normalizeBrowserAddress(startUrl))
-                                webView = this
-                            }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-
-                    loadError?.let { message ->
-                        PageError(
-                            message = message,
-                            onRetry = {
-                                loadError = null
-                                webView?.reload()
                             },
+                            onOpenHowTo = { showHowToSheet = true },
                         )
-                    }
+                    } else {
+                        AndroidView(
+                            factory = { ctx ->
+                                WebView(ctx).apply {
+                                    // MATCH_PARENT, not AndroidView's WRAP_CONTENT: with wrap-content the
+                                    // page can't resolve CSS viewport units (100vh = 0), and Instagram's
+                                    // login sheet, sized calc(100vh - padding), collapsed to nothing.
+                                    layoutParams = android.view.ViewGroup.LayoutParams(
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                        android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                                    )
+                                    settings.javaScriptEnabled = true
+                                    settings.domStorageEnabled = true
+                                    settings.builtInZoomControls = true
+                                    settings.displayZoomControls = false
+                                    applyDesktopMode(this, desktopMode)
+                                    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                                    addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
+                                    // In every frame (embedded players are iframes) and before the page's
+                                    // own code, so its fetch/XHR and MediaSource are wrapped first.
+                                    // Otherwise it's run after each load (onPageFinished), main frame only.
+                                    if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                                        runCatching {
+                                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                                                this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
+                                            )
+                                        }
+                                        // Desktop site, as Chrome's: the page laid out at a desktop's width.
+                                        // Only the User-Agent changed, a site's mobile viewport (width=device-
+                                        // width, no zooming out) still sized its desktop layout to the phone,
+                                        // and Instagram's sign-up ran off both sides (reported).
+                                        runCatching {
+                                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, DESKTOP_VIEWPORT_SCRIPT, setOf("*"))
+                                        }
+                                    }
+                                    setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
+                                        findTotal = numberOfMatches
+                                        findActive = if (numberOfMatches == 0) 0 else activeMatchOrdinal + 1
+                                    }
+                                    webChromeClient = object : WebChromeClient() {
+                                        override fun onProgressChanged(view: WebView, newProgress: Int) {
+                                            progress = newProgress / 100f
+                                        }
 
-                    fullScreenView?.let { view ->
-                        key(view) {
-                            AndroidView(
-                                factory = { view },
-                                modifier = Modifier.fillMaxSize().background(Color.Black),
+                                        override fun onReceivedTitle(view: WebView, title: String?) {
+                                            pageTitle = title.orEmpty()
+                                        }
+
+                                        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+                                            if (fullScreenView != null) {
+                                                callback.onCustomViewHidden()
+                                                return
+                                            }
+                                            fullScreenView = view
+                                            fullScreenCallback = callback
+                                        }
+
+                                        override fun onHideCustomView() {
+                                            (fullScreenView?.parent as? ViewGroup)?.removeView(fullScreenView)
+                                            fullScreenView = null
+                                            fullScreenCallback = null
+                                        }
+                                    }
+                                    webViewClient = object : WebViewClient() {
+                                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                                            handleNonWebLink(view.context, view, request)
+
+                                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                                            // An ad or tracker, with "Block ads" on, is answered empty;
+                                            // anything else is only noted and goes ahead untouched.
+                                            adGate.block(request)?.let { return it }
+                                            sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
+                                            return null
+                                        }
+
+                                        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                                            isLoading = true
+                                            loadError = null
+                                            sniffer.reset()
+                                            adGate.newPage(url)
+                                            if (url != null) currentUrl = url
+                                            canGoBack = view.canGoBack()
+                                            canGoForward = view.canGoForward()
+                                        }
+
+                                        override fun onPageFinished(view: WebView, url: String?) {
+                                            isLoading = false
+                                            view.evaluateJavascript(com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, null)
+                                            if (url != null) currentUrl = url
+                                            canGoBack = view.canGoBack()
+                                            canGoForward = view.canGoForward()
+                                        }
+
+                                        override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                                            // Single-page sites change the address without a page load.
+                                            if (url != null) currentUrl = url
+                                            url?.let { u -> runCatching { Uri.parse(u).host }.getOrNull()?.let { adGate.pageHost = it } }
+                                            canGoBack = view.canGoBack()
+                                            canGoForward = view.canGoForward()
+                                        }
+
+                                        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                                            if (request.isForMainFrame) loadError = error.description?.toString()?.ifBlank { null } ?: context.getString(R.string.the_page_didn_t_load)
+                                        }
+                                    }
+                                    loadUrl(normalizeBrowserAddress(currentUrl))
+                                    webView = this
+                                }
+                            },
+                            modifier = Modifier.fillMaxSize(),
+                        )
+
+                        loadError?.let { message ->
+                            PageError(
+                                message = message,
+                                onRetry = {
+                                    loadError = null
+                                    webView?.reload()
+                                },
                             )
+                        }
+
+                        // Floating media / primary action button in thumb zone (KesTrel style)
+                        if (fullScreenView == null && !WindowInsets.isImeVisible && !recording.recording && !savingRecording) {
+                            if (primaryAction != null) {
+                                ExtendedFloatingActionButton(
+                                    onClick = { primaryAction.onClick(currentUrl, webView?.settings?.userAgentString.orEmpty()) },
+                                    icon = { Icon(primaryAction.icon, contentDescription = null) },
+                                    text = { Text(primaryAction.label, fontFamily = com.comfort.app.theme.HeaderFontFamily) },
+                                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                                    containerColor = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .navigationBarsPadding()
+                                        .padding(end = 16.dp, bottom = 18.dp),
+                                )
+                            } else {
+                                SnifferFloatingActionButton(
+                                    detectedCount = rankedMedia.size,
+                                    onClick = { mediaSheetOpen = true },
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .navigationBarsPadding()
+                                        .padding(end = 16.dp, bottom = 18.dp),
+                                )
+                            }
+                        }
+
+                        fullScreenView?.let { view ->
+                            key(view) {
+                                AndroidView(
+                                    factory = { view },
+                                    modifier = Modifier.fillMaxSize().background(Color.Black),
+                                )
+                            }
                         }
                     }
                 }
@@ -462,169 +650,11 @@ fun WebBrowser(
                         onCancel = { sniffer.recorder.cancel() },
                     )
                 }
-
-                if (fullScreenView == null && !WindowInsets.isImeVisible) {
-                    val mediaBadgeText = remember(rankedMedia.size) { badgeCountText(rankedMedia.size) }
-                    val mediaContentDesc = if (rankedMedia.isEmpty()) stringResource(R.string.media_on_this_page)
-                        else pluralStringResource(R.plurals.media_on_page_found, rankedMedia.size, rankedMedia.size)
-                    BottomAppBar(
-                        actions = {
-                            IconButton(onClick = { webView?.goBack() }, enabled = canGoBack) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
-                            }
-                            IconButton(onClick = { webView?.goForward() }, enabled = canGoForward) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.forward))
-                            }
-                            // The media found on the page, counted live. The badge sits in the
-                            // button's own corner (as on the Library's queue button), where it
-                            // can't be clipped.
-                            Box {
-                                IconButton(onClick = { mediaSheetOpen = true }) {
-                                    Icon(
-                                        Icons.Outlined.VideoLibrary,
-                                        contentDescription = mediaContentDesc,
-                                        tint = if (rankedMedia.isNotEmpty()) MaterialTheme.colorScheme.primary else LocalContentColor.current,
-                                    )
-                                }
-                                if (rankedMedia.isNotEmpty()) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                        modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 2.dp),
-                                    ) {
-                                        Text(mediaBadgeText, fontFamily = com.comfort.app.theme.HeaderFontFamily)
-                                    }
-                                }
-                            }
-                            Box {
-                                IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
-                                    Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.more_options))
-                                }
-                                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.share_page)) },
-                                        leadingIcon = { Icon(Icons.Outlined.Share, contentDescription = null) },
-                                        onClick = {
-                                            menuOpen = false
-                                            sharePage(context, currentUrl, pageTitle)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.find_in_page)) },
-                                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                                        onClick = {
-                                            menuOpen = false
-                                            findOpen = true
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.desktop_site)) },
-                                        leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
-                                        trailingIcon = { Checkbox(checked = desktopMode, onCheckedChange = null) },
-                                        modifier = Modifier.semantics {
-                                            role = Role.Checkbox
-                                            toggleableState = ToggleableState(desktopMode)
-                                        },
-                                        onClick = {
-                                            menuOpen = false
-                                            desktopMode = !desktopMode
-                                            webView?.let { applyDesktopMode(it, desktopMode); it.reload() }
-                                        },
-                                    )
-                                    if (adGate.on) {
-                                        // Read as the menu opens: how many this page has had blocked.
-                                        val blockedCount = remember(menuOpen) { adGate.blocked.get() }
-                                        val blocking = !adGate.pageAllowed()
-                                        DropdownMenuItem(
-                                            text = {
-                                                Column {
-                                                    Text(stringResource(R.string.block_ads_on_this_site))
-                                                    if (blocking) {
-                                                        Text(
-                                                            stringResource(R.string.blocked_on_this_page, blockedCount),
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            leadingIcon = { Icon(Icons.Outlined.Block, contentDescription = null) },
-                                            trailingIcon = { Checkbox(checked = blocking, onCheckedChange = null) },
-                                            modifier = Modifier.semantics {
-                                                role = Role.Checkbox
-                                                toggleableState = ToggleableState(blocking)
-                                            },
-                                            onClick = {
-                                                menuOpen = false
-                                                val host = adGate.pageHost ?: return@DropdownMenuItem
-                                                com.comfort.app.data.GalleryDlPreferences.setAdblockAllowed(context, host, allowed = blocking)
-                                                adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
-                                                webView?.reload()
-                                            },
-                                        )
-                                    }
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.copy_link)) },
-                                        leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                                        onClick = {
-                                            menuOpen = false
-                                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                                                ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, currentUrl)))
-                                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                                Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
-                                            }
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.open_in_another_browser)) },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
-                                        onClick = {
-                                            menuOpen = false
-                                            openExternally(context, currentUrl)
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.clear_browsing_data)) },
-                                        leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
-                                        onClick = {
-                                            menuOpen = false
-                                            confirmClear = true
-                                        },
-                                    )
-                                }
-                            }
-                        },
-                        floatingActionButton = when {
-                            primaryAction != null -> {
-                                {
-                                    ExtendedFloatingActionButton(
-                                        onClick = { primaryAction.onClick(currentUrl, webView?.settings?.userAgentString.orEmpty()) },
-                                        icon = { Icon(primaryAction.icon, contentDescription = null) },
-                                        text = { Text(primaryAction.label, fontFamily = com.comfort.app.theme.HeaderFontFamily) },
-                                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                                        containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                                        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-                                    )
-                                }
-                            }
-                            rankedMedia.isNotEmpty() -> {
-                                {
-                                    ExtendedFloatingActionButton(
-                                        onClick = { mediaSheetOpen = true },
-                                        icon = { Icon(Icons.Outlined.Download, contentDescription = null) },
-                                        text = { Text(stringResource(R.string.search_download), fontFamily = com.comfort.app.theme.HeaderFontFamily) },
-                                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                                        containerColor = BottomAppBarDefaults.bottomAppBarFabColor,
-                                        elevation = FloatingActionButtonDefaults.bottomAppBarFabElevation(),
-                                    )
-                                }
-                            }
-                            else -> null
-                        },
-                    )
-                }
             }
         }
+    }
+    if (showHowToSheet) {
+        BrowserHowToSheet(onDismiss = { showHowToSheet = false })
     }
     if (confirmClear) {
         ConfirmDeleteSheet(
@@ -814,7 +844,9 @@ private fun RecordingBar(bytes: Long, ended: Boolean, saving: Boolean, onStop: (
     val context = LocalContext.current
     Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            modifier = Modifier
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -983,11 +1015,20 @@ private fun AddressBar(
     addressField: TextFieldValue,
     editing: Boolean,
     isLoading: Boolean,
+    showHome: Boolean,
+    adGateOn: Boolean,
+    adBlockingHere: Boolean,
+    blockedCount: Int,
+    menuOpen: Boolean,
     onAddressChange: (TextFieldValue) -> Unit,
     onEditingChange: (Boolean) -> Unit,
     onGo: () -> Unit,
     onReloadOrStop: () -> Unit,
+    onHome: () -> Unit,
     onClose: () -> Unit,
+    onToggleAdShield: () -> Unit,
+    onOpenMenu: () -> Unit,
+    menuContent: @Composable () -> Unit,
 ) {
     val secure = currentUrl.startsWith("https://")
     val host = remember(currentUrl) {
@@ -1001,32 +1042,38 @@ private fun AddressBar(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 4.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+            .height(56.dp)
+            .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onClose) {
-            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close_browser))
+        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser), modifier = Modifier.size(22.dp))
+        }
+        if (showHome) {
+            IconButton(onClick = onHome, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.Home, contentDescription = stringResource(R.string.nav_home), modifier = Modifier.size(22.dp))
+            }
         }
         Surface(
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(50),
+            modifier = Modifier.weight(1f).height(40.dp),
+            shape = RoundedCornerShape(22.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
-                modifier = Modifier.fillMaxSize().padding(start = 16.dp, end = 4.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Icon(
                     when {
-                        editing -> Icons.Outlined.Search
-                        secure -> Icons.Outlined.Lock
-                        else -> Icons.Outlined.Public
+                        editing -> Icons.Rounded.Search
+                        secure -> Icons.Rounded.Lock
+                        else -> Icons.Rounded.Public
                     },
                     contentDescription = if (!editing && secure) stringResource(R.string.secure_connection) else null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(18.dp),
+                    tint = if (!editing && secure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
                 )
-                Spacer(Modifier.width(10.dp))
                 Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     BasicTextField(
                         // At rest just the site; once focused the full URL, all selected.
@@ -1037,7 +1084,7 @@ private fun AddressBar(
                             if (editing && !staleTap) onAddressChange(value)
                         },
                         singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface),
                         cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
                         keyboardActions = KeyboardActions(onGo = { onGo() }),
@@ -1052,28 +1099,557 @@ private fun AddressBar(
                     if (editing && addressField.text.isEmpty()) {
                         Text(
                             stringResource(R.string.search_or_type_a_link),
-                            style = MaterialTheme.typography.bodyLarge,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
                 if (editing) {
                     if (addressField.text.isNotEmpty()) {
-                        IconButton(onClick = { onAddressChange(TextFieldValue("")) }) {
-                            Icon(Icons.Outlined.Clear, contentDescription = stringResource(R.string.clear_address), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        IconButton(onClick = { onAddressChange(TextFieldValue("")) }, modifier = Modifier.size(34.dp)) {
+                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.clear_address), tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
                         }
                     }
                 } else {
-                    IconButton(onClick = onReloadOrStop) {
+                    IconButton(onClick = onReloadOrStop, modifier = Modifier.size(34.dp)) {
                         Icon(
-                            if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                            if (isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
                             contentDescription = if (isLoading) stringResource(R.string.stop_loading) else stringResource(R.string.reload),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
                     }
                 }
             }
         }
+        if (adGateOn) {
+            IconButton(onClick = onToggleAdShield, modifier = Modifier.size(40.dp)) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shield,
+                        contentDescription = stringResource(R.string.block_ads_on_this_site),
+                        tint = if (adBlockingHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    if (adBlockingHere && blockedCount > 0) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primary,
+                            shape = CircleShape,
+                            modifier = Modifier.align(Alignment.TopEnd).padding(start = 12.dp),
+                        ) {
+                            Text(
+                                text = blockedCount.coerceAtMost(99).toString(),
+                                fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 8.sp,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 3.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Box {
+            IconButton(onClick = onOpenMenu, colors = menuButtonColors(menuOpen), modifier = Modifier.size(40.dp)) {
+                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+            }
+            menuContent()
+        }
+    }
+}
+
+@Composable
+private fun BrowserOverflowMenu(
+    expanded: Boolean,
+    isHome: Boolean,
+    canGoBack: Boolean,
+    canGoForward: Boolean,
+    desktopMode: Boolean,
+    adGateOn: Boolean,
+    adBlockingHere: Boolean,
+    blockedCount: Int,
+    onDismiss: () -> Unit,
+    onBack: () -> Unit,
+    onForward: () -> Unit,
+    onShare: () -> Unit,
+    onFind: () -> Unit,
+    onToggleDesktop: () -> Unit,
+    onToggleAdblock: () -> Unit,
+    onCopyLink: () -> Unit,
+    onOpenExternal: () -> Unit,
+    onClearData: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (!isHome) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                IconButton(onClick = { onDismiss(); onBack() }, enabled = canGoBack) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back))
+                }
+                IconButton(onClick = { onDismiss(); onForward() }, enabled = canGoForward) {
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = stringResource(R.string.forward))
+                }
+                IconButton(onClick = { onDismiss(); onShare() }) {
+                    Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share_page))
+                }
+                IconButton(onClick = { onDismiss(); onFind() }) {
+                    Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.find_in_page))
+                }
+            }
+            HorizontalDivider()
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.desktop_site)) },
+                leadingIcon = { Icon(Icons.Outlined.DesktopWindows, contentDescription = null) },
+                trailingIcon = { Checkbox(checked = desktopMode, onCheckedChange = null) },
+                modifier = Modifier.semantics {
+                    role = Role.Checkbox
+                    toggleableState = ToggleableState(desktopMode)
+                },
+                onClick = { onDismiss(); onToggleDesktop() },
+            )
+            if (adGateOn) {
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(stringResource(R.string.block_ads_on_this_site))
+                            if (adBlockingHere) {
+                                Text(
+                                    stringResource(R.string.blocked_on_this_page, blockedCount),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    leadingIcon = { Icon(Icons.Rounded.Shield, contentDescription = null, tint = if (adBlockingHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant) },
+                    trailingIcon = { Checkbox(checked = adBlockingHere, onCheckedChange = null) },
+                    modifier = Modifier.semantics {
+                        role = Role.Checkbox
+                        toggleableState = ToggleableState(adBlockingHere)
+                    },
+                    onClick = { onDismiss(); onToggleAdblock() },
+                )
+            }
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.copy_link)) },
+                leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                onClick = { onDismiss(); onCopyLink() },
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.open_in_another_browser)) },
+                leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
+                onClick = { onDismiss(); onOpenExternal() },
+            )
+            HorizontalDivider()
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.clear_browsing_data)) },
+            leadingIcon = { Icon(Icons.Outlined.DeleteSweep, contentDescription = null) },
+            onClick = { onDismiss(); onClearData() },
+        )
+    }
+}
+
+private data class BrowserQuickSite(
+    val name: String,
+    val url: String,
+    val faviconDomain: String,
+    val badgeText: String,
+    val accentHex: Long,
+)
+
+private val BROWSER_QUICK_SITES = listOf(
+    BrowserQuickSite("Google", "https://www.google.com", "google.com", "G", 0xFF4285F4),
+    BrowserQuickSite("YouTube", "https://m.youtube.com", "youtube.com", "YT", 0xFFFF0000),
+    BrowserQuickSite("X", "https://x.com", "x.com", "X", 0xFF111317),
+    BrowserQuickSite("Instagram", "https://www.instagram.com", "instagram.com", "IG", 0xFFE1306C),
+    BrowserQuickSite("TikTok", "https://www.tiktok.com", "tiktok.com", "TT", 0xFF111317),
+    BrowserQuickSite("Reddit", "https://www.reddit.com", "reddit.com", "R", 0xFFFF4500),
+    BrowserQuickSite("Pixiv", "https://www.pixiv.net", "pixiv.net", "P", 0xFF0096FA),
+    BrowserQuickSite("Vimeo", "https://vimeo.com", "vimeo.com", "V", 0xFF1AB7EA),
+)
+
+@Composable
+private fun BrowserStartPage(
+    onSearchOrUrl: (String) -> Unit,
+    onPasteAndGo: () -> Unit,
+    onOpenHowTo: () -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    var searchQuery by remember { mutableStateOf("") }
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().navigationBarsPadding(),
+        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        item {
+            Spacer(Modifier.height(28.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.TravelExplore,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Text(
+                    text = "Comfort",
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.5).sp,
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+
+        // Prominent pill Search / Type URL bar with inline Paste button
+        item {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                shadowElevation = 1.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .height(54.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize().padding(start = 18.dp, end = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                    Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.search_or_type_a_link),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        BasicTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            singleLine = true,
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            ),
+                            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                            keyboardActions = KeyboardActions(
+                                onGo = {
+                                    focusManager.clearFocus()
+                                    onSearchOrUrl(searchQuery)
+                                    searchQuery = ""
+                                },
+                            ),
+                            modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
+                        )
+                    }
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.clear_address),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = onPasteAndGo) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentPaste,
+                                contentDescription = stringResource(R.string.paste_copied_link),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+
+        // 4-Column Circular Speed Dial with real site favicons
+        item {
+            val rows = remember { BROWSER_QUICK_SITES.chunked(4) }
+            Column(
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                rows.forEach { rowSites ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        rowSites.forEach { site ->
+                            BrowserSpeedDialItem(
+                                site = site,
+                                onClick = { onSearchOrUrl(site.url) },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        repeat(4 - rowSites.size) { Spacer(modifier = Modifier.weight(1f)) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+
+        // Subtle "How to download" pill
+        item {
+            Surface(
+                onClick = onOpenHowTo,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                shape = RoundedCornerShape(20.dp),
+                modifier = Modifier.height(40.dp),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(17.dp),
+                    )
+                    Text(
+                        text = "How to download",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+            }
+            Spacer(Modifier.height(28.dp))
+        }
+    }
+}
+
+@Composable
+private fun BrowserSpeedDialItem(
+    site: BrowserQuickSite,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val accent = Color(site.accentHex)
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.size(50.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                SubcomposeAsyncImage(
+                    model = "https://www.google.com/s2/favicons?domain=${site.faviconDomain}&sz=128",
+                    contentDescription = site.name,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(28.dp).clip(CircleShape),
+                    loading = { FallbackBrandCircle(accent = accent, label = site.badgeText) },
+                    error = { FallbackBrandCircle(accent = accent, label = site.badgeText) },
+                )
+            }
+        }
+        Text(
+            text = site.name,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+@Composable
+private fun FallbackBrandCircle(accent: Color, label: String) {
+    Box(
+        modifier = Modifier.size(34.dp).clip(CircleShape).background(accent),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            fontFamily = com.comfort.app.theme.HeaderFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp,
+            color = Color.White,
+        )
+    }
+}
+
+@Composable
+private fun SnifferFloatingActionButton(
+    detectedCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val hasStreams = detectedCount > 0
+    val pulseTransition = rememberInfiniteTransition(label = "sniffer_pulse")
+    val pulseScale by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = if (hasStreams) 1.26f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "pulse_scale",
+    )
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = if (hasStreams) 0.38f else 0f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "pulse_alpha",
+    )
+    val contentDesc = if (hasStreams) {
+        pluralStringResource(R.plurals.media_on_page_found, detectedCount, detectedCount)
+    } else {
+        stringResource(R.string.media_on_this_page)
+    }
+
+    Box(
+        modifier = modifier.size(68.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (hasStreams) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .scale(pulseScale)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha)),
+            )
+        }
+
+        Surface(
+            onClick = onClick,
+            shape = CircleShape,
+            color = if (hasStreams) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+            shadowElevation = if (hasStreams) 8.dp else 4.dp,
+            border = if (hasStreams) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+            modifier = Modifier.size(56.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Download,
+                    contentDescription = contentDesc,
+                    tint = if (hasStreams) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        }
+
+        if (hasStreams) {
+            Surface(
+                color = MaterialTheme.colorScheme.onSurface,
+                shape = CircleShape,
+                border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface),
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 4.dp, end = 4.dp),
+            ) {
+                Text(
+                    text = detectedCount.coerceAtMost(99).toString(),
+                    fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowserHowToSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = "How to download",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            HowToStepRow("1", "Search or browse any site, or paste a link in the bar above.")
+            HowToStepRow("2", "Start playing the video or open the media so Comfort can detect it.")
+            HowToStepRow("3", "Tap the pulsing Download button at the bottom right to queue it.")
+        }
+    }
+}
+
+@Composable
+private fun HowToStepRow(number: String, text: String) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = number,
+                fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.85f),
+        )
     }
 }
 
@@ -1277,10 +1853,12 @@ private class AdGate(val on: Boolean) {
     @Volatile var pageHost: String? = null
     @Volatile var allowed: Set<String> = emptySet()
     val blocked = java.util.concurrent.atomic.AtomicInteger()
+    val blockedCount = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun newPage(url: String?) {
         blocked.set(0)
-        url?.let { runCatching { Uri.parse(it).host }.getOrNull() }?.let { pageHost = it }
+        blockedCount.value = 0
+        pageHost = url?.let { runCatching { Uri.parse(it).host }.getOrNull() }
     }
 
     /** Whether the open page's site (or a site it's under) is one the blocker is off for. */
@@ -1294,7 +1872,7 @@ private class AdGate(val on: Boolean) {
     fun block(request: WebResourceRequest): android.webkit.WebResourceResponse? {
         if (!on || request.isForMainFrame || pageAllowed()) return null
         if (!com.comfort.app.data.AdBlockList.isBlocked(request.url.host)) return null
-        blocked.incrementAndGet()
+        blockedCount.value = blocked.incrementAndGet()
         return android.webkit.WebResourceResponse(
             "text/plain", "utf-8", 200, "OK", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)),
         )
