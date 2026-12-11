@@ -111,9 +111,34 @@ fun Filmstrip(
             }
         }
         var lastScrubbed by remember { mutableStateOf(-1) }
+        var glide by remember { mutableStateOf<Job?>(null) }
+        // A tap: a neighbour slides in as a swipe would (the strip following the page); one further
+        // off is shown at once and the strip glides over to it on its own. Paging through every
+        // one in between, each loading its picture on the way, wasn't smooth.
+        fun tapTo(index: Int, item: GalleryItem) {
+            val from = place()
+            if (abs(index - from) <= 1.01f) {
+                onPick(item)
+                return
+            }
+            glide?.cancel()
+            ownPlace = from
+            lastScrubbed = index
+            latestOnScrub(item)
+            glide = scope.launch {
+                val self = coroutineContext[Job]
+                try {
+                    Animatable(from).animateTo(
+                        index.toFloat(),
+                        androidx.compose.animation.core.tween(420, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+                    ) { ownPlace = value }
+                } finally {
+                    if (glide === self) { ownPlace = null; glide = null }
+                }
+            }
+        }
         // The one outlined: the nearest to the middle.
         val outlined by remember { derivedStateOf { place().roundToInt() } }
-        var glide by remember { mutableStateOf<Job?>(null) }
         fun scrubTo(index: Int) {
             val i = index.coerceIn(0, last)
             if (i == lastScrubbed) return
@@ -133,7 +158,7 @@ fun Filmstrip(
                                 .clip(shape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .then(if (index == outlined) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
-                                .clickable { onPick(item) },
+                                .clickable { tapTo(index, item) },
                         ) {
                             AsyncImage(
                                 // Thumbnail-sized: served from the system's own thumbnail cache.
@@ -189,6 +214,10 @@ fun Filmstrip(
                                 scrubTo(p.roundToInt())
                             }
                         }
+                        // A plain tap is the preview's own (its click has already run by now, and
+                        // may have started a glide of its own): only a drag, or a touch that just
+                        // stopped a glide, settles the strip here.
+                        if (!dragging && (!wasGliding || glide != null)) return@awaitEachGesture
                         val from = ownPlace
                         if (from == null) return@awaitEachGesture
                         // Let go (or a glide stopped by a touch): on to the one it settles on.
