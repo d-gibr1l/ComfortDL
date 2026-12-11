@@ -191,6 +191,19 @@ data class AudioCover(val audioUri: String?, val storedArt: String?)
  * first page isn't always the very file its thumbnail was made from. */
 fun thumbnailCacheKey(downloadId: String): String = "thumb:$downloadId"
 
+/** The memory-cache key a viewer page's filmstrip preview is kept under: the stand-in for any
+ * page with no Library thumbnail of its own (a carousel's later files), so a page jumped to from
+ * the strip shows its picture at once, softly, instead of black while the full one decodes. */
+fun filmstripCacheKey(itemId: String): String = "strip:$itemId"
+
+/** [thumbnailCacheKey] if that's in memory, else [filmstripCacheKey] if that is: the page's
+ * placeholder. Null if neither. */
+fun viewerPlaceholderKey(context: android.content.Context, itemId: String): String? {
+    val cache = coil.Coil.imageLoader(context).memoryCache ?: return null
+    return listOf(thumbnailCacheKey(itemId), filmstripCacheKey(itemId))
+        .firstOrNull { cache[coil.memory.MemoryCache.Key(it)] != null }
+}
+
 /** What a download's thumbnail loads: its cover for a song (an AudioCover), else thumbnailPath. */
 fun com.comfort.app.data.DownloadEntity.thumbnailModel(): Any? =
     if (isAudio) {

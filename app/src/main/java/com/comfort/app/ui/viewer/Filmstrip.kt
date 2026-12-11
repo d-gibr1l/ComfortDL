@@ -162,7 +162,9 @@ fun Filmstrip(
                         ) {
                             AsyncImage(
                                 // Thumbnail-sized: served from the system's own thumbnail cache.
-                                model = ImageRequest.Builder(context).data(item.uri).size(192).build(),
+                                model = ImageRequest.Builder(context).data(item.uri).size(192)
+                                    .memoryCacheKey(com.comfort.app.util.filmstripCacheKey(item.id))
+                                    .build(),
                                 contentDescription = stringResource(R.string.item_x_2, index + 1),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),

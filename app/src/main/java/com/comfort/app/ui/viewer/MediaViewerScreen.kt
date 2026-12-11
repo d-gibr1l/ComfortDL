@@ -661,8 +661,13 @@ fun MediaViewerScreen(
                     .size(coil.size.Size.ORIGINAL)
                     .memoryCachePolicy(CachePolicy.ENABLED)
                     .diskCachePolicy(CachePolicy.ENABLED)
-                    // Comfort: the Library's thumbnail of it (Photon's grid key isn't Comfort's).
-                    .placeholderMemoryCacheKey(com.comfort.app.util.thumbnailCacheKey(item.id))
+                    // Comfort: the Library's thumbnail of it (Photon's grid key isn't Comfort's), or
+                    // else the filmstrip's: a carousel's later page jumped to from the strip shows
+                    // its picture at once rather than black while the full one decodes.
+                    .placeholderMemoryCacheKey(
+                        com.comfort.app.util.viewerPlaceholderKey(context, item.id)
+                            ?: com.comfort.app.util.thumbnailCacheKey(item.id)
+                    )
                     .crossfade(true)
                     .build()
             }
