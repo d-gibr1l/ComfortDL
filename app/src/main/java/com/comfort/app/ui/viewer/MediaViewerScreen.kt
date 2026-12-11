@@ -1103,9 +1103,11 @@ fun MediaViewerScreen(
                     currentItem?.let { cur -> galleryItems.filter { groupKey(it) == groupKey(cur) } }.orEmpty()
                 }
                 if (group.size > 1) {
+                    // Where the pages are in it, fractional while one's swiped: the strip slides along.
+                    val groupStart = galleryItems.indexOfFirst { it.id == group.first().id }
                     Filmstrip(
                         items = group,
-                        current = currentItem,
+                        position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - groupStart },
                         onPick = { target ->
                             val index = galleryItems.indexOf(target)
                             if (index >= 0) coroutineScope.launch { pagerState.animateScrollToPage(index) }
