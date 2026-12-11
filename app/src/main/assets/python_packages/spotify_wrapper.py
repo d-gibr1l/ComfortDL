@@ -33,6 +33,7 @@ import os
 import re
 import ssl
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -80,12 +81,29 @@ def _resolve_redirect(url):
 def _fetch_entity(entity_type, entity_id):
     """Scrapes the "__NEXT_DATA__" JSON out of Spotify's own public embed page — see this
     module's own top comment for the exact path/shape confirmed live."""
-    html = _fetch(f"https://open.spotify.com/embed/{entity_type}/{entity_id}").decode("utf-8", "replace")
+    try:
+        html = _fetch(f"https://open.spotify.com/embed/{entity_type}/{entity_id}").decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            raise ValueError(_not_found(entity_type)) from None
+        raise
     match = re.search(r'<script id="__NEXT_DATA__"[^>]*>(.*?)</script>', html, re.S)
     if not match:
         raise ValueError("Spotify embed page structure not recognized")
-    data = json.loads(match.group(1))
-    return data["props"]["pageProps"]["state"]["data"]["entity"]
+    page = json.loads(match.group(1)).get("props", {}).get("pageProps", {})
+    # Spotify's "Page not found" (a private or deleted playlist, say: anything not public) comes
+    # as a 200 with status 404 in the page's data and no "state", and failed as a bare 'state'.
+    if page.get("status") == 404 or "state" not in page:
+        if page.get("status") == 404:
+            raise ValueError(_not_found(entity_type))
+        raise ValueError("Spotify embed page structure not recognized")
+    return page["state"]["data"]["entity"]
+
+
+def _not_found(entity_type):
+    if entity_type == "playlist":
+        return "This Spotify playlist is private or no longer exists"
+    return f"This Spotify {entity_type} isn't available or no longer exists"
 
 
 # What a Spotify download needs before its first byte — the track's details (~2 s to fetch) and
