@@ -668,13 +668,7 @@ fun MainScreen(
             Box(
                 // Opaque so a centered, width-capped page (Home/Settings on a wide window) doesn't
                 // show whatever's underneath in the gutters either side of it.
-                modifier = if (inSwipe) {
-                    // Moved by a swipe: its background moves with it (inside the layer), or it
-                    // would stay put and cover the page coming in beside it.
-                    // Side by side with the other page, never over it: only the activity's Surface
-                    // is under it, the same colour, unless a tab switch is still underneath.
-                    Modifier.fillMaxSize().pageSwipeLayer(pageSwipe, pos, currentPos).pageBackground(pageColor) { outgoingTab != null }
-                } else if (tab == outgoingTab || tab == backTab) {
+                modifier = if (!inSwipe && (tab == outgoingTab || tab == backTab)) {
                     Modifier.fillMaxSize()
                         .zIndex(-0.5f)
                         // Behind the open tab, out of reach until it's what's shown.
@@ -692,10 +686,21 @@ fun MainScreen(
                     // 46 ms, about five dropped frames at 120 Hz (traced on the benchmark build:
                     // 14 ms layout, 12 ms drawing). The same modifiers either way, so the switch
                     // doesn't rebuild them; the hidden copy can't be touched or read out.
-                    val hidden = tab != selectedTab
+                    //
+                    // Moved by a swipe ([inSwipe]), the same chain, only its values change: side by
+                    // side with the other page, never over it, its background moving with it (inside
+                    // the layer), or it would stay put and cover the page coming in beside it. A
+                    // chain of its own for the swipe took the page's pointer-input nodes out as the
+                    // swipe was taken, cancelling the gesture under them mid-way, and Compose's
+                    // bridge to the Library's list (an Android view) then ignored the next touch: the
+                    // card swipe after a page swipe turned the page instead.
+                    val hidden = !inSwipe && tab != selectedTab
                     Modifier.fillMaxSize()
                         .zIndex(if (hidden) -1f else 0f)
-                        .graphicsLayer { alpha = if (hidden) 0f else 1f }
+                        .graphicsLayer {
+                            alpha = if (hidden) 0f else 1f
+                            translationX = if (inSwipe) (pos - currentPos + pageSwipe.offset) * size.width * pageSwipe.dir else 0f
+                        }
                         .pointerInput(hidden) {
                             if (!hidden) return@pointerInput
                             awaitPointerEventScope {
@@ -711,7 +716,7 @@ fun MainScreen(
                         // while the page faded in, hiding Home under a blank screen for ~9 frames
                         // (a flicker on every tap of Library or Settings, recorded on the phone).
                         .predictiveBackReveal(tabBack)
-                        .pageBackground(pageColor) { outgoingTab != null || backTab != null || tabBack.revealing }
+                        .pageBackground(pageColor) { outgoingTab != null || (!inSwipe && (backTab != null || tabBack.revealing)) }
                         .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
                 }
             ) {
