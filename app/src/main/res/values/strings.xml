@@ -511,6 +511,8 @@
     <string name="upload_date_as_file_date_subtitle">Date downloads by when they were posted, not when you downloaded them, so the gallery sorts them by that</string>
     <string name="crash_title">Comfort closed unexpectedly</string>
     <string name="crash_body">Here\'s what went wrong. Copy or share it if you\'d like to report it.</string>
+    <string name="x_already_downloaded">%1$d already downloaded</string>
+    <string name="x_couldnt_be_added">%1$d couldn\'t be added</string>
     <string name="subscriptions_daily">Daily</string>
     <string name="subscriptions_every_2_days">Every 2 days</string>
     <string name="subscriptions_weekly">Weekly</string>
@@ -1034,7 +1036,7 @@
     </plurals>
     <string name="delete_from_phone">Delete from phone</string>
     <plurals name="downloads_deleted_from_phone">
-        <item quantity="one">%d download deleted from the phone</item>
+        <item quantity="one">Download deleted from the phone</item>
         <item quantity="other">%d downloads deleted from the phone</item>
     </plurals>
     <string name="item_a11y_selected">%1$s %2$s, selected</string>

@@ -477,6 +477,8 @@
     <string name="upload_date_as_file_date_subtitle">Đặt ngày cho bản tải theo lúc được đăng, không phải lúc tải, để thư viện sắp xếp theo đó</string>
     <string name="crash_title">Comfort đã đóng bất ngờ</string>
     <string name="crash_body">Đây là lỗi đã xảy ra. Hãy sao chép hoặc chia sẻ nếu bạn muốn báo lỗi.</string>
+    <string name="x_already_downloaded">%1$d đã tải trước đó</string>
+    <string name="x_couldnt_be_added">Không thể thêm %1$d</string>
     <string name="subscriptions_daily">Hằng ngày</string>
     <string name="subscriptions_every_2_days">Mỗi 2 ngày</string>
     <string name="subscriptions_weekly">Hằng tuần</string>

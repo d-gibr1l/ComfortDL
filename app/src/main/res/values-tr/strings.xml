@@ -477,6 +477,8 @@
     <string name="upload_date_as_file_date_subtitle">İndirmeleri indirdiğin zamana değil yayınlandıkları zamana göre tarihle, galeri buna göre sıralasın</string>
     <string name="crash_title">Comfort beklenmedik şekilde kapandı</string>
     <string name="crash_body">Sorun bu. Bildirmek istersen kopyala veya paylaş.</string>
+    <string name="x_already_downloaded">%1$d zaten indirildi</string>
+    <string name="x_couldnt_be_added">%1$d eklenemedi</string>
     <string name="subscriptions_daily">Günlük</string>
     <string name="subscriptions_every_2_days">2 günde bir</string>
     <string name="subscriptions_weekly">Haftalık</string>

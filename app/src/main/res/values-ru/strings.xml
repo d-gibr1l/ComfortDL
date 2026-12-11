@@ -501,6 +501,8 @@
     <string name="upload_date_as_file_date_subtitle">Ставить файлам дату публикации, а не скачивания, чтобы галерея сортировала по ней</string>
     <string name="crash_title">Comfort неожиданно закрылся</string>
     <string name="crash_body">Вот что пошло не так. Скопируйте или отправьте, если хотите сообщить об ошибке.</string>
+    <string name="x_already_downloaded">Уже скачано: %1$d</string>
+    <string name="x_couldnt_be_added">Не удалось добавить: %1$d</string>
     <string name="subscriptions_daily">Ежедневно</string>
     <string name="subscriptions_every_2_days">Раз в 2 дня</string>
     <string name="subscriptions_weekly">Еженедельно</string>

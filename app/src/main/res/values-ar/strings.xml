@@ -477,6 +477,8 @@
     <string name="upload_date_as_file_date_subtitle">تأريخ التنزيلات بوقت نشرها لا بوقت تنزيلها، ليرتّبها المعرض حسبه</string>
     <string name="crash_title">أُغلق Comfort بشكل غير متوقع</string>
     <string name="crash_body">إليك ما حدث. انسخه أو شاركه إذا أردت الإبلاغ عنه.</string>
+    <string name="x_already_downloaded">%1$d تم تنزيله مسبقًا</string>
+    <string name="x_couldnt_be_added">تعذّرت إضافة %1$d</string>
     <string name="subscriptions_daily">يوميًا</string>
     <string name="subscriptions_every_2_days">كل يومين</string>
     <string name="subscriptions_weekly">أسبوعيًا</string>

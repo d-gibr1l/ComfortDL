@@ -444,7 +444,7 @@ fun DownloadEventSnackbars(
             // Several at once read as one snackbar ("3 downloads finished"), not a row of them.
             val message = when (finished.size) {
                 0 -> null
-                1 -> eventsContext.getString(R.string.download_finished_named, finished[0].title.ifBlank { eventsContext.getString(R.string.download_untitled) })
+                1 -> eventsContext.getString(R.string.download_finished_named, eventTitle(eventsContext, finished[0]))
                 else -> eventsContext.resources.getQuantityString(R.plurals.downloads_finished, finished.size, finished.size)
             }
             if (message != null) snackbars.showEvent("downloads") {
@@ -467,7 +467,7 @@ fun DownloadEventSnackbars(
                 .mapNotNull { id -> queueItems.firstOrNull { it.id == id } }
             val message = when (failed.size) {
                 0 -> null
-                1 -> failed[0].title.ifBlank { eventsContext.getString(R.string.download_untitled) }.let { title ->
+                1 -> eventTitle(eventsContext, failed[0]).let { title ->
                     failed[0].errorMessage?.takeIf { it.isNotBlank() }
                         ?.let { eventsContext.getString(R.string.download_failed_named_reason, title, it) }
                         ?: eventsContext.getString(R.string.download_failed_named, title)
@@ -482,6 +482,16 @@ fun DownloadEventSnackbars(
         seenErroredIds = erroredNow
         seenQueueIds = queueItems.map { it.id }.toSet()
     }
+}
+
+/** A download's name in a snackbar: its title, or "Download" while that's still the placeholder
+ * ("Downloading from YouTube", until the real one is known): "Downloading from YouTube failed". */
+private fun eventTitle(context: android.content.Context, item: DownloadEntity): String {
+    val placeholder = context.getString(
+        R.string.downloading_from_x,
+        com.comfort.app.data.VideoSiteRouter.siteName(item.url, context.getString(R.string.this_link)),
+    )
+    return item.title.takeIf { it.isNotBlank() && it != placeholder } ?: context.getString(R.string.download_untitled)
 }
 
 fun formatFileSize(bytes: Long): String {

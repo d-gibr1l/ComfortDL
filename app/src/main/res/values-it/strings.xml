@@ -477,6 +477,8 @@
     <string name="upload_date_as_file_date_subtitle">Data i download in base a quando sono stati pubblicati, non scaricati, così la galleria li ordina così</string>
     <string name="crash_title">Comfort si è chiuso in modo imprevisto</string>
     <string name="crash_body">Ecco cosa è andato storto. Copialo o condividilo se vuoi segnalarlo.</string>
+    <string name="x_already_downloaded">%1$d già scaricati</string>
+    <string name="x_couldnt_be_added">%1$d non aggiunti</string>
     <string name="subscriptions_daily">Ogni giorno</string>
     <string name="subscriptions_every_2_days">Ogni 2 giorni</string>
     <string name="subscriptions_weekly">Ogni settimana</string>

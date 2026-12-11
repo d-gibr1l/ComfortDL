@@ -357,6 +357,14 @@ object VideoSiteRouter {
         val parts = host.split('.')
         val suffixLabels = if (parts.size >= 3 && "${parts[parts.size - 2]}.${parts.last()}" in twoLabelSuffixes) 2 else 1
         val label = parts.getOrNull(parts.size - 1 - suffixLabels) ?: parts.first()
-        return label.replaceFirstChar { it.uppercase() }
+        // Short-link hosts and names not spelled as their domain: "Downloading from Youtu" was the
+        // placeholder for every youtu.be link, and "… failed" said it too.
+        return knownNames[label] ?: label.replaceFirstChar { it.uppercase() }
     }
+
+    private val knownNames = mapOf(
+        "youtu" to "YouTube", "youtube" to "YouTube", "redd" to "Reddit", "pin" to "Pinterest",
+        "tiktok" to "TikTok", "soundcloud" to "SoundCloud", "deviantart" to "DeviantArt",
+        "bsky" to "Bluesky", "fxtwitter" to "X", "vxtwitter" to "X", "fixupx" to "X", "twitter" to "X",
+    )
 }

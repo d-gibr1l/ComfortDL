@@ -477,6 +477,8 @@
     <string name="upload_date_as_file_date_subtitle">ダウンロードした日ではなく投稿された日を日付にして、ギャラリーでその順に並べます</string>
     <string name="crash_title">Comfort が予期せず終了しました</string>
     <string name="crash_body">問題の内容です。報告する場合はコピーまたは共有してください。</string>
+    <string name="x_already_downloaded">%1$d 件はダウンロード済み</string>
+    <string name="x_couldnt_be_added">%1$d 件を追加できませんでした</string>
     <string name="subscriptions_daily">毎日</string>
     <string name="subscriptions_every_2_days">2日ごと</string>
     <string name="subscriptions_weekly">毎週</string>

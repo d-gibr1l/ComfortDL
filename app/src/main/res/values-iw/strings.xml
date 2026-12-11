@@ -477,6 +477,8 @@
     <string name="upload_date_as_file_date_subtitle">לתארך הורדות לפי מועד הפרסום ולא מועד ההורדה, כדי שהגלריה תמיין לפיו</string>
     <string name="crash_title">Comfort נסגרה באופן בלתי צפוי</string>
     <string name="crash_body">זה מה שהשתבש. אפשר להעתיק או לשתף כדי לדווח.</string>
+    <string name="x_already_downloaded">%1$d כבר הורדו</string>
+    <string name="x_couldnt_be_added">לא ניתן להוסיף %1$d</string>
     <string name="subscriptions_daily">יומי</string>
     <string name="subscriptions_every_2_days">כל יומיים</string>
     <string name="subscriptions_weekly">שבועי</string>

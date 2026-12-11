@@ -152,14 +152,10 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
         DownloadDispatcher.enqueueDownload(context, url, titleFor(url), itemFilter, totalItems, videoQuality, forceDuplicate = forceDuplicate, scheduledAt = scheduledAt)
     }
 
-    /** Several shared links at once — each enqueued with the defaults; [onDone] gets how many were
-     * already downloaded. */
-    fun downloadAll(urls: List<String>, onDone: (duplicates: Int) -> Unit): Job = track(enqueueScope.launch {
-        var duplicates = 0
-        urls.forEach { url ->
-            if (runEnqueue { DownloadDispatcher.enqueueDownload(context, url, titleFor(url)) } is EnqueueResult.Duplicate) duplicates++
-        }
-        onDone(duplicates)
+    /** Several shared links at once — each enqueued with the defaults; [onDone] gets each one's
+     * result. */
+    fun downloadAll(urls: List<String>, onDone: (List<EnqueueResult>) -> Unit): Job = track(enqueueScope.launch {
+        onDone(urls.map { url -> runEnqueue { DownloadDispatcher.enqueueDownload(context, url, titleFor(url)) } })
     })
 
     private fun enqueue(onDone: (EnqueueResult) -> Unit, block: suspend () -> EnqueueResult): Job =
@@ -199,9 +195,9 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
         const val YT_DLP_PREVIEW_CAP_MS = 30_000L
 
         /** Where downloads are enqueued: not viewModelScope, so the share screen can close the
-         * moment one is handed off. Enqueueing can take seconds — a Reddit share link is looked
-         * up online to check for a duplicate — and the share screen used to wait it out, a dimmed
-         * window over the app it was shared from that took no taps. */
+         * moment one is handed off. Enqueueing used to take seconds (a Reddit share link was looked
+         * up online to check for a duplicate), and the share screen waited it out, a dimmed window
+         * over the app it was shared from that took no taps. */
         val enqueueScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
     }
 
