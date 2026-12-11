@@ -30,7 +30,7 @@ import sys
 import time
 
 import instaloader
-from instaloader import Instaloader, Post, RateController
+from instaloader import Highlight, Instaloader, Post, Profile, RateController
 import net_resilience
 import custom_names
 import browser_tls
@@ -40,6 +40,21 @@ net_resilience.install()  # stalled connects retry on a fresh connection; see it
 _SHORTCODE_RE = re.compile(
     r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)", re.IGNORECASE,
 )
+_HIGHLIGHT_RE = re.compile(
+    r"instagram\.com/stories/highlights/(\d+)", re.IGNORECASE,
+)
+_STORY_RE = re.compile(
+    r"instagram\.com/stories/([A-Za-z0-9_.]+)(?:/(\d+))?", re.IGNORECASE,
+)
+_PROFILE_RE = re.compile(
+    r"instagram\.com/([A-Za-z0-9_.]+)(?:/(?:reels|tagged|saved|feed))?/?(?:[?#]|$)", re.IGNORECASE,
+)
+_RESERVED_IG_PATHS = frozenset({
+    "p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "about",
+    "legal", "developer", "developers", "challenge", "consent", "session", "api",
+    "graphql", "static", "web", "share", "privacy", "terms", "help", "nametag",
+})
+_MAX_PROFILE_LIST_ITEMS = 60
 _ITEM_FILTER_RE = re.compile(r"\{([\d,\s]+)\}")
 # What download_pic saves: the extension comes from the server's Content-Type ("jpeg" -> "jpg").
 _MEDIA_EXTENSIONS = (".mp4", ".jpg", ".png", ".webp", ".heic", ".gif")
@@ -443,6 +458,25 @@ def shortcode_of(url):
     return m.group(1) if m else None
 
 
+def parse_target(url):
+    """Classify an Instagram URL into ('post', shortcode), ('highlight', id),
+    ('story', (username, story_pk_or_None)), ('profile', username), or (None, None)."""
+    raw = url or ""
+    m = _SHORTCODE_RE.search(raw)
+    if m:
+        return ("post", m.group(1))
+    m = _HIGHLIGHT_RE.search(raw)
+    if m:
+        return ("highlight", m.group(1))
+    m = _STORY_RE.search(raw)
+    if m and m.group(1).lower() not in _RESERVED_IG_PATHS:
+        return ("story", (m.group(1), m.group(2)))
+    m = _PROFILE_RE.search(raw)
+    if m and m.group(1).lower() not in _RESERVED_IG_PATHS:
+        return ("profile", m.group(1))
+    return (None, None)
+
+
 def _read_instagram_cookies(cookies_path):
     """Netscape cookies.txt -> {name: value} for instagram.com only. "#HttpOnly_" lines are real
     cookies (the prefix marks the flag), not comments. The same name can appear under more than one
@@ -635,6 +669,184 @@ def _append_archive(path, key):
             f.write(key + "\n")
 
 
+def _new_collection_loader(cookies_path, proxy_url, timeout_seconds, require_cookies=False):
+    cookies = _read_instagram_cookies(cookies_path)
+    if require_cookies and not cookies:
+        raise ValueError("Instagram stories and highlights require a signed-in account (Settings > Cookies & Login)")
+    loader = _new_loader(cookies, proxy_url, timeout_seconds)
+    return loader, cookies
+
+
+def _story_item_tuple(num, item, owner_fallback, subcategory):
+    is_video = bool(item.is_video)
+    media_url = item.video_url if is_video else item.url
+    preview_url = item.url
+    owner = getattr(item, "owner_username", None) or owner_fallback or "instagram"
+    key = f"{subcategory}_{item.mediaid}"
+    return (num, key, is_video, media_url, preview_url, owner, "", item.date_utc, subcategory)
+
+
+def _fetch_collection(kind, value, cookies_path, proxy_url, timeout_seconds, max_items=None):
+    """Fetch stories, highlights, or profile posts as a normalized list of
+    (num, key, is_video, media_url, preview_url, owner, caption, date_utc, subcategory)."""
+    require_cookies = kind in ("story", "highlight")
+    loader, cookies = _new_collection_loader(cookies_path, proxy_url, timeout_seconds, require_cookies=require_cookies)
+    try:
+        if kind == "story":
+            username, story_pk = value
+            profile = Profile.from_username(loader.context, username)
+            raw_items = []
+            for story in loader.get_stories(userids=[profile.userid]):
+                for s_item in story.get_items():
+                    raw_items.append(s_item)
+            if story_pk:
+                matched = [it for it in raw_items if str(it.mediaid) == str(story_pk)]
+                if matched:
+                    raw_items = matched
+            if not raw_items:
+                raise ValueError(f"No active stories found for @{username}")
+            items = [_story_item_tuple(i, it, username, "story") for i, it in enumerate(raw_items, start=1)]
+            thumb = items[0][4] if items else None
+            return loader, items, f"{username} - Stories", thumb, username
+
+        if kind == "highlight":
+            highlight_id = str(value)
+            hl = Highlight(loader.context, {"id": highlight_id, "title": ""})
+            raw_items = list(hl.get_items())
+            if not raw_items:
+                raise ValueError("No items found in this Instagram highlight")
+            owner = getattr(raw_items[0], "owner_username", None) or "instagram"
+            items = [_story_item_tuple(i, it, owner, "highlight") for i, it in enumerate(raw_items, start=1)]
+            thumb = items[0][4] if items else None
+            return loader, items, f"{owner} - Highlight {highlight_id}", thumb, owner
+
+        if kind == "profile":
+            username = value
+            profile = Profile.from_username(loader.context, username)
+            items = []
+            num = 0
+            for post in profile.get_posts():
+                caption = _caption_line(post)
+                post_items = _media_items(post)
+                multi = post.typename == "GraphSidecar"
+                for sub_num, is_video, media_url, preview_url in post_items:
+                    num += 1
+                    key = f"{post.shortcode}_{sub_num}" if multi else post.shortcode
+                    items.append((num, key, is_video, media_url, preview_url, post.owner_username or username, caption, post.date_utc, "profile"))
+                    if max_items is not None and len(items) >= max_items:
+                        break
+                if max_items is not None and len(items) >= max_items:
+                    break
+            if not items:
+                raise ValueError(f"No posts found for @{username}")
+            thumb = profile.profile_pic_url or items[0][4]
+            return loader, items, f"{username}", thumb, username
+    except instaloader.exceptions.LoginRequiredException as exc:
+        raise _LoginWalled() if cookies is None else exc
+    raise ValueError(f"Unsupported Instagram target: {kind}")
+
+
+def _download_collection(loader, items, title, thumb_url, owner_fallback, download_dir, item_filter,
+                         archive_path, write_info_files, emit, filename_format, sleep_interval_seconds):
+    wanted = _parse_item_filter(item_filter)
+    if wanted is not None:
+        items = [it for it in items if it[0] in wanted]
+    done = _read_archive(archive_path)
+
+    emit(event("total", count=len(items)))
+    pending = [it[3] for it in items if it[1] not in done]
+    if len(pending) <= 25:
+        sizes = _content_lengths(loader, pending)
+        if pending and all(m in sizes for m in pending):
+            emit(event("size", bytes=sum(sizes[m] for m in pending)))
+    else:
+        sizes = {}
+    emit(event("title", title=title))
+    if thumb_url:
+        emit(event("thumbnail", url=thumb_url))
+
+    os.makedirs(download_dir, exist_ok=True)
+    used_names = set()
+
+    def item_name(num, key, is_video, owner, caption, date_utc, subcategory):
+        name = None
+        if filename_format:
+            clean_cap = _clean(caption)
+            name = custom_names.render(filename_format, {
+                "category": "instagram", "subcategory": subcategory,
+                "poster_name": owner or "", "username": owner or "", "author": owner or "",
+                "title": clean_cap, "content": clean_cap, "description": caption or "",
+                "id": key, "shortcode": key, "post_shortcode": key,
+                "filename": key, "short_id": key, "num": num, "count": len(items),
+                "date": date_utc.strftime("%Y-%m-%d %H:%M:%S") if date_utc else "",
+                "extension": "mp4" if is_video else "jpg",
+                "likes": 0, "type": "video" if is_video else "image",
+            })
+            if name and name in used_names:
+                name = f"{name} [{key}]"
+        if not name:
+            cap_part = _clean(caption, 60)
+            base_label = f"{owner} - {cap_part}" if cap_part else (owner or owner_fallback or "instagram")
+            name = f"{_clean(base_label, 90) or key} [{key}]"
+        name = _restricted(name)
+        ext = ".mp4" if is_video else ".jpg"
+        name = custom_names.fit_name(name + ext)[:-len(ext)]
+        if name in used_names:
+            name = custom_names.fit_name(f"{name} [{key}]{ext}")[:-len(ext)]
+        used_names.add(name)
+        return name
+
+    saved = 0
+    fetched_one = False
+    for num, key, is_video, media_url, _preview, owner, caption, date_utc, subcategory in items:
+        if key in done:
+            continue
+        if not media_url:
+            continue
+        max_bytes = _SETTINGS["max_filesize"]
+        if max_bytes and sizes.get(media_url, 0) > max_bytes:
+            continue
+        base = os.path.join(download_dir, item_name(num, key, is_video, owner, caption, date_utc, subcategory))
+        if sleep_interval_seconds and fetched_one:
+            time.sleep(random.uniform(2, max(2, int(sleep_interval_seconds))))
+        fetched_one = True
+        try:
+            for leftover in (base + ext + temp for ext in _MEDIA_EXTENSIONS for temp in ("", ".temp")):
+                if os.path.isfile(leftover):
+                    os.remove(leftover)
+            loader.download_pic(base, media_url, date_utc)
+        except _TooLarge:
+            continue
+        except Exception as exc:  # noqa: BLE001
+            emit(event("error", message=f"ERROR: {_friendly_error(exc)}"))
+            continue
+        prefix = os.path.basename(base) + "."
+        produced = sorted(n for n in os.listdir(download_dir)
+                          if n.startswith(prefix) and os.path.splitext(n)[1].lower() in _MEDIA_EXTENSIONS)
+        if not produced:
+            continue
+        _append_archive(archive_path, key)
+        emit(event("file", path=os.path.abspath(os.path.join(download_dir, produced[0])), **uploaded_field(date_utc)))
+        saved += 1
+
+    return "ok" if saved or not any(it[1] not in done for it in items) else "error"
+
+
+def _list_collection_json(loader, items):
+    sizes = _content_lengths(loader, [it[3] for it in items[:25]]) if len(items) <= 25 else {}
+    out = []
+    for num, key, is_video, media_url, preview_url, owner, caption, _date_utc, _sub in items:
+        out.append([3, preview_url, {
+            "num": num,
+            "filename": key,
+            "extension": "mp4" if is_video else "jpg",
+            "description": caption,
+            "username": owner,
+            **({"filesize": sizes[media_url]} if media_url in sizes else {}),
+        }])
+    return json.dumps(out, ensure_ascii=False)
+
+
 def download(url, download_dir, cookies_path=None, item_filter=None, archive_path=None,
              write_info_files=False, proxy_url=None, socket_timeout_seconds=None, emit=print,
              info_cache_path=None, filename_format=None, sleep_interval_seconds=None,
@@ -644,6 +856,15 @@ def download(url, download_dir, cookies_path=None, item_filter=None, archive_pat
                      restrict=restrict_filenames)
     _apply_network_settings(retries, no_check_certificates, force_ipv4)
     try:
+        kind, value = parse_target(url)
+        if kind in ("story", "highlight", "profile"):
+            loader, items, title, thumb_url, owner = _fetch_collection(
+                kind, value, cookies_path, proxy_url, socket_timeout_seconds,
+            )
+            return _download_collection(
+                loader, items, title, thumb_url, owner, download_dir, item_filter,
+                archive_path, write_info_files, emit, filename_format, sleep_interval_seconds,
+            )
         loader, post, from_cache = _fetch_post(url, cookies_path, proxy_url, socket_timeout_seconds, info_cache_path)
         items = _media_items(post)
         return _download_post(loader, post, from_cache, items, url, download_dir, cookies_path, item_filter,
@@ -789,6 +1010,13 @@ def _download_post(loader, post, from_cache, items, url, download_dir, cookies_p
 
 def list_items(url, cookies_path=None, proxy_url=None, socket_timeout_seconds=None, info_cache_path=None):
     try:
+        kind, value = parse_target(url)
+        if kind in ("story", "highlight", "profile"):
+            loader, items, _title, _thumb, _owner = _fetch_collection(
+                kind, value, cookies_path, proxy_url, socket_timeout_seconds,
+                max_items=_MAX_PROFILE_LIST_ITEMS if kind == "profile" else None,
+            )
+            return _list_collection_json(loader, items)
         _loader, post, _cached = _fetch_post(url, cookies_path, proxy_url, socket_timeout_seconds)
         items = _media_items(post)
         # After _media_items, so the full metadata it may have fetched is saved along with it.

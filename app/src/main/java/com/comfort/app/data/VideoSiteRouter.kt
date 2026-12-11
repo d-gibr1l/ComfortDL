@@ -89,7 +89,7 @@ object VideoSiteRouter {
     /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: an
      * Instagram post or reel still goes to Instaloader while its switch is on ([isInstaloaderOnly]). */
     fun blockedSite(context: Context, url: String): String? =
-        blockedSite(url)?.takeUnless { isInstagramPost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context) }
+        blockedSite(url)?.takeUnless { isInstagramInstaloader(url) && GalleryDlPreferences.isInstaloaderForInstagram(context) }
 
     /** The blocked site [url] is on when only Instaloader may download it (no fallback to yt-dlp
      * or gallery-dl if it saves nothing), or null. */
@@ -252,6 +252,14 @@ object VideoSiteRouter {
     // Profiles, stories and highlights aren't matched — those stay on the classic path.
     private val instagramPostPath = Regex("^/(?:[A-Za-z0-9_.]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
     private val instagramReelPath = Regex("^/(?:[A-Za-z0-9_.]+/)?(?:reel|reels)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
+    private val instagramHighlightPath = Regex("^/stories/highlights/\\d+", RegexOption.IGNORE_CASE)
+    private val instagramStoryPath = Regex("^/stories/([A-Za-z0-9_.]+)(?:/\\d+)?/?$", RegexOption.IGNORE_CASE)
+    private val instagramProfilePath = Regex("^/([A-Za-z0-9_.]+)(?:/(?:reels|tagged|saved|feed))?/?$", RegexOption.IGNORE_CASE)
+    private val reservedInstagramPaths = setOf(
+        "p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct", "about",
+        "legal", "developer", "developers", "challenge", "consent", "session", "api",
+        "graphql", "static", "web", "share", "privacy", "terms", "help", "nametag",
+    )
 
     fun isInstagramPost(url: String): Boolean {
         val host = normalizedHost(url) ?: return false
@@ -267,15 +275,27 @@ object VideoSiteRouter {
         return instagramReelPath.containsMatchIn(path)
     }
 
+    /** True for any Instagram URL Instaloader handles: single posts/reels/TV, stories, highlights,
+     * and user profiles (excluding reserved Instagram web routes). */
+    fun isInstagramInstaloader(url: String): Boolean {
+        val host = normalizedHost(url) ?: return false
+        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
+        val path = runCatching { URI(url).path }.getOrNull() ?: return false
+        if (instagramPostPath.containsMatchIn(path) || instagramHighlightPath.containsMatchIn(path)) return true
+        instagramStoryPath.matchEntire(path)?.let { return it.groupValues[1].lowercase() !in reservedInstagramPaths }
+        instagramProfilePath.matchEntire(path)?.let { return it.groupValues[1].lowercase() !in reservedInstagramPaths }
+        return false
+    }
+
     /** The engine a download (and its preview) actually starts with — [classify] plus the one
      * user setting that changes routing: "Use Instaloader for Instagram" (on by default) sends
-     * single Instagram posts/reels to Instaloader. Tested side by side without cookies, gallery-dl
-     * hit Instagram's login wall on every post while Instaloader fetched public ones anonymously
-     * (all carousel images, reels, captions). DownloadWorker still falls back to [classify]'s
-     * engine whenever Instaloader saves nothing, so turning it on never loses a download the
-     * classic path could have made. */
+     * Instagram posts, reels, stories, highlights, and profiles to Instaloader. Tested side by side
+     * without cookies, gallery-dl hit Instagram's login wall on every post while Instaloader fetched
+     * public ones anonymously (all carousel images, reels, captions). DownloadWorker still falls back
+     * to [classify]'s engine whenever Instaloader saves nothing, so turning it on never loses a
+     * download the classic path could have made. */
     fun resolveEngine(context: Context, url: String): DownloadEngine =
-        if (isInstagramPost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) {
+        if (isInstagramInstaloader(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) {
             DownloadEngine.INSTALOADER
         } else {
             classify(url)

@@ -162,9 +162,9 @@ internal fun sheetEngineOptions(context: android.content.Context, url: String): 
     // A blocked Instagram post goes to Instaloader alone (VideoSiteRouter.isInstaloaderOnly).
     if (VideoSiteRouter.isInstaloaderOnly(context, url)) return emptyList()
     // A site on the user's gallery-dl list has no choice to offer: gallery-dl only.
-    if (VideoSiteRouter.isGalleryDlOnly(url) && !VideoSiteRouter.isInstagramPost(url)) return emptyList()
+    if (VideoSiteRouter.isGalleryDlOnly(url) && !VideoSiteRouter.isInstagramInstaloader(url)) return emptyList()
     val candidates = when {
-        VideoSiteRouter.isInstagramPost(url) -> setOf(
+        VideoSiteRouter.isInstagramInstaloader(url) -> setOf(
             com.comfort.app.data.DownloadEngine.INSTALOADER, com.comfort.app.data.DownloadEngine.GALLERY_DL, com.comfort.app.data.DownloadEngine.YT_DLP,
         )
         VideoSiteRouter.classify(url) == com.comfort.app.data.DownloadEngine.GALLERY_DL -> setOf(
