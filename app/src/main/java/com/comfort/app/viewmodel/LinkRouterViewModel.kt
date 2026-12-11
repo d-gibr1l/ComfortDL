@@ -105,13 +105,14 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
 
     /** The preview sheet's Download. forceDuplicate: its button already said "Redownload" if this
      * was one, so tapping it is the confirmation. */
-    fun download(url: String, options: DownloadOptions, onDone: (EnqueueResult) -> Unit = {}): Job = enqueue(onDone) {
+    fun download(url: String, options: DownloadOptions, onDone: (List<EnqueueResult>) -> Unit = {}): Job = track(enqueueScope.launch {
         // A channel's checked videos: each its own download, by its own link (see itemUrls).
-        options.itemUrls?.let { links ->
-            return@enqueue links.map { link -> enqueueWith(link, options.copy(itemFilter = null, totalItems = 0, itemUrls = null)) }.last()
-        }
-        enqueueWith(url, options)
-    }
+        val links = options.itemUrls
+        onDone(
+            if (links != null) links.map { link -> runEnqueue { enqueueWith(link, options.copy(itemFilter = null, totalItems = 0, itemUrls = null)) } }
+            else listOf(runEnqueue { enqueueWith(url, options) }),
+        )
+    })
 
     private suspend fun enqueueWith(url: String, options: DownloadOptions): EnqueueResult =
         DownloadDispatcher.enqueueDownload(
@@ -217,10 +218,47 @@ fun startedMessage(context: android.content.Context, result: EnqueueResult): Str
                 (if (sameDay) 0 else android.text.format.DateUtils.FORMAT_SHOW_DATE or android.text.format.DateUtils.FORMAT_SHOW_WEEKDAY or android.text.format.DateUtils.FORMAT_ABBREV_ALL)
             return context.getString(com.comfort.app.R.string.download_starts_at_x, android.text.format.DateUtils.formatDateTime(context, at, flags))
         }
+        when (result.waitsFor) {
+            EnqueueResult.Wait.WIFI -> return context.getString(com.comfort.app.R.string.download_added_waits_wifi)
+            EnqueueResult.Wait.CONNECTION -> return context.getString(com.comfort.app.R.string.download_added_waits_connection)
+            EnqueueResult.Wait.TURN -> return context.getString(com.comfort.app.R.string.download_added_waits_turn)
+            null -> {}
+        }
     }
+    if (result is EnqueueResult.Duplicate && result.inQueue) return context.getString(com.comfort.app.R.string.already_in_queue)
     if (result is EnqueueResult.Blocked) return context.getString(com.comfort.app.R.string.site_x_is_blocked, result.site)
     return context.getString(startedMessageRes(result))
 }
+
+/** The message after one or several downloads were added at once (several shared links, a
+ * channel's checked videos): how many started — or what they wait for, as the first waiting one's
+ * [startedMessage] — then how many were already downloaded and how many couldn't be added. */
+fun addedMessage(context: android.content.Context, results: List<EnqueueResult>): String {
+    results.singleOrNull()?.let { return startedMessage(context, it) }
+    val added = results.filterIsInstance<EnqueueResult.Started>()
+    val duplicates = results.filterIsInstance<EnqueueResult.Duplicate>()
+    val failed = results.count { it is EnqueueResult.Failed || it is EnqueueResult.Blocked }
+    if (added.isEmpty() && failed == 0) {
+        return if (duplicates.all { it.inQueue }) context.getString(com.comfort.app.R.string.already_in_queue)
+        else context.getString(com.comfort.app.R.string.already_downloaded_see_duplicates)
+    }
+    if (added.size == 1 && duplicates.isEmpty() && failed == 0) return startedMessage(context, added[0])
+    val waiting = added.firstOrNull { it.paused || it.startsAt != null || it.waitsFor != null }
+    val parts = buildList {
+        when {
+            added.isEmpty() -> {}
+            waiting != null -> add(startedMessage(context, waiting))
+            else -> add(context.resources.getQuantityString(com.comfort.app.R.plurals.downloads_started, added.size, added.size))
+        }
+        if (duplicates.isNotEmpty()) add(context.getString(com.comfort.app.R.string.x_already_downloaded, duplicates.size))
+        if (failed > 0) add(context.getString(com.comfort.app.R.string.x_couldnt_be_added, failed))
+    }
+    return parts.joinToString(" · ")
+}
+
+/** Whether [addedMessage] reports a problem (nothing added: it failed or was blocked). */
+fun addedNothing(results: List<EnqueueResult>): Boolean =
+    results.none { it is EnqueueResult.Started || it is EnqueueResult.Duplicate }
 
 /** Which message [startedMessage] shows, as a string resource. */
 @androidx.annotation.StringRes

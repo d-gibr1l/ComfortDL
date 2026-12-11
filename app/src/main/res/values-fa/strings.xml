@@ -477,6 +477,10 @@
     <string name="upload_date_as_file_date_subtitle">تاریخ دانلودها را زمان انتشارشان بگذارید نه زمان دانلود، تا گالری بر همان اساس مرتب کند</string>
     <string name="crash_title">Comfort به‌طور غیرمنتظره بسته شد</string>
     <string name="crash_body">این چیزی است که خراب شد. اگر می‌خواهید گزارش دهید، آن را کپی یا هم‌رسانی کنید.</string>
+    <string name="already_in_queue">از قبل در صف است</string>
+    <string name="download_added_waits_wifi">اضافه شد · با Wi-Fi شروع می‌شود</string>
+    <string name="download_added_waits_connection">اضافه شد · با اتصال به اینترنت شروع می‌شود</string>
+    <string name="download_added_waits_turn">اضافه شد · بعد از دانلودهای جلوتر شروع می‌شود</string>
     <string name="x_already_downloaded">%1$d قبلاً دانلود شده</string>
     <string name="x_couldnt_be_added">%1$d اضافه نشد</string>
     <string name="subscriptions_daily">روزانه</string>

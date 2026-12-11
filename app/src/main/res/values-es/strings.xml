@@ -492,6 +492,10 @@
     <string name="upload_date_as_file_date_subtitle">Fecha las descargas por cuándo se publicaron, no por cuándo las descargaste, para que la galería las ordene así</string>
     <string name="crash_title">Comfort se cerró inesperadamente</string>
     <string name="crash_body">Esto es lo que falló. Cópialo o compártelo si quieres informar del problema.</string>
+    <string name="already_in_queue">Ya está en la cola</string>
+    <string name="download_added_waits_wifi">Añadido · empieza con Wi-Fi</string>
+    <string name="download_added_waits_connection">Añadido · empieza cuando haya conexión</string>
+    <string name="download_added_waits_turn">Añadido · empieza tras las descargas anteriores</string>
     <string name="x_already_downloaded">%1$d ya descargados</string>
     <string name="x_couldnt_be_added">%1$d no se pudieron añadir</string>
     <string name="subscriptions_daily">Diario</string>

@@ -487,6 +487,10 @@
     <string name="upload_date_as_file_date_subtitle">Beri tanggal unduhan sesuai waktu diposting, bukan saat diunduh, agar galeri mengurutkannya begitu</string>
     <string name="crash_title">Comfort tertutup tiba-tiba</string>
     <string name="crash_body">Ini yang terjadi. Salin atau bagikan jika ingin melaporkannya.</string>
+    <string name="already_in_queue">Sudah ada di Antrean</string>
+    <string name="download_added_waits_wifi">Ditambahkan · mulai saat Wi-Fi</string>
+    <string name="download_added_waits_connection">Ditambahkan · mulai saat Anda online</string>
+    <string name="download_added_waits_turn">Ditambahkan · mulai setelah unduhan sebelumnya</string>
     <string name="x_already_downloaded">%1$d sudah diunduh</string>
     <string name="x_couldnt_be_added">%1$d tidak dapat ditambahkan</string>
     <string name="subscriptions_daily">Harian</string>

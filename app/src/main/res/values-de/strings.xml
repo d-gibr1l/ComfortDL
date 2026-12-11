@@ -490,6 +490,10 @@
     <string name="upload_date_as_file_date_subtitle">Downloads mit dem Datum ihrer Veröffentlichung statt des Downloads versehen, damit die Galerie danach sortiert</string>
     <string name="crash_title">Comfort wurde unerwartet beendet</string>
     <string name="crash_body">Das ist schiefgelaufen. Kopiere oder teile es, wenn du es melden möchtest.</string>
+    <string name="already_in_queue">Bereits in der Warteschlange</string>
+    <string name="download_added_waits_wifi">Hinzugefügt · startet im WLAN</string>
+    <string name="download_added_waits_connection">Hinzugefügt · startet, sobald du online bist</string>
+    <string name="download_added_waits_turn">Hinzugefügt · startet nach den Downloads davor</string>
     <string name="x_already_downloaded">%1$d bereits heruntergeladen</string>
     <string name="x_couldnt_be_added">%1$d konnten nicht hinzugefügt werden</string>
     <string name="subscriptions_daily">Täglich</string>

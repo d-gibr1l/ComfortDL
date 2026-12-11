@@ -511,6 +511,10 @@
     <string name="upload_date_as_file_date_subtitle">Date downloads by when they were posted, not when you downloaded them, so the gallery sorts them by that</string>
     <string name="crash_title">Comfort closed unexpectedly</string>
     <string name="crash_body">Here\'s what went wrong. Copy or share it if you\'d like to report it.</string>
+    <string name="already_in_queue">Already in the Queue</string>
+    <string name="download_added_waits_wifi">Added · starts on Wi-Fi</string>
+    <string name="download_added_waits_connection">Added · starts once you\'re online</string>
+    <string name="download_added_waits_turn">Added · starts after the downloads ahead of it</string>
     <string name="x_already_downloaded">%1$d already downloaded</string>
     <string name="x_couldnt_be_added">%1$d couldn\'t be added</string>
     <string name="subscriptions_daily">Daily</string>

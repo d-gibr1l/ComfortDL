@@ -497,6 +497,10 @@
     <string name="upload_date_as_file_date_subtitle">Date les téléchargements selon leur publication, pas leur téléchargement, pour que la galerie les trie ainsi</string>
     <string name="crash_title">Comfort s\'est fermé de façon inattendue</string>
     <string name="crash_body">Voici ce qui s\'est passé. Copiez-le ou partagez-le si vous voulez le signaler.</string>
+    <string name="already_in_queue">Déjà dans la file</string>
+    <string name="download_added_waits_wifi">Ajouté · démarre en Wi-Fi</string>
+    <string name="download_added_waits_connection">Ajouté · démarre dès que vous êtes en ligne</string>
+    <string name="download_added_waits_turn">Ajouté · démarre après les téléchargements précédents</string>
     <string name="x_already_downloaded">%1$d déjà téléchargés</string>
     <string name="x_couldnt_be_added">%1$d n\'ont pas pu être ajoutés</string>
     <string name="subscriptions_daily">Tous les jours</string>

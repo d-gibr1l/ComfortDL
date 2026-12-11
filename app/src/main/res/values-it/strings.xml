@@ -477,6 +477,10 @@
     <string name="upload_date_as_file_date_subtitle">Data i download in base a quando sono stati pubblicati, non scaricati, così la galleria li ordina così</string>
     <string name="crash_title">Comfort si è chiuso in modo imprevisto</string>
     <string name="crash_body">Ecco cosa è andato storto. Copialo o condividilo se vuoi segnalarlo.</string>
+    <string name="already_in_queue">Già in coda</string>
+    <string name="download_added_waits_wifi">Aggiunto · parte con il Wi-Fi</string>
+    <string name="download_added_waits_connection">Aggiunto · parte appena sei online</string>
+    <string name="download_added_waits_turn">Aggiunto · parte dopo i download precedenti</string>
     <string name="x_already_downloaded">%1$d già scaricati</string>
     <string name="x_couldnt_be_added">%1$d non aggiunti</string>
     <string name="subscriptions_daily">Ogni giorno</string>

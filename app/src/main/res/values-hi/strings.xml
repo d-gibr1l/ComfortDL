@@ -477,6 +477,10 @@
     <string name="upload_date_as_file_date_subtitle">डाउनलोड को उनके पोस्ट होने की तारीख दें, डाउनलोड की नहीं, ताकि गैलरी उसी से क्रम लगाए</string>
     <string name="crash_title">Comfort अचानक बंद हो गया</string>
     <string name="crash_body">यह रहा क्या गलत हुआ। रिपोर्ट करना हो तो कॉपी या शेयर करें।</string>
+    <string name="already_in_queue">पहले से कतार में है</string>
+    <string name="download_added_waits_wifi">जोड़ा गया · Wi-Fi पर शुरू होगा</string>
+    <string name="download_added_waits_connection">जोड़ा गया · ऑनलाइन होते ही शुरू होगा</string>
+    <string name="download_added_waits_turn">जोड़ा गया · आगे के डाउनलोड के बाद शुरू होगा</string>
     <string name="x_already_downloaded">%1$d पहले से डाउनलोड</string>
     <string name="x_couldnt_be_added">%1$d जोड़े नहीं जा सके</string>
     <string name="subscriptions_daily">रोज़</string>

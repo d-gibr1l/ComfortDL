@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 // The Home tab: the link field, Browse the web, supported sources, recent downloads and tips.
 
 import androidx.compose.ui.res.stringResource
-import com.comfort.app.viewmodel.startedMessage
 import com.comfort.app.viewmodel.LinkRouterViewModel
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
@@ -97,10 +96,9 @@ fun HomeScreen(
     // Download: starts right away with the default settings — the same thing sharing a link into
     // the "Instant" Sharesheet entry does (ShareActivity's InstantShareHandler), duplicate handling
     // and message included. Configure is the other button.
+    val addedSnackbars = LocalAppSnackbars.current
     fun downloadNow(link: String) {
-        router.download(link) { result ->
-            android.widget.Toast.makeText(homeContext, startedMessage(homeContext, result), android.widget.Toast.LENGTH_SHORT).show()
-        }
+        router.download(link) { result -> addedSnackbars.showAdded(listOf(result), homeContext) }
     }
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val homeScope = rememberCoroutineScope()

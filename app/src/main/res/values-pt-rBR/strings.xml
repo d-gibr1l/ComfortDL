@@ -497,6 +497,10 @@
     <string name="upload_date_as_file_date_subtitle">Data os downloads pela publicação, não pelo download, para a galeria ordená-los assim</string>
     <string name="crash_title">O Comfort fechou inesperadamente</string>
     <string name="crash_body">Isto é o que deu errado. Copie ou compartilhe se quiser relatar.</string>
+    <string name="already_in_queue">Já está na fila</string>
+    <string name="download_added_waits_wifi">Adicionado · começa no Wi-Fi</string>
+    <string name="download_added_waits_connection">Adicionado · começa quando você estiver on-line</string>
+    <string name="download_added_waits_turn">Adicionado · começa após os downloads à frente</string>
     <string name="x_already_downloaded">%1$d já baixados</string>
     <string name="x_couldnt_be_added">%1$d não puderam ser adicionados</string>
     <string name="subscriptions_daily">Diário</string>

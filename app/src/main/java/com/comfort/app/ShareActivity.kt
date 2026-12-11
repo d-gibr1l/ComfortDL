@@ -5,6 +5,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.collectAsState
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.comfort.app.viewmodel.startedMessage
+import com.comfort.app.viewmodel.addedMessage
 import com.comfort.app.data.EnqueueResult
 import com.comfort.app.viewmodel.rememberSheetViewModelStoreOwner
 import com.comfort.app.viewmodel.LinkRouterViewModel
@@ -350,33 +351,11 @@ private fun MultiLinkHandler(urls: List<String>, router: LinkRouterViewModel, on
     LaunchedEffect(urls) {
         val app = context.applicationContext
         router.downloadAll(urls) { results ->
-            showShareToast(app, multiLinkMessage(app, results))
+            showShareToast(app, addedMessage(app, results))
         }
         // Not after it: enqueueing outlives this screen (LinkRouterViewModel), the Toast follows.
         onFinished()
     }
-}
-
-/** The Toast after several links were shared at once: how many started — or, waiting for Pause
- * all or the schedule window, the first's "Scheduled · starts at …" — then how many were already
- * downloaded and how many couldn't be added. A failed or blocked link counted as started. */
-internal fun multiLinkMessage(context: android.content.Context, results: List<EnqueueResult>): String {
-    val added = results.filterIsInstance<EnqueueResult.Started>()
-    val duplicates = results.count { it is EnqueueResult.Duplicate }
-    val failed = results.count { it is EnqueueResult.Failed || it is EnqueueResult.Blocked }
-    if (added.isEmpty() && failed == 0) return context.getString(R.string.already_downloaded_see_duplicates)
-    if (added.size == 1 && duplicates == 0 && failed == 0) return startedMessage(context, added[0])
-    val waiting = added.firstOrNull { it.paused || it.startsAt != null }
-    val parts = buildList {
-        when {
-            added.isEmpty() -> {}
-            waiting != null -> add(startedMessage(context, waiting))
-            else -> add(context.resources.getQuantityString(R.plurals.downloads_started, added.size, added.size))
-        }
-        if (duplicates > 0) add(context.getString(R.string.x_already_downloaded, duplicates))
-        if (failed > 0) add(context.getString(R.string.x_couldnt_be_added, failed))
-    }
-    return parts.joinToString(" · ")
 }
 
 /** No sheet, no frame ever drawn — enqueues in the background and closes immediately, always,
@@ -552,7 +531,7 @@ private fun ShareRouter(url: String, router: LinkRouterViewModel, onFinished: ()
             onDownload = { options ->
                 val app = context.applicationContext
                 router.download(url, options) {
-                    showShareToast(app, startedMessage(app, it))
+                    showShareToast(app, addedMessage(app, it))
                 }
                 onFinished()
             },

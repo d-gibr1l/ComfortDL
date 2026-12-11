@@ -477,6 +477,10 @@
     <string name="upload_date_as_file_date_subtitle">ダウンロードした日ではなく投稿された日を日付にして、ギャラリーでその順に並べます</string>
     <string name="crash_title">Comfort が予期せず終了しました</string>
     <string name="crash_body">問題の内容です。報告する場合はコピーまたは共有してください。</string>
+    <string name="already_in_queue">すでにキューにあります</string>
+    <string name="download_added_waits_wifi">追加しました · Wi-Fi で開始</string>
+    <string name="download_added_waits_connection">追加しました · オンラインになると開始</string>
+    <string name="download_added_waits_turn">追加しました · 前のダウンロードの後に開始</string>
     <string name="x_already_downloaded">%1$d 件はダウンロード済み</string>
     <string name="x_couldnt_be_added">%1$d 件を追加できませんでした</string>
     <string name="subscriptions_daily">毎日</string>

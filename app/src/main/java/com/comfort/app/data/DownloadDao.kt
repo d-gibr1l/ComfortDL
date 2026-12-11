@@ -280,6 +280,10 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE status = 'RUNNING'")
     suspend fun getRunningOnce(): List<DownloadEntity>
 
+    /** Downloads going or waiting their turn (the add-a-download message's "starts after…"). */
+    @Query("SELECT COUNT(*) FROM downloads WHERE status IN ('RUNNING', 'QUEUED')")
+    suspend fun countRunningOrQueued(): Int
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun delete(id: String)
 

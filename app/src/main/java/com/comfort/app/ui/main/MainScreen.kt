@@ -935,7 +935,7 @@ fun MainScreen(
                 preloadedPreview = preview.preloaded,
                 onDismiss = { router.close() },
                 onDownload = { options ->
-                    router.download(preview.url, options)
+                    router.download(preview.url, options) { appSnackbars.showAdded(it, snackbarContext) }
                     router.close()
                 },
             )
@@ -983,7 +983,9 @@ fun MainScreen(
                         url = picker.url,
                         onDismiss = { router.close() },
                         onDownload = { downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, startAt ->
-                            router.download(downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, scheduledAt = startAt)
+                            router.download(downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, scheduledAt = startAt) {
+                                appSnackbars.showAdded(listOf(it), snackbarContext)
+                            }
                             router.close()
                         },
                         onHeightChange = { sheetHeight = it },

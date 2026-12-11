@@ -31,13 +31,17 @@ import kotlinx.coroutines.sync.withLock
  * the two apart to show its own duplicate-detected Snackbar only when [Duplicate] comes back. */
 sealed class EnqueueResult(val id: String) {
     /** [startsAt]: when it will start, if not right away (the schedule window, or its own "Start
-     * at…"); [paused]: Pause all is on, so it waits for Resume. */
-    class Started(id: String, val startsAt: Long? = null, val paused: Boolean = false) : EnqueueResult(id)
-    class Duplicate(id: String) : EnqueueResult(id)
+     * at…"); [paused]: Pause all is on, so it waits for Resume; [waitsFor]: what else it waits for
+     * (Wi-Fi, a connection, its turn behind downloads already going), at the time it was added. */
+    class Started(id: String, val startsAt: Long? = null, val paused: Boolean = false, val waitsFor: Wait? = null) : EnqueueResult(id)
+    /** [inQueue]: the earlier download is still queued or going, not finished. */
+    class Duplicate(id: String, val inQueue: Boolean = false) : EnqueueResult(id)
     /** Couldn't be queued (the database or WorkManager threw): nothing was started. */
     class Failed(val error: Throwable) : EnqueueResult("")
     /** [site] is blocked (Settings › Sites, a site's ⋮ › Block): nothing was started. */
     class Blocked(val site: String) : EnqueueResult("")
+
+    enum class Wait { WIFI, CONNECTION, TURN }
 }
 
 /** Enqueue logic shared between the in-app ViewModel and the instant-share path (which runs
@@ -291,11 +295,14 @@ object DownloadDispatcher {
                         dateAdded = System.currentTimeMillis(),
                     )
                 )
-                return EnqueueResult.Duplicate(existing.id)
+                return EnqueueResult.Duplicate(existing.id, inQueue = existing.status != DownloadStatus.FINISHED)
             }
         }
         val id = UUID.randomUUID().toString()
         val globallyPaused = GalleryDlPreferences.isGloballyPaused(context)
+        // Downloads already going or waiting their turn, before this one: past the concurrency
+        // limit, this one waits too.
+        val ahead = dao.countRunningOrQueued()
         dao.insert(
             DownloadEntity(
                 id = id,
@@ -352,7 +359,16 @@ object DownloadDispatcher {
         val ownStart = scheduledAt?.takeIf { it > now }
         // A share link queued without its preview: which post it is, noted for later checks.
         ShareLinks.learnLater(context, trimmedUrl)
-        return EnqueueResult.Started(id, listOfNotNull(windowStart, ownStart).maxOrNull(), globallyPaused)
+        val waitsFor = when {
+            globallyPaused -> null
+            else -> when (com.comfort.app.util.downloadNetwork(context)) {
+                com.comfort.app.util.DownloadNetwork.METERED_ONLY -> EnqueueResult.Wait.WIFI
+                com.comfort.app.util.DownloadNetwork.NONE -> EnqueueResult.Wait.CONNECTION
+                com.comfort.app.util.DownloadNetwork.OK ->
+                    EnqueueResult.Wait.TURN.takeIf { ahead >= GalleryDlPreferences.getEffectiveConcurrentDownloads(context) }
+            }
+        }
+        return EnqueueResult.Started(id, listOfNotNull(windowStart, ownStart).maxOrNull(), globallyPaused, waitsFor)
     }
 
     /** (Re-)submits a WorkManager job for an existing download entry. gallery-dl's own download

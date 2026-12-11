@@ -403,6 +403,17 @@ private class PlainVisuals(
     override val withDismissAction: Boolean = false
 }
 
+/** The message after a download was added in the app (Home, the preview sheet, the item picker):
+ * "Download started", "Already downloaded — …", what it waits for. Failing to add one reads as an
+ * error; a newer add replaces it. */
+fun AppSnackbars.showAdded(results: List<com.comfort.app.data.EnqueueResult>, context: android.content.Context) {
+    val message = com.comfort.app.viewmodel.addedMessage(context, results)
+    val problem = com.comfort.app.viewmodel.addedNothing(results)
+    showEvent("added") {
+        if (problem) show(DownloadEventVisuals(isSuccess = false, message = message)) else show(message)
+    }
+}
+
 /** Provided by MainScreen (see [AppSnackbars]). */
 val LocalAppSnackbars = androidx.compose.runtime.staticCompositionLocalOf<AppSnackbars> {
     error("AppSnackbars not provided")

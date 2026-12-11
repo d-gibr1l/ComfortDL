@@ -477,6 +477,10 @@
     <string name="upload_date_as_file_date_subtitle">Đặt ngày cho bản tải theo lúc được đăng, không phải lúc tải, để thư viện sắp xếp theo đó</string>
     <string name="crash_title">Comfort đã đóng bất ngờ</string>
     <string name="crash_body">Đây là lỗi đã xảy ra. Hãy sao chép hoặc chia sẻ nếu bạn muốn báo lỗi.</string>
+    <string name="already_in_queue">Đã có trong hàng đợi</string>
+    <string name="download_added_waits_wifi">Đã thêm · bắt đầu khi có Wi-Fi</string>
+    <string name="download_added_waits_connection">Đã thêm · bắt đầu khi có mạng</string>
+    <string name="download_added_waits_turn">Đã thêm · bắt đầu sau các tệp tải trước</string>
     <string name="x_already_downloaded">%1$d đã tải trước đó</string>
     <string name="x_couldnt_be_added">Không thể thêm %1$d</string>
     <string name="subscriptions_daily">Hằng ngày</string>
