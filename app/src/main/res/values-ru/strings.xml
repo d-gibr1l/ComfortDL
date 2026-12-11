@@ -1565,4 +1565,9 @@
     <string name="browser_download_link">Скачать по ссылке</string>
     <string name="browser_copy_video_link">Копировать ссылку на видео</string>
     <string name="browser_copy_image_link">Копировать ссылку на изображение</string>
+    <string name="photo_details">Сведения об изображении</string>
+    <string name="prop_camera">Камера</string>
+    <string name="prop_lens">Объектив</string>
+    <string name="prop_location">Место</string>
+    <string name="prop_folder">Папка</string>
 </resources>

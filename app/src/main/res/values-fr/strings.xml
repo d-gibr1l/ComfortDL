@@ -1530,4 +1530,9 @@
     <string name="browser_download_link">Télécharger le lien</string>
     <string name="browser_copy_video_link">Copier le lien de la vidéo</string>
     <string name="browser_copy_image_link">Copier le lien de l\'image</string>
+    <string name="photo_details">Détails de l\'image</string>
+    <string name="prop_camera">Appareil photo</string>
+    <string name="prop_lens">Objectif</string>
+    <string name="prop_location">Lieu</string>
+    <string name="prop_folder">Dossier</string>
 </resources>

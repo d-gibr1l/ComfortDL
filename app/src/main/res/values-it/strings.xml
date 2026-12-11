@@ -1499,4 +1499,9 @@
     <string name="browser_download_link">Scarica link</string>
     <string name="browser_copy_video_link">Copia link del video</string>
     <string name="browser_copy_image_link">Copia link dell\'immagine</string>
+    <string name="photo_details">Dettagli dell\'immagine</string>
+    <string name="prop_camera">Fotocamera</string>
+    <string name="prop_lens">Obiettivo</string>
+    <string name="prop_location">Posizione</string>
+    <string name="prop_folder">Cartella</string>
 </resources>

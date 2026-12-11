@@ -1635,4 +1635,9 @@
     <string name="browser_download_link">تنزيل الرابط</string>
     <string name="browser_copy_video_link">نسخ رابط الفيديو</string>
     <string name="browser_copy_image_link">نسخ رابط الصورة</string>
+    <string name="photo_details">تفاصيل الصورة</string>
+    <string name="prop_camera">الكاميرا</string>
+    <string name="prop_lens">العدسة</string>
+    <string name="prop_location">الموقع</string>
+    <string name="prop_folder">المجلد</string>
 </resources>

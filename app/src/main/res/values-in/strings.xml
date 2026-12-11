@@ -1492,4 +1492,9 @@
     <string name="browser_download_link">Unduh tautan</string>
     <string name="browser_copy_video_link">Salin tautan video</string>
     <string name="browser_copy_image_link">Salin tautan gambar</string>
+    <string name="photo_details">Detail gambar</string>
+    <string name="prop_camera">Kamera</string>
+    <string name="prop_lens">Lensa</string>
+    <string name="prop_location">Lokasi</string>
+    <string name="prop_folder">Folder</string>
 </resources>

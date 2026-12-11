@@ -1530,4 +1530,9 @@
     <string name="browser_download_link">הורדת הקישור</string>
     <string name="browser_copy_video_link">העתקת קישור הסרטון</string>
     <string name="browser_copy_image_link">העתקת קישור התמונה</string>
+    <string name="photo_details">פרטי התמונה</string>
+    <string name="prop_camera">מצלמה</string>
+    <string name="prop_lens">עדשה</string>
+    <string name="prop_location">מיקום</string>
+    <string name="prop_folder">תיקייה</string>
 </resources>

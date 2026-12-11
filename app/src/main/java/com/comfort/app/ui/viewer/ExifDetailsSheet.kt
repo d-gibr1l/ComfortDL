@@ -22,6 +22,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
@@ -483,489 +484,109 @@ fun ExifDetailsSheet(
 
     var showDeepMetadataSheet by remember { mutableStateOf(false) }
 
+    // Laid out as the video's details sheet is (VideoDetailsSheet): a title, then each detail as
+    // a small label over its value, selectable; those that can't be read are left out.
     ViewerSheet(
         modal = modal,
         onDismiss = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        shape = ShapeEdgeTop,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         animateIn = animateIn,
     ) {
-        LazyColumn(
-            // The navigation bar's room is the sheet's (ViewerSheet), not added again here.
-            modifier = Modifier
+        Column(
+            Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            contentPadding = PaddingValues(bottom = 20.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp)
         ) {
-            // ── Header ───────────────────────────────────────────────────────
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
+            Text(
+                stringResource(R.string.photo_details),
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                fontWeight = FontWeight.Bold,
+            )
+            Spacer(Modifier.height(16.dp))
+            if (exifData == null) {
+                Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    androidx.compose.material3.CircularProgressIndicator()
+                }
+            } else {
+                val e = exifData
+                @Composable
+                fun Detail(label: String, value: String?, action: (@Composable () -> Unit)? = null) {
+                    if (value.isNullOrBlank()) return
+                    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Text(
-                            text = stringResource(R.string.info_metadata),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Text(
-                            text = exifData?.formatDescription ?: stringResource(R.string.media_details),
-                            style = MaterialTheme.typography.bodySmall,
+                            label,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
                         )
-                    }
-                    FilledTonalIconButton(
-                        onClick = onDismiss,
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_close), contentDescription = stringResource(R.string.close))
+                        Spacer(Modifier.height(2.dp))
+                        androidx.compose.foundation.text.selection.SelectionContainer {
+                            Text(value, style = MaterialTheme.typography.bodyLarge)
+                        }
+                        action?.invoke()
                     }
                 }
-            }
-
-
-            // ── File & Timeline Card ─────────────────────────────────────────
-            item {
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        // File Name Header
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Surface(
-                                shape = ShapeFull,
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.size(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = if (galleryItem.isVideo) ImageVector.vectorResource(R.drawable.ic_ms_movie) else ImageVector.vectorResource(R.drawable.ic_ms_image),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(22.dp)
-                                    )
+                Detail(stringResource(R.string.prop_file), galleryItem.name)
+                Detail(
+                    stringResource(R.string.resolution),
+                    listOf(e.resolutionString, e.megapixelsString).filter { it.isNotBlank() }.joinToString(" · "),
+                )
+                Detail(stringResource(R.string.aspect_ratio), e.aspectRatioString)
+                val created = e.dateCreated
+                val modified = e.dateModified ?: (galleryItem.dateModified * 1000L)
+                Detail(stringResource(R.string.date_taken_created), created?.let { formatFullTimestamp(it) })
+                if (created == null || kotlin.math.abs(modified - created) > 60_000L) {
+                    Detail(stringResource(R.string.date_modified), formatFullTimestamp(modified))
+                }
+                Detail(stringResource(R.string.prop_size), formatDetailedSize(galleryItem.size))
+                Detail(stringResource(R.string.prop_format), e.formatDescription)
+                Detail(stringResource(R.string.color_space), e.colorSpace)
+                Detail(
+                    stringResource(R.string.prop_camera),
+                    listOfNotNull(e.cameraMaker, e.cameraModel).distinct()
+                        // "Samsung SM-S926B", not "samsung Samsung SM-S926B".
+                        .let { parts -> if (parts.size == 2 && parts[1].startsWith(parts[0], ignoreCase = true)) listOf(parts[1]) else parts }
+                        .joinToString(" ").ifBlank { null },
+                )
+                Detail(stringResource(R.string.prop_lens), e.lensModel)
+                Detail(stringResource(R.string.aperture), e.aperture)
+                Detail(stringResource(R.string.shutter), e.shutterSpeed)
+                Detail("ISO", e.iso)
+                Detail(stringResource(R.string.focal_length), e.focalLength35mm ?: e.focalLength)
+                Detail(stringResource(R.string.flash), e.flash)
+                Detail(stringResource(R.string.white_balance), e.whiteBalance)
+                val lat = e.latitude
+                val lng = e.longitude
+                if (lat != null && lng != null) {
+                    Detail(stringResource(R.string.prop_location), e.formattedCoordinates ?: "$lat, $lng") {
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng"))
+                                mapIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                                try {
+                                    context.startActivity(mapIntent)
+                                } catch (_: Exception) {
+                                    Toast.makeText(context, context.getString(R.string.no_map_application_available), Toast.LENGTH_SHORT).show()
                                 }
-                            }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = galleryItem.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = exifData?.formatDescription ?: stringResource(R.string.image_file),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-
-                        // Dates Table
-                        val createdDate = exifData?.dateCreated
-                        val modifiedDate = exifData?.dateModified ?: (galleryItem.dateModified * 1000L)
-                        val isModifiedDifferent = createdDate != null && kotlin.math.abs(modifiedDate - createdDate) > 60_000L
-
-                        if (createdDate != null) {
-                            DetailKeyValueRow(
-                                label = stringResource(R.string.date_taken_created),
-                                value = formatFullTimestamp(createdDate),
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_calendar_month)
-                            )
-                        }
-
-                        if (isModifiedDifferent) {
-                            DetailKeyValueRow(
-                                label = stringResource(R.string.date_modified),
-                                value = formatFullTimestamp(modifiedDate),
-                                icon = ImageVector.vectorResource(R.drawable.ic_ms_schedule)
-                            )
-                        }
-
-                        // File Size Row
-                        DetailKeyValueRow(
-                            label = stringResource(R.string.file_size),
-                            value = formatDetailedSize(galleryItem.size),
-                            icon = ImageVector.vectorResource(R.drawable.ic_ms_description)
-                        )
+                            },
+                            contentPadding = PaddingValues(0.dp),
+                        ) { Text(stringResource(R.string.open_in_maps)) }
                     }
                 }
-            }
-
-            // ── Resolution, Pixel Dimensions & Aspect Ratio Card ─────────────
-            item {
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.geometry_dimensions),
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Pixel Dimensions
-                            MetricBadgeBlock(
-                                label = stringResource(R.string.dimensions),
-                                value = exifData?.resolutionString ?: stringResource(R.string.unknown_site),
-                                modifier = Modifier.weight(1f)
-                            )
-                            // Megapixels
-                            if (!exifData?.megapixelsString.isNullOrEmpty()) {
-                                MetricBadgeBlock(
-                                    label = stringResource(R.string.pixel_count),
-                                    value = exifData!!.megapixelsString,
-                                    modifier = Modifier.weight(0.7f)
-                                )
-                            }
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            // Aspect Ratio
-                            if (!exifData?.aspectRatioString.isNullOrEmpty()) {
-                                MetricBadgeBlock(
-                                    label = stringResource(R.string.aspect_ratio),
-                                    value = exifData!!.aspectRatioString,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            // Color Space
-                            exifData?.colorSpace?.let { cs ->
-                                MetricBadgeBlock(
-                                    label = stringResource(R.string.color_space),
-                                    value = cs,
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
+                // The folder only: the file's name is the first row.
+                Detail(stringResource(R.string.prop_folder), galleryItem.path.substringBeforeLast('/', galleryItem.path))
+                if (e.allTags.isNotEmpty()) {
+                    androidx.compose.material3.TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            showDeepMetadataSheet = true
+                        },
+                        contentPadding = PaddingValues(0.dp),
+                    ) { Text(stringResource(R.string.view_deep_metadata_x_tags, e.allTags.size)) }
                 }
             }
-
-            // ── Camera Optics & Shooting Parameters Card ─────────────────────
-            val hasCamera = exifData?.cameraModel != null || exifData?.aperture != null || exifData?.iso != null || exifData?.shutterSpeed != null
-            if (hasCamera) {
-                item {
-                    Surface(
-                        shape = ShapeLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.secondary,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = exifData?.cameraModel ?: exifData?.cameraMaker ?: stringResource(R.string.camera_optics),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (exifData?.lensModel != null) {
-                                        Text(
-                                            text = exifData.lensModel,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-
-                            // 4-Quadrant Exposure Grid
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                exifData?.aperture?.let { ap ->
-                                    ExposureBadge(
-                                        label = stringResource(R.string.aperture),
-                                        value = ap,
-                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_photo_camera),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                exifData?.shutterSpeed?.let { ss ->
-                                    ExposureBadge(
-                                        label = stringResource(R.string.shutter),
-                                        value = ss,
-                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_schedule),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                exifData?.iso?.let { iso ->
-                                    ExposureBadge(
-                                        label = "ISO",
-                                        value = iso,
-                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_light_mode),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                                (exifData?.focalLength35mm ?: exifData?.focalLength)?.let { fl ->
-                                    ExposureBadge(
-                                        label = stringResource(R.string.focal_length),
-                                        value = fl,
-                                        icon = ImageVector.vectorResource(R.drawable.ic_ms_center_focus_strong),
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                }
-                            }
-
-                            // Additional parameters
-                            exifData?.flash?.let { fl ->
-                                DetailKeyValueRow(label = stringResource(R.string.flash), value = fl, icon = ImageVector.vectorResource(R.drawable.ic_ms_bolt))
-                            }
-                            exifData?.whiteBalance?.let { wb ->
-                                DetailKeyValueRow(label = stringResource(R.string.white_balance), value = wb, icon = ImageVector.vectorResource(R.drawable.ic_ms_tune))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── GPS Location & Coordinates Card ──────────────────────────────
-            if (exifData?.latitude != null && exifData.longitude != null) {
-                val lat = exifData.latitude
-                val lng = exifData.longitude
-                val coordString = exifData.formattedCoordinates ?: "$lat, $lng"
-
-                item {
-                    Surface(
-                        shape = ShapeLarge,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        shadowElevation = 0.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_location_on),
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.tertiary,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.location_coordinates),
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-
-                                Surface(
-                                    shape = ShapeFull,
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    modifier = Modifier.clickable {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                        clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.coordinates), "$lat, $lng"))
-                                        Toast.makeText(context, context.getString(R.string.coordinates_copied), Toast.LENGTH_SHORT).show()
-                                    }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), contentDescription = stringResource(R.string.copy), modifier = Modifier.size(14.dp))
-                                        Text(
-                                            stringResource(R.string.copy),
-                                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
-                                }
-                            }
-
-                            Text(
-                                text = coordString,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-
-                            // Open in Maps Button
-                            FilledTonalButton(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    val mapIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(Photo Location)"))
-                                    mapIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
-                                    try {
-                                        context.startActivity(mapIntent)
-                                    } catch (e: Exception) {
-                                        Toast.makeText(context, context.getString(R.string.no_map_application_available), Toast.LENGTH_SHORT).show()
-                                    }
-                                },
-                                shape = ShapeFull,
-                                colors = ButtonDefaults.filledTonalButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_ms_map), contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(
-                                    stringResource(R.string.open_in_maps),
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // ── Storage Path & Album Card ────────────────────────────────────
-            item {
-                Surface(
-                    shape = ShapeLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.storage_path_album),
-                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_folder), contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                            Text(
-                                text = exifData?.albumName ?: stringResource(R.string.gallery),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.Bold),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-                        Text(
-                            text = galleryItem.path,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-
-            // ── Deep Metadata Action Button ──────────────────────────────────
-            item {
-                FilledTonalButton(
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        showDeepMetadataSheet = true
-                    },
-                    shape = ShapeFull,
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                ) {
-                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_code), contentDescription = null, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        stringResource(R.string.view_deep_metadata_x_tags, exifData?.allTags?.size ?: 0),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+            if (modal) Spacer(Modifier.windowInsetsBottomHeight(androidx.compose.foundation.layout.WindowInsets.navigationBars))
         }
     }
 

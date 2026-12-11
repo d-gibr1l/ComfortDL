@@ -1495,4 +1495,9 @@
     <string name="browser_download_link">دانلود پیوند</string>
     <string name="browser_copy_video_link">کپی پیوند ویدیو</string>
     <string name="browser_copy_image_link">کپی پیوند تصویر</string>
+    <string name="photo_details">جزئیات تصویر</string>
+    <string name="prop_camera">دوربین</string>
+    <string name="prop_lens">لنز</string>
+    <string name="prop_location">مکان</string>
+    <string name="prop_folder">پوشه</string>
 </resources>

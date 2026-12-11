@@ -1461,4 +1461,9 @@
     <string name="browser_download_link">Tải liên kết xuống</string>
     <string name="browser_copy_video_link">Sao chép liên kết video</string>
     <string name="browser_copy_image_link">Sao chép liên kết ảnh</string>
+    <string name="photo_details">Chi tiết ảnh</string>
+    <string name="prop_camera">Máy ảnh</string>
+    <string name="prop_lens">Ống kính</string>
+    <string name="prop_location">Vị trí</string>
+    <string name="prop_folder">Thư mục</string>
 </resources>

@@ -1461,4 +1461,9 @@
     <string name="browser_download_link">下载链接</string>
     <string name="browser_copy_video_link">复制视频链接</string>
     <string name="browser_copy_image_link">复制图片链接</string>
+    <string name="photo_details">图片详情</string>
+    <string name="prop_camera">相机</string>
+    <string name="prop_lens">镜头</string>
+    <string name="prop_location">位置</string>
+    <string name="prop_folder">文件夹</string>
 </resources>

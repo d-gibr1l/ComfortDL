@@ -1495,4 +1495,9 @@
     <string name="browser_download_link">Bağlantıyı indir</string>
     <string name="browser_copy_video_link">Video bağlantısını kopyala</string>
     <string name="browser_copy_image_link">Resim bağlantısını kopyala</string>
+    <string name="photo_details">Resim ayrıntıları</string>
+    <string name="prop_camera">Kamera</string>
+    <string name="prop_lens">Lens</string>
+    <string name="prop_location">Konum</string>
+    <string name="prop_folder">Klasör</string>
 </resources>

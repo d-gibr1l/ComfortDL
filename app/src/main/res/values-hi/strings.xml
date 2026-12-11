@@ -1495,4 +1495,9 @@
     <string name="browser_download_link">लिंक डाउनलोड करें</string>
     <string name="browser_copy_video_link">वीडियो लिंक कॉपी करें</string>
     <string name="browser_copy_image_link">तस्वीर का लिंक कॉपी करें</string>
+    <string name="photo_details">चित्र विवरण</string>
+    <string name="prop_camera">कैमरा</string>
+    <string name="prop_lens">लेंस</string>
+    <string name="prop_location">स्थान</string>
+    <string name="prop_folder">फ़ोल्डर</string>
 </resources>

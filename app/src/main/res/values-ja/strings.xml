@@ -1461,4 +1461,9 @@
     <string name="browser_download_link">リンクをダウンロード</string>
     <string name="browser_copy_video_link">動画のリンクをコピー</string>
     <string name="browser_copy_image_link">画像のリンクをコピー</string>
+    <string name="photo_details">画像の詳細</string>
+    <string name="prop_camera">カメラ</string>
+    <string name="prop_lens">レンズ</string>
+    <string name="prop_location">場所</string>
+    <string name="prop_folder">フォルダ</string>
 </resources>

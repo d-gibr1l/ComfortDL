@@ -1495,4 +1495,9 @@
     <string name="browser_download_link">Link herunterladen</string>
     <string name="browser_copy_video_link">Videolink kopieren</string>
     <string name="browser_copy_image_link">Bildlink kopieren</string>
+    <string name="photo_details">Bilddetails</string>
+    <string name="prop_camera">Kamera</string>
+    <string name="prop_lens">Objektiv</string>
+    <string name="prop_location">Ort</string>
+    <string name="prop_folder">Ordner</string>
 </resources>
