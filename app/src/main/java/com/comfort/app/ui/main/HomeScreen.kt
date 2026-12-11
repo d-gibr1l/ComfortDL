@@ -491,9 +491,32 @@ fun HomeScreen(
                 }
             }
 
-            if (activeDownload != null) {
-                Spacer(Modifier.height(24.dp))
-                ActiveDownloadCard(item = activeDownload, onClick = onOpenQueue)
+            // Slides in as a download starts and out as the last one ends, opening and closing its
+            // space, instead of the page jumping by the card's height. The card kept for the slide
+            // out is the last one shown (activeDownload is null by then). Reduced motion: at once.
+            val lastActive = remember { arrayOfNulls<com.comfort.app.data.DownloadEntity>(1) }
+            if (activeDownload != null) lastActive[0] = activeDownload
+            val activeCardReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
+            androidx.compose.animation.AnimatedVisibility(
+                visible = activeDownload != null,
+                enter = if (activeCardReducedMotion) androidx.compose.animation.EnterTransition.None else
+                    androidx.compose.animation.expandVertically(
+                        androidx.compose.animation.core.spring(
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                        ),
+                        expandFrom = Alignment.Top,
+                    ) + slideInVertically(
+                        androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+                    ) { -it / 3 } + androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)),
+                exit = if (activeCardReducedMotion) androidx.compose.animation.ExitTransition.None else
+                    androidx.compose.animation.shrinkVertically(tween(260), shrinkTowards = Alignment.Top) +
+                        slideOutVertically(tween(260)) { -it / 3 } + androidx.compose.animation.fadeOut(tween(160)),
+            ) {
+                Column {
+                    Spacer(Modifier.height(24.dp))
+                    lastActive[0]?.let { ActiveDownloadCard(item = it, onClick = onOpenQueue) }
+                }
             }
 
             // Downloads held for a connection: WorkManager won't start them without one, and with
