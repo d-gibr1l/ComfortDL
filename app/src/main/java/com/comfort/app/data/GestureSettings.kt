@@ -21,7 +21,7 @@ object GestureSettings {
     private const val KEY_QUEUE_IN_NAV_BAR = "queue_in_nav_bar"
     private const val KEY_QUEUE_SWIPE_PAGES = "queue_swipe_pages"
 
-    private val _swipeToRemove = MutableStateFlow(true)
+    private val _swipeToRemove = MutableStateFlow(false)
     val swipeToRemove: StateFlow<Boolean> = _swipeToRemove.asStateFlow()
     private val _swipeBetweenPages = MutableStateFlow(true)
     val swipeBetweenPages: StateFlow<Boolean> = _swipeBetweenPages.asStateFlow()
@@ -37,7 +37,7 @@ object GestureSettings {
     fun init(context: Context) {
         if (loaded) return
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        _swipeToRemove.value = p.getBoolean(KEY_SWIPE_TO_REMOVE, true)
+        _swipeToRemove.value = p.getBoolean(KEY_SWIPE_TO_REMOVE, false)
         _swipeBetweenPages.value = p.getBoolean(KEY_SWIPE_BETWEEN_PAGES, true)
         _queueInNavBar.value = p.getBoolean(KEY_QUEUE_IN_NAV_BAR, false)
         _queueSwipePages.value = p.getBoolean(KEY_QUEUE_SWIPE_PAGES, false)
