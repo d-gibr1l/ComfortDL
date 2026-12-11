@@ -121,7 +121,8 @@ class ShareActivity : ComponentActivity() {
             val matcher = Patterns.WEB_URL.matcher(sharedText)
             while (matcher.find()) urls.add(sharedText.substring(matcher.start(), matcher.end()))
         }
-        return urls
+        // Not the app's own advert that some shares carry (TikTok Lite's "Download TikTok Lite").
+        return com.comfort.app.data.SharedText.withoutAppPromos(urls)
     }
 
     // The app's own language before Android 13 (see AppLanguage).
