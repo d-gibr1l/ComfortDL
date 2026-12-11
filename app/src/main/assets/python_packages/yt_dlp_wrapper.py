@@ -404,6 +404,52 @@ def _patch_filename_byte_limit():
     yt_dlp.YoutubeDL._prepare_filename = _prepare_filename
 
 
+_LOOP_GUARD_PATCHED = False
+
+
+def _loop_key(url, ie_key):
+    """A page as the loop guard compares it: no scheme, "www.", query, fragment or last slash
+    (a redirect adds and drops tracking parameters), and the extractor it's for."""
+    import urllib.parse
+    parts = urllib.parse.urlsplit(str(url))
+    host = parts.netloc.lower().removeprefix("www.")
+    return host + parts.path.rstrip("/"), ie_key
+
+
+def _patch_extraction_loop_guard():
+    """Stops yt-dlp when a link leads back to itself. yt-dlp follows each hand-off (a redirect,
+    an embed, a url_transparent result) by calling extract_info again inside the current call,
+    and has no guard of its own against a page that leads back to one still being read. A Reddit
+    picture gallery does (seen 2026-12-11, nightly 2026.12.10): the post hands over its
+    reddit.com/gallery/<id> link (the extractor's own check for that wants "/<id>/", with a
+    slash after), and Reddit redirects that back to the post, forever, so the download sat at
+    0% and gallery-dl, next in line for the pictures, never got its turn. Only a page already
+    open in the same chain counts, with the same extractor: the same link read twice one after
+    the other is not a loop."""
+    global _LOOP_GUARD_PATCHED
+    if _LOOP_GUARD_PATCHED:
+        return
+    _LOOP_GUARD_PATCHED = True
+    import threading
+    chain = threading.local()
+    original = yt_dlp.YoutubeDL.extract_info
+
+    def extract_info(self, url, *args, **kwargs):
+        ie_key = kwargs.get("ie_key") if "ie_key" in kwargs else (args[1] if len(args) > 1 else None)
+        open_pages = chain.__dict__.setdefault("pages", [])
+        key = _loop_key(url, ie_key)
+        if key in open_pages:
+            raise yt_dlp.utils.ExtractorError(
+                f"This link leads back to itself ({url}): nothing for yt-dlp to download", expected=True)
+        open_pages.append(key)
+        try:
+            return original(self, url, *args, **kwargs)
+        finally:
+            open_pages.pop()
+
+    yt_dlp.YoutubeDL.extract_info = extract_info
+
+
 def _ffmpeg_env():
     """This process's environment minus LD_LIBRARY_PATH, for running ffmpeg. That variable points
     at the bundled Python's own libraries (libz, libcrypto, ...) so Python can start, and ffmpeg
@@ -3285,6 +3331,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         logger.error = _error
 
     _patch_filename_byte_limit()
+    _patch_extraction_loop_guard()
 
     def _attempt(opts, reuse_info):
         # A YouTube playlist: its next entries looked up while one downloads (_PlaylistPrefetch).
