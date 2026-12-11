@@ -3,8 +3,6 @@ package com.comfort.app.ui.main
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,6 +12,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -152,6 +151,7 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
             modifier = Modifier.fillMaxWidth(),
         )
         // "Also download the latest": the first check takes this many of the newest uploads.
+        Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.subscriptions_backfill),
             style = MaterialTheme.typography.labelLarge,
@@ -187,6 +187,7 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SubscriptionCard(
     subscription: Subscription,
@@ -250,8 +251,9 @@ private fun SubscriptionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            // Wrapping onto a second line rather than scrolling past the card's edge.
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 SubscriptionChecks.INTERVAL_CHOICES.forEach { hours ->
@@ -270,22 +272,34 @@ private fun SubscriptionCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Spacer(Modifier.height(4.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
+            // The week in one row: seven even toggles that always fit the card.
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
                 java.time.DayOfWeek.entries.forEach { day ->
                     val bit = SubscriptionChecks.dayBit(day)
-                    FilterChip(
-                        selected = subscription.weekdays and bit != 0,
+                    val selected = subscription.weekdays and bit != 0
+                    Surface(
+                        selected = selected,
                         onClick = {
                             val next = subscription.weekdays xor bit
                             // Every day picked is the same as none: stored as 0.
                             onDaysChange(if (next == 0x7F) 0 else next, subscription.checkAtMinute)
                         },
-                        label = { Text(day.getDisplayName(java.time.format.TextStyle.SHORT, locale), maxLines = 1) },
-                    )
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                        color = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
+                        contentColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        border = if (selected) null else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.weight(1f).height(40.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                day.getDisplayName(java.time.format.TextStyle.SHORT, locale),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip,
+                            )
+                        }
+                    }
                 }
             }
             // A time of day, for daily or longer.
