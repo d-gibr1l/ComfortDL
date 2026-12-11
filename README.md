@@ -88,10 +88,10 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 
 | APK | For | Size |
 | :--- | :--- | ---: |
-| `arm64-v8a` | Almost every phone from the last ten years | 29 MB |
-| `armeabi-v7a` | Older 32-bit phones | 24 MB |
-| `universal` | Any phone, if you're not sure | 59 MB |
-| `x86_64` | Emulators and Chromebooks | 25 MB |
+| `arm64-v8a` | Almost every phone from the last ten years | 26 MB |
+| `armeabi-v7a` | Older 32-bit phones | 22 MB |
+| `universal` | Any phone, if you're not sure | 52 MB |
+| `x86_64` | Emulators and Chromebooks | 23 MB |
 
 > [!TIP]
 > Not sure which one? Almost every phone from the last ten years wants **arm64-v8a**. If it won't
@@ -99,7 +99,7 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 
 **Everything is in the APK.** Nothing has to be downloaded before the first download: the APK
 carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
-In the 29 MB arm64-v8a APK that's about 14 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
+In the 26 MB arm64-v8a APK that's about 11 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
 for the three engines and Comfort's scripts, and 2 MB for aria2c and QuickJS; the rest is the app.
 On first launch Comfort unpacks them into its own storage (offline, no download). The only things it downloads later are newer versions of the engines
 when they're released, and aria2's libraries (about 9 MB) if you turn on multi-connection
