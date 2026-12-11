@@ -176,7 +176,7 @@ internal fun DuplicatesList(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             attempt.title,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                            style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -682,7 +682,7 @@ internal fun HistoryRow(
                 text = remember(item.title, item.artist, item.isAudio) {
                     songTitle(item.title, item.artist.takeIf { item.isAudio })
                 }.ifBlank { item.url },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Default),
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
