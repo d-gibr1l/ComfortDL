@@ -38,6 +38,7 @@ object BackgroundBrowserExtractor {
         val pairedAudioUrl: String? = null,
         val isVideo: Boolean = true,
         val pageTitle: String = "",
+        val uploader: String = "",
         val referer: String,
         val userAgent: String,
         val extraHeaders: Map<String, String> = emptyMap(),
@@ -226,8 +227,19 @@ object BackgroundBrowserExtractor {
                 }
             }
 
-            return withTimeoutOrNull(MAX_WAIT_MS) { done.await() }
+            val base = withTimeoutOrNull(MAX_WAIT_MS) { done.await() }
                 ?: pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
+            if (base == null) return null
+            val activeView = webView ?: return base
+            val meta = withTimeoutOrNull(1_200L) { readPageMetadata(activeView, pageTitle.get()) }
+            return if (meta != null) {
+                base.copy(
+                    pageTitle = meta.first.ifBlank { base.pageTitle },
+                    uploader = meta.second.ifBlank { base.uploader },
+                )
+            } else {
+                base
+            }
         } finally {
             mainHandler.removeCallbacks(settleRunnable)
             withContext(Dispatchers.Main) {
@@ -246,6 +258,103 @@ object BackgroundBrowserExtractor {
     private fun isAuthOrChallenge(path: String?): Boolean {
         val p = path?.lowercase() ?: return false
         return p.startsWith("/accounts/login") || p.startsWith("/challenge") || p.startsWith("/consent")
+    }
+
+    /**
+     * One-shot, read-only DOM metadata read executed right before the WebView is destroyed.
+     * Creates no window globals, touches no prototypes, makes no network requests, and mutates
+     * nothing in the DOM. Returns `(cleanTitle, uploader)`.
+     */
+    private suspend fun readPageMetadata(view: WebView, fallbackTitle: String): Pair<String, String>? {
+        val deferred = CompletableDeferred<String?>()
+        val js = """
+            (function(){
+              try {
+                var m = function(s){ var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; };
+                var h1El = document.querySelector('h1');
+                var h1 = (h1El && h1El.innerText) ? h1El.innerText.trim() : '';
+                var authorEl = document.querySelector('article header a[href^="/"], main header a[href^="/"], header a[href^="/"]');
+                var author = (authorEl && authorEl.innerText) ? authorEl.innerText.trim() : '';
+                return JSON.stringify({
+                  title: (document.title || '').trim(),
+                  ogTitle: m('meta[property="og:title"]'),
+                  ogDesc: m('meta[property="og:description"]') || m('meta[name="description"]'),
+                  h1: h1,
+                  author: author
+                });
+              } catch (e) { return '{}'; }
+            })()
+        """.trimIndent()
+        withContext(Dispatchers.Main) {
+            runCatching {
+                view.evaluateJavascript(js) { raw ->
+                    if (!deferred.isCompleted) deferred.complete(raw)
+                }
+            }.onFailure {
+                if (!deferred.isCompleted) deferred.complete(null)
+            }
+        }
+        val raw = deferred.await() ?: return null
+        return parseInstagramMetadata(raw, fallbackTitle)
+    }
+
+    private val ON_INSTAGRAM_RE = Regex("""^(.+?)\s+on\s+Instagram(?::\s*["“]?(.+?)["”]?)?$""", RegexOption.IGNORE_CASE)
+    private val DESC_AUTHOR_RE = Regex("""-\s*([A-Za-z0-9._]+)\s+on\s+[A-Z][a-z]+\s+\d+,\s+\d{4}:\s*["“]?(.+?)["”]?$""")
+    private val GENERIC_TITLE_RE = Regex("""^(?:\(\d+\)\s*)?Instagram(?:\s*[-•|]\s*.*)?$""", RegexOption.IGNORE_CASE)
+
+    private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String): Pair<String, String>? {
+        val obj = runCatching {
+            val unwrapped = org.json.JSONTokener(rawJsResult).nextValue() as? String ?: return null
+            JSONObject(unwrapped)
+        }.getOrNull() ?: return null
+
+        val docTitle = obj.optString("title").trim()
+        val ogTitle = obj.optString("ogTitle").trim()
+        val ogDesc = obj.optString("ogDesc").trim()
+        val h1 = obj.optString("h1").trim()
+        val domAuthor = obj.optString("author").trim().removePrefix("@")
+
+        var uploader = domAuthor.takeIf { it.isNotBlank() && !it.equals("Instagram", ignoreCase = true) }.orEmpty()
+        var caption = ""
+
+        // 1. Parse "Author on Instagram: \"caption\"" from ogTitle or docTitle.
+        for (candidate in listOf(ogTitle, docTitle)) {
+            val m = ON_INSTAGRAM_RE.find(candidate) ?: continue
+            if (uploader.isBlank()) uploader = m.groupValues[1].trim().removePrefix("@")
+            val c = m.groupValues[2].trim()
+            if (c.isNotBlank() && caption.isBlank()) caption = c
+        }
+
+        // 2. Parse "12K likes, 4 comments - username on May 1, 2026: \"caption\"" from ogDesc.
+        DESC_AUTHOR_RE.find(ogDesc)?.let { m ->
+            if (uploader.isBlank()) uploader = m.groupValues[1].trim()
+            val c = m.groupValues[2].trim()
+            if (c.isNotBlank() && caption.isBlank()) caption = c
+        }
+
+        // 3. Rendered <h1> caption is often the most complete caption on logged-in desktop reels.
+        if (h1.isNotBlank() && !GENERIC_TITLE_RE.matches(h1)) {
+            if (caption.isBlank() || h1.length > caption.length) caption = h1
+        }
+
+        // 4. Non-generic ogTitle / docTitle / fallbackTitle.
+        val rawTitle = caption.ifBlank {
+            listOf(ogTitle, docTitle, fallbackTitle)
+                .firstOrNull { it.isNotBlank() && !GENERIC_TITLE_RE.matches(it) }
+                .orEmpty()
+        }
+
+        val cleanTitle = rawTitle
+            .replace(Regex("""\s+"""), " ")
+            .trim(' ', '"', '“', '”', '\'')
+            .let { if (it.length > 120) it.take(119).trimEnd() + "…" else it }
+
+        val cleanUploader = uploader
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .take(60)
+
+        return cleanTitle to cleanUploader
     }
 
     /** Extracts `(vencode_tag, bitrate)` from Instagram's base64-encoded JSON `efg` query param. */

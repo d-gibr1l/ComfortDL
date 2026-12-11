@@ -725,7 +725,7 @@ class DownloadWorker(
                     DownloadLog.line(applicationContext, downloadId, "Instagram: trying passive background browser extraction")
                     com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url).also { got ->
                         if (got != null) {
-                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null})")
+                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()
                                 val cookies = linkedMapOf<String, String>()
@@ -750,12 +750,18 @@ class DownloadWorker(
                         if (browserExtracted.userAgent.isNotBlank()) append(" --user-agent ").append(shellQ(browserExtracted.userAgent))
                         append(" --comfort-direct-fallback")
                         browserExtracted.pairedAudioUrl?.let { append(" --comfort-merge-audio ").append(shellQ(it)) }
-                        append(" --parse-metadata ").append(shellQ(metaLit("instagram.com") + ":#(?P<uploader>.+)"))
+                        val uploader = browserExtracted.uploader.trim().ifBlank { "instagram.com" }
+                        append(" --parse-metadata ").append(shellQ(metaLit(uploader) + ":#(?P<uploader>.+)"))
                         val shortcode = android.net.Uri.parse(url).pathSegments.lastOrNull { it.isNotBlank() && it != "reel" && it != "reels" && it != "p" }
                         val cleanTitle = browserExtracted.pageTitle.trim()
                             .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
                             .ifBlank { if (shortcode != null) "Instagram $shortcode" else "Instagram" }
                         append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
+                    }
+                    if (browserExtracted.pageTitle.isNotBlank()) {
+                        val extractedTitle = browserExtracted.pageTitle.trim()
+                            .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
+                        if (extractedTitle.isNotBlank()) updateTitle(extractedTitle)
                     }
                     entity.copy(extraCommands = extra)
                 } else entity
