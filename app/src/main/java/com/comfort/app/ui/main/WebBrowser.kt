@@ -56,6 +56,7 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -89,6 +90,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import coil.compose.SubcomposeAsyncImage
 import kotlinx.coroutines.launch
 
@@ -110,6 +112,22 @@ data class BrowserAction(val label: String, val icon: ImageVector, val onClick: 
  *   (mailto:, tel:, intent://) handled: an intent:// link loads its web fallback when it has one.
  * - System back: leaves full screen, closes find, walks the page history, then closes.
  */
+/** Request passed to [LocalWebBrowserHost] so [MainScreen] can host the browser in-window
+ * with full predictive back revealing the screen underneath. */
+class WebBrowserRequest(
+    val startUrl: String = "",
+    val startDesktop: Boolean = false,
+    val primaryAction: BrowserAction? = null,
+    val onDismissed: () -> Unit = {},
+)
+
+internal interface WebBrowserHost {
+    fun open(request: WebBrowserRequest)
+    fun close(request: WebBrowserRequest)
+}
+
+internal val LocalWebBrowserHost = compositionLocalOf<WebBrowserHost?> { null }
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun WebBrowser(
@@ -119,6 +137,40 @@ fun WebBrowser(
     // Instagram's mobile site sends intent:// redirects to its app and goes blank; its desktop
     // site doesn't, so signing in starts in desktop mode.
     startDesktop: Boolean = false,
+) {
+    val host = LocalWebBrowserHost.current
+    if (host != null) {
+        val currentDismiss by rememberUpdatedState(onDismiss)
+        val currentAction by rememberUpdatedState(primaryAction)
+        DisposableEffect(host, startUrl, startDesktop) {
+            val req = WebBrowserRequest(
+                startUrl = startUrl,
+                startDesktop = startDesktop,
+                primaryAction = currentAction,
+                onDismissed = { currentDismiss() },
+            )
+            host.open(req)
+            onDispose { host.close(req) }
+        }
+        return
+    }
+    WebBrowserContent(
+        startUrl = startUrl,
+        onDismiss = onDismiss,
+        primaryAction = primaryAction,
+        startDesktop = startDesktop,
+        inDialog = true,
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun WebBrowserContent(
+    startUrl: String,
+    onDismiss: () -> Unit,
+    primaryAction: BrowserAction? = null,
+    startDesktop: Boolean = false,
+    inDialog: Boolean = false,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -310,32 +362,26 @@ fun WebBrowser(
         }
     }
 
-    Dialog(
-        onDismissRequest = {
-            exitFullScreen()
-            onDismiss()
-        },
-        // Without this the platform's dialog width leaves margins around the page, and
-        // decorFitsSystemWindows = false lets the header extend seamlessly under the status bar.
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
+    val content: @Composable () -> Unit = {
         // Resize for the keyboard rather than pan, and match the status/nav bar appearance to
         // Comfort's active theme so the Dialog doesn't draw a dark system scrim over the header.
         val isLightSurface = MaterialTheme.colorScheme.surface.luminance() > 0.5f
-        val dialogView = androidx.compose.ui.platform.LocalView.current
-        val dialogWindow = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-        SideEffect {
-            dialogWindow?.let { win ->
-                @Suppress("DEPRECATION")
-                win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-                @Suppress("DEPRECATION")
-                win.statusBarColor = android.graphics.Color.TRANSPARENT
-                @Suppress("DEPRECATION")
-                win.navigationBarColor = android.graphics.Color.TRANSPARENT
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
-                androidx.core.view.WindowCompat.getInsetsController(win, dialogView).apply {
-                    isAppearanceLightStatusBars = isLightSurface
-                    isAppearanceLightNavigationBars = isLightSurface
+        if (inDialog) {
+            val dialogView = androidx.compose.ui.platform.LocalView.current
+            val dialogWindow = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            SideEffect {
+                dialogWindow?.let { win ->
+                    @Suppress("DEPRECATION")
+                    win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+                    @Suppress("DEPRECATION")
+                    win.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    win.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(win, false)
+                    androidx.core.view.WindowCompat.getInsetsController(win, dialogView).apply {
+                        isAppearanceLightStatusBars = isLightSurface
+                        isAppearanceLightNavigationBars = isLightSurface
+                    }
                 }
             }
         }
@@ -371,17 +417,27 @@ fun WebBrowser(
             webView?.let { applyLiveWebSettings(it) }
         }
 
-        BackHandler(enabled = settingsOpen || fullScreenView != null || findOpen || canGoBack || (!isHome && startUrl.isBlank())) {
+        // Predictive back from an active webpage back to the Start Page (when opened to Start Page
+        // and WebView history is at the root).
+        val pageBack = rememberBackRevealState(
+            enabled = !isHome && !canGoBack && startUrl.isBlank() && !settingsOpen && fullScreenView == null && !findOpen,
+        ) {
+            goHome()
+        }
+
+        // In-page back actions (fullscreen video, find bar, WebView history) take priority over pageBack.
+        BackHandler(enabled = !settingsOpen && (fullScreenView != null || findOpen || canGoBack)) {
             when {
-                settingsOpen -> {
-                    settingsOpen = false
-                    reloadBrowserSettings()
-                }
                 fullScreenView != null -> exitFullScreen()
                 findOpen -> closeFind()
                 canGoBack -> webView?.goBack()
-                !isHome && startUrl.isBlank() -> goHome()
             }
+        }
+
+        // Predictive back from in-browser Settings back to the browser.
+        val settingsBack = rememberBackRevealState(enabled = settingsOpen) {
+            settingsOpen = false
+            reloadBrowserSettings()
         }
 
         val adBlockingHere = adBlockOn && !adGate.pageAllowed()
@@ -416,144 +472,178 @@ fun WebBrowser(
                     }
                 },
                 onOpenExternal = { openExternally(context, currentUrl) },
-                onOpenSettings = { settingsOpen = true },
+                onOpenSettings = { settingsBack.animateEnter { settingsOpen = true } },
                 onClearData = { confirmClear = true },
                 onCloseBrowser = { exitFullScreen(); onDismiss() },
             )
         }
 
         Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape, color = MaterialTheme.colorScheme.background) {
-            Column {
-                if (fullScreenView == null) {
-                    Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
-                            if (findOpen && !isHome) {
-                                FindInPageBar(
-                                    query = findQuery,
-                                    active = findActive,
-                                    total = findTotal,
-                                    onQueryChange = { q ->
-                                        findQuery = q
-                                        if (q.isEmpty()) {
-                                            webView?.clearMatches()
-                                            findActive = 0
-                                            findTotal = 0
-                                        } else {
-                                            webView?.findAllAsync(q)
-                                        }
-                                    },
-                                    onNext = { webView?.findNext(true) },
-                                    onPrevious = { webView?.findNext(false) },
-                                    onClose = { closeFind() },
-                                )
-                            } else if (isHome) {
-                                // Clean, uncluttered KesTrel-style New-Tab Top Bar (Shield left, Close + Menu right)
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(52.dp)
-                                        .padding(horizontal = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Box(modifier = Modifier.fillMaxSize().predictiveBackBehind(settingsBack, active = settingsOpen)) {
+                    // Start Page: kept underneath when startUrl is blank so swiping back from a
+                    // webpage peels it away to reveal the Start Page.
+                    if (isHome || startUrl.isBlank()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .predictiveBackBehind(pageBack, active = !isHome),
+                        ) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                tonalElevation = 0.dp,
+                                modifier = Modifier.fillMaxWidth().zIndex(1f),
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                                    // Clean, uncluttered KesTrel-style New-Tab Top Bar (Shield left, Close + Menu right)
                                     Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(20.dp))
-                                            .clickable { settingsOpen = true }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .fillMaxWidth()
+                                            .height(52.dp)
+                                            .padding(horizontal = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Shield,
-                                            contentDescription = stringResource(R.string.browser_settings),
-                                            tint = if (adBlockOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(20.dp),
-                                        )
-                                    }
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = onDismiss) {
-                                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(20.dp))
+                                                .clickable { settingsBack.animateEnter { settingsOpen = true } }
+                                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Shield,
+                                                contentDescription = stringResource(R.string.browser_settings),
+                                                tint = if (adBlockOn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp),
+                                            )
                                         }
-                                        Box {
-                                            IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
-                                                Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            IconButton(onClick = onDismiss) {
+                                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
                                             }
-                                            overflowMenu()
+                                            Box {
+                                                IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
+                                                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+                                                }
+                                                if (isHome) overflowMenu()
+                                            }
                                         }
                                     }
                                 }
-                            } else {
-                                AddressBar(
-                                    currentUrl = currentUrl,
-                                    addressField = addressField,
-                                    editing = editingAddress,
-                                    isLoading = isLoading,
-                                    showHome = primaryAction == null,
-                                    adGateOn = adBlockOn,
-                                    adBlockingHere = adBlockingHere,
-                                    blockedCount = pageAdsBlocked,
-                                    menuOpen = menuOpen,
-                                    onAddressChange = { addressField = it },
-                                    onEditingChange = { focused ->
-                                        if (focused && !editingAddress) {
-                                            addressField = TextFieldValue(currentUrl, selection = TextRange(0, currentUrl.length))
-                                        } else if (!focused) {
-                                            addressField = TextFieldValue(currentUrl)
-                                        }
-                                        editingAddress = focused
+                            }
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                BrowserStartPage(
+                                    onSearchOrUrl = { target ->
+                                        if (startUrl.isBlank()) pageBack.animateEnter { navigateTo(target) }
+                                        else navigateTo(target)
                                     },
-                                    onGo = { navigateTo(addressField.text) },
-                                    onReloadOrStop = { if (isLoading) webView?.stopLoading() else { loadError = null; webView?.reload() } },
-                                    onHome = { goHome() },
-                                    onClose = onDismiss,
-                                    onToggleAdShield = { toggleAdShieldHere() },
-                                    onOpenMenu = { menuOpen = true },
-                                    menuContent = overflowMenu,
+                                    onPasteAndGo = {
+                                        val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                                            ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+                                        if (clip.isNotBlank()) {
+                                            if (startUrl.isBlank()) pageBack.animateEnter { navigateTo(clip) }
+                                            else navigateTo(clip)
+                                        } else {
+                                            Toast.makeText(context, context.getString(R.string.nothing_to_paste), Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onOpenHowTo = { showHowToSheet = true },
                                 )
-                                AnimatedVisibility(
-                                    visible = isLoading && progress < 1f,
-                                    enter = fadeIn(),
-                                    exit = fadeOut(),
-                                ) {
-                                    if (progress > 0f) {
-                                        LinearProgressIndicator(
-                                            progress = { progress },
-                                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            trackColor = Color.Transparent,
-                                        )
-                                    } else {
-                                        LinearProgressIndicator(
-                                            modifier = Modifier.fillMaxWidth().height(2.dp),
-                                            color = MaterialTheme.colorScheme.primary,
-                                            trackColor = Color.Transparent,
-                                        )
-                                    }
-                                }
-                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
                     }
-                }
 
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (isHome) {
-                        BrowserStartPage(
-                            onSearchOrUrl = { navigateTo(it) },
-                            onPasteAndGo = {
-                                val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                                    ?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
-                                if (clip.isNotBlank()) {
-                                    navigateTo(clip)
-                                } else {
-                                    Toast.makeText(context, context.getString(R.string.nothing_to_paste), Toast.LENGTH_SHORT).show()
+                    if (!isHome) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .predictiveBackReveal(pageBack),
+                            shape = RectangleShape,
+                            color = MaterialTheme.colorScheme.background,
+                        ) {
+                            Column(modifier = Modifier.fillMaxSize()) {
+                                if (fullScreenView == null) {
+                                    Surface(
+                                        color = MaterialTheme.colorScheme.surface,
+                                        tonalElevation = 0.dp,
+                                        modifier = Modifier.fillMaxWidth().zIndex(1f),
+                                    ) {
+                                        Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                                            if (findOpen) {
+                                                FindInPageBar(
+                                                    query = findQuery,
+                                                    active = findActive,
+                                                    total = findTotal,
+                                                    onQueryChange = { q ->
+                                                        findQuery = q
+                                                        if (q.isEmpty()) {
+                                                            webView?.clearMatches()
+                                                            findActive = 0
+                                                            findTotal = 0
+                                                        } else {
+                                                            webView?.findAllAsync(q)
+                                                        }
+                                                    },
+                                                    onNext = { webView?.findNext(true) },
+                                                    onPrevious = { webView?.findNext(false) },
+                                                    onClose = { closeFind() },
+                                                )
+                                            } else {
+                                                AddressBar(
+                                                    currentUrl = currentUrl,
+                                                    addressField = addressField,
+                                                    editing = editingAddress,
+                                                    isLoading = isLoading,
+                                                    showHome = primaryAction == null,
+                                                    adGateOn = adBlockOn,
+                                                    adBlockingHere = adBlockingHere,
+                                                    blockedCount = pageAdsBlocked,
+                                                    menuOpen = menuOpen,
+                                                    onAddressChange = { addressField = it },
+                                                    onEditingChange = { focused ->
+                                                        if (focused && !editingAddress) {
+                                                            addressField = TextFieldValue(currentUrl, selection = TextRange(0, currentUrl.length))
+                                                        } else if (!focused) {
+                                                            addressField = TextFieldValue(currentUrl)
+                                                        }
+                                                        editingAddress = focused
+                                                    },
+                                                    onGo = { navigateTo(addressField.text) },
+                                                    onReloadOrStop = { if (isLoading) webView?.stopLoading() else { loadError = null; webView?.reload() } },
+                                                    onHome = { if (startUrl.isBlank()) pageBack.animateBack() else goHome() },
+                                                    onClose = onDismiss,
+                                                    onToggleAdShield = { toggleAdShieldHere() },
+                                                    onOpenMenu = { menuOpen = true },
+                                                    menuContent = overflowMenu,
+                                                )
+                                                Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
+                                                    if (isLoading && progress < 1f) {
+                                                        if (progress > 0f) {
+                                                            LinearProgressIndicator(
+                                                                progress = { progress },
+                                                                modifier = Modifier.fillMaxSize(),
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                trackColor = Color.Transparent,
+                                                            )
+                                                        } else {
+                                                            LinearProgressIndicator(
+                                                                modifier = Modifier.fillMaxSize(),
+                                                                color = MaterialTheme.colorScheme.primary,
+                                                                trackColor = Color.Transparent,
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                            }
+                                        }
+                                    }
                                 }
-                            },
-                            onOpenHowTo = { showHowToSheet = true },
-                        )
-                    } else {
-                        if (webViewReady) {
+
+                                Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                                    if (webViewReady) {
                         AndroidView(
                             factory = { ctx ->
                                 WebView(ctx).apply {
@@ -564,6 +654,7 @@ fun WebBrowser(
                                         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                         android.view.ViewGroup.LayoutParams.MATCH_PARENT,
                                     )
+                                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                     settings.javaScriptEnabled = true
                                     settings.domStorageEnabled = true
                                     settings.builtInZoomControls = true
@@ -728,9 +819,8 @@ fun WebBrowser(
                             }
                         }
                     }
-                }
 
-                if (mediaSheetOpen) {
+                    if (mediaSheetOpen) {
                     CaughtMediaSheet(
                         shown = rankedMedia,
                         queued = queuedMedia,
@@ -781,18 +871,40 @@ fun WebBrowser(
                         onCancel = { sniffer.recorder.cancel() },
                     )
                 }
-            }
-            if (settingsOpen) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    BrowserSettingsScreen(
-                        onBack = {
-                            settingsOpen = false
-                            reloadBrowserSettings()
-                        },
-                    )
+                            }
+                        }
+                    }
+                }
+                if (settingsOpen) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .predictiveBackReveal(settingsBack),
+                        color = MaterialTheme.colorScheme.background,
+                    ) {
+                        BrowserSettingsScreen(
+                            onBack = { settingsBack.animateBack() },
+                        )
+                    }
                 }
             }
         }
+    }
+
+    if (inDialog) {
+        Dialog(
+            onDismissRequest = {
+                exitFullScreen()
+                onDismiss()
+            },
+            // Without this the platform's dialog width leaves margins around the page, and
+            // decorFitsSystemWindows = false lets the header extend seamlessly under the status bar.
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            content()
+        }
+    } else {
+        content()
     }
     if (showHowToSheet) {
         BrowserHowToSheet(onDismiss = { showHowToSheet = false })
@@ -940,7 +1052,6 @@ private fun CaughtMediaSheet(
                         ?: com.comfort.app.util.MediaSniffer.sizeOf(item)
                     val estimate = shownVariant?.estimatedBytes(item.durationSec)
                     ListItem(
-
                         overlineContent = if (i == 0 && shown.size > 1) {
                             { Text(stringResource(R.string.best_match), fontFamily = com.comfort.app.theme.HeaderFontFamily, color = MaterialTheme.colorScheme.primary) }
                         } else null,

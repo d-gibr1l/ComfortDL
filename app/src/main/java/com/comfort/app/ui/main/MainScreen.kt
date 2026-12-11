@@ -444,6 +444,26 @@ fun MainScreen(
     val useNavRail = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= NAV_RAIL_MIN_WIDTH_DP
     // The media viewer (Photon Gallery's, ui/viewer), opened from a Library item over everything.
     var mediaViewer by remember { mutableStateOf<com.comfort.app.ui.viewer.MediaViewerRequest?>(null) }
+    // The in-app browser, hosted over everything (nav pill included) with predictive back.
+    var browserRequest by remember { mutableStateOf<WebBrowserRequest?>(null) }
+    var browserBackState by remember { mutableStateOf<BackRevealState?>(null) }
+    val browserHost = remember {
+        object : WebBrowserHost {
+            override fun open(request: WebBrowserRequest) {
+                val state = browserBackState
+                if (state != null) {
+                    state.animateEnter { browserRequest = request }
+                } else {
+                    browserRequest = request
+                }
+            }
+            override fun close(request: WebBrowserRequest) {
+                if (browserRequest === request) {
+                    browserRequest = null
+                }
+            }
+        }
+    }
     // Reopened after the app was stopped, the last song comes back paused: the mini player waits on
     // the Library page (where the music is) rather than sitting on every page, until something plays.
     val playedThisRun by com.comfort.app.music.MusicPlayer.playedThisRun.collectAsState()
@@ -510,6 +530,7 @@ fun MainScreen(
     CompositionLocalProvider(
         LocalUseNavRail provides useNavRail,
         LocalAppSnackbars provides appSnackbars,
+        LocalWebBrowserHost provides browserHost,
         // A song plays in the music player (its neighbours in the list as the queue); anything
         // else opens the media viewer, which pages through the pictures and videos only.
         com.comfort.app.ui.viewer.LocalOpenMediaViewer provides { request ->
@@ -568,6 +589,7 @@ fun MainScreen(
     // landscape: the right-hand cards ran under its buttons (seen on an Android 9 emulator).
     Row(
         modifier = Modifier.fillMaxSize()
+            .then(browserBackState?.let { Modifier.predictiveBackBehind(it, active = browserRequest != null) } ?: Modifier)
             .windowInsetsPadding(
                 androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility
                     .union(androidx.compose.foundation.layout.WindowInsets.displayCutout)
@@ -996,6 +1018,31 @@ fun MainScreen(
             }
         }
     }
+    }
+    // In-app browser over everything (nav pill included) with predictive back back to Home / Settings.
+    val browserBack = rememberBackRevealState(enabled = browserRequest != null) {
+        val closing = browserRequest
+        browserRequest = null
+        closing?.onDismissed?.invoke()
+    }
+    SideEffect { browserBackState = browserBack }
+    browserRequest?.let { req ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .predictiveBackReveal(browserBack)
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent() } },
+        ) {
+            androidx.compose.runtime.key(req) {
+                WebBrowserContent(
+                    startUrl = req.startUrl,
+                    onDismiss = { browserBack.animateBack() },
+                    primaryAction = req.primaryAction,
+                    startDesktop = req.startDesktop,
+                    inDialog = false,
+                )
+            }
+        }
     }
     // Back out of the viewer follows the finger, as out of the Queue (predictive back). After the
     // pages' own handlers, so it's the one back reaches first; the viewer's own sheets and menus
