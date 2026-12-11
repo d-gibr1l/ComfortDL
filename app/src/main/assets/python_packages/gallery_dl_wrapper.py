@@ -681,8 +681,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         gallery_dl.output.select = lambda: _CallbackOutput(writer._emit)
     # Each file's post date ("Use upload date as file date"), noted as gallery-dl names it: its
     # success() report only gets the path. One file at a time, so the last one named is the one
-    # being saved.
-    import gallery_dl.path
+    # being saved. (gallery_dl.path is imported at the top: an import of it in here made
+    # gallery_dl a local name for the whole function, and gallery_dl.output above failed.)
     original_set_filename = gallery_dl.path.PathFormat.set_filename
 
     def _noting_set_filename(pathfmt, kwdict):
