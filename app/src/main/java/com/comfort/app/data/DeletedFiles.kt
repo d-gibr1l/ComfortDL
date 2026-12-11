@@ -20,6 +20,10 @@ object DeletedFiles {
      * Set for a moment around the change (DownloadsViewModel.scanForDeletedMedia). */
     val leaving = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 
+    /** Downloads whose delete was called off before it began (the "Delete from phone?" question
+     * cancelled, or Android's own OK refused): a card swiped away for it comes back (the Library). */
+    val kept = kotlinx.coroutines.flow.MutableSharedFlow<Set<String>>(extraBufferCapacity = 8)
+
     /** Of [files], the ones no longer on the phone. One MediaStore query per volume for the lot
      * (by row id), not one per file; a file in the trash counts as deleted. A file whose state
      * can't be read (a folder the app lost access to) counts as still there: nothing's offered

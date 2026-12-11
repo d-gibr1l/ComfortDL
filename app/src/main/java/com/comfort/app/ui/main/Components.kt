@@ -695,6 +695,8 @@ fun rememberUndoableDelete(
         if (result.resultCode == android.app.Activity.RESULT_OK) {
             viewModel.hideForDeletion(ids)
             viewModel.confirmDeleteFromPhone(ids)
+        } else {
+            com.comfort.app.data.DeletedFiles.kept.tryEmit(ids)
         }
     }
     fun withUndo(ids: Set<String>) {
@@ -757,7 +759,10 @@ fun rememberDeleteFromPhone(
     var pending by remember { mutableStateOf<Set<String>?>(null) }
     pending?.let { ids ->
         DeleteFromPhoneDialog(
-            onDismiss = { pending = null },
+            onDismiss = {
+                pending = null
+                com.comfort.app.data.DeletedFiles.kept.tryEmit(ids)
+            },
             onConfirm = { keepFiles, dontAsk ->
                 pending = null
                 if (dontAsk) {

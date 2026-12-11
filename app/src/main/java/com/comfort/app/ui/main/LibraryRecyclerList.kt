@@ -260,6 +260,16 @@ internal fun LibraryRecyclerList(
     callbacks.onOpenBatch = onOpenBatch
     callbacks.onOpenMenu = onOpenMenu
     callbacks.onSwipeDelete = onSwipeDelete
+    // A card swiped away for a delete that was then called off (Cancel on the question, or
+    // Android's OK refused) slides back. It stayed swiped off, only the red delete backdrop
+    // where it was.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.comfort.app.data.DeletedFiles.kept.collect { ids ->
+            val rv = state.recyclerView ?: return@collect
+            val adapter = rv.adapter as? LibraryRecyclerAdapter ?: return@collect
+            (rv.tag as? LibrarySwipeCallback)?.putBack(rv, ids.map { adapter.positionOfId(it) }.filter { it > 0 })
+        }
+    }
     callbacks.onScrollDelta = onScrollDelta
     callbacks.headerContentState.value = headerContent
     callbacks.densityState.value = outerDensity
@@ -314,6 +324,7 @@ internal fun LibraryRecyclerList(
             val swipeCallback = LibrarySwipeCallback(context, adapter, callbacks)
             val swipeHelper = ItemTouchHelper(swipeCallback)
             swipeHelper.attachToRecyclerView(rv)
+            swipeCallback.helper = swipeHelper
             rv.tag = swipeCallback
 
             // Record touch-down X so ItemTouchHelper yields the outer 80dp strips to PageSwipe
@@ -495,7 +506,7 @@ private class LibraryRecyclerAdapter(
     context: Context,
     private var colors: LibraryCardColors,
     private var twoColumns: Boolean,
-    private var reducedMotion: Boolean,
+    var reducedMotion: Boolean,
     private val callbacks: LibraryAdapterCallbacks,
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
@@ -584,6 +595,9 @@ private class LibraryRecyclerAdapter(
             override fun onChanged(position: Int, count: Int, payload: Any?) = notifyItemRangeChanged(position + 1, count, payload)
         })
     }
+
+    /** Where the download [id]'s card is in the adapter, or -1. */
+    fun positionOfId(id: String): Int = models.indexOfFirst { it.item.id == id }.let { if (it < 0) -1 else it + 1 }
 
     fun modelAtAdapterPosition(pos: Int): LibraryRowModel? =
         if (pos in 1..models.size) models[pos - 1] else null
@@ -1465,6 +1479,22 @@ private class LibrarySwipeCallback(
     private val deleteIcon = ContextCompat.getDrawable(context, R.drawable.ic_ms_delete)?.mutate()
     var lastDownX: Float = -1f
     private var crossedThreshold: Boolean = false
+    var helper: ItemTouchHelper? = null
+
+    /** The cards at [positions], swiped away for a delete that was called off, slide back in.
+     * ItemTouchHelper keeps a swiped card off to the side (it redraws it there every frame) until
+     * the card leaves the list, so a rebind alone left it there: detached and attached again, the
+     * helper lets go of it (clearView puts it back at 0), and it slides in from where it was. */
+    fun putBack(recyclerView: RecyclerView, positions: List<Int>) {
+        val swiped = positions.mapNotNull { recyclerView.findViewHolderForAdapterPosition(it) }
+            .map { it.itemView to it.itemView.translationX }
+        helper?.let { it.attachToRecyclerView(null); it.attachToRecyclerView(recyclerView) }
+        swiped.forEach { (view, x) ->
+            view.translationX = x
+            view.animate().translationX(0f).setDuration(if (adapter.reducedMotion) 0L else 220L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        }
+    }
 
     override fun getSwipeDirs(recyclerView: RecyclerView, viewHolder: RecyclerView.ViewHolder): Int {
         if (!adapter.swipeEnabled || viewHolder.bindingAdapterPosition == 0) return 0
