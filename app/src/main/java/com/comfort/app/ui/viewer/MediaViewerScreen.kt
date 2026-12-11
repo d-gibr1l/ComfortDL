@@ -62,6 +62,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -222,36 +223,35 @@ fun MediaViewerScreen(
         }
     }
 
-    // Delete: the page shrinks and fades away, then the one that takes its place fades in. Not
-    // deleted after all (Android's own dialog turned down, the Library-only question dismissed):
-    // it comes back. Reduced motion: at once.
+    // Delete: the page shrinks and fades away as it leaves (DeletedFiles.leaving: once the delete
+    // is really going ahead, after any question or Android's own dialog), then the one that takes
+    // its place fades in. Reduced motion: at once.
     val deleteReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
     val pageShown = remember { androidx.compose.animation.core.Animatable(1f) }
-    var deletingId by remember { mutableStateOf<String?>(null) }
-    val deleteScope = rememberCoroutineScope()
+    var leavingId by remember { mutableStateOf<String?>(null) }
+    val leavingDownloads by com.comfort.app.data.DeletedFiles.leaving.collectAsState()
     val itemsNow by androidx.compose.runtime.rememberUpdatedState(galleryItems)
+    LaunchedEffect(leavingDownloads) {
+        if (deleteReducedMotion) return@LaunchedEffect
+        val current = itemsNow.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
+        if (groupKey(current) !in leavingDownloads || leavingId == current.id) return@LaunchedEffect
+        leavingId = current.id
+        pageShown.animateTo(0f, androidx.compose.animation.core.tween(110, easing = androidx.compose.animation.core.FastOutLinearInEasing))
+    }
     LaunchedEffect(galleryItems) {
-        val gone = deletingId ?: return@LaunchedEffect
+        val gone = leavingId ?: return@LaunchedEffect
         if (galleryItems.any { it.id == gone }) return@LaunchedEffect
-        deletingId = null
+        leavingId = null
         pageShown.snapTo(0f)
         pageShown.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
     }
-    val deleteWithMotion: (GalleryItem) -> Unit = { item ->
-        if (deleteReducedMotion || deletingId != null) {
-            if (deletingId == null) onDelete(item)
-        } else {
-            deletingId = item.id
-            deleteScope.launch {
-                pageShown.animateTo(0f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing))
-                onDelete(item)
-                kotlinx.coroutines.delay(700)
-                if (deletingId == item.id && itemsNow.any { it.id == item.id }) {
-                    deletingId = null
-                    pageShown.animateTo(1f, androidx.compose.animation.core.tween(220))
-                }
-            }
-        }
+    // Not gone after all (Undo before the list dropped it): shown again.
+    LaunchedEffect(leavingDownloads, galleryItems) {
+        val id = leavingId ?: return@LaunchedEffect
+        val item = galleryItems.firstOrNull { it.id == id } ?: return@LaunchedEffect
+        if (groupKey(item) in leavingDownloads) return@LaunchedEffect
+        leavingId = null
+        pageShown.animateTo(1f, androidx.compose.animation.core.tween(220))
     }
 
     val currentItem = galleryItems.getOrNull(pagerState.currentPage)
@@ -1206,7 +1206,7 @@ fun MediaViewerScreen(
                                 Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = stringResource(R.string.edit))
                             }
                             IconButton(
-                                onClick = { currentItem?.let(deleteWithMotion) }
+                                onClick = { currentItem?.let(onDelete) }
                             ) {
                                 Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = stringResource(R.string.delete))
                             }

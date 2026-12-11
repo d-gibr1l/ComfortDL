@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
@@ -526,8 +527,9 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         // Marked leaving first, so their cards fade out and the rest close up (as for files deleted
         // outside the app, scanForDeletedMedia); hidden a moment later, once the lists have seen it.
         com.comfort.app.data.DeletedFiles.leaving.update { it + ids }
+        // 120 ms: also the viewer's page fading out (MediaViewerScreen) before it's dropped.
         hiding[ids] = viewModelScope.launch {
-            kotlinx.coroutines.delay(50)
+            kotlinx.coroutines.delay(120)
             _deletingIds.update { it + ids }
         }
         viewModelScope.launch {
@@ -542,6 +544,18 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun hidden(ids: Set<String>) {
         hiding.remove(ids)?.join()
+    }
+
+    /** Shows [ids] again once a delete is done: after the lists have caught up with the database
+     * (they're throttled, LIST_UPDATE_MS), so a deleted card isn't drawn again for a moment and
+     * then dropped — the flicker seen when the Undo snackbar's ✕ committed a delete. */
+    private suspend fun unhideWhenGone(ids: Set<String>) = withContext(kotlinx.coroutines.NonCancellable) {
+        kotlinx.coroutines.withTimeoutOrNull(3_000) {
+            combine(rawHistoryFlow, rawQueueFlow) { history, queue ->
+                history.none { it.id in ids } && queue.none { it.id in ids }
+            }.first { it }
+        }
+        _deletingIds.update { it - ids }
     }
 
     /** Second half of an undoable delete: performs the real, irreversible
@@ -559,7 +573,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
             try {
                 ids.map { id -> async { DownloadDispatcher.deleteDownload(context, id) } }.awaitAll()
             } finally {
-                _deletingIds.update { it - ids }
+                unhideWhenGone(ids)
             }
         }
     }
@@ -597,7 +611,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
             } finally {
-                _deletingIds.update { it - ids }
+                unhideWhenGone(ids)
             }
         }
     }
