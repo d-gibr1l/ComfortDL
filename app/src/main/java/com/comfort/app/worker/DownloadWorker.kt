@@ -751,10 +751,11 @@ class DownloadWorker(
                         append(" --comfort-direct-fallback")
                         browserExtracted.pairedAudioUrl?.let { append(" --comfort-merge-audio ").append(shellQ(it)) }
                         append(" --parse-metadata ").append(shellQ(metaLit("instagram.com") + ":#(?P<uploader>.+)"))
-                        val cleanTitle = browserExtracted.pageTitle.trim().removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
-                        if (cleanTitle.isNotBlank()) {
-                            append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
-                        }
+                        val shortcode = android.net.Uri.parse(url).pathSegments.lastOrNull { it.isNotBlank() && it != "reel" && it != "reels" && it != "p" }
+                        val cleanTitle = browserExtracted.pageTitle.trim()
+                            .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
+                            .ifBlank { if (shortcode != null) "Instagram $shortcode" else "Instagram" }
+                        append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
                     }
                     entity.copy(extraCommands = extra)
                 } else entity

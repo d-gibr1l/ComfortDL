@@ -60,8 +60,9 @@ object BackgroundBrowserExtractor {
     private val VIDEO_EXT = Regex("""\.(mp4|webm|m4v|mov)(?:[?#]|$)""", RegexOption.IGNORE_CASE)
     private val AUDIO_EXT = Regex("""\.(m4a|mp3|aac|opus)(?:[?#]|$)""", RegexOption.IGNORE_CASE)
     private val IMAGE_EXT = Regex("""\.(jpe?g|webp|png|heic)(?:[?#]|$)""", RegexOption.IGNORE_CASE)
-    private val SMALL_AVATAR_HINT = Regex("""(?:/s(?:150|240|320)x\d+/|t51\.2885-19|profile_pic)""", RegexOption.IGNORE_CASE)
+    private val SMALL_AVATAR_HINT = Regex("""(?:[/._]s(?:150|240|320)x\d+[/._]|t51\.2885-19|profile_pic|thumbnail)""", RegexOption.IGNORE_CASE)
     private val HEIGHT_RE = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
+    private val QUALITY_Q_RE = Regex("""_q(\d+)\b""", RegexOption.IGNORE_CASE)
 
     /**
      * Loads [pageUrl] in a standard offscreen WebView on the main thread and waits up to
@@ -94,14 +95,35 @@ object BackgroundBrowserExtractor {
 
             val cleanUrl = MediaSniffer.wholeFile(rawUrl)
             val keptHeaders = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
-            val efgTag = decodeEfgTag(cleanUrl)
+            val efg = decodeEfg(cleanUrl)
+            val efgTag = efg?.first
+            val efgBitrate = efg?.second ?: 0
 
-            val isVideoOrAudio = VIDEO_EXT.containsMatchIn(cleanUrl) || AUDIO_EXT.containsMatchIn(cleanUrl) || efgTag != null
+            if (IMAGE_EXT.containsMatchIn(cleanUrl)) {
+                if (!SMALL_AVATAR_HINT.containsMatchIn(cleanUrl) &&
+                    efgTag?.contains("thumbnail", ignoreCase = true) != true
+                ) {
+                    candidates.putIfAbsent(
+                        cleanUrl,
+                        Candidate(
+                            url = cleanUrl,
+                            headers = keptHeaders,
+                            isAudio = false,
+                            isVideo = false,
+                            qualityRank = 0,
+                            seenAt = System.currentTimeMillis(),
+                        ),
+                    )
+                }
+                return
+            }
+
+            val isVideoOrAudio = VIDEO_EXT.containsMatchIn(cleanUrl) || AUDIO_EXT.containsMatchIn(cleanUrl)
             if (isVideoOrAudio) {
                 val isAudio = AUDIO_EXT.containsMatchIn(cleanUrl) ||
                     (efgTag != null && efgTag.contains("audio", ignoreCase = true))
                 val isVideo = !isAudio
-                val rank = qualityRank(efgTag, cleanUrl)
+                val rank = qualityRank(efgTag, efgBitrate, cleanUrl)
                 candidates.putIfAbsent(
                     cleanUrl,
                     Candidate(
@@ -125,20 +147,6 @@ object BackgroundBrowserExtractor {
                 }
                 return
             }
-
-            if (IMAGE_EXT.containsMatchIn(cleanUrl) && !SMALL_AVATAR_HINT.containsMatchIn(cleanUrl)) {
-                candidates.putIfAbsent(
-                    cleanUrl,
-                    Candidate(
-                        url = cleanUrl,
-                        headers = keptHeaders,
-                        isAudio = false,
-                        isVideo = false,
-                        qualityRank = 0,
-                        seenAt = System.currentTimeMillis(),
-                    ),
-                )
-            }
         }
 
         val serviceWorkers = runCatching { ServiceWorkerController.getInstance() }.getOrNull()
@@ -159,20 +167,28 @@ object BackgroundBrowserExtractor {
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
-                    currentUserAgent.set(settings.userAgentString.orEmpty())
+                    // Instagram's mobile site gates reels behind an app-install splash; desktop
+                    // Chrome (at the phone's own Chrome version) loads the real web video player.
+                    val desktopUa = com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(context)
+                    settings.userAgentString = desktopUa
+                    currentUserAgent.set(desktopUa)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 
-                    // Give the offscreen WebView realistic phone dimensions so responsive layout
-                    // and video player initialization behave identically to an on-screen browser.
+                    // Give the offscreen WebView realistic desktop viewport dimensions and resume
+                    // Chromium timers so the player initializes and fetches streams naturally.
                     measure(
-                        View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(2200, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
                     )
-                    layout(0, 0, 1080, 2200)
+                    layout(0, 0, 1280, 900)
+                    onResume()
 
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView, title: String?) {
-                            if (!title.isNullOrBlank()) pageTitle.set(title.trim())
+                            val trimmed = title?.trim().orEmpty()
+                            if (trimmed.isNotBlank() && !trimmed.equals("Instagram", ignoreCase = true)) {
+                                pageTitle.set(trimmed)
+                            }
                         }
                     }
 
@@ -232,26 +248,32 @@ object BackgroundBrowserExtractor {
         return p.startsWith("/accounts/login") || p.startsWith("/challenge") || p.startsWith("/consent")
     }
 
-    /** Extracts Instagram's `vencode_tag` from the base64-encoded JSON `efg` query param, if present. */
-    private fun decodeEfgTag(url: String): String? {
+    /** Extracts `(vencode_tag, bitrate)` from Instagram's base64-encoded JSON `efg` query param. */
+    private fun decodeEfg(url: String): Pair<String?, Int>? {
         val efg = runCatching { Uri.parse(url).getQueryParameter("efg") }.getOrNull() ?: return null
         val jsonText = runCatching {
             val padded = efg.replace('-', '+').replace('_', '/')
             String(Base64.decode(padded, Base64.DEFAULT), Charsets.UTF_8)
         }.getOrNull() ?: return null
-        return runCatching { JSONObject(jsonText).optString("vencode_tag").ifBlank { null } }.getOrNull()
+        return runCatching {
+            val obj = JSONObject(jsonText)
+            obj.optString("vencode_tag").ifBlank { null } to obj.optInt("bitrate", 0)
+        }.getOrNull()
     }
 
-    private fun qualityRank(efgTag: String?, url: String): Int {
+    private fun qualityRank(efgTag: String?, bitrate: Int, url: String): Int {
+        if (bitrate > 0) return bitrate
         if (efgTag == null) return 100
         val lower = efgTag.lowercase()
+        val qTier = QUALITY_Q_RE.find(lower)?.groupValues?.get(1)?.toIntOrNull()
+        if (qTier != null) return qTier * 1000
         val height = HEIGHT_RE.find(lower)?.groupValues?.get(1)?.toIntOrNull()
         val base = when {
-            height != null -> height
-            "progressive" in lower -> 720
-            "vp9" in lower -> 700
-            "h264" in lower -> 600
-            else -> 200
+            height != null -> height * 100
+            "progressive" in lower -> 72_000
+            "vp9" in lower -> 70_000
+            "h264" in lower -> 60_000
+            else -> 20_000
         }
         return base + if ("bytestart=" !in url) 10 else 0
     }
