@@ -255,12 +255,23 @@ private val MIGRATION_30_31 = object : Migration(30, 31) {
     }
 }
 
+// A subscription's days and time of day, how many uploads its first check downloads, and whether
+// failed downloads are queued again (Settings › Subscriptions).
+private val MIGRATION_31_32 = object : Migration(31, 32) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN weekdays INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN checkAtMinute INTEGER")
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN backfill INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE subscriptions ADD COLUMN retryFailed INTEGER NOT NULL DEFAULT 1")
+    }
+}
+
 @Database(
     entities = [
         DownloadEntity::class, DownloadedFileRecord::class, DuplicateAttempt::class, SavedFile::class,
         Subscription::class, SubscriptionSeenEntry::class,
     ],
-    version = 31,
+    version = 32,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -281,7 +292,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
                         MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                         MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                        MIGRATION_30_31,
+                        MIGRATION_30_31, MIGRATION_31_32,
                     )
                     // Only a safety net for a schema bump nobody wrote an explicit migration
                     // for — every version change from here on should get a real Migration

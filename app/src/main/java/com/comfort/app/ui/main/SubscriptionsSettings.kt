@@ -2,6 +2,9 @@ package com.comfort.app.ui.main
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -76,6 +79,8 @@ internal fun SubscriptionsSettingsScreen(onBack: () -> Unit, highlightKey: Strin
                             onCheckNow = { viewModel.checkNow(subscription.id) },
                             onTogglePaused = { viewModel.setPaused(subscription.id, !subscription.paused) },
                             onIntervalChange = { viewModel.setInterval(subscription.id, it) },
+                            onDaysChange = { days, at -> viewModel.setDays(subscription.id, days, at) },
+                            onRetryChange = { viewModel.setRetryFailed(subscription.id, it) },
                             onRemove = { pendingRemove = subscription },
                         )
                     }
@@ -106,12 +111,14 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
     val adding by viewModel.adding.collectAsState()
     val error by viewModel.addError.collectAsState()
     var link by rememberSaveable { mutableStateOf("") }
+    var backfill by rememberSaveable { mutableIntStateOf(0) }
     val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val submit = {
         keyboard?.hide()
-        viewModel.add(link) { message ->
+        viewModel.add(link, backfill) { message ->
             link = ""
+            backfill = 0
             android.widget.Toast.makeText(context, message, android.widget.Toast.LENGTH_SHORT).show()
         }
     }
@@ -144,6 +151,23 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         )
+        // "Also download the latest": the first check takes this many of the newest uploads.
+        Text(
+            stringResource(R.string.subscriptions_backfill),
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubscriptionChecks.BACKFILL_CHOICES.forEach { n ->
+                FilterChip(
+                    selected = backfill == n,
+                    onClick = { backfill = n },
+                    enabled = !adding,
+                    label = { Text(if (n == 0) stringResource(R.string.subscriptions_backfill_none) else n.toString()) },
+                )
+            }
+        }
         Spacer(Modifier.height(8.dp))
         Button(
             onClick = submit,
@@ -170,8 +194,18 @@ private fun SubscriptionCard(
     onCheckNow: () -> Unit,
     onTogglePaused: () -> Unit,
     onIntervalChange: (Int) -> Unit,
+    onDaysChange: (weekdays: Int, checkAtMinute: Int?) -> Unit,
+    onRetryChange: (Boolean) -> Unit,
     onRemove: () -> Unit,
 ) {
+    var pickingTime by remember { mutableStateOf(false) }
+    if (pickingTime) {
+        CheckTimeSheet(
+            minutes = subscription.checkAtMinute ?: (8 * 60),
+            onPicked = { onDaysChange(subscription.weekdays, it) },
+            onDismiss = { pickingTime = false },
+        )
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -215,16 +249,83 @@ private fun SubscriptionCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Spacer(Modifier.height(8.dp))
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                val options = SubscriptionChecks.INTERVAL_CHOICES
-                options.forEachIndexed { index, hours ->
-                    SegmentedButton(
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                SubscriptionChecks.INTERVAL_CHOICES.forEach { hours ->
+                    FilterChip(
                         selected = subscription.intervalHours == hours,
                         onClick = { onIntervalChange(hours) },
-                        shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                    ) { Text(stringResource(R.string.subscriptions_hours, hours), maxLines = 1) }
+                        label = { Text(intervalLabel(hours), maxLines = 1) },
+                    )
                 }
+            }
+            Spacer(Modifier.height(8.dp))
+            // On which days: none picked is every day.
+            Text(
+                stringResource(if (subscription.weekdays == 0) R.string.subscriptions_every_day else R.string.subscriptions_on_days),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+                java.time.DayOfWeek.entries.forEach { day ->
+                    val bit = SubscriptionChecks.dayBit(day)
+                    FilterChip(
+                        selected = subscription.weekdays and bit != 0,
+                        onClick = {
+                            val next = subscription.weekdays xor bit
+                            // Every day picked is the same as none: stored as 0.
+                            onDaysChange(if (next == 0x7F) 0 else next, subscription.checkAtMinute)
+                        },
+                        label = { Text(day.getDisplayName(java.time.format.TextStyle.SHORT, locale), maxLines = 1) },
+                    )
+                }
+            }
+            // A time of day, for daily or longer.
+            if (subscription.intervalHours >= 24) {
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        stringResource(R.string.subscriptions_at_time),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    val at = subscription.checkAtMinute
+                    FilterChip(
+                        selected = at != null,
+                        onClick = { pickingTime = true },
+                        leadingIcon = { Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text(if (at == null) stringResource(R.string.subscriptions_any_time) else clockText(at)) },
+                        trailingIcon = if (at == null) null else {
+                            {
+                                Icon(
+                                    Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.subscriptions_any_time),
+                                    modifier = Modifier.size(18.dp).clickable { onDaysChange(subscription.weekdays, null) },
+                                )
+                            }
+                        },
+                    )
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(R.string.subscriptions_retry_failed), style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        stringResource(R.string.subscriptions_retry_failed_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = subscription.retryFailed, onCheckedChange = onRetryChange)
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -276,4 +377,55 @@ private fun SubscriptionStatus(subscription: Subscription, checking: Boolean) {
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
     )
+}
+
+/** An interval's chip: "1 h" … "12 h", then Daily, Every 2 days, Weekly. */
+@Composable
+private fun intervalLabel(hours: Int): String = when (hours) {
+    24 -> stringResource(R.string.subscriptions_daily)
+    48 -> stringResource(R.string.subscriptions_every_2_days)
+    168 -> stringResource(R.string.subscriptions_weekly)
+    else -> stringResource(R.string.subscriptions_hours, hours)
+}
+
+/** [minutes] after midnight as the phone shows a time (24-hour or not). */
+@Composable
+private fun clockText(minutes: Int): String {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val calendar = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, minutes / 60)
+        set(java.util.Calendar.MINUTE, minutes % 60)
+    }
+    return android.text.format.DateFormat.getTimeFormat(context).format(calendar.time)
+}
+
+/** The source's check time, on the app's time wheels, as Settings' schedule window picks one. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CheckTimeSheet(minutes: Int, onPicked: (Int) -> Unit, onDismiss: () -> Unit) {
+    var pending by remember { mutableIntStateOf(minutes) }
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
+            Text(
+                stringResource(R.string.subscriptions_check_time),
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 4.dp),
+            )
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                TimeWheel(minutes = pending, onChange = { pending = it }, amPm = false)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TimeWheelAmPm(minutes = pending, onChange = { pending = it })
+                Spacer(Modifier.weight(1f))
+                ConfirmCancelSplitButton(
+                    label = stringResource(R.string.done),
+                    icon = Icons.Outlined.Check,
+                    onConfirm = { onPicked(pending); onDismiss() },
+                    onCancel = onDismiss,
+                    outlinedConfirm = false,
+                )
+            }
+        }
+    }
 }

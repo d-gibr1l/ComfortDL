@@ -245,6 +245,11 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE url = :url AND itemFilter IS :itemFilter AND status IN ('QUEUED', 'SCHEDULED', 'RUNNING', 'PAUSED', 'FINISHED') LIMIT 1")
     suspend fun findActiveOrFinishedByUrl(url: String, itemFilter: String? = null): DownloadEntity?
 
+    /** Every download, whatever its status, of a link matching [pattern] (UrlKey.likePattern), to
+     * be compared by UrlKey: a subscription's retry of an upload whose download failed. */
+    @Query("SELECT * FROM downloads WHERE url LIKE :pattern ESCAPE '\\'")
+    suspend fun findAllLike(pattern: String): List<DownloadEntity>
+
     /** [findActiveOrFinishedByUrl]'s rows for links whose URL matches [pattern] (UrlKey.likePattern),
      * to be compared by UrlKey: the same link shared with different tracking parameters. */
     @Query("SELECT * FROM downloads WHERE url LIKE :pattern ESCAPE '\\' AND itemFilter IS :itemFilter AND status IN ('QUEUED', 'SCHEDULED', 'RUNNING', 'PAUSED', 'FINISHED')")

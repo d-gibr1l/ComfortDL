@@ -5,8 +5,14 @@ import com.comfort.app.util.FeedEntry
 /** The rules of a subscription check, kept free of Android so they're unit-tested: when a source
  * is due, and which of the uploads a check found get downloaded. [Subscriptions] applies them. */
 object SubscriptionChecks {
-    /** The check intervals Settings › Subscriptions offers, in hours. */
-    val INTERVAL_CHOICES = listOf(6, 12, 24)
+    /** The check intervals Settings › Subscriptions offers, in hours: hourly to weekly. */
+    val INTERVAL_CHOICES = listOf(1, 3, 6, 12, 24, 48, 168)
+
+    /** How many of a source's newest uploads its first check can download (0: none). */
+    val BACKFILL_CHOICES = listOf(0, 3, 5, 10)
+
+    /** How many times an upload whose download keeps failing is queued, in all. */
+    const val MAX_TRIES = 3
     const val DEFAULT_INTERVAL_HOURS = 24
 
     /** How many of a source's newest uploads a check asks yt-dlp for. Comfortably more than any
@@ -42,6 +48,9 @@ object SubscriptionChecks {
      * a source due in five minutes is checked now rather than an hour from now. */
     const val DUE_TOLERANCE_MS = 10 * 60 * 1000L
 
+    /** How late after its time of day a check can have run: the hourly worker plus its tolerance. */
+    const val SLOT_SLACK_MS = 90 * 60 * 1000L
+
     /** What a check does with the uploads it found. [toDownload] is queued in this order (oldest
      * first, so the queue follows upload order); every id in [toMarkSeen] is remembered, the
      * downloaded ones included. */
@@ -58,23 +67,62 @@ object SubscriptionChecks {
         initialized: Boolean,
         cap: Int = MAX_NEW_PER_CHECK,
         newestLast: Boolean = false,
+        // The first check's downloads ("Also download the latest N"): the newest this many.
+        backfill: Int = 0,
     ): Plan {
         val newestFirst = if (newestLast) entries.reversed() else entries
         val fresh = newestFirst.distinctBy { it.id }.filter { it.id !in seen }
         val ids = fresh.map { it.id }
-        if (!initialized) return Plan(emptyList(), ids)
+        if (!initialized) return Plan(fresh.take(minOf(backfill, cap).coerceAtLeast(0)).reversed(), ids)
         return Plan(fresh.take(cap.coerceAtLeast(0)).reversed(), ids)
     }
 
-    /** Whether the background worker should check this source at [now]. */
-    fun isDue(subscription: Subscription, now: Long): Boolean {
+    /** [day]'s bit in [Subscription.weekdays]. */
+    fun dayBit(day: java.time.DayOfWeek): Int = 1 shl (day.value - 1)
+
+    /** Whether [at] falls on one of the days [weekdays] allows (0: every day). */
+    fun onAllowedDay(weekdays: Int, at: Long, zone: java.time.ZoneId): Boolean =
+        weekdays == 0 || weekdays and dayBit(java.time.Instant.ofEpochMilli(at).atZone(zone).dayOfWeek) != 0
+
+    /** The latest of the source's check times not after [at]: its time of day on an allowed day. */
+    internal fun lastSlot(weekdays: Int, checkAtMinute: Int, at: Long, zone: java.time.ZoneId): Long? {
+        val day = java.time.Instant.ofEpochMilli(at).atZone(zone).toLocalDate()
+        val time = java.time.LocalTime.of((checkAtMinute / 60).coerceIn(0, 23), (checkAtMinute % 60).coerceIn(0, 59))
+        for (back in 0..7L) {
+            val slot = day.minusDays(back).atTime(time).atZone(zone)
+            val ms = slot.toInstant().toEpochMilli()
+            if (ms <= at && (weekdays == 0 || weekdays and dayBit(slot.dayOfWeek) != 0)) return ms
+        }
+        return null
+    }
+
+    /** Whether the background worker should check this source at [now]: its interval has passed,
+     * on one of its days, and, with a time of day (daily or longer), at or after that time. The
+     * worker runs about hourly, so a check lands within the hour after its time. */
+    fun isDue(subscription: Subscription, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean {
         if (subscription.paused) return false
         val last = subscription.lastCheckedAt ?: return true
         // A check "in the future" means the clock was set back; waiting for it to catch up could
         // take days.
         if (last > now) return true
         val intervalMs = subscription.intervalHours.coerceAtLeast(1) * 60 * 60 * 1000L
-        val wait = if (subscription.lastError != null) minOf(intervalMs, RETRY_AFTER_ERROR_MS) else intervalMs
-        return now - last >= wait - DUE_TOLERANCE_MS
+        // A failed check is tried again an hour later, on an allowed day, whatever its time of day.
+        if (subscription.lastError != null && now - last >= minOf(intervalMs, RETRY_AFTER_ERROR_MS) - DUE_TOLERANCE_MS) {
+            return onAllowedDay(subscription.weekdays, now, zone)
+        }
+        val at = subscription.checkAtMinute
+        if (at != null && subscription.intervalHours >= 24) {
+            val slot = lastSlot(subscription.weekdays, at, now + DUE_TOLERANCE_MS, zone) ?: return false
+            // The last check could have run up to an hour after its own time (the worker is
+            // hourly), so "a day since" is measured with that much slack.
+            return last < slot - DUE_TOLERANCE_MS && slot - last >= intervalMs - SLOT_SLACK_MS
+        }
+        if (!onAllowedDay(subscription.weekdays, now, zone)) return false
+        return now - last >= intervalMs - DUE_TOLERANCE_MS
     }
+
+    /** Whether a seen upload is queued again: every download of it so far failed, and fewer than
+     * [MAX_TRIES] times. One the user cancelled, deleted, or that's queued or done, isn't. */
+    fun shouldRetry(statuses: List<DownloadStatus>): Boolean =
+        statuses.isNotEmpty() && statuses.size < MAX_TRIES && statuses.all { it == DownloadStatus.ERRORED }
 }

@@ -33,6 +33,14 @@ class SubscriptionsViewModel(application: Application) : AndroidViewModel(applic
         viewModelScope.launch { Subscriptions.setInterval(context, id, hours) }
     }
 
+    fun setDays(id: String, weekdays: Int, checkAtMinute: Int?) {
+        viewModelScope.launch { Subscriptions.setDays(context, id, weekdays, checkAtMinute) }
+    }
+
+    fun setRetryFailed(id: String, on: Boolean) {
+        viewModelScope.launch { Subscriptions.setRetryFailed(context, id, on) }
+    }
+
     fun remove(id: String) {
         viewModelScope.launch { Subscriptions.remove(context, id) }
     }
@@ -50,7 +58,7 @@ class SubscriptionsViewModel(application: Application) : AndroidViewModel(applic
     /** Subscribes to a channel or playlist link typed or pasted on the page. Looked up first (its
      * newest upload only): a wrong or private link says so here and now, not at its first check,
      * and the card shows its real name and picture at once. [onAdded] gets the toast's text. */
-    fun add(input: String, onAdded: (String) -> Unit) {
+    fun add(input: String, backfill: Int = 0, onAdded: (String) -> Unit) {
         if (_adding.value) return
         val url = Subscriptions.youTubeSourceUrl(input)
         if (url == null) {
@@ -65,7 +73,7 @@ class SubscriptionsViewModel(application: Application) : AndroidViewModel(applic
                     _addError.value = context.getString(com.comfort.app.R.string.subscribe_failed, e.message ?: e.javaClass.simpleName)
                     return@launch
                 }
-                val options = com.comfort.app.data.SubscriptionOptions(null, null, null, null, null, null)
+                val options = com.comfort.app.data.SubscriptionOptions(null, null, null, null, null, null, backfill = backfill)
                 when (val result = Subscriptions.subscribe(context, url, feed.title, feed.thumbnail, options)) {
                     is Subscriptions.SubscribeResult.Added -> onAdded(context.getString(com.comfort.app.R.string.subscribed))
                     is Subscriptions.SubscribeResult.AlreadySubscribed ->

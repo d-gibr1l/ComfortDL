@@ -33,6 +33,8 @@ data class SubscriptionOptions(
     val saveThumbnail: Boolean?,
     val extraCommands: String?,
     val filenameTemplate: String?,
+    /** How many of its newest uploads the first check downloads ([SubscriptionChecks.BACKFILL_CHOICES]). */
+    val backfill: Int = 0,
 )
 
 /** Watched YouTube channels and playlists (Settings › Subscriptions): subscribing, checking a
@@ -60,8 +62,9 @@ object Subscriptions {
 
     fun observeAll(context: Context): Flow<List<Subscription>> = dao(context).observeAll()
 
-    /** Saves [url] as a subscription and runs its first check, which only records what the source
-     * already has (see [SubscriptionChecks.plan]) — subscribing never downloads the listing. */
+    /** Saves [url] as a subscription and runs its first check, which records what the source
+     * already has (see [SubscriptionChecks.plan]) and downloads only the newest [SubscriptionOptions.backfill]
+     * of it, none by default: subscribing never downloads the whole listing. */
     suspend fun subscribe(context: Context, url: String, title: String, thumbnail: String?, options: SubscriptionOptions): SubscribeResult {
         val trimmed = url.trim()
         dao(context).findByUrl(trimmed)?.let { return SubscribeResult.AlreadySubscribed(it) }
@@ -78,6 +81,7 @@ object Subscriptions {
             extraCommands = options.extraCommands,
             filenameTemplate = options.filenameTemplate,
             createdAt = System.currentTimeMillis(),
+            backfill = options.backfill.coerceIn(0, SubscriptionChecks.MAX_NEW_PER_CHECK),
         )
         dao(context).insert(subscription)
         reschedule(context)
@@ -106,6 +110,11 @@ object Subscriptions {
     suspend fun setPaused(context: Context, id: String, paused: Boolean) = dao(context).setPaused(id, paused)
 
     suspend fun setInterval(context: Context, id: String, hours: Int) = dao(context).setInterval(id, hours)
+
+    /** The days it's checked on (0: every day) and, for daily or longer, the time of day. */
+    suspend fun setDays(context: Context, id: String, weekdays: Int, checkAtMinute: Int?) = dao(context).setDays(id, weekdays, checkAtMinute)
+
+    suspend fun setRetryFailed(context: Context, id: String, on: Boolean) = dao(context).setRetryFailed(id, on)
 
     /** Removes the source and its seen uploads. Downloads it already queued are left alone. */
     suspend fun remove(context: Context, id: String) {
@@ -173,9 +182,27 @@ object Subscriptions {
             val plan = SubscriptionChecks.plan(
                 feed.entries, dao.getSeenIds(id).toSet(), subscription.initialized,
                 newestLast = SubscriptionChecks.isPlaylist(subscription.url),
+                backfill = subscription.backfill,
             )
+            // Uploads seen before whose downloads all failed, queued again (up to MAX_TRIES in all),
+            // among the newest few: a playlist's thousand entries aren't looked up every check.
+            val retries = if (!subscription.retryFailed || !subscription.initialized) emptyList() else {
+                val planned = plan.toDownload.map { it.id }.toSet()
+                val seen = dao.getSeenIds(id).toSet()
+                val downloads = AppDatabase.getDatabase(context).downloadDao()
+                val newestFirst = if (SubscriptionChecks.isPlaylist(subscription.url)) feed.entries.reversed() else feed.entries
+                newestFirst.take(SubscriptionChecks.FETCH_LIMIT)
+                    .filter { it.id in seen && it.id !in planned }
+                    .filter { entry ->
+                        val key = UrlKey.of(entry.url)
+                        val statuses = downloads.findAllLike(UrlKey.likePattern(entry.url)).filter { UrlKey.of(it.url) == key }.map { it.status }
+                        SubscriptionChecks.shouldRetry(statuses)
+                    }
+                    .take((SubscriptionChecks.MAX_NEW_PER_CHECK - plan.toDownload.size).coerceAtLeast(0))
+                    .reversed()
+            }
             var queued = 0
-            for (entry in plan.toDownload) {
+            for (entry in plan.toDownload + retries) {
                 // Removed while this check was fetching (remove() doesn't wait for it): nothing more
                 // is queued, remembered or announced for a source that's gone.
                 if (dao.getById(id) == null) return@withLock queued

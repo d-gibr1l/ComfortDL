@@ -1,5 +1,6 @@
 package com.comfort.app.data
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.Insert
@@ -19,7 +20,7 @@ data class Subscription(
     val url: String,
     val title: String,
     val thumbnail: String? = null,
-    /** 6, 12 or 24 — see [SubscriptionChecks.INTERVAL_CHOICES]. */
+    /** Hours between checks: one of [SubscriptionChecks.INTERVAL_CHOICES]. */
     val intervalHours: Int = 24,
     val paused: Boolean = false,
     /** A [VideoQuality] name. */
@@ -40,6 +41,20 @@ data class Subscription(
      * [lastCheckedAt]: a first check that fails still sets that, and the next check must then
      * still only record, not download the whole listing. */
     val initialized: Boolean = false,
+    /** The days it's checked on, a bit per day (Monday the lowest, [SubscriptionChecks.dayBit]);
+     * 0 is every day. */
+    @ColumnInfo(defaultValue = "0")
+    val weekdays: Int = 0,
+    /** For a daily or longer interval, the time of day it's checked at (minutes after midnight,
+     * the phone's time); null is whenever the interval has passed. */
+    val checkAtMinute: Int? = null,
+    /** How many of the newest uploads the first check downloads (0: none, it only records what's
+     * there). */
+    @ColumnInfo(defaultValue = "0")
+    val backfill: Int = 0,
+    /** Each check queues again an upload whose download failed ([SubscriptionChecks.shouldRetry]). */
+    @ColumnInfo(defaultValue = "1")
+    val retryFailed: Boolean = true,
 )
 
 /** One upload a subscription has already seen — queued, or there before it was subscribed to. */
@@ -77,6 +92,12 @@ interface SubscriptionDao {
 
     @Query("UPDATE subscriptions SET intervalHours = :hours WHERE id = :id")
     suspend fun setInterval(id: String, hours: Int)
+
+    @Query("UPDATE subscriptions SET weekdays = :weekdays, checkAtMinute = :checkAtMinute WHERE id = :id")
+    suspend fun setDays(id: String, weekdays: Int, checkAtMinute: Int?)
+
+    @Query("UPDATE subscriptions SET retryFailed = :on WHERE id = :id")
+    suspend fun setRetryFailed(id: String, on: Boolean)
 
     @Query("UPDATE subscriptions SET lastCheckedAt = :at, lastError = :error WHERE id = :id")
     suspend fun setCheckResult(id: String, at: Long, error: String?)
