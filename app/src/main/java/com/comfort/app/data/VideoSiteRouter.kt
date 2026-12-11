@@ -251,12 +251,20 @@ object VideoSiteRouter {
     // A single post/reel/IGTV link, optionally under a username ("instagram.com/<user>/p/<code>").
     // Profiles, stories and highlights aren't matched — those stay on the classic path.
     private val instagramPostPath = Regex("^/(?:[A-Za-z0-9_.]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
+    private val instagramReelPath = Regex("^/(?:[A-Za-z0-9_.]+/)?(?:reel|reels)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
 
     fun isInstagramPost(url: String): Boolean {
         val host = normalizedHost(url) ?: return false
         if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
         val path = runCatching { URI(url).path }.getOrNull() ?: return false
         return instagramPostPath.containsMatchIn(path)
+    }
+
+    fun isInstagramReel(url: String): Boolean {
+        val host = normalizedHost(url) ?: return false
+        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
+        val path = runCatching { URI(url).path }.getOrNull() ?: return false
+        return instagramReelPath.containsMatchIn(path)
     }
 
     /** The engine a download (and its preview) actually starts with — [classify] plus the one

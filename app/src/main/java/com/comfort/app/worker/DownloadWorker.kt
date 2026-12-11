@@ -719,7 +719,7 @@ class DownloadWorker(
                 val browserExtracted = if (
                     engineOverride == null &&
                     entity?.itemFilter == null &&
-                    VideoSiteRouter.isInstagramPost(url) &&
+                    VideoSiteRouter.isInstagramReel(url) &&
                     GalleryDlPreferences.isBrowserRouteInstagram(applicationContext)
                 ) {
                     DownloadLog.line(applicationContext, downloadId, "Instagram: trying passive background browser extraction")
