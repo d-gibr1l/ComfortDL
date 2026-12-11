@@ -637,6 +637,23 @@ object MediaStoreHelper {
         values.clear()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
+        // An older date (the upload date, or a download's own for a file fetched again): the
+        // gallery copy is written now, so its file time is now. Android (11+) ignores an app's
+        // DATE_TAKEN ("Ignoring mutation of datetaken") and galleries then go by the file's time,
+        // so that's what is set, on the copy itself, and the copy scanned again to pick it up.
+        // saveMediaToGallery left that date as the source's file time; now, unless it's older.
+        val at = sourceFile.lastModified()
+        if (at > 0 && at < System.currentTimeMillis() - 60_000 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val path = runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
+                    ?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            if (path != null && runCatching { File(path).setLastModified(at) }.getOrDefault(false)) {
+                android.media.MediaScannerConnection.scanFile(context.applicationContext, arrayOf(path), null, null)
+            } else {
+                android.util.Log.w("MediaStoreHelper", "couldn't date $path")
+            }
+        }
         // Clearing IS_PENDING has MediaStore index the file, which copies "date taken" out of its
         // own metadata when it has one (an MP4's creation_time, a photo's EXIF date): when the
         // uploader recorded/encoded it, not when it was downloaded. Galleries sort by that, so
