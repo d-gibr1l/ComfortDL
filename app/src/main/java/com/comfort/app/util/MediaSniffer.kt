@@ -150,7 +150,7 @@ class MediaSniffer(val recorder: MseRecorder) {
         if (kind != null) {
             merge(Caught(url, kind, headers = kept))
         } else if (looksLikeMedia(url, headers) && probed.size < MAX_PROBES && probed.add(url.substringBefore('#'))) {
-            scope.launch { checks.withPermit { probe(url, kept, destinationKind(headers)) } }
+            scope.launch { checks.withPermit { probe(url, kept) } }
         }
     }
 
@@ -178,6 +178,10 @@ class MediaSniffer(val recorder: MseRecorder) {
                 "stream" -> Kind.STREAM
                 // A link found in a response: what its extension or Content-Type says, if media.
                 "net" -> kindOf(url)?.takeIf { it != Kind.SEGMENT && it != Kind.IMAGE } ?: continue
+                // A <video>'s .ogg is video (Ogg holds either; the extension alone says sound).
+                "video" -> kindOf(url)?.takeIf {
+                    it != Kind.IMAGE && !(it == Kind.AUDIO && url.substringBefore('?').endsWith(".ogg", ignoreCase = true))
+                } ?: Kind.VIDEO
                 else -> kindOf(url)?.takeIf { it != Kind.IMAGE } ?: Kind.VIDEO
             }
             val playing = o.optBoolean("p")
@@ -222,7 +226,9 @@ class MediaSniffer(val recorder: MseRecorder) {
                         // type the server gave it (Instagram serves its audio as video/mp4).
                         kind = if (
                             old.kind == Kind.SEGMENT || (old.kind == Kind.VIDEO && new.kind == Kind.STREAM) ||
-                            (fromElement && old.kind == Kind.VIDEO && new.kind == Kind.AUDIO)
+                            (fromElement && old.kind == Kind.VIDEO && new.kind == Kind.AUDIO) ||
+                            // ...and one it shows a picture for is video (an .ogg is either).
+                            (fromElement && old.kind == Kind.AUDIO && new.kind == Kind.VIDEO && new.width > 0)
                         ) new.kind else old.kind,
                         pairedAudio = old.pairedAudio ?: new.pairedAudio,
                         width = if (new.width > 0) new.width else old.width,
@@ -250,22 +256,15 @@ class MediaSniffer(val recorder: MseRecorder) {
      * page's headers and cookies, to read the Content-Type (and the whole size from Content-Range),
      * and when that doesn't say, what the bytes themselves are ([kindOfBytes]): a video served as
      * application/octet-stream, a playlist as text/plain. Media is listed; anything else (an image,
-     * a script) is forgotten. [sure]: the browser itself fetched it for a <video>/<audio>
-     * (Sec-Fetch-Dest), so it's listed as that even when this check is refused — some CDN links
-     * work only once, for the player. */
-    private fun probe(url: String, headers: Map<String, String>, sure: Kind? = null) {
+     * a script) is forgotten. (Sec-Fetch-Dest, which says a request is a <video>'s, would be
+     * the surer sign, but WebView adds it after shouldInterceptRequest: checked 2026-12-11, the
+     * server saw "video", the app's request headers had none.) */
+    private fun probe(url: String, headers: Map<String, String>) {
         val c = runCatching {
             open(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + ("Range" to "bytes=0-1023"))
-        }.getOrNull()
-        if (c == null) {
-            if (sure != null) merge(Caught(url, sure, headers = headers))
-            return
-        }
+        }.getOrNull() ?: return
         try {
-            if (c.responseCode !in 200..299) {
-                if (sure != null) merge(Caught(url, sure, headers = headers))
-                return
-            }
+            if (c.responseCode !in 200..299) return
             val type = c.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
             val disposition = c.getHeaderField("Content-Disposition").orEmpty()
             val total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
@@ -274,7 +273,6 @@ class MediaSniffer(val recorder: MseRecorder) {
                 ?: Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""").find(disposition)?.groupValues?.get(1)
                     ?.let { kindOf("http://x/$it") }?.takeIf { it != Kind.IMAGE && it != Kind.SEGMENT }
                 ?: firstBytes(c)?.let { (bytes, n) -> kindOfBytes(bytes, n) }
-                ?: sure?.takeIf { !type.startsWith("text/html") && !type.startsWith("image/") }
                 ?: return
             merge(Caught(url, kind, headers = headers, bytes = total, contentType = type.ifBlank { null }))
         } catch (_: Exception) {
@@ -459,20 +457,10 @@ class MediaSniffer(val recorder: MseRecorder) {
             if (NOT_MEDIA.containsMatchIn(path) || IMAGE.containsMatchIn(path)) return false
             val h = headers.mapKeys { it.key.lowercase() }
             val accept = h["accept"].orEmpty().lowercase()
-            return destinationKind(headers) != null ||
-                h["range"]?.startsWith("bytes=") == true ||
+            return h["range"]?.startsWith("bytes=") == true ||
                 "video/" in accept || "audio/" in accept ||
                 Regex("""[?&]mime=(video|audio)""").containsMatchIn(url.lowercase())
         }
-
-        /** What the browser says a request is for (Sec-Fetch-Dest), when that's a media element:
-         * a <video> or <audio> fetching its file, whatever the URL looks like. */
-        fun destinationKind(headers: Map<String, String>): Kind? =
-            when (headers.entries.firstOrNull { it.key.equals("sec-fetch-dest", ignoreCase = true) }?.value?.lowercase()) {
-                "video" -> Kind.VIDEO
-                "audio" -> Kind.AUDIO
-                else -> null
-            }
 
         /** What a file is from its first bytes, when its Content-Type doesn't say: an HLS
          * playlist (#EXTM3U), a DASH manifest (<MPD), an MP4/MOV ("ftyp"; an M4A brand is

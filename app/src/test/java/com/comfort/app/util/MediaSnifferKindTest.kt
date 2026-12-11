@@ -2,9 +2,7 @@ package com.comfort.app.util
 
 import com.comfort.app.util.MediaSniffer.Kind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** How the browser's media finder tells what a link is when its URL and Content-Type don't say. */
@@ -37,14 +35,5 @@ class MediaSnifferKindTest {
         assertNull(kind(bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)))
         assertNull(kind(bytes(0xFF, 0xD8, 0xFF, 0xE0)))
         assertNull(kind("abc"))
-    }
-
-    @Test fun theBrowsersOwnWordForAMediaRequest() {
-        assertEquals(Kind.VIDEO, MediaSniffer.destinationKind(mapOf("Sec-Fetch-Dest" to "video")))
-        assertEquals(Kind.AUDIO, MediaSniffer.destinationKind(mapOf("sec-fetch-dest" to "audio")))
-        assertNull(MediaSniffer.destinationKind(mapOf("Sec-Fetch-Dest" to "image")))
-        assertTrue(MediaSniffer.looksLikeMedia("https://cdn.example/v/abc123", mapOf("Sec-Fetch-Dest" to "video")))
-        assertFalse(MediaSniffer.looksLikeMedia("https://cdn.example/app.js", mapOf("Sec-Fetch-Dest" to "video")))
-        assertFalse(MediaSniffer.looksLikeMedia("https://cdn.example/v/abc123", mapOf("Sec-Fetch-Dest" to "empty")))
     }
 }
