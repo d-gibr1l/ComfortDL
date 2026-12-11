@@ -74,6 +74,12 @@ class ComfortApp : Application() {
             runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCache(this@ComfortApp) }
             runCatching { com.comfort.app.worker.EngineUpdateWorker.schedule(this@ComfortApp) }
         }
+        if (!GalleryDlPreferences.isSavedFilesUnhidden(this)) {
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                runCatching { MediaStoreHelper.unhideSavedFiles(this@ComfortApp) }
+                GalleryDlPreferences.setSavedFilesUnhidden(this@ComfortApp)
+            }
+        }
         val organize = !GalleryDlPreferences.isSavedFilesOrganized(this)
         val rename = !GalleryDlPreferences.isOldNamesTidied(this)
         if (organize || rename) {

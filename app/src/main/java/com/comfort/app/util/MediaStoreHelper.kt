@@ -127,6 +127,48 @@ object MediaStoreHelper {
         return renamed
     }
 
+    /** Renames the files this app saved under a name starting with a dot (before
+     * [OldNames.visibleName]): Android hid them, so they had no thumbnail or duration, the Gallery
+     * left them out, and another app (a second Comfort install) couldn't open them. The row is
+     * kept, so the Library's links keep working, and it's read again as the video or picture it
+     * is. Only files this app owns can be renamed. Returns how many were. */
+    fun unhideSavedFiles(context: Context): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return 0
+        val resolver = context.contentResolver
+        val files = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val rows = mutableListOf<Pair<Long, String>>()
+        runCatching {
+            resolver.query(
+                files,
+                arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                "(${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ? OR ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?) AND " +
+                    "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ? AND " +
+                    "(${MediaStore.MediaColumns.DISPLAY_NAME} LIKE '.%' OR ${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ' %')",
+                arrayOf("$RELATIVE_DIR/%", "$MUSIC_RELATIVE_DIR/%", context.packageName),
+                null,
+            )?.use { c -> while (c.moveToNext()) c.getString(1)?.let { rows += c.getLong(0) to it } }
+        }
+        var renamed = 0
+        for ((id, name) in rows) {
+            val visible = OldNames.visibleName(name).takeIf { it != name } ?: continue
+            val uri = android.content.ContentUris.withAppendedId(files, id)
+            // A same-named file already there makes the rename fail: try "name (1).ext" and so on.
+            val dot = visible.lastIndexOf('.')
+            val base = if (dot > 0) visible.substring(0, dot) else visible
+            val ext = if (dot > 0) visible.substring(dot) else ""
+            for (attempt in 0..20) {
+                val candidate = if (attempt == 0) visible else "$base ($attempt)$ext"
+                val values = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, candidate) }
+                if (runCatching { resolver.update(uri, values, null, null) }.getOrDefault(0) > 0) {
+                    renamed++
+                    android.util.Log.i("MediaStoreHelper", "unhid a saved file: $candidate")
+                    break
+                }
+            }
+        }
+        return renamed
+    }
+
     /** The [RELATIVE_DIR] subfolder a file goes in: by type, with sidecars beside what they
      * belong to — subtitles with the videos, .lrc lyrics with the songs, so players find them —
      * and info files (.json, .description) in Other. */
@@ -444,7 +486,7 @@ object MediaStoreHelper {
         val dir = DocumentFile.fromTreeUri(context, treeUri) ?: return null
         if (!dir.canWrite()) return null
 
-        val name = uniqueName(dir, sourceFile.name)
+        val name = uniqueName(dir, OldNames.visibleName(sourceFile.name))
         val doc = dir.createFile(mimeType, name) ?: return null
         // A copy that fails part-way (storage full, the folder's access taken back) mustn't leave a
         // truncated file in the user's folder: it's removed, and the failure still goes up.
@@ -530,7 +572,7 @@ object MediaStoreHelper {
             val publicRoot = Environment.getExternalStoragePublicDirectory(if (isSong) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_DOWNLOADS)
             val publicDir = File(publicRoot, if (isSong) "Comfort" else "Comfort/${subfolderFor(sourceFile.name, mimeType)}")
             if (!publicDir.exists()) publicDir.mkdirs()
-            val destFile = uniqueFile(publicDir, sourceFile.name)
+            val destFile = uniqueFile(publicDir, OldNames.visibleName(sourceFile.name))
             try {
                 sourceFile.inputStream().use { input ->
                     destFile.outputStream().use { output -> input.copyTo(output) }
@@ -618,7 +660,7 @@ object MediaStoreHelper {
         val toMusic = !inDownloads && mimeType.startsWith("audio/")
         val collection = if (toMusic) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, sourceFile.name)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, OldNames.visibleName(sourceFile.name))
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
             put(MediaStore.MediaColumns.RELATIVE_PATH, if (toMusic) MUSIC_RELATIVE_DIR else "$RELATIVE_DIR/${subfolderFor(sourceFile.name, mimeType)}")
             put(MediaStore.MediaColumns.IS_PENDING, 1)

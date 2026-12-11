@@ -10,6 +10,20 @@ object OldNames {
     private val SHAPE = Regex("""^(.*?) \[([^\[\]]+)](.*)$""")
     private const val SEPARATORS = " _-–—|:·"
 
+    /** [name] as a file Android doesn't hide: a name starting with a dot is a hidden file, which
+     * the media scanner doesn't read (no duration or size, not a video), the phone's Gallery
+     * doesn't show, and other apps can't open. Seen with a TikTok poster named "...keigan". The
+     * leading dots (and spaces) go; the extension stays. A name with nothing else gets "download". */
+    fun visibleName(name: String): String {
+        if (!name.startsWith('.') && !name.startsWith(' ')) return name
+        val dot = name.lastIndexOf('.')
+        val hasExtension = dot >= 0 && dot < name.length - 1 && name.substring(dot + 1).none { it == ' ' }
+        val stem = if (hasExtension) name.substring(0, dot) else name
+        val ext = if (hasExtension) name.substring(dot) else ""
+        val visibleStem = stem.trimStart('.', ' ').ifEmpty { "download" }
+        return visibleStem + ext
+    }
+
     /** The tidied name, or null when [name] needs no change. [poster] is the poster to use when
      * the old name only has the site's name ("twitter - twitter"), from the download's link. */
     fun tidy(name: String, poster: String? = null): String? {
