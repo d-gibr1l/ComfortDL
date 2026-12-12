@@ -1588,4 +1588,23 @@
         <item quantity="two">%d כרטיסיות</item>
         <item quantity="other">%d כרטיסיות</item>
     </plurals>
+    <string name="save_for_later">שמירה למועד מאוחר יותר</string>
+    <string name="saved_for_later">נשמר למועד מאוחר יותר</string>
+    <string name="already_saved_for_later">כבר שמור למועד מאוחר יותר</string>
+    <string name="saved_links">קישורים שמורים</string>
+    <string name="saved_links_subtitle">כל קישור יוצא מהרשימה ברגע שהוא מורד</string>
+    <string name="saved_links_empty">אין שום דבר שמור. אפשר להשתמש ב\"שמירה למועד מאוחר יותר\" על קישור כדי שיחכה כאן עד שתורידו אותו.</string>
+    <string name="saved_links_clear_title">לנקות את הקישורים השמורים?</string>
+    <string name="saved_links_clear_message">כל הקישורים ברשימה הזו יוסרו. שום דבר לא יורד ולא נמחק.</string>
+    <string name="saved_links_remove">הסרה מהשמורים</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">קישור אחד להורדה מאוחר יותר</item>
+        <item quantity="two">%d קישורים להורדה מאוחר יותר</item>
+        <item quantity="other">%d קישורים להורדה מאוחר יותר</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">הורדת קישור אחד</item>
+        <item quantity="two">הורדת כל ה-%d</item>
+        <item quantity="other">הורדת כל ה-%d</item>
+    </plurals>
 </resources>

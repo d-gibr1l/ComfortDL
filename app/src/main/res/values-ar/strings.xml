@@ -1699,4 +1699,29 @@
         <item quantity="many">%d علامة تبويب</item>
         <item quantity="other">%d علامة تبويب</item>
     </plurals>
+    <string name="save_for_later">حفظ لوقت لاحق</string>
+    <string name="saved_for_later">تم الحفظ لوقت لاحق</string>
+    <string name="already_saved_for_later">محفوظ لوقت لاحق بالفعل</string>
+    <string name="saved_links">الروابط المحفوظة</string>
+    <string name="saved_links_subtitle">يخرج كل رابط من القائمة بمجرد تنزيله</string>
+    <string name="saved_links_empty">لا يوجد شيء محفوظ. استخدم «حفظ لوقت لاحق» على أي رابط ليبقى هنا حتى تنزّله.</string>
+    <string name="saved_links_clear_title">هل تريد محو الروابط المحفوظة؟</string>
+    <string name="saved_links_clear_message">تُزال كل الروابط في هذه القائمة. لا يُنزَّل أو يُحذف أي شيء.</string>
+    <string name="saved_links_remove">إزالة من المحفوظات</string>
+    <plurals name="saved_links_count">
+        <item quantity="zero">لا توجد روابط للتنزيل لاحقًا</item>
+        <item quantity="one">رابط واحد للتنزيل لاحقًا</item>
+        <item quantity="two">رابطان للتنزيل لاحقًا</item>
+        <item quantity="few">%d روابط للتنزيل لاحقًا</item>
+        <item quantity="many">%d رابطًا للتنزيل لاحقًا</item>
+        <item quantity="other">%d رابط للتنزيل لاحقًا</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="zero">تنزيل الكل (%d)</item>
+        <item quantity="one">تنزيل رابط واحد</item>
+        <item quantity="two">تنزيل الرابطين</item>
+        <item quantity="few">تنزيل الكل (%d)</item>
+        <item quantity="many">تنزيل الكل (%d)</item>
+        <item quantity="other">تنزيل الكل (%d)</item>
+    </plurals>
 </resources>

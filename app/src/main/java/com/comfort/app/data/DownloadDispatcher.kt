@@ -295,6 +295,7 @@ object DownloadDispatcher {
                         dateAdded = System.currentTimeMillis(),
                     )
                 )
+                SavedLinks.downloaded(context, trimmedUrl)
                 return EnqueueResult.Duplicate(existing.id, inQueue = existing.status != DownloadStatus.FINISHED)
             }
         }
@@ -359,6 +360,8 @@ object DownloadDispatcher {
         val ownStart = scheduledAt?.takeIf { it > now }
         // A share link queued without its preview: which post it is, noted for later checks.
         ShareLinks.learnLater(context, trimmedUrl)
+        // Saved for later (SavedLinks): it's on its way now.
+        SavedLinks.downloaded(context, trimmedUrl)
         val waitsFor = when {
             globallyPaused -> null
             else -> when (com.comfort.app.util.downloadNetwork(context)) {

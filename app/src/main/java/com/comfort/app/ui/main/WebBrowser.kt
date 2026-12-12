@@ -386,6 +386,12 @@ internal fun BrowserTabPage(
         adGate.newPage(null)
     }
 
+    // Onto Home's saved links, to download later.
+    fun saveForLater(link: String, title: String) {
+        val added = com.comfort.app.data.SavedLinks.add(context, link, title)
+        Toast.makeText(context, context.getString(if (added) R.string.saved_for_later else R.string.already_saved_for_later), Toast.LENGTH_SHORT).show()
+    }
+
     fun toggleAdShieldHere() {
         val host = adGate.pageHost ?: return
         val blocking = !adGate.pageAllowed()
@@ -584,6 +590,7 @@ internal fun BrowserTabPage(
                 onNewPrivateTab = tabs?.takeIf { it.privateAvailable && !private }?.let { t -> { t.onNewTab("", true) } },
                 onBookmarks = if (browsing) ({ bookmarksOpen = true }) else null,
                 onHistory = if (browsing) ({ historyOpen = true }) else null,
+                onSaveForLater = if (browsing && !isHome && BrowserStore.recordable(currentUrl)) ({ saveForLater(currentUrl, pageTitle) }) else null,
             )
         }
 
@@ -1098,6 +1105,7 @@ internal fun BrowserTabPage(
             onDismiss = { longPressHit = null },
             onOpenInNewTab = tabs?.let { t -> { link: String -> longPressHit = null; t.onNewTab(link, private) } },
             onOpenInPrivateTab = tabs?.takeIf { it.privateAvailable && !private }?.let { t -> { link: String -> longPressHit = null; t.onNewTab(link, true) } },
+            onSaveForLater = if (browsing) ({ link: String -> longPressHit = null; saveForLater(link, hit.label) }) else null,
         )
     }
     if (bookmarksOpen) {
@@ -1737,6 +1745,7 @@ private fun BrowserOverflowMenu(
     onNewPrivateTab: (() -> Unit)? = null,
     onBookmarks: (() -> Unit)? = null,
     onHistory: (() -> Unit)? = null,
+    onSaveForLater: (() -> Unit)? = null,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         if (onNewTab != null) {
@@ -1849,6 +1858,13 @@ private fun BrowserOverflowMenu(
                     text = { Text(stringResource(R.string.extract_cookies)) },
                     leadingIcon = { Icon(Icons.Outlined.Cookie, contentDescription = null) },
                     onClick = { onDismiss(); onExtractCookies() },
+                )
+            }
+            if (onSaveForLater != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.save_for_later)) },
+                    leadingIcon = { Icon(Icons.Outlined.WatchLater, contentDescription = null) },
+                    onClick = { onDismiss(); onSaveForLater() },
                 )
             }
             if (onAddToStartPage != null) {
@@ -2867,6 +2883,7 @@ private fun BrowserLongPressSheet(
     onDismiss: () -> Unit,
     onOpenInNewTab: ((String) -> Unit)? = null,
     onOpenInPrivateTab: ((String) -> Unit)? = null,
+    onSaveForLater: ((String) -> Unit)? = null,
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     LaunchedEffect(hit) {
@@ -3030,6 +3047,13 @@ private fun BrowserLongPressSheet(
                     accent = !hasHttpMedia && !isVideo,
                     onClick = { onDownloadLink(hit.linkHref) },
                 )
+                if (onSaveForLater != null && hit.linkHref.startsWith("http")) {
+                    LongPressActionRow(
+                        icon = Icons.Outlined.WatchLater,
+                        label = stringResource(R.string.save_for_later),
+                        onClick = { onSaveForLater(hit.linkHref) },
+                    )
+                }
             }
 
             if (hasHttpMedia) {

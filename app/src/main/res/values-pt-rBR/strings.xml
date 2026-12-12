@@ -1588,4 +1588,23 @@
         <item quantity="many">%d guias</item>
         <item quantity="other">%d guias</item>
     </plurals>
+    <string name="save_for_later">Salvar para depois</string>
+    <string name="saved_for_later">Salvo para depois</string>
+    <string name="already_saved_for_later">Já está salvo para depois</string>
+    <string name="saved_links">Links salvos</string>
+    <string name="saved_links_subtitle">Cada um sai da lista quando é baixado</string>
+    <string name="saved_links_empty">Nada salvo. Use Salvar para depois em um link para mantê-lo aqui até baixá-lo.</string>
+    <string name="saved_links_clear_title">Limpar os links salvos?</string>
+    <string name="saved_links_clear_message">Todos os links desta lista são removidos. Nada é baixado nem apagado.</string>
+    <string name="saved_links_remove">Remover dos salvos</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d link para baixar depois</item>
+        <item quantity="many">%d links para baixar depois</item>
+        <item quantity="other">%d links para baixar depois</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">Baixar %d link</item>
+        <item quantity="many">Baixar todos (%d)</item>
+        <item quantity="other">Baixar todos (%d)</item>
+    </plurals>
 </resources>

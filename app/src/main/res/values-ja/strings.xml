@@ -1515,4 +1515,19 @@
     <plurals name="browser_tabs_open">
         <item quantity="other">%d 個のタブ</item>
     </plurals>
+    <string name="save_for_later">後でダウンロード</string>
+    <string name="saved_for_later">後でダウンロードに保存しました</string>
+    <string name="already_saved_for_later">すでに後でダウンロードに保存されています</string>
+    <string name="saved_links">保存したリンク</string>
+    <string name="saved_links_subtitle">ダウンロードされるとリストから消えます</string>
+    <string name="saved_links_empty">保存したリンクはありません。リンクで「後でダウンロード」を選ぶと、ダウンロードするまでここに残ります。</string>
+    <string name="saved_links_clear_title">保存したリンクを消去しますか？</string>
+    <string name="saved_links_clear_message">このリストのリンクはすべて削除されます。ダウンロードや削除は行われません。</string>
+    <string name="saved_links_remove">保存から削除</string>
+    <plurals name="saved_links_count">
+        <item quantity="other">後でダウンロードするリンク %d 件</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="other">すべてダウンロード (%d)</item>
+    </plurals>
 </resources>

@@ -1557,4 +1557,23 @@
         <item quantity="many">%d schede</item>
         <item quantity="other">%d schede</item>
     </plurals>
+    <string name="save_for_later">Salva per dopo</string>
+    <string name="saved_for_later">Salvato per dopo</string>
+    <string name="already_saved_for_later">Già salvato per dopo</string>
+    <string name="saved_links">Link salvati</string>
+    <string name="saved_links_subtitle">Ognuno esce dall\'elenco quando viene scaricato</string>
+    <string name="saved_links_empty">Niente di salvato. Usa Salva per dopo su un link per tenerlo qui finché non lo scarichi.</string>
+    <string name="saved_links_clear_title">Cancellare i link salvati?</string>
+    <string name="saved_links_clear_message">Tutti i link di questo elenco vengono rimossi. Non viene scaricato né eliminato nulla.</string>
+    <string name="saved_links_remove">Rimuovi dai salvati</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d link da scaricare dopo</item>
+        <item quantity="many">%d link da scaricare dopo</item>
+        <item quantity="other">%d link da scaricare dopo</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">Scarica %d link</item>
+        <item quantity="many">Scarica tutti (%d)</item>
+        <item quantity="other">Scarica tutti (%d)</item>
+    </plurals>
 </resources>

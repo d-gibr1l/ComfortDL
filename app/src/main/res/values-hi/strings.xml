@@ -1551,4 +1551,21 @@
         <item quantity="one">%d टैब</item>
         <item quantity="other">%d टैब</item>
     </plurals>
+    <string name="save_for_later">बाद के लिए सेव करें</string>
+    <string name="saved_for_later">बाद के लिए सेव किया गया</string>
+    <string name="already_saved_for_later">पहले से बाद के लिए सेव है</string>
+    <string name="saved_links">सेव किए गए लिंक</string>
+    <string name="saved_links_subtitle">डाउनलोड होते ही हर लिंक सूची से हट जाता है</string>
+    <string name="saved_links_empty">कुछ भी सेव नहीं है। किसी लिंक पर \"बाद के लिए सेव करें\" चुनें, ताकि वह डाउनलोड होने तक यहां रहे।</string>
+    <string name="saved_links_clear_title">सेव किए गए लिंक मिटाएं?</string>
+    <string name="saved_links_clear_message">इस सूची के सभी लिंक हटा दिए जाएंगे। कुछ भी डाउनलोड या डिलीट नहीं होगा।</string>
+    <string name="saved_links_remove">सेव किए गए से हटाएं</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">बाद में डाउनलोड के लिए %d लिंक</item>
+        <item quantity="other">बाद में डाउनलोड के लिए %d लिंक</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">सभी डाउनलोड करें (%d)</item>
+        <item quantity="other">सभी डाउनलोड करें (%d)</item>
+    </plurals>
 </resources>

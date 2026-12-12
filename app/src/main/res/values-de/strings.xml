@@ -1551,4 +1551,21 @@
         <item quantity="one">%d Tab</item>
         <item quantity="other">%d Tabs</item>
     </plurals>
+    <string name="save_for_later">Für später speichern</string>
+    <string name="saved_for_later">Für später gespeichert</string>
+    <string name="already_saved_for_later">Schon für später gespeichert</string>
+    <string name="saved_links">Gespeicherte Links</string>
+    <string name="saved_links_subtitle">Jeder verschwindet aus der Liste, sobald er heruntergeladen wird</string>
+    <string name="saved_links_empty">Nichts gespeichert. Mit „Für später speichern“ bleibt ein Link hier, bis du ihn herunterlädst.</string>
+    <string name="saved_links_clear_title">Gespeicherte Links löschen?</string>
+    <string name="saved_links_clear_message">Alle Links in dieser Liste werden entfernt. Nichts wird heruntergeladen oder gelöscht.</string>
+    <string name="saved_links_remove">Aus Gespeicherten entfernen</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d Link zum späteren Herunterladen</item>
+        <item quantity="other">%d Links zum späteren Herunterladen</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">%d Link herunterladen</item>
+        <item quantity="other">Alle %d herunterladen</item>
+    </plurals>
 </resources>

@@ -1551,4 +1551,21 @@
         <item quantity="one">%d برگه</item>
         <item quantity="other">%d برگه</item>
     </plurals>
+    <string name="save_for_later">ذخیره برای بعد</string>
+    <string name="saved_for_later">برای بعد ذخیره شد</string>
+    <string name="already_saved_for_later">از قبل برای بعد ذخیره شده</string>
+    <string name="saved_links">پیوندهای ذخیره‌شده</string>
+    <string name="saved_links_subtitle">هر پیوند پس از بارگیری از فهرست خارج می‌شود</string>
+    <string name="saved_links_empty">چیزی ذخیره نشده. با «ذخیره برای بعد» یک پیوند را تا وقتی بارگیری‌اش کنید اینجا نگه دارید.</string>
+    <string name="saved_links_clear_title">پیوندهای ذخیره‌شده پاک شوند؟</string>
+    <string name="saved_links_clear_message">همه پیوندهای این فهرست حذف می‌شوند. چیزی بارگیری یا پاک نمی‌شود.</string>
+    <string name="saved_links_remove">حذف از ذخیره‌شده‌ها</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d پیوند برای بارگیری بعدی</item>
+        <item quantity="other">%d پیوند برای بارگیری بعدی</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">بارگیری همه (%d)</item>
+        <item quantity="other">بارگیری همه (%d)</item>
+    </plurals>
 </resources>

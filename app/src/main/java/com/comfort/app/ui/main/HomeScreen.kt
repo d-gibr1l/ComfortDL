@@ -100,6 +100,9 @@ fun HomeScreen(
     var browserUrl by remember { mutableStateOf<String?>(null) }
     // YouTube search (YouTubeSearchScreen), open for this query; null when closed.
     var youtubeSearch by remember { mutableStateOf<String?>(null) }
+    // Links saved to download later (SavedLinks): a card under Browse once there are any.
+    var savedLinksOpen by remember { mutableStateOf(false) }
+    val savedLinks by com.comfort.app.data.SavedLinks.links.collectAsStateWithLifecycle()
     val homeContext = androidx.compose.ui.platform.LocalContext.current
     val router: LinkRouterViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     // Download: starts right away with the default settings — the same thing sharing a link into
@@ -108,6 +111,9 @@ fun HomeScreen(
     val addedSnackbars = LocalAppSnackbars.current
     fun downloadNow(link: String) {
         router.download(link) { result -> addedSnackbars.showAdded(listOf(result), homeContext) }
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.comfort.app.data.SavedLinks.load(homeContext) }
     }
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
     val homeScope = rememberCoroutineScope()
@@ -291,8 +297,25 @@ fun HomeScreen(
                         }),
                         trailingIcon = {
                             if (url.isNotEmpty()) {
-                                IconButton(onClick = { url = "" }) {
-                                    Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear_link))
+                                Row {
+                                    // A link to come back to: onto the saved links, and the field clears.
+                                    if (!isSearch) {
+                                        IconButton(onClick = {
+                                            val added = com.comfort.app.data.SavedLinks.add(homeContext, normalizeInputUrl(url))
+                                            android.widget.Toast.makeText(
+                                                homeContext,
+                                                homeContext.getString(if (added) R.string.saved_for_later else R.string.already_saved_for_later),
+                                                android.widget.Toast.LENGTH_SHORT,
+                                            ).show()
+                                            fieldFocus.clearFocus()
+                                            url = ""
+                                        }) {
+                                            Icon(Icons.Outlined.WatchLater, contentDescription = stringResource(R.string.save_for_later))
+                                        }
+                                    }
+                                    IconButton(onClick = { url = "" }) {
+                                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.clear_link))
+                                    }
                                 }
                             }
                         },
@@ -420,6 +443,52 @@ fun HomeScreen(
                     }
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            androidx.compose.animation.AnimatedVisibility(visible = savedLinks.isNotEmpty()) {
+                Surface(
+                    onClick = { savedLinksOpen = true },
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    shape = MaterialTheme.shapes.large,
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(Icons.Outlined.WatchLater, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                        }
+                        Spacer(Modifier.width(14.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.saved_links),
+                                style = MaterialTheme.typography.titleSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                androidx.compose.ui.res.pluralStringResource(R.plurals.saved_links_count, savedLinks.size, savedLinks.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            if (savedLinksOpen) {
+                SavedLinksSheet(
+                    onConfigure = { link -> savedLinksOpen = false; onConfigure(link) },
+                    onDownload = { link -> downloadNow(link) },
+                    onDownloadAll = { links -> router.downloadAll(links) { results -> addedSnackbars.showAdded(results, homeContext) } },
+                    onOpenInBrowser = { link -> savedLinksOpen = false; browserUrl = link },
+                    onDismiss = { savedLinksOpen = false },
+                )
             }
             browserUrl?.let { start ->
                 WebBrowser(startUrl = start, onDismiss = { browserUrl = null })

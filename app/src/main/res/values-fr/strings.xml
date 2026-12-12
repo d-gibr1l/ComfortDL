@@ -1588,4 +1588,23 @@
         <item quantity="many">%d onglets</item>
         <item quantity="other">%d onglets</item>
     </plurals>
+    <string name="save_for_later">Enregistrer pour plus tard</string>
+    <string name="saved_for_later">Enregistré pour plus tard</string>
+    <string name="already_saved_for_later">Déjà enregistré pour plus tard</string>
+    <string name="saved_links">Liens enregistrés</string>
+    <string name="saved_links_subtitle">Chacun quitte la liste une fois téléchargé</string>
+    <string name="saved_links_empty">Rien d\'enregistré. Utilisez Enregistrer pour plus tard sur un lien pour le garder ici jusqu\'à son téléchargement.</string>
+    <string name="saved_links_clear_title">Effacer les liens enregistrés ?</string>
+    <string name="saved_links_clear_message">Tous les liens de cette liste sont retirés. Rien n\'est téléchargé ni supprimé.</string>
+    <string name="saved_links_remove">Retirer des enregistrés</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d lien à télécharger plus tard</item>
+        <item quantity="many">%d liens à télécharger plus tard</item>
+        <item quantity="other">%d liens à télécharger plus tard</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">Télécharger %d lien</item>
+        <item quantity="many">Tout télécharger (%d)</item>
+        <item quantity="other">Tout télécharger (%d)</item>
+    </plurals>
 </resources>

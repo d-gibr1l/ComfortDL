@@ -651,6 +651,16 @@ fun DownloadPreviewSheet(
                 )
             },
             onSubscribe = if (canSubscribe) onSubscribe else null,
+            // Not now: onto the saved links (Home), and the sheet closes.
+            onSaveForLater = {
+                val added = com.comfort.app.data.SavedLinks.add(context, url, preview?.title.orEmpty())
+                Toast.makeText(
+                    context,
+                    context.getString(if (added) R.string.saved_for_later else R.string.already_saved_for_later),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDismiss()
+            },
         )
     }
 }

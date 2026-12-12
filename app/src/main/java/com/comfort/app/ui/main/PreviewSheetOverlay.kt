@@ -101,6 +101,7 @@ internal fun PreviewSheetOverlayHost(
     onDownload: (DownloadOptions) -> Unit,
     // Null hides Subscribe: the link isn't a YouTube channel or playlist.
     onSubscribe: ((com.comfort.app.data.SubscriptionOptions) -> Unit)?,
+    onSaveForLater: (() -> Unit)? = null,
 ) {
     // Trim isn't drawn in this panel but in a sheet of its own (below), so it can be as tall as its
     // video needs without the main sheet growing behind it.
@@ -247,6 +248,7 @@ internal fun PreviewSheetOverlayHost(
                 }
             },
             onCancel = onDismiss,
+            onSaveForLater = onSaveForLater,
             onOpenCommands = { onOpenOverlay(PreviewScreen.COMMANDS) },
             onOpenTrim = {
                 // Snapshot first — via onOpenOverlay — so a revert (scrim/Back/drag/Cancel without

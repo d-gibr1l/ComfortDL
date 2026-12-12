@@ -115,6 +115,8 @@ internal fun MainPreviewScreen(
      * tapping it opens. */
     startAt: Long? = null,
     onOpenStartAt: () -> Unit = {},
+    /** "Save for later" (SavedLinks), beside Copy link; null hides it. */
+    onSaveForLater: (() -> Unit)? = null,
 ) {
     // A blocked Instagram post goes to Instaloader alone: no trim and no audio only (yt-dlp's).
     val previewContext = LocalContext.current
@@ -143,8 +145,15 @@ internal fun MainPreviewScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilledTonalIconButton(onClick = onCopyLink, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.copy_link))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalIconButton(onClick = onCopyLink, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.copy_link))
+                }
+                if (onSaveForLater != null) {
+                    FilledTonalIconButton(onClick = onSaveForLater, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.WatchLater, contentDescription = stringResource(R.string.save_for_later))
+                    }
+                }
             }
             // Only SONG_LIST has a selection to toggle — the control TrackListHeader used to
             // provide before it was removed, moved here so it survives without needing its own

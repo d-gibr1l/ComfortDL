@@ -1515,4 +1515,19 @@
     <plurals name="browser_tabs_open">
         <item quantity="other">%d thẻ</item>
     </plurals>
+    <string name="save_for_later">Lưu để tải sau</string>
+    <string name="saved_for_later">Đã lưu để tải sau</string>
+    <string name="already_saved_for_later">Đã được lưu để tải sau</string>
+    <string name="saved_links">Liên kết đã lưu</string>
+    <string name="saved_links_subtitle">Mỗi liên kết rời danh sách khi đã được tải xuống</string>
+    <string name="saved_links_empty">Chưa lưu gì. Dùng Lưu để tải sau trên một liên kết để giữ nó ở đây cho đến khi bạn tải xuống.</string>
+    <string name="saved_links_clear_title">Xoá các liên kết đã lưu?</string>
+    <string name="saved_links_clear_message">Mọi liên kết trong danh sách này sẽ bị xoá. Không có gì được tải xuống hay bị xoá.</string>
+    <string name="saved_links_remove">Xoá khỏi mục đã lưu</string>
+    <plurals name="saved_links_count">
+        <item quantity="other">%d liên kết để tải sau</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="other">Tải xuống tất cả (%d)</item>
+    </plurals>
 </resources>

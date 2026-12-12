@@ -1515,4 +1515,19 @@
     <plurals name="browser_tabs_open">
         <item quantity="other">%d 个标签页</item>
     </plurals>
+    <string name="save_for_later">稍后下载</string>
+    <string name="saved_for_later">已保存，稍后下载</string>
+    <string name="already_saved_for_later">已在稍后下载列表中</string>
+    <string name="saved_links">已保存的链接</string>
+    <string name="saved_links_subtitle">链接下载后会自动从列表中移除</string>
+    <string name="saved_links_empty">还没有保存的链接。对链接使用“稍后下载”，它就会留在这里直到你下载。</string>
+    <string name="saved_links_clear_title">要清除已保存的链接吗？</string>
+    <string name="saved_links_clear_message">此列表中的所有链接都会被移除。不会下载或删除任何内容。</string>
+    <string name="saved_links_remove">从已保存中移除</string>
+    <plurals name="saved_links_count">
+        <item quantity="other">%d 个链接待稍后下载</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="other">全部下载 (%d)</item>
+    </plurals>
 </resources>

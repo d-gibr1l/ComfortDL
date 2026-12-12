@@ -1551,4 +1551,21 @@
         <item quantity="one">%d sekme</item>
         <item quantity="other">%d sekme</item>
     </plurals>
+    <string name="save_for_later">Sonrası için kaydet</string>
+    <string name="saved_for_later">Sonrası için kaydedildi</string>
+    <string name="already_saved_for_later">Zaten sonrası için kaydedildi</string>
+    <string name="saved_links">Kaydedilen bağlantılar</string>
+    <string name="saved_links_subtitle">Her biri indirildiğinde listeden çıkar</string>
+    <string name="saved_links_empty">Kaydedilen bir şey yok. Bir bağlantıyı indirene kadar burada tutmak için Sonrası için kaydet\'i kullanın.</string>
+    <string name="saved_links_clear_title">Kaydedilen bağlantılar temizlensin mi?</string>
+    <string name="saved_links_clear_message">Bu listedeki tüm bağlantılar kaldırılır. Hiçbir şey indirilmez veya silinmez.</string>
+    <string name="saved_links_remove">Kaydedilenlerden kaldır</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">Sonra indirilecek %d bağlantı</item>
+        <item quantity="other">Sonra indirilecek %d bağlantı</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">%d bağlantıyı indir</item>
+        <item quantity="other">%d bağlantının hepsini indir</item>
+    </plurals>
 </resources>

@@ -1625,4 +1625,25 @@
         <item quantity="many">%d вкладок</item>
         <item quantity="other">%d вкладки</item>
     </plurals>
+    <string name="save_for_later">Сохранить на потом</string>
+    <string name="saved_for_later">Сохранено на потом</string>
+    <string name="already_saved_for_later">Уже сохранено на потом</string>
+    <string name="saved_links">Сохранённые ссылки</string>
+    <string name="saved_links_subtitle">Ссылка уходит из списка, как только её скачают</string>
+    <string name="saved_links_empty">Ничего не сохранено. Нажмите «Сохранить на потом» у ссылки, чтобы она ждала здесь, пока вы её не скачаете.</string>
+    <string name="saved_links_clear_title">Очистить сохранённые ссылки?</string>
+    <string name="saved_links_clear_message">Все ссылки из этого списка будут удалены. Ничего не скачивается и не удаляется.</string>
+    <string name="saved_links_remove">Убрать из сохранённых</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d ссылка на потом</item>
+        <item quantity="few">%d ссылки на потом</item>
+        <item quantity="many">%d ссылок на потом</item>
+        <item quantity="other">%d ссылки на потом</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">Скачать все (%d)</item>
+        <item quantity="few">Скачать все (%d)</item>
+        <item quantity="many">Скачать все (%d)</item>
+        <item quantity="other">Скачать все (%d)</item>
+    </plurals>
 </resources>

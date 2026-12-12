@@ -1588,4 +1588,23 @@
         <item quantity="many">%d pestañas</item>
         <item quantity="other">%d pestañas</item>
     </plurals>
+    <string name="save_for_later">Guardar para después</string>
+    <string name="saved_for_later">Guardado para después</string>
+    <string name="already_saved_for_later">Ya está guardado para después</string>
+    <string name="saved_links">Enlaces guardados</string>
+    <string name="saved_links_subtitle">Cada uno sale de la lista cuando se descarga</string>
+    <string name="saved_links_empty">No hay nada guardado. Usa Guardar para después en un enlace para tenerlo aquí hasta que lo descargues.</string>
+    <string name="saved_links_clear_title">¿Borrar los enlaces guardados?</string>
+    <string name="saved_links_clear_message">Se quitan todos los enlaces de esta lista. No se descarga ni se elimina nada.</string>
+    <string name="saved_links_remove">Quitar de guardados</string>
+    <plurals name="saved_links_count">
+        <item quantity="one">%d enlace para descargar después</item>
+        <item quantity="many">%d enlaces para descargar después</item>
+        <item quantity="other">%d enlaces para descargar después</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="one">Descargar %d enlace</item>
+        <item quantity="many">Descargar los %d</item>
+        <item quantity="other">Descargar los %d</item>
+    </plurals>
 </resources>

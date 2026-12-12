@@ -1546,4 +1546,19 @@
     <plurals name="browser_tabs_open">
         <item quantity="other">%d tab</item>
     </plurals>
+    <string name="save_for_later">Simpan untuk nanti</string>
+    <string name="saved_for_later">Disimpan untuk nanti</string>
+    <string name="already_saved_for_later">Sudah disimpan untuk nanti</string>
+    <string name="saved_links">Link tersimpan</string>
+    <string name="saved_links_subtitle">Setiap link keluar dari daftar setelah didownload</string>
+    <string name="saved_links_empty">Belum ada yang disimpan. Pakai Simpan untuk nanti pada link agar tetap di sini sampai Anda mendownloadnya.</string>
+    <string name="saved_links_clear_title">Hapus link tersimpan?</string>
+    <string name="saved_links_clear_message">Semua link di daftar ini dihapus. Tidak ada yang didownload atau dihapus.</string>
+    <string name="saved_links_remove">Hapus dari tersimpan</string>
+    <plurals name="saved_links_count">
+        <item quantity="other">%d link untuk didownload nanti</item>
+    </plurals>
+    <plurals name="saved_links_download_all">
+        <item quantity="other">Download semua (%d)</item>
+    </plurals>
 </resources>
