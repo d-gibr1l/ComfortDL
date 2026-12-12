@@ -306,7 +306,7 @@ private fun TabSwitcher(
                 }
                 if (privateAvailable) {
                     OutlinedButton(onClick = { onNewTab(true) }, modifier = Modifier.weight(1f)) {
-                        Icon(Icons.Outlined.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Outlined.Incognito, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.browser_private_tab), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
@@ -335,7 +335,7 @@ private fun TabCard(tab: BrowserTabState, current: Boolean, onClick: () -> Unit,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 when {
-                    tab.private -> Icon(Icons.Outlined.VisibilityOff, contentDescription = stringResource(R.string.browser_private_tab), tint = onHeader, modifier = Modifier.size(16.dp))
+                    tab.private -> Icon(Icons.Outlined.Incognito, contentDescription = stringResource(R.string.browser_private_tab), tint = onHeader, modifier = Modifier.size(16.dp))
                     onStartPage -> Icon(Icons.Outlined.Tab, contentDescription = null, tint = onHeader, modifier = Modifier.size(16.dp))
                     else -> SiteIcon(url = tab.url, title = tab.title, size = 16.dp)
                 }

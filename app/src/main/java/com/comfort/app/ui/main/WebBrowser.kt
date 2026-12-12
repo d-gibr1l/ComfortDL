@@ -622,6 +622,18 @@ internal fun BrowserTabPage(
                                             )
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
+                                            // A new private tab in one tap; lit up in a private tab.
+                                            tabs?.takeIf { it.privateAvailable }?.let { t ->
+                                                IconButton(
+                                                    onClick = { focusManager?.clearFocus(); t.onNewTab("", true) },
+                                                    colors = if (private) IconButtonDefaults.iconButtonColors(
+                                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    ) else IconButtonDefaults.iconButtonColors(),
+                                                ) {
+                                                    Icon(Icons.Outlined.Incognito, contentDescription = stringResource(R.string.browser_new_private_tab))
+                                                }
+                                            }
                                             IconButton(onClick = onDismiss) {
                                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
                                             }
@@ -1581,7 +1593,7 @@ private fun AddressBar(
                 Icon(
                     when {
                         editing -> Icons.Rounded.Search
-                        private -> Icons.Outlined.VisibilityOff
+                        private -> Icons.Outlined.Incognito
                         secure -> Icons.Rounded.Lock
                         else -> Icons.Rounded.Public
                     },
@@ -1729,7 +1741,7 @@ private fun BrowserOverflowMenu(
         if (onNewPrivateTab != null) {
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.browser_new_private_tab)) },
-                leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+                leadingIcon = { Icon(Icons.Outlined.Incognito, contentDescription = null) },
                 onClick = { onDismiss(); onNewPrivateTab() },
             )
         }
@@ -2999,7 +3011,7 @@ private fun BrowserLongPressSheet(
                 }
                 if (onOpenInPrivateTab != null) {
                     LongPressActionRow(
-                        icon = Icons.Outlined.VisibilityOff,
+                        icon = Icons.Outlined.Incognito,
                         label = stringResource(R.string.browser_open_in_private_tab),
                         onClick = { onOpenInPrivateTab(hit.linkHref) },
                     )
