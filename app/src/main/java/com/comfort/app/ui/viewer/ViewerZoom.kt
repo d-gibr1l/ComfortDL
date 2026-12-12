@@ -81,7 +81,9 @@ internal fun Modifier.viewerZoom(
                 }
             },
             onLongPress = if (side == null) null else { position ->
-                if (scale.floatValue <= 1f && sideOf(position.x) != 0) {
+                // Not with the info card up (tapAtOnce): a press on the video there is to close
+                // it, and holding sped the video up behind the card.
+                if (scale.floatValue <= 1f && sideOf(position.x) != 0 && !tapAtOnce()) {
                     held = true
                     side.holding = true
                     side.hold(true)
