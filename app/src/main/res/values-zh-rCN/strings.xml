@@ -1470,4 +1470,11 @@
     <string name="folder_per_site_subtitle">将每个网站的下载保存到以其命名的文件夹，例如 Videos/YouTube</string>
     <string name="folder_per_playlist">按播放列表或专辑分文件夹</string>
     <string name="folder_per_playlist_subtitle">将播放列表或专辑的文件一起保存到以其命名的文件夹</string>
+    <string name="bulk_edit_subtitle">每个下载会在下次开始时使用这些设置。正在进行的下载不受影响</string>
+    <string name="bulk_edit_keep">保持不变</string>
+    <string name="bulk_edit_settings_default">按设置默认</string>
+    <string name="bulk_edit_apply">应用</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="other">编辑 %d 个下载</item>
+    </plurals>
 </resources>

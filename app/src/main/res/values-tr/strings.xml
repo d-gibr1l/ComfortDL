@@ -1504,4 +1504,12 @@
     <string name="folder_per_site_subtitle">Her sitenin indirmelerini onun adını taşıyan bir klasöre kaydet, ör. Videos/YouTube</string>
     <string name="folder_per_playlist">Her oynatma listesi veya albüm için bir klasör</string>
     <string name="folder_per_playlist_subtitle">Bir oynatma listesinin veya albümün dosyalarını onun adını taşıyan bir klasörde bir arada tut</string>
+    <string name="bulk_edit_subtitle">Her biri bunları bir sonraki başlangıcında alır. Süren indirmeler değişmez</string>
+    <string name="bulk_edit_keep">Koru</string>
+    <string name="bulk_edit_settings_default">Ayarlardaki varsayılan</string>
+    <string name="bulk_edit_apply">Uygula</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">%d indirmeyi düzenle</item>
+        <item quantity="other">%d indirmeyi düzenle</item>
+    </plurals>
 </resources>

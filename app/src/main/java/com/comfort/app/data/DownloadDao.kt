@@ -103,6 +103,16 @@ interface DownloadDao {
     @Update
     suspend fun update(download: DownloadEntity)
 
+    // The Queue's bulk edit (each null follows Settings): read when each download next starts.
+    @Query("UPDATE downloads SET videoQuality = :value WHERE id IN (:ids)")
+    suspend fun setVideoQuality(ids: List<String>, value: String?)
+
+    @Query("UPDATE downloads SET outputFormat = :value WHERE id IN (:ids)")
+    suspend fun setOutputFormat(ids: List<String>, value: String?)
+
+    @Query("UPDATE downloads SET audioFormat = :value WHERE id IN (:ids)")
+    suspend fun setAudioFormat(ids: List<String>, value: String?)
+
     @Query("UPDATE downloads SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: DownloadStatus)
     

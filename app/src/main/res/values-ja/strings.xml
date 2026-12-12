@@ -1470,4 +1470,11 @@
     <string name="folder_per_site_subtitle">サイトごとのダウンロードをその名前のフォルダに保存します（例: Videos/YouTube）</string>
     <string name="folder_per_playlist">プレイリスト・アルバムごとにフォルダを作成</string>
     <string name="folder_per_playlist_subtitle">プレイリストやアルバムのファイルをその名前のフォルダにまとめて保存します</string>
+    <string name="bulk_edit_subtitle">各ダウンロードは次に開始するときに適用されます。実行中のダウンロードは変わりません</string>
+    <string name="bulk_edit_keep">変更しない</string>
+    <string name="bulk_edit_settings_default">設定に従う</string>
+    <string name="bulk_edit_apply">適用</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="other">%d 件のダウンロードを編集</item>
+    </plurals>
 </resources>

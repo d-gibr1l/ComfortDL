@@ -1470,4 +1470,11 @@
     <string name="folder_per_site_subtitle">Lưu tệp tải về của mỗi trang vào thư mục mang tên trang đó, ví dụ Videos/YouTube</string>
     <string name="folder_per_playlist">Mỗi danh sách phát hoặc album một thư mục</string>
     <string name="folder_per_playlist_subtitle">Giữ các tệp của một danh sách phát hoặc album chung trong thư mục mang tên nó</string>
+    <string name="bulk_edit_subtitle">Mỗi mục sẽ dùng các thiết lập này khi bắt đầu lần tới. Các lượt tải đang chạy không đổi</string>
+    <string name="bulk_edit_keep">Giữ nguyên</string>
+    <string name="bulk_edit_settings_default">Theo cài đặt</string>
+    <string name="bulk_edit_apply">Áp dụng</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="other">Sửa %d lượt tải</item>
+    </plurals>
 </resources>

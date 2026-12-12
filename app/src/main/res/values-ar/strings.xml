@@ -1644,4 +1644,16 @@
     <string name="folder_per_site_subtitle">احفظ تنزيلات كل موقع في مجلد باسمه، مثل Videos/YouTube</string>
     <string name="folder_per_playlist">مجلد لكل قائمة تشغيل أو ألبوم</string>
     <string name="folder_per_playlist_subtitle">اجمع ملفات قائمة التشغيل أو الألبوم في مجلد باسمها</string>
+    <string name="bulk_edit_subtitle">يأخذ كل تنزيل هذه الإعدادات عند بدئه التالي. لا تتغير التنزيلات الجارية</string>
+    <string name="bulk_edit_keep">إبقاء</string>
+    <string name="bulk_edit_settings_default">افتراضي الإعدادات</string>
+    <string name="bulk_edit_apply">تطبيق</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="zero">تعديل %d تنزيل</item>
+        <item quantity="one">تعديل تنزيل واحد</item>
+        <item quantity="two">تعديل تنزيلين</item>
+        <item quantity="few">تعديل %d تنزيلات</item>
+        <item quantity="many">تعديل %d تنزيلًا</item>
+        <item quantity="other">تعديل %d تنزيل</item>
+    </plurals>
 </resources>

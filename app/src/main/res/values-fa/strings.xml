@@ -1504,4 +1504,12 @@
     <string name="folder_per_site_subtitle">دانلودهای هر سایت را در پوشه‌ای به نام آن ذخیره کن، مثل Videos/YouTube</string>
     <string name="folder_per_playlist">یک پوشه برای هر فهرست پخش یا آلبوم</string>
     <string name="folder_per_playlist_subtitle">فایل‌های یک فهرست پخش یا آلبوم را با هم در پوشه‌ای به نام آن نگه دار</string>
+    <string name="bulk_edit_subtitle">هر دانلود این‌ها را در شروع بعدی‌اش می‌گیرد. دانلودهای در حال اجرا تغییر نمی‌کنند</string>
+    <string name="bulk_edit_keep">حفظ</string>
+    <string name="bulk_edit_settings_default">پیش‌فرض تنظیمات</string>
+    <string name="bulk_edit_apply">اعمال</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">ویرایش %d دانلود</item>
+        <item quantity="other">ویرایش %d دانلود</item>
+    </plurals>
 </resources>

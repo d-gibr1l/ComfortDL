@@ -1508,4 +1508,13 @@
     <string name="folder_per_site_subtitle">Salva i download di ogni sito in una cartella con il suo nome, come Videos/YouTube</string>
     <string name="folder_per_playlist">Una cartella per playlist o album</string>
     <string name="folder_per_playlist_subtitle">Tieni insieme i file di una playlist o di un album in una cartella con il suo nome</string>
+    <string name="bulk_edit_subtitle">Ognuno li usa al prossimo avvio. I download in corso non cambiano</string>
+    <string name="bulk_edit_keep">Mantieni</string>
+    <string name="bulk_edit_settings_default">Come nelle impostazioni</string>
+    <string name="bulk_edit_apply">Applica</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">Modifica %d download</item>
+        <item quantity="many">Modifica %d download</item>
+        <item quantity="other">Modifica %d download</item>
+    </plurals>
 </resources>

@@ -1539,4 +1539,13 @@
     <string name="folder_per_site_subtitle">Enregistre les téléchargements de chaque site dans un dossier à son nom, comme Videos/YouTube</string>
     <string name="folder_per_playlist">Un dossier par playlist ou album</string>
     <string name="folder_per_playlist_subtitle">Regroupe les fichiers d\'une playlist ou d\'un album dans un dossier à son nom</string>
+    <string name="bulk_edit_subtitle">Chacun les prend à son prochain démarrage. Les téléchargements en cours ne changent pas</string>
+    <string name="bulk_edit_keep">Conserver</string>
+    <string name="bulk_edit_settings_default">Selon les réglages</string>
+    <string name="bulk_edit_apply">Appliquer</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">Modifier %d téléchargement</item>
+        <item quantity="many">Modifier %d téléchargements</item>
+        <item quantity="other">Modifier %d téléchargements</item>
+    </plurals>
 </resources>

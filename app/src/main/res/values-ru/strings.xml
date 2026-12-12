@@ -1574,4 +1574,14 @@
     <string name="folder_per_site_subtitle">Сохранять загрузки с каждого сайта в папку с его названием, например Videos/YouTube</string>
     <string name="folder_per_playlist">Папка для каждого плейлиста или альбома</string>
     <string name="folder_per_playlist_subtitle">Сохранять файлы плейлиста или альбома вместе в папку с его названием</string>
+    <string name="bulk_edit_subtitle">Каждая загрузка применит это при следующем запуске. Идущие загрузки не меняются</string>
+    <string name="bulk_edit_keep">Оставить</string>
+    <string name="bulk_edit_settings_default">Как в настройках</string>
+    <string name="bulk_edit_apply">Применить</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">Изменить %d загрузку</item>
+        <item quantity="few">Изменить %d загрузки</item>
+        <item quantity="many">Изменить %d загрузок</item>
+        <item quantity="other">Изменить %d загрузки</item>
+    </plurals>
 </resources>

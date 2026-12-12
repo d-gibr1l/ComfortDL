@@ -450,6 +450,23 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * wait — the "Start now" button on a waiting download. */
     fun startNow(id: String) = startNow(listOf(id))
 
+    /** One setting the Queue's bulk edit changes: [value] an enum's name, or null to follow
+     * Settings. A setting left as it is has no Change. */
+    data class Change(val value: String?)
+
+    /** The Queue's bulk edit: the changed settings, on every one of [ids] that hasn't started
+     * (running ones are left alone, their engine already has its options). Each takes them when it
+     * next starts. */
+    fun editDownloads(ids: Collection<String>, quality: Change?, outputFormat: Change?, audioFormat: Change?) {
+        viewModelScope.launch {
+            val waiting = dao.getAllOnce().filter { it.id in ids && it.status != DownloadStatus.RUNNING }.map { it.id }
+            if (waiting.isEmpty()) return@launch
+            quality?.let { dao.setVideoQuality(waiting, it.value) }
+            outputFormat?.let { dao.setOutputFormat(waiting, it.value) }
+            audioFormat?.let { dao.setAudioFormat(waiting, it.value) }
+        }
+    }
+
     /** Start now for each of [ids] (the Scheduled tab's selection bar), in the order given. */
     fun startNow(ids: Collection<String>) {
         // Shown in their new place at once: the database gets the "up next" order first and the

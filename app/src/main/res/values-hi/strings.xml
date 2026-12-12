@@ -1504,4 +1504,12 @@
     <string name="folder_per_site_subtitle">हर साइट के डाउनलोड उसके नाम वाले फ़ोल्डर में सहेजें, जैसे Videos/YouTube</string>
     <string name="folder_per_playlist">हर प्लेलिस्ट या एल्बम के लिए एक फ़ोल्डर</string>
     <string name="folder_per_playlist_subtitle">प्लेलिस्ट या एल्बम की फ़ाइलें उसके नाम वाले एक फ़ोल्डर में साथ रखें</string>
+    <string name="bulk_edit_subtitle">हर डाउनलोड अगली बार शुरू होने पर इन्हें लेगा। चल रहे डाउनलोड नहीं बदलते</string>
+    <string name="bulk_edit_keep">रहने दें</string>
+    <string name="bulk_edit_settings_default">सेटिंग्स डिफ़ॉल्ट</string>
+    <string name="bulk_edit_apply">लागू करें</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">%d डाउनलोड बदलें</item>
+        <item quantity="other">%d डाउनलोड बदलें</item>
+    </plurals>
 </resources>

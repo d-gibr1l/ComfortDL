@@ -138,6 +138,19 @@ fun QueueScreen(
     // toggleSelected below) whenever the filter tab changes, since a selection tied to one status
     // list stops making sense once a different list is showing.
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // The selection's bulk edit sheet (QueueBulkEditSheet), for these downloads.
+    var bulkEditIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    if (bulkEditIds.isNotEmpty()) {
+        QueueBulkEditSheet(
+            count = bulkEditIds.size,
+            onApply = { quality, outputFormat, audioFormat ->
+                viewModel.editDownloads(bulkEditIds, quality, outputFormat, audioFormat)
+                bulkEditIds = emptySet()
+                selectedIds = emptySet()
+            },
+            onDismiss = { bulkEditIds = emptySet() },
+        )
+    }
     val selectionMode = selectedIds.isNotEmpty()
     // Long-press a card and drag: every one to the finger gets picked (DragSelect.kt).
     val dragSelect = rememberDragSelectState()
@@ -552,6 +565,14 @@ fun QueueScreen(
                                         if (allSelected) stringResource(R.string.deselect_all) else stringResource(R.string.select_all),
                                         style = MaterialTheme.typography.labelLarge,
                                     )
+                                }
+                            }
+                            // Bulk edit: quality and formats for the selected downloads. Not on the
+                            // Running tab (a running engine already has its options). Up here, not
+                            // on the bottom bar, which is already full on a small phone.
+                            if (selectedFilter != "Running") {
+                                IconButton(onClick = { bulkEditIds = selectedIds }) {
+                                    Icon(Icons.Outlined.Tune, contentDescription = stringResource(R.string.edit))
                                 }
                             }
                             // The actions are on the floating bar at the bottom (SelectionActionBar).

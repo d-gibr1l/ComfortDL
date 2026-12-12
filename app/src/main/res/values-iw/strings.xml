@@ -1539,4 +1539,13 @@
     <string name="folder_per_site_subtitle">שמירת ההורדות מכל אתר בתיקייה בשמו, למשל Videos/YouTube</string>
     <string name="folder_per_playlist">תיקייה לכל פלייליסט או אלבום</string>
     <string name="folder_per_playlist_subtitle">שמירת הקבצים של פלייליסט או אלבום יחד בתיקייה בשמו</string>
+    <string name="bulk_edit_subtitle">כל הורדה תקבל אותן בהתחלה הבאה שלה. הורדות פעילות לא משתנות</string>
+    <string name="bulk_edit_keep">להשאיר</string>
+    <string name="bulk_edit_settings_default">ברירת המחדל בהגדרות</string>
+    <string name="bulk_edit_apply">החלה</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">עריכת הורדה אחת</item>
+        <item quantity="two">עריכת %d הורדות</item>
+        <item quantity="other">עריכת %d הורדות</item>
+    </plurals>
 </resources>

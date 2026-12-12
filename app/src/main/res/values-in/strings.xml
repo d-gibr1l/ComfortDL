@@ -1501,4 +1501,11 @@
     <string name="folder_per_site_subtitle">Simpan unduhan setiap situs di folder bernama situs itu, seperti Videos/YouTube</string>
     <string name="folder_per_playlist">Satu folder per playlist atau album</string>
     <string name="folder_per_playlist_subtitle">Simpan file playlist atau album bersama di folder bernama sesuai namanya</string>
+    <string name="bulk_edit_subtitle">Masing-masing memakainya saat dimulai lagi. Unduhan yang berjalan tidak diubah</string>
+    <string name="bulk_edit_keep">Biarkan</string>
+    <string name="bulk_edit_settings_default">Default setelan</string>
+    <string name="bulk_edit_apply">Terapkan</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="other">Edit %d unduhan</item>
+    </plurals>
 </resources>

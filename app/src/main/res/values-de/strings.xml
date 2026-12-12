@@ -1504,4 +1504,12 @@
     <string name="folder_per_site_subtitle">Downloads jeder Website in einem Ordner mit ihrem Namen speichern, z. B. Videos/YouTube</string>
     <string name="folder_per_playlist">Ein Ordner pro Playlist oder Album</string>
     <string name="folder_per_playlist_subtitle">Die Dateien einer Playlist oder eines Albums zusammen in einem Ordner mit ihrem Namen speichern</string>
+    <string name="bulk_edit_subtitle">Jeder Download übernimmt sie beim nächsten Start. Laufende Downloads bleiben unverändert</string>
+    <string name="bulk_edit_keep">Beibehalten</string>
+    <string name="bulk_edit_settings_default">Standard aus Einstellungen</string>
+    <string name="bulk_edit_apply">Übernehmen</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">%d Download bearbeiten</item>
+        <item quantity="other">%d Downloads bearbeiten</item>
+    </plurals>
 </resources>

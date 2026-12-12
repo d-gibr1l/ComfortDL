@@ -1539,4 +1539,13 @@
     <string name="folder_per_site_subtitle">Guarda las descargas de cada sitio en una carpeta con su nombre, como Videos/YouTube</string>
     <string name="folder_per_playlist">Una carpeta por lista o álbum</string>
     <string name="folder_per_playlist_subtitle">Guarda juntos los archivos de una lista o un álbum en una carpeta con su nombre</string>
+    <string name="bulk_edit_subtitle">Cada una los usa cuando vuelva a empezar. Las descargas en curso no cambian</string>
+    <string name="bulk_edit_keep">Mantener</string>
+    <string name="bulk_edit_settings_default">Según Ajustes</string>
+    <string name="bulk_edit_apply">Aplicar</string>
+    <plurals name="bulk_edit_title">
+        <item quantity="one">Editar %d descarga</item>
+        <item quantity="many">Editar %d descargas</item>
+        <item quantity="other">Editar %d descargas</item>
+    </plurals>
 </resources>
