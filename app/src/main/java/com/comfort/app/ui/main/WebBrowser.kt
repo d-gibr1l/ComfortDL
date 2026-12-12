@@ -174,6 +174,13 @@ internal fun WebBrowserContent(
     startDesktop: Boolean = false,
     inDialog: Boolean = false,
 ) {
+    // Opened while typing somewhere else (Home's link field): the keyboard goes with that field.
+    val appFocus = LocalFocusManager.current
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) {
+        appFocus.clearFocus(force = true)
+        keyboard?.hide()
+    }
     val body: @Composable () -> Unit = {
         // A sign-in (or other job with its own button) is one page; browsing has tabs.
         if (primaryAction != null) {
@@ -387,7 +394,7 @@ internal fun BrowserTabPage(
         webView?.reload()
     }
 
-    DisposableEffect(active) {
+    DisposableEffect(active, private) {
         // Requests from the page's service workers don't reach the WebView's own client. One
         // client for all pages, so it's the tab on screen that has it.
         val serviceWorkers = if (!active) null
@@ -622,16 +629,17 @@ internal fun BrowserTabPage(
                                             )
                                         }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
-                                            // A new private tab in one tap; lit up in a private tab.
+                                            // This tab private or not, lit up while it is.
                                             tabs?.takeIf { it.privateAvailable }?.let { t ->
-                                                IconButton(
-                                                    onClick = { focusManager?.clearFocus(); t.onNewTab("", true) },
-                                                    colors = if (private) IconButtonDefaults.iconButtonColors(
-                                                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                                    ) else IconButtonDefaults.iconButtonColors(),
+                                                IconToggleButton(
+                                                    checked = private,
+                                                    onCheckedChange = { focusManager?.clearFocus(); t.onTogglePrivate() },
+                                                    colors = IconButtonDefaults.iconToggleButtonColors(
+                                                        checkedContainerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                                        checkedContentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                    ),
                                                 ) {
-                                                    Icon(Icons.Outlined.Incognito, contentDescription = stringResource(R.string.browser_new_private_tab))
+                                                    Icon(Icons.Outlined.Incognito, contentDescription = stringResource(R.string.browser_private_tab))
                                                 }
                                             }
                                             IconButton(onClick = onDismiss) {

@@ -61,14 +61,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** One tab. [url] and [title] follow its page (blank on the start page); [thumbnail] is the page
- * as it last was on screen, for the tab switcher. */
+ * as it last was on screen, for the tab switcher. [private] can be switched on its start page,
+ * where it has no page yet (a page's profile is fixed once it's made). */
 @Stable
 internal class BrowserTabState(
     val id: Long,
-    val private: Boolean,
+    private: Boolean,
     val startUrl: String,
     val startDesktop: Boolean = false,
 ) {
+    var private by mutableStateOf(private)
     var url by mutableStateOf(startUrl)
     var title by mutableStateOf("")
     var thumbnail by mutableStateOf<ImageBitmap?>(null)
@@ -82,6 +84,8 @@ internal class BrowserTabsControl(
     val privateAvailable: Boolean,
     val onOpenSwitcher: () -> Unit,
     val onNewTab: (url: String, private: Boolean) -> Unit,
+    /** The tab on screen, private or not; only from its start page. */
+    val onTogglePrivate: () -> Unit,
 )
 
 /**
@@ -195,6 +199,13 @@ internal fun BrowserTabsHost(
         if (wasPrivate && tabs.none { it.private }) PrivateBrowsing.wipeSoon()
     }
 
+    fun togglePrivate() {
+        val tab = tabs.firstOrNull { it.id == activeId } ?: return
+        val was = tab.private
+        tab.private = !was && privateAvailable
+        if (was && tabs.none { it.private }) PrivateBrowsing.wipeSoon()
+    }
+
     BackHandler(enabled = switcherOpen) { switcherOpen = false }
 
     val control = BrowserTabsControl(
@@ -202,6 +213,7 @@ internal fun BrowserTabsHost(
         privateAvailable = privateAvailable,
         onOpenSwitcher = { captureActive(); switcherOpen = true },
         onNewTab = ::newTab,
+        onTogglePrivate = ::togglePrivate,
     )
     Box(modifier = Modifier.fillMaxSize()) {
         tabs.forEach { tab ->
@@ -292,6 +304,8 @@ private fun TabSwitcher(
                         current = tab.id == activeId,
                         onClick = { onSelect(tab.id) },
                         onClose = { onClose(tab.id) },
+                        // The others slide into the closed one's place.
+                        modifier = Modifier.animateItem(),
                     )
                 }
             }
@@ -317,16 +331,32 @@ private fun TabSwitcher(
 }
 
 @Composable
-private fun TabCard(tab: BrowserTabState, current: Boolean, onClick: () -> Unit, onClose: () -> Unit) {
+private fun TabCard(tab: BrowserTabState, current: Boolean, onClick: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    // × shrinks and fades the card away, then it's closed.
+    var closing by remember { mutableStateOf(false) }
+    val shown by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (closing) 0f else 1f,
+        animationSpec = androidx.compose.animation.core.tween(200),
+        label = "tabClose",
+        finishedListener = { if (closing) onClose() },
+    )
     val headerColor = if (tab.private) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     val onHeader = if (tab.private) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface
     val onStartPage = tab.url.isBlank()
     Surface(
         onClick = onClick,
+        enabled = !closing,
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(if (current) 2.dp else 1.dp, if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth().aspectRatio(0.72f),
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(0.72f)
+            .graphicsLayer {
+                alpha = shown
+                scaleX = 0.8f + 0.2f * shown
+                scaleY = 0.8f + 0.2f * shown
+            },
     ) {
         Column {
             Row(
@@ -350,7 +380,7 @@ private fun TabCard(tab: BrowserTabState, current: Boolean, onClick: () -> Unit,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = { closing = true }, enabled = !closing, modifier = Modifier.size(36.dp)) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.browser_close_tab), tint = onHeader, modifier = Modifier.size(18.dp))
                 }
             }
