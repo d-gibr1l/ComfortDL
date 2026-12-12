@@ -1,5 +1,6 @@
 package com.comfort.app.ui.viewer
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -62,7 +63,7 @@ internal fun ViewerSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (modal) {
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = com.comfort.app.ui.main.rememberSturdySheetState(),
             containerColor = containerColor,

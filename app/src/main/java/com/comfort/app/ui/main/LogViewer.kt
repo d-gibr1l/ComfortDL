@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -126,7 +127,7 @@ internal fun LogViewer(onDismiss: () -> Unit, downloadId: String? = null, title:
     // above the sheet close it as usual.
     val sheetState = rememberSturdySheetState()
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         // Edge to edge: the log runs on under the navigation bar (its last line padded clear of it).

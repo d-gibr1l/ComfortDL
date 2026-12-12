@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.animation.togetherWith
 import android.content.Context
 import android.net.Uri
@@ -241,7 +242,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
         target?.let { onOpen(it.pageId, it.uri, it.mime) }
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

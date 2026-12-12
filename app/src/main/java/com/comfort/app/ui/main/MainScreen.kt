@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -974,7 +975,7 @@ fun MainScreen(
         // look broken with no feedback at all.
         if (route is LinkRoute.Listing) {
             // As sturdy as the download sheet: a short or slow pull springs back.
-            ModalBottomSheet(onDismissRequest = { router.close() }, sheetState = rememberSturdySheetState()) {
+            AppBottomSheet(onDismissRequest = { router.close() }, sheetState = rememberSturdySheetState()) {
                 LightStatusIconsOnSheet()
                 Column(
                     modifier = Modifier.fillMaxWidth().height(220.dp),
@@ -999,7 +1000,7 @@ fun MainScreen(
         (route as? LinkRoute.Picker)?.let { picker ->
             var sheetHeight by remember { mutableStateOf(400.dp) }
             val animatedHeight by androidx.compose.animation.core.animateDpAsState(targetValue = sheetHeight, label = "sharePickerSheetHeight")
-            ModalBottomSheet(
+            AppBottomSheet(
                 onDismissRequest = { router.close() },
                 // As hard to swipe away as the download sheet (the default closed on a short pull).
                 sheetState = rememberSturdySheetState(),

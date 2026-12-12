@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import com.comfort.app.viewmodel.DownloadsSettingsViewModel
@@ -864,7 +865,7 @@ private fun TimePickerButton(
         // recomposition would fight the wheel's scroll position every time it snaps.
         var pendingMinutes by remember { mutableStateOf(minutesSinceMidnight) }
         // A sheet, as Queue's Start at… (the app's pickers all come up from the bottom).
-        ModalBottomSheet(
+        AppBottomSheet(
             onDismissRequest = { showPicker = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {

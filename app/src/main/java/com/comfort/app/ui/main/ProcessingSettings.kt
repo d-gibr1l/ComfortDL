@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -916,7 +917,7 @@ private fun <T> ChoiceSheet(
     onPick: (T) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -163,7 +164,7 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
     val shown = remember(query, all) { if (query.isBlank()) list else list.filter { it.contains(query.trim(), ignoreCase = true) } }
     // What was typed, as a site, when it isn't one of the list's.
     val typed = remember(query, all) { RandomGaps.siteOf(query)?.takeIf { it !in list } }
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -3,6 +3,7 @@ package com.comfort.app.ui.main
 // Browser chrome, Start Page, and pulsing media FAB layout adapted from KesTrel
 // (https://github.com/littlefisheats/KesTrel, MIT License) to Comfort's Material 3 theme.
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import com.comfort.app.R
@@ -1162,7 +1163,7 @@ private fun CaughtMediaSheet(
     val settingsCap = remember { com.comfort.app.data.GalleryDlPreferences.getVideoQuality(context).resolutionCap() }
     // Per stream, while the sheet is open.
     val pickedQuality = remember { androidx.compose.runtime.mutableStateMapOf<String, com.comfort.app.util.MediaSniffer.HlsVariant>() }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
         SheetHeader(
             icon = Icons.Outlined.PermMedia,
             title = stringResource(R.string.media_on_this_page),
@@ -2438,7 +2439,7 @@ private fun SnifferFloatingActionButton(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BrowserHowToSheet(onDismiss: () -> Unit) {
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
@@ -2925,7 +2926,7 @@ private fun BrowserLongPressSheet(
         }
     }
 
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),

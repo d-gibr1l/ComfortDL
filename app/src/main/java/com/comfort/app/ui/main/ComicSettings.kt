@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -76,7 +77,7 @@ private fun ComicSitesSheet(onDismiss: () -> Unit) {
         sites = ComicSites.sites(context)
         input = ""
     }
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

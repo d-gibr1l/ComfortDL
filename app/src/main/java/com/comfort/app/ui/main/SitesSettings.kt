@@ -2,6 +2,7 @@ package com.comfort.app.ui.main
 
 // Settings › Updates & engines › Sites: which engine each site uses.
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import com.comfort.app.R
@@ -118,7 +119,7 @@ internal fun SitesSection() {
     }
 
     if (!open) return
-    androidx.compose.material3.ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = { open = false },
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -353,7 +354,7 @@ private fun SiteListSheet(
         com.comfort.app.data.GalleryDlPreferences.isInstaloaderForInstagram(context)
     }
     val shown = remember(query, sites) { if (query.isBlank()) sites else sites.filter { it.contains(query.trim(), ignoreCase = true) } }
-    androidx.compose.material3.ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import android.provider.Settings
@@ -522,7 +523,7 @@ internal fun SettingsSubScaffold(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ConfirmDeleteSheet(title: String, message: String, confirmLabel: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             SheetHeader(
                 icon = Icons.Outlined.Warning,
@@ -784,7 +785,7 @@ internal fun SizeSheetField(
                     .takeIf { it >= 0 } ?: 0
             )
         }
-        ModalBottomSheet(onDismissRequest = { showSheet = false }) {
+        AppBottomSheet(onDismissRequest = { showSheet = false }) {
             Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
                 SheetHeader(icon = Icons.Outlined.Tune, title = label, subtitle = null, modifier = Modifier.padding(top = 8.dp))
                 Spacer(Modifier.height(16.dp))

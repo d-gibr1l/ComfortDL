@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -95,7 +96,7 @@ private fun UpdatePromptSheet(
         scope.launch { sheetState.hide() }.invokeOnCompletion { updates.dismissPrompt() }
     }
     LaunchedEffect(closeWhen) { if (closeWhen) close() }
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = { updates.dismissPrompt() },
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

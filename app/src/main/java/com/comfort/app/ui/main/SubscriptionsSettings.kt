@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import android.text.format.DateUtils
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -419,7 +420,7 @@ private fun clockText(minutes: Int): String {
 @Composable
 private fun CheckTimeSheet(minutes: Int, onPicked: (Int) -> Unit, onDismiss: () -> Unit) {
     var pending by remember { mutableIntStateOf(minutes) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {
             Text(
                 stringResource(R.string.subscriptions_check_time),

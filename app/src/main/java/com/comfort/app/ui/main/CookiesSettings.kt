@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import com.comfort.app.R
@@ -479,7 +480,7 @@ private fun SiteCookiesSheet(
     val haptics = LocalHapticFeedback.current
     fun currentValue(cookie: ParsedCookie) = edits[cookie] ?: cookie.value
     val changed = edits.filter { (cookie, value) -> value != cookie.value }
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
     ) {

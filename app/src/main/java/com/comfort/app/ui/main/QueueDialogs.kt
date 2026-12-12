@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import android.content.ClipData
@@ -98,7 +99,7 @@ internal fun ErrorDetailsSheet(
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     
-    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             // The download's name under the title, so it's clear which one failed.
             SheetHeader(
@@ -325,7 +326,7 @@ internal fun StartAtDialog(
     // A sheet like the app's others (shared header, the Done | ✕ split button), not a bare
     // dialog in the middle of the screen.
     // Open all the way: half open, Done | ✕ sat under the navigation bar.
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         // Compact, as Settings' schedule picker: the title with when it starts under it (Remove
         // beside them), the quick picks, the wheels, then AM/PM beside Done | ✕.
         Column(modifier = Modifier.navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 8.dp)) {

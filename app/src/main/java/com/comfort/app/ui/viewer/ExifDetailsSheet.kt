@@ -6,6 +6,7 @@
 @file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.comfort.app.ui.viewer
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -620,7 +621,7 @@ private fun DeepMetadataInspectorSheet(
     }
 
     val deepSheetState = com.comfort.app.ui.main.rememberSturdySheetState()
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = deepSheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,

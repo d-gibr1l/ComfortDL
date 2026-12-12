@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -54,7 +55,7 @@ internal fun QueueBulkEditSheet(
     var quality by remember { mutableStateOf<Change?>(null) }
     var outputFormat by remember { mutableStateOf<Change?>(null) }
     var audioFormat by remember { mutableStateOf<Change?>(null) }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState(), contentWindowInsets = { WindowInsets(0) }) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState(), contentWindowInsets = { WindowInsets(0) }) {
         val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp
         Column(
             Modifier.fillMaxWidth().heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)

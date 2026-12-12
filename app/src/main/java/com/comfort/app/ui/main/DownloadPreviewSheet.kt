@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class, androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import com.comfort.app.R
 import com.comfort.app.viewmodel.rememberSheetViewModelStoreOwner
 import androidx.activity.compose.BackHandler
@@ -449,7 +450,7 @@ fun DownloadPreviewSheet(
 
     // How far a back swipe on a sub-screen has gone (0 to 1): the panel shrinks with it.
     var overlayBack by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
-    ModalBottomSheet(
+    AppBottomSheet(
         // Tapping the scrim outside the sheet's own bounds fires this directly (it doesn't go
         // through sheetState/confirmValueChange above, which only guards drag-to-hide). With an
         // overlay panel open this should back out to MAIN first, same as Back and the overlay's

@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import android.content.ClipData
 import android.os.Build
 import android.widget.Toast
@@ -163,7 +164,7 @@ internal fun CommandTemplateDialog(
     val unclosedQuotes = hasUnmatchedQuotes(args)
     val valid = name.isNotBlank() && args.isNotBlank() && !unclosedQuotes
     // A bottom sheet, like the app's other forms (it was a popup dialog).
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

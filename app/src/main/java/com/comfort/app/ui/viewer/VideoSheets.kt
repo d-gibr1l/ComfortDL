@@ -1,5 +1,6 @@
 package com.comfort.app.ui.viewer
 
+import com.comfort.app.theme.AppBottomSheet
 import android.content.Context
 import android.net.Uri
 import androidx.compose.foundation.clickable
@@ -113,7 +114,7 @@ internal fun ViewerMenuOption(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ViewerMenuSheet(item: GalleryItem, title: String, onDismiss: () -> Unit, options: @Composable ColumnScope.() -> Unit) {
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = com.comfort.app.ui.main.rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -162,7 +163,7 @@ internal fun VideoSettingsSheet(soundOn: Boolean, onSoundChange: (Boolean) -> Un
     val haptics = LocalHapticFeedback.current
     val loop by VideoSettings.loop.collectAsState()
     val speed by VideoSettings.speed.collectAsState()
-    ModalBottomSheet(
+    AppBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = com.comfort.app.ui.main.rememberSturdySheetState(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,

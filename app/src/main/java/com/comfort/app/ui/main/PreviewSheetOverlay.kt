@@ -3,6 +3,7 @@
 // The preview sheet's overlay host: the sub-screens (commands, trim, templates) shown over the sheet.
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import com.comfort.app.R
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -447,7 +448,7 @@ internal fun PreviewSheetOverlayHost(
         // nearly the whole screen) while the main sheet stays as it is. Swiping it down or Back
         // (with its own predictive shrink) leaves it as Cancel does.
         if (screen == PreviewScreen.TRIM) {
-            androidx.compose.material3.ModalBottomSheet(
+            AppBottomSheet(
                 onDismissRequest = onRevertOverlay,
                 sheetState = rememberSturdySheetState(),
                 // Never under the status bar, as the main sheet (a tall video's opened it up there).

@@ -1,5 +1,6 @@
 package com.comfort.app.ui.comic
 
+import com.comfort.app.theme.AppBottomSheet
 import android.content.Context
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +91,7 @@ data class ReaderSettings(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun ReaderSettingsSheet(settings: ReaderSettings, onChange: (ReaderSettings) -> Unit, onDismiss: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState(), contentWindowInsets = { WindowInsets(0) }) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState(), contentWindowInsets = { WindowInsets(0) }) {
         // A sheet, not a page: at most 85% of the screen, the reader still showing above it (it
         // ran up under the status bar); its settings scroll inside it.
         val maxHeight = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp

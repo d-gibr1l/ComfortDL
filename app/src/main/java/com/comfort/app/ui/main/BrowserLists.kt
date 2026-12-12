@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.AppBottomSheet
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -248,7 +249,7 @@ internal fun ShortcutActionsSheet(
     onDismiss: () -> Unit,
     removeLabel: String = stringResource(R.string.browser_remove_shortcut),
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    AppBottomSheet(onDismissRequest = onDismiss) {
         Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 16.dp)) {
             PageRowHeader(title = title, url = url)
             HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
@@ -417,7 +418,7 @@ internal fun BookmarksSheet(
         val q = query.trim()
         if (q.isEmpty()) bookmarks else bookmarks.filter { it.title.contains(q, true) || it.url.contains(q, true) }
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f)) {
             SheetHeader(
                 icon = Icons.Outlined.Bookmarks,
@@ -487,7 +488,7 @@ internal fun HistorySheet(
         dayStart(todayStart - 1) -> yesterday
         else -> dateFormat.format(java.util.Date(start))
     }
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f)) {
             SheetHeader(
                 icon = Icons.Outlined.History,
