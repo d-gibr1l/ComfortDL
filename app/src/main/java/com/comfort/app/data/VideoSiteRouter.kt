@@ -86,10 +86,10 @@ object VideoSiteRouter {
         GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_DELETED),
     ).also { blocked = GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_BLOCKED) }
 
-    /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: an
-     * Instagram post or reel still goes to Instaloader while its switch is on ([isInstaloaderOnly]). */
+    /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: any
+     * Instagram link still goes to Instaloader while its switch is on ([isInstaloaderOnly]). */
     fun blockedSite(context: Context, url: String): String? =
-        blockedSite(url)?.takeUnless { isInstagramInstaloader(url) && GalleryDlPreferences.isInstaloaderForInstagram(context) }
+        blockedSite(url)?.takeUnless { isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context) }
 
     /** The blocked site [url] is on when only Instaloader may download it (no fallback to yt-dlp
      * or gallery-dl if it saves nothing), or null. */
@@ -251,6 +251,7 @@ object VideoSiteRouter {
     // A single post/reel/IGTV link, optionally under a username ("instagram.com/<user>/p/<code>").
     // Profiles, stories and highlights aren't matched — those stay on the classic path.
     private val instagramPostPath = Regex("^/(?:[A-Za-z0-9_.]+/)?(?:p|reel|reels|tv)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
+    private val instagramSharePath = Regex("^/share/(?:(?:reel|reels|p|tv)/)?[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
     private val instagramReelPath = Regex("^/(?:[A-Za-z0-9_.]+/)?(?:reel|reels)/[A-Za-z0-9_-]+", RegexOption.IGNORE_CASE)
     private val instagramHighlightPath = Regex("^/stories/highlights/\\d+", RegexOption.IGNORE_CASE)
     private val instagramStoryPath = Regex("^/stories/([A-Za-z0-9_.]+)(?:/\\d+)?/?$", RegexOption.IGNORE_CASE)
@@ -261,11 +262,15 @@ object VideoSiteRouter {
         "graphql", "static", "web", "share", "privacy", "terms", "help", "nametag",
     )
 
-    fun isInstagramPost(url: String): Boolean {
+    fun isInstagramHost(url: String): Boolean {
         val host = normalizedHost(url) ?: return false
-        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
+        return host == "instagram.com" || host.endsWith(".instagram.com")
+    }
+
+    fun isInstagramPost(url: String): Boolean {
+        if (!isInstagramHost(url)) return false
         val path = runCatching { URI(url).path }.getOrNull() ?: return false
-        return instagramPostPath.containsMatchIn(path)
+        return instagramPostPath.containsMatchIn(path) || instagramSharePath.containsMatchIn(path)
     }
 
     fun isInstagramReel(url: String): Boolean {
@@ -281,7 +286,7 @@ object VideoSiteRouter {
         val host = normalizedHost(url) ?: return false
         if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
         val path = runCatching { URI(url).path }.getOrNull() ?: return false
-        if (instagramPostPath.containsMatchIn(path) || instagramHighlightPath.containsMatchIn(path)) return true
+        if (instagramPostPath.containsMatchIn(path) || instagramSharePath.containsMatchIn(path) || instagramHighlightPath.containsMatchIn(path)) return true
         instagramStoryPath.matchEntire(path)?.let { return it.groupValues[1].lowercase() !in reservedInstagramPaths }
         instagramProfilePath.matchEntire(path)?.let { return it.groupValues[1].lowercase() !in reservedInstagramPaths }
         return false

@@ -40,6 +40,9 @@ net_resilience.install()  # stalled connects retry on a fresh connection; see it
 _SHORTCODE_RE = re.compile(
     r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reel|reels|tv)/([A-Za-z0-9_-]+)", re.IGNORECASE,
 )
+_SHARE_RE = re.compile(
+    r"instagram\.com/share/(?:(?:reel|reels|p|tv)/)?([A-Za-z0-9_-]+)", re.IGNORECASE,
+)
 _HIGHLIGHT_RE = re.compile(
     r"instagram\.com/stories/highlights/(\d+)", re.IGNORECASE,
 )
@@ -458,6 +461,27 @@ def shortcode_of(url):
     return m.group(1) if m else None
 
 
+def _resolve_share_url(url, cookies_path=None, proxy_url=None, socket_timeout_seconds=None):
+    """Resolve Instagram /share/<code> redirect links to their canonical /p/ or /reel/ URL."""
+    if not url or not _SHARE_RE.search(url):
+        return url
+    try:
+        loader, _ua = _build_loader(cookies_path, proxy_url, socket_timeout_seconds)
+        resp = loader.context._session.get(
+            url,
+            allow_redirects=True,
+            timeout=socket_timeout_seconds or 15,
+            stream=True,
+        )
+        final_url = resp.url
+        resp.close()
+        if final_url and final_url != url and not _SHARE_RE.search(final_url):
+            return final_url
+    except Exception:
+        pass
+    return url
+
+
 def parse_target(url):
     """Classify an Instagram URL into ('post', shortcode), ('highlight', id),
     ('story', (username, story_pk_or_None)), ('profile', username), or (None, None)."""
@@ -856,6 +880,7 @@ def download(url, download_dir, cookies_path=None, item_filter=None, archive_pat
                      restrict=restrict_filenames)
     _apply_network_settings(retries, no_check_certificates, force_ipv4)
     try:
+        url = _resolve_share_url(url, cookies_path, proxy_url, socket_timeout_seconds)
         kind, value = parse_target(url)
         if kind in ("story", "highlight", "profile"):
             loader, items, title, thumb_url, owner = _fetch_collection(
@@ -1010,6 +1035,7 @@ def _download_post(loader, post, from_cache, items, url, download_dir, cookies_p
 
 def list_items(url, cookies_path=None, proxy_url=None, socket_timeout_seconds=None, info_cache_path=None):
     try:
+        url = _resolve_share_url(url, cookies_path, proxy_url, socket_timeout_seconds)
         kind, value = parse_target(url)
         if kind in ("story", "highlight", "profile"):
             loader, items, _title, _thumb, _owner = _fetch_collection(

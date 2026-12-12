@@ -240,8 +240,9 @@ object BackgroundBrowserExtractor {
                 ?: pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
             if (authWallHit.get()) return null
             val activeView = webView ?: return base
+            val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
             val shortcode = runCatching {
-                Uri.parse(pageUrl).pathSegments.lastOrNull { it.isNotBlank() && it != "p" && it != "reel" && it != "reels" && it != "tv" }
+                Uri.parse(finalUrl).pathSegments.lastOrNull { it.isNotBlank() && it != "p" && it != "reel" && it != "reels" && it != "tv" && it != "share" }
             }.getOrNull().orEmpty()
             val meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcode) }
             if (meta != null && meta.slides.size > 1) {
