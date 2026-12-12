@@ -1548,4 +1548,44 @@
         <item quantity="two">עריכת %d הורדות</item>
         <item quantity="other">עריכת %d הורדות</item>
     </plurals>
+    <string name="browser_new_tab">כרטיסייה חדשה</string>
+    <string name="browser_new_private_tab">כרטיסייה פרטית חדשה</string>
+    <string name="browser_bookmarks">סימניות</string>
+    <string name="browser_history">היסטוריה</string>
+    <string name="browser_add_bookmark">הוספת הדף לסימניות</string>
+    <string name="browser_remove_bookmark">הסרת הסימנייה</string>
+    <string name="browser_bookmark_added">נוסף לסימניות</string>
+    <string name="browser_bookmark_removed">הסימנייה הוסרה</string>
+    <string name="browser_add_to_start_page">הוספה לדף הפתיחה</string>
+    <string name="browser_shortcut_added">נוסף לדף הפתיחה</string>
+    <string name="browser_start_page_full">דף הפתיחה מלא. צריך להסיר קודם קיצור דרך</string>
+    <string name="browser_open_in_new_tab">פתיחה בכרטיסייה חדשה</string>
+    <string name="browser_open_in_private_tab">פתיחה בכרטיסייה פרטית</string>
+    <string name="browser_private_tab">כרטיסייה פרטית</string>
+    <string name="browser_private_tab_note">דפים שנפתחים כאן לא נשמרים בהיסטוריה. קובצי ה-Cookie ונתוני האתרים שלהם נמחקים כשסוגרים את הכרטיסייה הפרטית האחרונה.</string>
+    <string name="browser_close_all_tabs">סגירת הכול</string>
+    <string name="browser_close_tab">סגירת הכרטיסייה</string>
+    <string name="browser_most_visited">הכי מבוקרים</string>
+    <string name="browser_add_shortcut">הוספת קיצור דרך</string>
+    <string name="browser_edit_shortcut">עריכת קיצור הדרך</string>
+    <string name="browser_remove_shortcut">הסרה מדף הפתיחה</string>
+    <string name="browser_remove_from_history">הסרה מההיסטוריה</string>
+    <string name="browser_shortcut_name">שם</string>
+    <string name="browser_shortcut_address">כתובת</string>
+    <string name="browser_no_bookmarks">עדיין אין סימניות</string>
+    <string name="browser_no_bookmarks_hint">בדף כלשהו, פותחים את התפריט ⋮ ומקישים על הסימנייה כדי לשמור אותו כאן.</string>
+    <string name="browser_no_history">עדיין אין היסטוריה</string>
+    <string name="browser_no_history_hint">דפים שנפתחים בדפדפן מופיעים כאן. כרטיסיות פרטיות לא נשמרות.</string>
+    <string name="browser_search_bookmarks">חיפוש בסימניות</string>
+    <string name="browser_search_history">חיפוש בהיסטוריה</string>
+    <string name="browser_clear_history">ניקוי ההיסטוריה</string>
+    <string name="browser_clear_history_title">לנקות את היסטוריית הדפדפן?</string>
+    <string name="browser_clear_history_message">כל הדפים ברשימה הזו יוסרו. הסימניות, דף הפתיחה וההתחברויות יישארו.</string>
+    <string name="browser_today">היום</string>
+    <string name="browser_yesterday">אתמול</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">כרטיסייה אחת</item>
+        <item quantity="two">%d כרטיסיות</item>
+        <item quantity="other">%d כרטיסיות</item>
+    </plurals>
 </resources>

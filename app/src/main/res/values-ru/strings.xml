@@ -1584,4 +1584,45 @@
         <item quantity="many">Изменить %d загрузок</item>
         <item quantity="other">Изменить %d загрузки</item>
     </plurals>
+    <string name="browser_new_tab">Новая вкладка</string>
+    <string name="browser_new_private_tab">Новая приватная вкладка</string>
+    <string name="browser_bookmarks">Закладки</string>
+    <string name="browser_history">История</string>
+    <string name="browser_add_bookmark">Добавить в закладки</string>
+    <string name="browser_remove_bookmark">Удалить закладку</string>
+    <string name="browser_bookmark_added">Добавлено в закладки</string>
+    <string name="browser_bookmark_removed">Закладка удалена</string>
+    <string name="browser_add_to_start_page">Добавить на стартовую страницу</string>
+    <string name="browser_shortcut_added">Добавлено на стартовую страницу</string>
+    <string name="browser_start_page_full">Стартовая страница заполнена. Сначала удалите ярлык</string>
+    <string name="browser_open_in_new_tab">Открыть в новой вкладке</string>
+    <string name="browser_open_in_private_tab">Открыть в приватной вкладке</string>
+    <string name="browser_private_tab">Приватная вкладка</string>
+    <string name="browser_private_tab_note">Страницы, открытые здесь, не сохраняются в истории. Их файлы cookie и данные сайтов удаляются, когда вы закрываете последнюю приватную вкладку.</string>
+    <string name="browser_close_all_tabs">Закрыть все</string>
+    <string name="browser_close_tab">Закрыть вкладку</string>
+    <string name="browser_most_visited">Часто посещаемые</string>
+    <string name="browser_add_shortcut">Добавить ярлык</string>
+    <string name="browser_edit_shortcut">Изменить ярлык</string>
+    <string name="browser_remove_shortcut">Убрать со стартовой страницы</string>
+    <string name="browser_remove_from_history">Удалить из истории</string>
+    <string name="browser_shortcut_name">Название</string>
+    <string name="browser_shortcut_address">Адрес</string>
+    <string name="browser_no_bookmarks">Закладок пока нет</string>
+    <string name="browser_no_bookmarks_hint">На странице откройте меню ⋮ и нажмите на закладку, чтобы сохранить её здесь.</string>
+    <string name="browser_no_history">История пока пуста</string>
+    <string name="browser_no_history_hint">Здесь появляются страницы, открытые в браузере. Приватные вкладки не сохраняются.</string>
+    <string name="browser_search_bookmarks">Поиск по закладкам</string>
+    <string name="browser_search_history">Поиск по истории</string>
+    <string name="browser_clear_history">Очистить историю</string>
+    <string name="browser_clear_history_title">Очистить историю браузера?</string>
+    <string name="browser_clear_history_message">Все страницы из этого списка будут удалены. Закладки, стартовая страница и входы в аккаунты останутся.</string>
+    <string name="browser_today">Сегодня</string>
+    <string name="browser_yesterday">Вчера</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d вкладка</item>
+        <item quantity="few">%d вкладки</item>
+        <item quantity="many">%d вкладок</item>
+        <item quantity="other">%d вкладки</item>
+    </plurals>
 </resources>

@@ -1517,4 +1517,44 @@
         <item quantity="many">Modifica %d download</item>
         <item quantity="other">Modifica %d download</item>
     </plurals>
+    <string name="browser_new_tab">Nuova scheda</string>
+    <string name="browser_new_private_tab">Nuova scheda privata</string>
+    <string name="browser_bookmarks">Preferiti</string>
+    <string name="browser_history">Cronologia</string>
+    <string name="browser_add_bookmark">Aggiungi ai preferiti</string>
+    <string name="browser_remove_bookmark">Rimuovi dai preferiti</string>
+    <string name="browser_bookmark_added">Aggiunto ai preferiti</string>
+    <string name="browser_bookmark_removed">Rimosso dai preferiti</string>
+    <string name="browser_add_to_start_page">Aggiungi alla pagina iniziale</string>
+    <string name="browser_shortcut_added">Aggiunto alla pagina iniziale</string>
+    <string name="browser_start_page_full">La pagina iniziale è piena. Rimuovi prima una scorciatoia</string>
+    <string name="browser_open_in_new_tab">Apri in una nuova scheda</string>
+    <string name="browser_open_in_private_tab">Apri in una scheda privata</string>
+    <string name="browser_private_tab">Scheda privata</string>
+    <string name="browser_private_tab_note">Le pagine che apri qui non vengono salvate nella cronologia. I loro cookie e dati dei siti vengono eliminati quando chiudi l\'ultima scheda privata.</string>
+    <string name="browser_close_all_tabs">Chiudi tutte</string>
+    <string name="browser_close_tab">Chiudi scheda</string>
+    <string name="browser_most_visited">Più visitati</string>
+    <string name="browser_add_shortcut">Aggiungi scorciatoia</string>
+    <string name="browser_edit_shortcut">Modifica scorciatoia</string>
+    <string name="browser_remove_shortcut">Rimuovi dalla pagina iniziale</string>
+    <string name="browser_remove_from_history">Rimuovi dalla cronologia</string>
+    <string name="browser_shortcut_name">Nome</string>
+    <string name="browser_shortcut_address">Indirizzo</string>
+    <string name="browser_no_bookmarks">Ancora nessun preferito</string>
+    <string name="browser_no_bookmarks_hint">Su una pagina, apri il menu ⋮ e tocca il segnalibro per salvarla qui.</string>
+    <string name="browser_no_history">Ancora nessuna cronologia</string>
+    <string name="browser_no_history_hint">Le pagine che apri nel browser compaiono qui. Le schede private non vengono salvate.</string>
+    <string name="browser_search_bookmarks">Cerca nei preferiti</string>
+    <string name="browser_search_history">Cerca nella cronologia</string>
+    <string name="browser_clear_history">Cancella cronologia</string>
+    <string name="browser_clear_history_title">Cancellare la cronologia del browser?</string>
+    <string name="browser_clear_history_message">Tutte le pagine di questo elenco vengono rimosse. Preferiti, pagina iniziale e accessi restano.</string>
+    <string name="browser_today">Oggi</string>
+    <string name="browser_yesterday">Ieri</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d scheda</item>
+        <item quantity="many">%d schede</item>
+        <item quantity="other">%d schede</item>
+    </plurals>
 </resources>

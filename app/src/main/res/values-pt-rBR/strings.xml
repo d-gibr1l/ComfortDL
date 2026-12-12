@@ -1548,4 +1548,44 @@
         <item quantity="many">Editar %d downloads</item>
         <item quantity="other">Editar %d downloads</item>
     </plurals>
+    <string name="browser_new_tab">Nova guia</string>
+    <string name="browser_new_private_tab">Nova guia privada</string>
+    <string name="browser_bookmarks">Favoritos</string>
+    <string name="browser_history">Histórico</string>
+    <string name="browser_add_bookmark">Adicionar aos favoritos</string>
+    <string name="browser_remove_bookmark">Remover dos favoritos</string>
+    <string name="browser_bookmark_added">Adicionado aos favoritos</string>
+    <string name="browser_bookmark_removed">Removido dos favoritos</string>
+    <string name="browser_add_to_start_page">Adicionar à página inicial</string>
+    <string name="browser_shortcut_added">Adicionado à página inicial</string>
+    <string name="browser_start_page_full">A página inicial está cheia. Remova um atalho primeiro</string>
+    <string name="browser_open_in_new_tab">Abrir em nova guia</string>
+    <string name="browser_open_in_private_tab">Abrir em guia privada</string>
+    <string name="browser_private_tab">Guia privada</string>
+    <string name="browser_private_tab_note">As páginas que você abrir aqui não ficam no histórico. Os cookies e dados de sites delas são apagados quando você fecha a última guia privada.</string>
+    <string name="browser_close_all_tabs">Fechar todas</string>
+    <string name="browser_close_tab">Fechar guia</string>
+    <string name="browser_most_visited">Mais visitados</string>
+    <string name="browser_add_shortcut">Adicionar atalho</string>
+    <string name="browser_edit_shortcut">Editar atalho</string>
+    <string name="browser_remove_shortcut">Remover da página inicial</string>
+    <string name="browser_remove_from_history">Remover do histórico</string>
+    <string name="browser_shortcut_name">Nome</string>
+    <string name="browser_shortcut_address">Endereço</string>
+    <string name="browser_no_bookmarks">Nenhum favorito ainda</string>
+    <string name="browser_no_bookmarks_hint">Em uma página, abra o menu ⋮ e toque no favorito para salvá-la aqui.</string>
+    <string name="browser_no_history">Nenhum histórico ainda</string>
+    <string name="browser_no_history_hint">As páginas que você abrir no navegador aparecem aqui. Guias privadas não são salvas.</string>
+    <string name="browser_search_bookmarks">Pesquisar favoritos</string>
+    <string name="browser_search_history">Pesquisar histórico</string>
+    <string name="browser_clear_history">Limpar histórico</string>
+    <string name="browser_clear_history_title">Limpar o histórico do navegador?</string>
+    <string name="browser_clear_history_message">Todas as páginas desta lista são removidas. Favoritos, a página inicial e os logins continuam.</string>
+    <string name="browser_today">Hoje</string>
+    <string name="browser_yesterday">Ontem</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d guia</item>
+        <item quantity="many">%d guias</item>
+        <item quantity="other">%d guias</item>
+    </plurals>
 </resources>

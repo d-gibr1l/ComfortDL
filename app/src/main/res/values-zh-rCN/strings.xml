@@ -1477,4 +1477,42 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">编辑 %d 个下载</item>
     </plurals>
+    <string name="browser_new_tab">新标签页</string>
+    <string name="browser_new_private_tab">新的无痕标签页</string>
+    <string name="browser_bookmarks">书签</string>
+    <string name="browser_history">历史记录</string>
+    <string name="browser_add_bookmark">为此页添加书签</string>
+    <string name="browser_remove_bookmark">移除书签</string>
+    <string name="browser_bookmark_added">已添加书签</string>
+    <string name="browser_bookmark_removed">已移除书签</string>
+    <string name="browser_add_to_start_page">添加到起始页</string>
+    <string name="browser_shortcut_added">已添加到起始页</string>
+    <string name="browser_start_page_full">起始页已满，请先移除一个快捷方式</string>
+    <string name="browser_open_in_new_tab">在新标签页中打开</string>
+    <string name="browser_open_in_private_tab">在无痕标签页中打开</string>
+    <string name="browser_private_tab">无痕标签页</string>
+    <string name="browser_private_tab_note">在这里打开的网页不会保存到历史记录。关闭最后一个无痕标签页时，它们的 Cookie 和网站数据会被删除。</string>
+    <string name="browser_close_all_tabs">全部关闭</string>
+    <string name="browser_close_tab">关闭标签页</string>
+    <string name="browser_most_visited">最常访问</string>
+    <string name="browser_add_shortcut">添加快捷方式</string>
+    <string name="browser_edit_shortcut">修改快捷方式</string>
+    <string name="browser_remove_shortcut">从起始页移除</string>
+    <string name="browser_remove_from_history">从历史记录中移除</string>
+    <string name="browser_shortcut_name">名称</string>
+    <string name="browser_shortcut_address">网址</string>
+    <string name="browser_no_bookmarks">还没有书签</string>
+    <string name="browser_no_bookmarks_hint">在网页上打开 ⋮ 菜单并点按书签，即可保存到这里。</string>
+    <string name="browser_no_history">还没有历史记录</string>
+    <string name="browser_no_history_hint">在浏览器中打开的网页会显示在这里。无痕标签页不会保存。</string>
+    <string name="browser_search_bookmarks">搜索书签</string>
+    <string name="browser_search_history">搜索历史记录</string>
+    <string name="browser_clear_history">清除历史记录</string>
+    <string name="browser_clear_history_title">要清除浏览器历史记录吗？</string>
+    <string name="browser_clear_history_message">此列表中的所有网页都会被移除。书签、起始页和登录状态会保留。</string>
+    <string name="browser_today">今天</string>
+    <string name="browser_yesterday">昨天</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="other">%d 个标签页</item>
+    </plurals>
 </resources>

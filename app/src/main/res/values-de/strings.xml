@@ -1512,4 +1512,43 @@
         <item quantity="one">%d Download bearbeiten</item>
         <item quantity="other">%d Downloads bearbeiten</item>
     </plurals>
+    <string name="browser_new_tab">Neuer Tab</string>
+    <string name="browser_new_private_tab">Neuer privater Tab</string>
+    <string name="browser_bookmarks">Lesezeichen</string>
+    <string name="browser_history">Verlauf</string>
+    <string name="browser_add_bookmark">Lesezeichen setzen</string>
+    <string name="browser_remove_bookmark">Lesezeichen entfernen</string>
+    <string name="browser_bookmark_added">Lesezeichen gesetzt</string>
+    <string name="browser_bookmark_removed">Lesezeichen entfernt</string>
+    <string name="browser_add_to_start_page">Zur Startseite hinzufügen</string>
+    <string name="browser_shortcut_added">Zur Startseite hinzugefügt</string>
+    <string name="browser_start_page_full">Die Startseite ist voll. Entferne zuerst eine Verknüpfung</string>
+    <string name="browser_open_in_new_tab">In neuem Tab öffnen</string>
+    <string name="browser_open_in_private_tab">In privatem Tab öffnen</string>
+    <string name="browser_private_tab">Privater Tab</string>
+    <string name="browser_private_tab_note">Seiten, die du hier öffnest, werden nicht im Verlauf gespeichert. Ihre Cookies und Websitedaten werden gelöscht, wenn du den letzten privaten Tab schließt.</string>
+    <string name="browser_close_all_tabs">Alle schließen</string>
+    <string name="browser_close_tab">Tab schließen</string>
+    <string name="browser_most_visited">Meistbesucht</string>
+    <string name="browser_add_shortcut">Verknüpfung hinzufügen</string>
+    <string name="browser_edit_shortcut">Verknüpfung bearbeiten</string>
+    <string name="browser_remove_shortcut">Von Startseite entfernen</string>
+    <string name="browser_remove_from_history">Aus Verlauf entfernen</string>
+    <string name="browser_shortcut_name">Name</string>
+    <string name="browser_shortcut_address">Adresse</string>
+    <string name="browser_no_bookmarks">Noch keine Lesezeichen</string>
+    <string name="browser_no_bookmarks_hint">Öffne auf einer Seite das ⋮-Menü und tippe auf das Lesezeichen, um sie hier zu speichern.</string>
+    <string name="browser_no_history">Noch kein Verlauf</string>
+    <string name="browser_no_history_hint">Seiten, die du im Browser öffnest, erscheinen hier. Private Tabs werden nicht gespeichert.</string>
+    <string name="browser_search_bookmarks">Lesezeichen durchsuchen</string>
+    <string name="browser_search_history">Verlauf durchsuchen</string>
+    <string name="browser_clear_history">Verlauf löschen</string>
+    <string name="browser_clear_history_title">Browserverlauf löschen?</string>
+    <string name="browser_clear_history_message">Alle Seiten in dieser Liste werden entfernt. Lesezeichen, die Startseite und Anmeldungen bleiben.</string>
+    <string name="browser_today">Heute</string>
+    <string name="browser_yesterday">Gestern</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d Tab</item>
+        <item quantity="other">%d Tabs</item>
+    </plurals>
 </resources>

@@ -1512,4 +1512,43 @@
         <item quantity="one">ویرایش %d دانلود</item>
         <item quantity="other">ویرایش %d دانلود</item>
     </plurals>
+    <string name="browser_new_tab">برگه جدید</string>
+    <string name="browser_new_private_tab">برگه خصوصی جدید</string>
+    <string name="browser_bookmarks">نشانک‌ها</string>
+    <string name="browser_history">تاریخچه</string>
+    <string name="browser_add_bookmark">نشانک‌گذاری این صفحه</string>
+    <string name="browser_remove_bookmark">حذف نشانک</string>
+    <string name="browser_bookmark_added">نشانک‌گذاری شد</string>
+    <string name="browser_bookmark_removed">نشانک حذف شد</string>
+    <string name="browser_add_to_start_page">افزودن به صفحه شروع</string>
+    <string name="browser_shortcut_added">به صفحه شروع اضافه شد</string>
+    <string name="browser_start_page_full">صفحه شروع پر است. اول یک میان‌بر را حذف کنید</string>
+    <string name="browser_open_in_new_tab">باز کردن در برگه جدید</string>
+    <string name="browser_open_in_private_tab">باز کردن در برگه خصوصی</string>
+    <string name="browser_private_tab">برگه خصوصی</string>
+    <string name="browser_private_tab_note">صفحه‌هایی که اینجا باز می‌کنید در تاریخچه ذخیره نمی‌شوند. کوکی‌ها و داده‌های سایتشان با بستن آخرین برگه خصوصی پاک می‌شوند.</string>
+    <string name="browser_close_all_tabs">بستن همه</string>
+    <string name="browser_close_tab">بستن برگه</string>
+    <string name="browser_most_visited">پربازدیدترین‌ها</string>
+    <string name="browser_add_shortcut">افزودن میان‌بر</string>
+    <string name="browser_edit_shortcut">ویرایش میان‌بر</string>
+    <string name="browser_remove_shortcut">حذف از صفحه شروع</string>
+    <string name="browser_remove_from_history">حذف از تاریخچه</string>
+    <string name="browser_shortcut_name">نام</string>
+    <string name="browser_shortcut_address">نشانی</string>
+    <string name="browser_no_bookmarks">هنوز نشانکی نیست</string>
+    <string name="browser_no_bookmarks_hint">در یک صفحه، منوی ⋮ را باز کنید و روی نشانک بزنید تا اینجا ذخیره شود.</string>
+    <string name="browser_no_history">هنوز تاریخچه‌ای نیست</string>
+    <string name="browser_no_history_hint">صفحه‌هایی که در مرورگر باز می‌کنید اینجا نشان داده می‌شوند. برگه‌های خصوصی ذخیره نمی‌شوند.</string>
+    <string name="browser_search_bookmarks">جستجو در نشانک‌ها</string>
+    <string name="browser_search_history">جستجو در تاریخچه</string>
+    <string name="browser_clear_history">پاک کردن تاریخچه</string>
+    <string name="browser_clear_history_title">تاریخچه مرورگر پاک شود؟</string>
+    <string name="browser_clear_history_message">همه صفحه‌های این فهرست حذف می‌شوند. نشانک‌ها، صفحه شروع و ورودها می‌مانند.</string>
+    <string name="browser_today">امروز</string>
+    <string name="browser_yesterday">دیروز</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d برگه</item>
+        <item quantity="other">%d برگه</item>
+    </plurals>
 </resources>

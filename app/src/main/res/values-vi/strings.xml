@@ -1477,4 +1477,42 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">Sửa %d lượt tải</item>
     </plurals>
+    <string name="browser_new_tab">Thẻ mới</string>
+    <string name="browser_new_private_tab">Thẻ riêng tư mới</string>
+    <string name="browser_bookmarks">Dấu trang</string>
+    <string name="browser_history">Lịch sử</string>
+    <string name="browser_add_bookmark">Đánh dấu trang này</string>
+    <string name="browser_remove_bookmark">Xoá dấu trang</string>
+    <string name="browser_bookmark_added">Đã đánh dấu trang</string>
+    <string name="browser_bookmark_removed">Đã xoá dấu trang</string>
+    <string name="browser_add_to_start_page">Thêm vào trang bắt đầu</string>
+    <string name="browser_shortcut_added">Đã thêm vào trang bắt đầu</string>
+    <string name="browser_start_page_full">Trang bắt đầu đã đầy. Hãy xoá bớt một lối tắt trước</string>
+    <string name="browser_open_in_new_tab">Mở trong thẻ mới</string>
+    <string name="browser_open_in_private_tab">Mở trong thẻ riêng tư</string>
+    <string name="browser_private_tab">Thẻ riêng tư</string>
+    <string name="browser_private_tab_note">Các trang bạn mở ở đây không được lưu vào lịch sử. Cookie và dữ liệu trang web của chúng bị xoá khi bạn đóng thẻ riêng tư cuối cùng.</string>
+    <string name="browser_close_all_tabs">Đóng tất cả</string>
+    <string name="browser_close_tab">Đóng thẻ</string>
+    <string name="browser_most_visited">Truy cập nhiều nhất</string>
+    <string name="browser_add_shortcut">Thêm lối tắt</string>
+    <string name="browser_edit_shortcut">Sửa lối tắt</string>
+    <string name="browser_remove_shortcut">Xoá khỏi trang bắt đầu</string>
+    <string name="browser_remove_from_history">Xoá khỏi lịch sử</string>
+    <string name="browser_shortcut_name">Tên</string>
+    <string name="browser_shortcut_address">Địa chỉ</string>
+    <string name="browser_no_bookmarks">Chưa có dấu trang</string>
+    <string name="browser_no_bookmarks_hint">Trên một trang, mở menu ⋮ rồi nhấn vào dấu trang để lưu trang đó ở đây.</string>
+    <string name="browser_no_history">Chưa có lịch sử</string>
+    <string name="browser_no_history_hint">Các trang bạn mở trong trình duyệt sẽ hiện ở đây. Thẻ riêng tư không được lưu.</string>
+    <string name="browser_search_bookmarks">Tìm trong dấu trang</string>
+    <string name="browser_search_history">Tìm trong lịch sử</string>
+    <string name="browser_clear_history">Xoá lịch sử</string>
+    <string name="browser_clear_history_title">Xoá lịch sử trình duyệt?</string>
+    <string name="browser_clear_history_message">Mọi trang trong danh sách này sẽ bị xoá. Dấu trang, trang bắt đầu và các lần đăng nhập vẫn được giữ.</string>
+    <string name="browser_today">Hôm nay</string>
+    <string name="browser_yesterday">Hôm qua</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="other">%d thẻ</item>
+    </plurals>
 </resources>

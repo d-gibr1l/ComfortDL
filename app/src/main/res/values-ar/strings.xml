@@ -1656,4 +1656,47 @@
         <item quantity="many">تعديل %d تنزيلًا</item>
         <item quantity="other">تعديل %d تنزيل</item>
     </plurals>
+    <string name="browser_new_tab">علامة تبويب جديدة</string>
+    <string name="browser_new_private_tab">علامة تبويب خاصة جديدة</string>
+    <string name="browser_bookmarks">الإشارات المرجعية</string>
+    <string name="browser_history">السجل</string>
+    <string name="browser_add_bookmark">إضافة إشارة مرجعية</string>
+    <string name="browser_remove_bookmark">إزالة الإشارة المرجعية</string>
+    <string name="browser_bookmark_added">تمت إضافة الإشارة المرجعية</string>
+    <string name="browser_bookmark_removed">تمت إزالة الإشارة المرجعية</string>
+    <string name="browser_add_to_start_page">إضافة إلى صفحة البداية</string>
+    <string name="browser_shortcut_added">تمت الإضافة إلى صفحة البداية</string>
+    <string name="browser_start_page_full">صفحة البداية ممتلئة. أزِل اختصارًا أولًا</string>
+    <string name="browser_open_in_new_tab">فتح في علامة تبويب جديدة</string>
+    <string name="browser_open_in_private_tab">فتح في علامة تبويب خاصة</string>
+    <string name="browser_private_tab">علامة تبويب خاصة</string>
+    <string name="browser_private_tab_note">لا تُحفظ الصفحات التي تفتحها هنا في السجل. تُحذف ملفات تعريف الارتباط وبيانات المواقع الخاصة بها عند إغلاق آخر علامة تبويب خاصة.</string>
+    <string name="browser_close_all_tabs">إغلاق الكل</string>
+    <string name="browser_close_tab">إغلاق علامة التبويب</string>
+    <string name="browser_most_visited">الأكثر زيارة</string>
+    <string name="browser_add_shortcut">إضافة اختصار</string>
+    <string name="browser_edit_shortcut">تعديل الاختصار</string>
+    <string name="browser_remove_shortcut">إزالة من صفحة البداية</string>
+    <string name="browser_remove_from_history">إزالة من السجل</string>
+    <string name="browser_shortcut_name">الاسم</string>
+    <string name="browser_shortcut_address">العنوان</string>
+    <string name="browser_no_bookmarks">لا توجد إشارات مرجعية بعد</string>
+    <string name="browser_no_bookmarks_hint">في أي صفحة، افتح القائمة ⋮ وانقر على الإشارة المرجعية لحفظها هنا.</string>
+    <string name="browser_no_history">لا يوجد سجل بعد</string>
+    <string name="browser_no_history_hint">تظهر هنا الصفحات التي تفتحها في المتصفح. لا تُحفظ علامات التبويب الخاصة.</string>
+    <string name="browser_search_bookmarks">البحث في الإشارات المرجعية</string>
+    <string name="browser_search_history">البحث في السجل</string>
+    <string name="browser_clear_history">محو السجل</string>
+    <string name="browser_clear_history_title">هل تريد محو سجل المتصفح؟</string>
+    <string name="browser_clear_history_message">تُزال كل الصفحات في هذه القائمة. تبقى الإشارات المرجعية وصفحة البداية وتسجيلات الدخول.</string>
+    <string name="browser_today">اليوم</string>
+    <string name="browser_yesterday">أمس</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="zero">%d علامة تبويب</item>
+        <item quantity="one">علامة تبويب واحدة</item>
+        <item quantity="two">علامتا تبويب</item>
+        <item quantity="few">%d علامات تبويب</item>
+        <item quantity="many">%d علامة تبويب</item>
+        <item quantity="other">%d علامة تبويب</item>
+    </plurals>
 </resources>

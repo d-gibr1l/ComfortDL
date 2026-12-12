@@ -1565,4 +1565,43 @@
         <item quantity="one">Edit %d download</item>
         <item quantity="other">Edit %d downloads</item>
     </plurals>
+    <string name="browser_new_tab">New tab</string>
+    <string name="browser_new_private_tab">New private tab</string>
+    <string name="browser_bookmarks">Bookmarks</string>
+    <string name="browser_history">History</string>
+    <string name="browser_add_bookmark">Bookmark this page</string>
+    <string name="browser_remove_bookmark">Remove bookmark</string>
+    <string name="browser_bookmark_added">Bookmarked</string>
+    <string name="browser_bookmark_removed">Bookmark removed</string>
+    <string name="browser_add_to_start_page">Add to start page</string>
+    <string name="browser_shortcut_added">Added to the start page</string>
+    <string name="browser_start_page_full">The start page is full. Remove a shortcut first</string>
+    <string name="browser_open_in_new_tab">Open in new tab</string>
+    <string name="browser_open_in_private_tab">Open in private tab</string>
+    <string name="browser_private_tab">Private tab</string>
+    <string name="browser_private_tab_note">Pages you open here aren\'t saved to history. Their cookies and site data are deleted when you close your last private tab.</string>
+    <string name="browser_close_all_tabs">Close all</string>
+    <string name="browser_close_tab">Close tab</string>
+    <string name="browser_most_visited">Most visited</string>
+    <string name="browser_add_shortcut">Add shortcut</string>
+    <string name="browser_edit_shortcut">Edit shortcut</string>
+    <string name="browser_remove_shortcut">Remove from start page</string>
+    <string name="browser_remove_from_history">Remove from history</string>
+    <string name="browser_shortcut_name">Name</string>
+    <string name="browser_shortcut_address">Address</string>
+    <string name="browser_no_bookmarks">No bookmarks yet</string>
+    <string name="browser_no_bookmarks_hint">On a page, open the ⋮ menu and tap the bookmark to save it here.</string>
+    <string name="browser_no_history">No history yet</string>
+    <string name="browser_no_history_hint">Pages you open in the browser show up here. Private tabs aren\'t saved.</string>
+    <string name="browser_search_bookmarks">Search bookmarks</string>
+    <string name="browser_search_history">Search history</string>
+    <string name="browser_clear_history">Clear history</string>
+    <string name="browser_clear_history_title">Clear browser history?</string>
+    <string name="browser_clear_history_message">Every page in this list is removed. Bookmarks, the start page and sign-ins stay.</string>
+    <string name="browser_today">Today</string>
+    <string name="browser_yesterday">Yesterday</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d tab</item>
+        <item quantity="other">%d tabs</item>
+    </plurals>
 </resources>

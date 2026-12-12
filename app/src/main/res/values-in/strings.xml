@@ -1508,4 +1508,42 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">Edit %d unduhan</item>
     </plurals>
+    <string name="browser_new_tab">Tab baru</string>
+    <string name="browser_new_private_tab">Tab pribadi baru</string>
+    <string name="browser_bookmarks">Bookmark</string>
+    <string name="browser_history">Histori</string>
+    <string name="browser_add_bookmark">Bookmark halaman ini</string>
+    <string name="browser_remove_bookmark">Hapus bookmark</string>
+    <string name="browser_bookmark_added">Ditambahkan ke bookmark</string>
+    <string name="browser_bookmark_removed">Bookmark dihapus</string>
+    <string name="browser_add_to_start_page">Tambahkan ke halaman awal</string>
+    <string name="browser_shortcut_added">Ditambahkan ke halaman awal</string>
+    <string name="browser_start_page_full">Halaman awal sudah penuh. Hapus satu pintasan dulu</string>
+    <string name="browser_open_in_new_tab">Buka di tab baru</string>
+    <string name="browser_open_in_private_tab">Buka di tab pribadi</string>
+    <string name="browser_private_tab">Tab pribadi</string>
+    <string name="browser_private_tab_note">Halaman yang Anda buka di sini tidak disimpan ke histori. Cookie dan data situsnya dihapus saat Anda menutup tab pribadi terakhir.</string>
+    <string name="browser_close_all_tabs">Tutup semua</string>
+    <string name="browser_close_tab">Tutup tab</string>
+    <string name="browser_most_visited">Paling sering dikunjungi</string>
+    <string name="browser_add_shortcut">Tambahkan pintasan</string>
+    <string name="browser_edit_shortcut">Edit pintasan</string>
+    <string name="browser_remove_shortcut">Hapus dari halaman awal</string>
+    <string name="browser_remove_from_history">Hapus dari histori</string>
+    <string name="browser_shortcut_name">Nama</string>
+    <string name="browser_shortcut_address">Alamat</string>
+    <string name="browser_no_bookmarks">Belum ada bookmark</string>
+    <string name="browser_no_bookmarks_hint">Di sebuah halaman, buka menu ⋮ dan ketuk bookmark untuk menyimpannya di sini.</string>
+    <string name="browser_no_history">Belum ada histori</string>
+    <string name="browser_no_history_hint">Halaman yang Anda buka di browser muncul di sini. Tab pribadi tidak disimpan.</string>
+    <string name="browser_search_bookmarks">Cari bookmark</string>
+    <string name="browser_search_history">Cari histori</string>
+    <string name="browser_clear_history">Hapus histori</string>
+    <string name="browser_clear_history_title">Hapus histori browser?</string>
+    <string name="browser_clear_history_message">Semua halaman di daftar ini dihapus. Bookmark, halaman awal, dan login tetap ada.</string>
+    <string name="browser_today">Hari ini</string>
+    <string name="browser_yesterday">Kemarin</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="other">%d tab</item>
+    </plurals>
 </resources>

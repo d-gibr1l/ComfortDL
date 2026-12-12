@@ -1512,4 +1512,43 @@
         <item quantity="one">%d indirmeyi düzenle</item>
         <item quantity="other">%d indirmeyi düzenle</item>
     </plurals>
+    <string name="browser_new_tab">Yeni sekme</string>
+    <string name="browser_new_private_tab">Yeni gizli sekme</string>
+    <string name="browser_bookmarks">Yer işaretleri</string>
+    <string name="browser_history">Geçmiş</string>
+    <string name="browser_add_bookmark">Yer işaretlerine ekle</string>
+    <string name="browser_remove_bookmark">Yer işaretini kaldır</string>
+    <string name="browser_bookmark_added">Yer işaretlerine eklendi</string>
+    <string name="browser_bookmark_removed">Yer işareti kaldırıldı</string>
+    <string name="browser_add_to_start_page">Başlangıç sayfasına ekle</string>
+    <string name="browser_shortcut_added">Başlangıç sayfasına eklendi</string>
+    <string name="browser_start_page_full">Başlangıç sayfası dolu. Önce bir kısayolu kaldırın</string>
+    <string name="browser_open_in_new_tab">Yeni sekmede aç</string>
+    <string name="browser_open_in_private_tab">Gizli sekmede aç</string>
+    <string name="browser_private_tab">Gizli sekme</string>
+    <string name="browser_private_tab_note">Burada açtığınız sayfalar geçmişe kaydedilmez. Son gizli sekmenizi kapattığınızda çerezleri ve site verileri silinir.</string>
+    <string name="browser_close_all_tabs">Tümünü kapat</string>
+    <string name="browser_close_tab">Sekmeyi kapat</string>
+    <string name="browser_most_visited">En çok ziyaret edilenler</string>
+    <string name="browser_add_shortcut">Kısayol ekle</string>
+    <string name="browser_edit_shortcut">Kısayolu düzenle</string>
+    <string name="browser_remove_shortcut">Başlangıç sayfasından kaldır</string>
+    <string name="browser_remove_from_history">Geçmişten kaldır</string>
+    <string name="browser_shortcut_name">Ad</string>
+    <string name="browser_shortcut_address">Adres</string>
+    <string name="browser_no_bookmarks">Henüz yer işareti yok</string>
+    <string name="browser_no_bookmarks_hint">Bir sayfada ⋮ menüsünü açıp yer işaretine dokunarak sayfayı buraya kaydedin.</string>
+    <string name="browser_no_history">Henüz geçmiş yok</string>
+    <string name="browser_no_history_hint">Tarayıcıda açtığınız sayfalar burada görünür. Gizli sekmeler kaydedilmez.</string>
+    <string name="browser_search_bookmarks">Yer işaretlerinde ara</string>
+    <string name="browser_search_history">Geçmişte ara</string>
+    <string name="browser_clear_history">Geçmişi temizle</string>
+    <string name="browser_clear_history_title">Tarayıcı geçmişi temizlensin mi?</string>
+    <string name="browser_clear_history_message">Bu listedeki tüm sayfalar kaldırılır. Yer işaretleri, başlangıç sayfası ve oturum açmalar kalır.</string>
+    <string name="browser_today">Bugün</string>
+    <string name="browser_yesterday">Dün</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d sekme</item>
+        <item quantity="other">%d sekme</item>
+    </plurals>
 </resources>

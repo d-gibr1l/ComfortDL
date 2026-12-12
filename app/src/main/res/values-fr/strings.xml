@@ -1548,4 +1548,44 @@
         <item quantity="many">Modifier %d téléchargements</item>
         <item quantity="other">Modifier %d téléchargements</item>
     </plurals>
+    <string name="browser_new_tab">Nouvel onglet</string>
+    <string name="browser_new_private_tab">Nouvel onglet privé</string>
+    <string name="browser_bookmarks">Favoris</string>
+    <string name="browser_history">Historique</string>
+    <string name="browser_add_bookmark">Ajouter aux favoris</string>
+    <string name="browser_remove_bookmark">Retirer des favoris</string>
+    <string name="browser_bookmark_added">Ajouté aux favoris</string>
+    <string name="browser_bookmark_removed">Retiré des favoris</string>
+    <string name="browser_add_to_start_page">Ajouter à la page d\'accueil</string>
+    <string name="browser_shortcut_added">Ajouté à la page d\'accueil</string>
+    <string name="browser_start_page_full">La page d\'accueil est pleine. Retirez d\'abord un raccourci</string>
+    <string name="browser_open_in_new_tab">Ouvrir dans un nouvel onglet</string>
+    <string name="browser_open_in_private_tab">Ouvrir dans un onglet privé</string>
+    <string name="browser_private_tab">Onglet privé</string>
+    <string name="browser_private_tab_note">Les pages ouvertes ici ne sont pas enregistrées dans l\'historique. Leurs cookies et données de site sont supprimés quand vous fermez votre dernier onglet privé.</string>
+    <string name="browser_close_all_tabs">Tout fermer</string>
+    <string name="browser_close_tab">Fermer l\'onglet</string>
+    <string name="browser_most_visited">Les plus visités</string>
+    <string name="browser_add_shortcut">Ajouter un raccourci</string>
+    <string name="browser_edit_shortcut">Modifier le raccourci</string>
+    <string name="browser_remove_shortcut">Retirer de la page d\'accueil</string>
+    <string name="browser_remove_from_history">Retirer de l\'historique</string>
+    <string name="browser_shortcut_name">Nom</string>
+    <string name="browser_shortcut_address">Adresse</string>
+    <string name="browser_no_bookmarks">Aucun favori pour l\'instant</string>
+    <string name="browser_no_bookmarks_hint">Sur une page, ouvrez le menu ⋮ et touchez le favori pour l\'enregistrer ici.</string>
+    <string name="browser_no_history">Aucun historique pour l\'instant</string>
+    <string name="browser_no_history_hint">Les pages ouvertes dans le navigateur apparaissent ici. Les onglets privés ne sont pas enregistrés.</string>
+    <string name="browser_search_bookmarks">Rechercher dans les favoris</string>
+    <string name="browser_search_history">Rechercher dans l\'historique</string>
+    <string name="browser_clear_history">Effacer l\'historique</string>
+    <string name="browser_clear_history_title">Effacer l\'historique du navigateur ?</string>
+    <string name="browser_clear_history_message">Toutes les pages de cette liste sont retirées. Les favoris, la page d\'accueil et les connexions restent.</string>
+    <string name="browser_today">Aujourd\'hui</string>
+    <string name="browser_yesterday">Hier</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d onglet</item>
+        <item quantity="many">%d onglets</item>
+        <item quantity="other">%d onglets</item>
+    </plurals>
 </resources>

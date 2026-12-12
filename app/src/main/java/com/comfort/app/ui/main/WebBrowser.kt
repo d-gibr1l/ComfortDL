@@ -52,6 +52,7 @@ import com.comfort.app.ui.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import com.comfort.app.ui.icons.rounded.*
 import androidx.compose.material3.*
+import com.comfort.app.data.BrowserStore
 import androidx.compose.runtime.*
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -165,7 +166,6 @@ fun WebBrowser(
     )
 }
 
-@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 internal fun WebBrowserContent(
     startUrl: String,
@@ -174,7 +174,55 @@ internal fun WebBrowserContent(
     startDesktop: Boolean = false,
     inDialog: Boolean = false,
 ) {
+    val body: @Composable () -> Unit = {
+        // A sign-in (or other job with its own button) is one page; browsing has tabs.
+        if (primaryAction != null) {
+            BrowserTabPage(
+                startUrl = startUrl,
+                onDismiss = onDismiss,
+                primaryAction = primaryAction,
+                startDesktop = startDesktop,
+                inDialog = inDialog,
+            )
+        } else {
+            BrowserTabsHost(startUrl = startUrl, startDesktop = startDesktop, inDialog = inDialog, onDismiss = onDismiss)
+        }
+    }
+    if (inDialog) {
+        Dialog(
+            onDismissRequest = onDismiss,
+            // Without this the platform's dialog width leaves margins around the page, and
+            // decorFitsSystemWindows = false lets the header extend seamlessly under the status bar.
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+        ) {
+            body()
+        }
+    } else {
+        body()
+    }
+}
+
+/**
+ * One page of the browser: a tab of [BrowserTabsHost], or the whole browser for a sign-in.
+ * [active] is false while another tab is on screen (or the tab switcher is): it keeps its page
+ * but takes no back gestures and pauses. [tab] and [tabs] are null for a sign-in, which has no
+ * tabs, bookmarks or start page shortcuts.
+ */
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+internal fun BrowserTabPage(
+    startUrl: String,
+    onDismiss: () -> Unit,
+    primaryAction: BrowserAction? = null,
+    startDesktop: Boolean = false,
+    inDialog: Boolean = false,
+    active: Boolean = true,
+    tab: BrowserTabState? = null,
+    tabs: BrowserTabsControl? = null,
+) {
     val context = LocalContext.current
+    val private = tab?.private == true
+    val browsing = tabs != null
     val scope = rememberCoroutineScope()
     // Set from inside the Dialog: the dialog is its own window, and the focus manager read out
     // here (the app's window) can't clear the address bar's focus.
@@ -191,6 +239,10 @@ internal fun WebBrowserContent(
     var textZoom by remember { mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserTextZoom(context)) }
     var adBlockOn by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var bookmarksOpen by remember { mutableStateOf(false) }
+    var historyOpen by remember { mutableStateOf(false) }
+    val bookmarks by BrowserStore.bookmarks.collectAsState()
+    val shortcuts by BrowserStore.shortcuts.collectAsState()
 
     val initialUrl = remember(startUrl, startMode, searchEngine) {
         if (startUrl.isNotBlank()) startUrl
@@ -335,9 +387,12 @@ internal fun WebBrowserContent(
         webView?.reload()
     }
 
-    DisposableEffect(Unit) {
-        // Requests from the page's service workers don't reach the WebView's own client.
-        val serviceWorkers = runCatching { android.webkit.ServiceWorkerController.getInstance() }.getOrNull()
+    DisposableEffect(active) {
+        // Requests from the page's service workers don't reach the WebView's own client. One
+        // client for all pages, so it's the tab on screen that has it.
+        val serviceWorkers = if (!active) null
+        else if (private) PrivateBrowsing.serviceWorkers()
+        else runCatching { android.webkit.ServiceWorkerController.getInstance() }.getOrNull()
         runCatching {
             serviceWorkers?.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
                 override fun shouldInterceptRequest(request: WebResourceRequest): android.webkit.WebResourceResponse? {
@@ -347,14 +402,27 @@ internal fun WebBrowserContent(
                 }
             })
         }
+        onDispose { runCatching { serviceWorkers?.setServiceWorkerClient(null) } }
+    }
+    // A tab behind another stops its videos and timers, and picks up again when it's back.
+    LaunchedEffect(active, webView) {
+        webView?.let { if (active) it.onResume() else it.onPause() }
+        if (!active) menuOpen = false
+    }
+    LaunchedEffect(currentUrl, pageTitle, isHome) {
+        tab?.url = if (isHome) "" else currentUrl
+        tab?.title = if (isHome) "" else pageTitle
+    }
+    // What the tab switcher shows for this tab: the page as it was last on screen.
+    DisposableEffect(tab, webView) {
+        tab?.capture = { webView?.let { captureThumbnail(it) } }
+        onDispose { tab?.capture = null }
+    }
+    DisposableEffect(Unit) {
         onDispose {
-            runCatching { serviceWorkers?.setServiceWorkerClient(null) }
             sniffer.recorder.cancel()
             sniffer.close()
             exitFullScreen()
-            if (com.comfort.app.data.GalleryDlPreferences.isBrowserClearOnExit(context) && primaryAction == null) {
-                clearBrowsingData(context, webView)
-            }
             webView?.apply {
                 stopLoading()
                 (parent as? ViewGroup)?.removeView(this)
@@ -422,13 +490,13 @@ internal fun WebBrowserContent(
         // Predictive back from an active webpage back to the Start Page (when opened to Start Page
         // and WebView history is at the root).
         val pageBack = rememberBackRevealState(
-            enabled = !isHome && !canGoBack && startUrl.isBlank() && !settingsOpen && fullScreenView == null && !findOpen,
+            enabled = active && !isHome && !canGoBack && startUrl.isBlank() && !settingsOpen && fullScreenView == null && !findOpen,
         ) {
             goHome()
         }
 
         // In-page back actions (fullscreen video, find bar, WebView history) take priority over pageBack.
-        BackHandler(enabled = !settingsOpen && (fullScreenView != null || findOpen || canGoBack)) {
+        BackHandler(enabled = active && !settingsOpen && (fullScreenView != null || findOpen || canGoBack)) {
             when {
                 fullScreenView != null -> exitFullScreen()
                 findOpen -> closeFind()
@@ -437,7 +505,7 @@ internal fun WebBrowserContent(
         }
 
         // Predictive back from in-browser Settings back to the browser.
-        val settingsBack = rememberBackRevealState(enabled = settingsOpen) {
+        val settingsBack = rememberBackRevealState(enabled = active && settingsOpen) {
             settingsOpen = false
             reloadBrowserSettings()
         }
@@ -454,7 +522,7 @@ internal fun WebBrowserContent(
                 adBlockingHere = adBlockingHere,
                 blockedCount = pageAdsBlocked,
                 showMediaMenuItem = fabMode == com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF && primaryAction == null,
-                showExtractCookies = primaryAction == null,
+                showExtractCookies = primaryAction == null && !private,
                 detectedMediaCount = rankedMedia.size,
                 onDismiss = { menuOpen = false },
                 onBack = { webView?.goBack() },
@@ -494,6 +562,21 @@ internal fun WebBrowserContent(
                 onOpenSettings = { settingsBack.animateEnter { settingsOpen = true } },
                 onClearData = { confirmClear = true },
                 onCloseBrowser = { exitFullScreen(); onDismiss() },
+                bookmarked = if (browsing && !isHome) bookmarks.any { BrowserStore.key(it.url) == BrowserStore.key(currentUrl) } else null,
+                onToggleBookmark = {
+                    val added = BrowserStore.toggleBookmark(context, currentUrl, pageTitle)
+                    Toast.makeText(context, context.getString(if (added) R.string.browser_bookmark_added else R.string.browser_bookmark_removed), Toast.LENGTH_SHORT).show()
+                },
+                onAddToStartPage = if (browsing && !isHome && BrowserStore.recordable(currentUrl) && shortcuts.none { BrowserStore.key(it.url) == BrowserStore.key(currentUrl) }) {
+                    {
+                        val added = BrowserStore.addShortcut(context, currentUrl, pageTitle)
+                        Toast.makeText(context, context.getString(if (added) R.string.browser_shortcut_added else R.string.browser_start_page_full), Toast.LENGTH_SHORT).show()
+                    }
+                } else null,
+                onNewTab = tabs?.let { t -> { t.onNewTab("", private) } },
+                onNewPrivateTab = tabs?.takeIf { it.privateAvailable && !private }?.let { t -> { t.onNewTab("", true) } },
+                onBookmarks = if (browsing) ({ bookmarksOpen = true }) else null,
+                onHistory = if (browsing) ({ historyOpen = true }) else null,
             )
         }
 
@@ -542,6 +625,7 @@ internal fun WebBrowserContent(
                                             IconButton(onClick = onDismiss) {
                                                 Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.close_browser))
                                             }
+                                            tabs?.let { t -> TabCountButton(count = t.tabCount, private = private, onClick = { focusManager?.clearFocus(); t.onOpenSwitcher() }) }
                                             Box {
                                                 IconButton(onClick = { menuOpen = true }, colors = menuButtonColors(menuOpen)) {
                                                     Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
@@ -554,6 +638,12 @@ internal fun WebBrowserContent(
                             }
                             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                                 BrowserStartPage(
+                                    browsing = browsing,
+                                    private = private,
+                                    shortcuts = shortcuts,
+                                    onOpenBookmarks = { bookmarksOpen = true },
+                                    onOpenHistory = { historyOpen = true },
+                                    onOpenInNewTab = tabs?.let { t -> { url: String -> t.onNewTab(url, private) } },
                                     onSearchOrUrl = { target ->
                                         if (startUrl.isBlank()) pageBack.animateEnter { navigateTo(target) }
                                         else navigateTo(target)
@@ -636,6 +726,9 @@ internal fun WebBrowserContent(
                                                     onToggleAdShield = { toggleAdShieldHere() },
                                                     onOpenMenu = { menuOpen = true },
                                                     menuContent = overflowMenu,
+                                                    private = private,
+                                                    tabCount = tabs?.tabCount,
+                                                    onOpenTabs = { focusManager?.clearFocus(); tabs?.onOpenSwitcher?.invoke() },
                                                 )
                                                 Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
                                                     if (isLoading && progress < 1f) {
@@ -666,6 +759,9 @@ internal fun WebBrowserContent(
                         AndroidView(
                             factory = { ctx ->
                                 WebView(ctx).apply {
+                                    // Its own cookies, storage and cache, first: a WebView can only be
+                                    // moved to another profile before it's used for anything.
+                                    if (private) PrivateBrowsing.attach(this)
                                     // MATCH_PARENT, not AndroidView's WRAP_CONTENT: with wrap-content the
                                     // page can't resolve CSS viewport units (100vh = 0), and Instagram's
                                     // login sheet, sized calc(100vh - padding), collapsed to nothing.
@@ -715,6 +811,11 @@ internal fun WebBrowserContent(
 
                                         override fun onReceivedTitle(view: WebView, title: String?) {
                                             pageTitle = title.orEmpty()
+                                            if (!private) BrowserStore.updateTitle(context, view.url ?: currentUrl, pageTitle)
+                                        }
+
+                                        override fun onReceivedIcon(view: WebView, icon: android.graphics.Bitmap?) {
+                                            if (!private && icon != null) BrowserStore.saveIcon(context, view.url ?: currentUrl, icon)
                                         }
 
                                         override fun onShowCustomView(view: View, callback: CustomViewCallback) {
@@ -770,6 +871,8 @@ internal fun WebBrowserContent(
                                         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
                                             // Single-page sites change the address without a page load.
                                             if (url != null) currentUrl = url
+                                            // A private tab keeps no history. The title comes after (onReceivedTitle).
+                                            if (!private && !isReload && url != null) BrowserStore.recordVisit(context, url, "")
                                             url?.let { u -> runCatching { Uri.parse(u).host }.getOrNull()?.let { adGate.pageHost = it } }
                                             canGoBack = view.canGoBack()
                                             canGoForward = view.canGoForward()
@@ -787,6 +890,13 @@ internal fun WebBrowserContent(
                         )
                         }
 
+                        if (browsing && editingAddress && fullScreenView == null) {
+                            BrowserSuggestions(
+                                query = addressField.text.takeIf { it != currentUrl }.orEmpty(),
+                                onPick = { navigateTo(it) },
+                                modifier = Modifier.align(Alignment.TopCenter).zIndex(2f),
+                            )
+                        }
                         loadError?.let { message ->
                             PageError(
                                 message = message,
@@ -909,21 +1019,7 @@ internal fun WebBrowserContent(
         }
     }
 
-    if (inDialog) {
-        Dialog(
-            onDismissRequest = {
-                exitFullScreen()
-                onDismiss()
-            },
-            // Without this the platform's dialog width leaves margins around the page, and
-            // decorFitsSystemWindows = false lets the header extend seamlessly under the status bar.
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-        ) {
-            content()
-        }
-    } else {
-        content()
-    }
+    content()
     if (showHowToSheet) {
         BrowserHowToSheet(onDismiss = { showHowToSheet = false })
     }
@@ -980,6 +1076,22 @@ internal fun WebBrowserContent(
                 openExternally(context, link)
             },
             onDismiss = { longPressHit = null },
+            onOpenInNewTab = tabs?.let { t -> { link: String -> longPressHit = null; t.onNewTab(link, private) } },
+            onOpenInPrivateTab = tabs?.takeIf { it.privateAvailable && !private }?.let { t -> { link: String -> longPressHit = null; t.onNewTab(link, true) } },
+        )
+    }
+    if (bookmarksOpen) {
+        BookmarksSheet(
+            onOpen = { url -> bookmarksOpen = false; navigateTo(url) },
+            onOpenInNewTab = tabs?.let { t -> { url: String -> bookmarksOpen = false; t.onNewTab(url, private) } },
+            onDismiss = { bookmarksOpen = false },
+        )
+    }
+    if (historyOpen) {
+        HistorySheet(
+            onOpen = { url -> historyOpen = false; navigateTo(url) },
+            onOpenInNewTab = tabs?.let { t -> { url: String -> historyOpen = false; t.onNewTab(url, private) } },
+            onDismiss = { historyOpen = false },
         )
     }
     if (confirmClear) {
@@ -1428,6 +1540,9 @@ private fun AddressBar(
     onToggleAdShield: () -> Unit,
     onOpenMenu: () -> Unit,
     menuContent: @Composable () -> Unit,
+    private: Boolean = false,
+    tabCount: Int? = null,
+    onOpenTabs: () -> Unit = {},
 ) {
     val secure = currentUrl.startsWith("https://")
     val host = remember(currentUrl) {
@@ -1456,7 +1571,7 @@ private fun AddressBar(
         Surface(
             modifier = Modifier.weight(1f).height(40.dp),
             shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            color = if (private) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
                 modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp),
@@ -1466,10 +1581,16 @@ private fun AddressBar(
                 Icon(
                     when {
                         editing -> Icons.Rounded.Search
+                        private -> Icons.Outlined.VisibilityOff
                         secure -> Icons.Rounded.Lock
                         else -> Icons.Rounded.Public
                     },
-                    contentDescription = if (!editing && secure) stringResource(R.string.secure_connection) else null,
+                    contentDescription = when {
+                        editing -> null
+                        private -> stringResource(R.string.browser_private_tab)
+                        secure -> stringResource(R.string.secure_connection)
+                        else -> null
+                    },
                     tint = if (!editing && secure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(15.dp),
                 )
@@ -1551,6 +1672,7 @@ private fun AddressBar(
                 }
             }
         }
+        if (tabCount != null) TabCountButton(count = tabCount, private = private, onClick = onOpenTabs)
         Box {
             IconButton(onClick = onOpenMenu, colors = menuButtonColors(menuOpen)) {
                 Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
@@ -1587,8 +1709,45 @@ private fun BrowserOverflowMenu(
     onOpenSettings: () -> Unit,
     onClearData: () -> Unit,
     onCloseBrowser: () -> Unit,
+    // Browsing only (not a sign-in): null hides each.
+    bookmarked: Boolean? = null,
+    onToggleBookmark: () -> Unit = {},
+    onAddToStartPage: (() -> Unit)? = null,
+    onNewTab: (() -> Unit)? = null,
+    onNewPrivateTab: (() -> Unit)? = null,
+    onBookmarks: (() -> Unit)? = null,
+    onHistory: (() -> Unit)? = null,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        if (onNewTab != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_new_tab)) },
+                leadingIcon = { Icon(Icons.Outlined.Tab, contentDescription = null) },
+                onClick = { onDismiss(); onNewTab() },
+            )
+        }
+        if (onNewPrivateTab != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_new_private_tab)) },
+                leadingIcon = { Icon(Icons.Outlined.VisibilityOff, contentDescription = null) },
+                onClick = { onDismiss(); onNewPrivateTab() },
+            )
+        }
+        if (onBookmarks != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_bookmarks)) },
+                leadingIcon = { Icon(Icons.Outlined.Bookmarks, contentDescription = null) },
+                onClick = { onDismiss(); onBookmarks() },
+            )
+        }
+        if (onHistory != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.browser_history)) },
+                leadingIcon = { Icon(Icons.Outlined.History, contentDescription = null) },
+                onClick = { onDismiss(); onHistory() },
+            )
+        }
+        if (onNewTab != null || onBookmarks != null) HorizontalDivider()
         if (!isHome) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1605,6 +1764,15 @@ private fun BrowserOverflowMenu(
                 }
                 IconButton(onClick = { onDismiss(); onFind() }) {
                     Icon(Icons.Outlined.Search, contentDescription = stringResource(R.string.find_in_page))
+                }
+                if (bookmarked != null) {
+                    IconButton(onClick = { onDismiss(); onToggleBookmark() }) {
+                        Icon(
+                            if (bookmarked) Icons.Outlined.Bookmark else Icons.Outlined.BookmarkBorder,
+                            contentDescription = stringResource(if (bookmarked) R.string.browser_remove_bookmark else R.string.browser_add_bookmark),
+                            tint = if (bookmarked) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                        )
+                    }
                 }
             }
             HorizontalDivider()
@@ -1663,6 +1831,13 @@ private fun BrowserOverflowMenu(
                     onClick = { onDismiss(); onExtractCookies() },
                 )
             }
+            if (onAddToStartPage != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.browser_add_to_start_page)) },
+                    leadingIcon = { Icon(Icons.Outlined.AddLink, contentDescription = null) },
+                    onClick = { onDismiss(); onAddToStartPage() },
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.copy_link)) },
                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
@@ -1695,7 +1870,7 @@ private fun BrowserOverflowMenu(
     }
 }
 
-private data class BrowserQuickSite(
+internal data class BrowserQuickSite(
     val name: String,
     val url: String,
     val faviconDomain: String,
@@ -1703,7 +1878,7 @@ private data class BrowserQuickSite(
     val accentHex: Long,
 )
 
-private val BROWSER_QUICK_SITES = listOf(
+internal val BROWSER_QUICK_SITES = listOf(
     BrowserQuickSite("Google", "https://www.google.com", "google.com", "G", 0xFF4285F4),
     BrowserQuickSite("YouTube", "https://m.youtube.com", "youtube.com", "YT", 0xFFFF0000),
     BrowserQuickSite("X", "https://x.com", "x.com", "X", 0xFF111317),
@@ -1714,8 +1889,15 @@ private val BROWSER_QUICK_SITES = listOf(
     BrowserQuickSite("Vimeo", "https://vimeo.com", "vimeo.com", "V", 0xFF1AB7EA),
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun BrowserStartPage(
+    browsing: Boolean,
+    private: Boolean,
+    shortcuts: List<BrowserStore.Shortcut>,
+    onOpenBookmarks: () -> Unit,
+    onOpenHistory: () -> Unit,
+    onOpenInNewTab: ((String) -> Unit)?,
     onSearchOrUrl: (String) -> Unit,
     onPasteAndGo: () -> Unit,
     onOpenHowTo: () -> Unit,
@@ -1723,6 +1905,13 @@ private fun BrowserStartPage(
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     var searchQuery by remember { mutableStateOf("") }
+    val history by BrowserStore.history.collectAsState()
+    val mostVisited = remember(history, shortcuts) { if (browsing && !private) BrowserStore.mostVisited(limit = 4) else emptyList() }
+    // A tile held down: its sheet (open in a new tab, edit, remove). Most visited ones can only be removed.
+    var heldShortcut by remember { mutableStateOf<BrowserStore.Shortcut?>(null) }
+    var heldVisit by remember { mutableStateOf<BrowserStore.Visit?>(null) }
+    var editing by remember { mutableStateOf<BrowserStore.Shortcut?>(null) }
+    var adding by remember { mutableStateOf(false) }
     val appIconBitmap = remember(context) {
         runCatching {
             context.packageManager.getApplicationIcon(context.packageName).toBitmap(144, 144).asImageBitmap()
@@ -1851,33 +2040,98 @@ private fun BrowserStartPage(
                     }
                 }
             }
+            // Bookmarks and pages from history that match what's typed.
+            if (browsing && searchQuery.isNotBlank()) {
+                BrowserSuggestions(
+                    query = searchQuery,
+                    onPick = { url -> focusManager.clearFocus(); onSearchOrUrl(url); searchQuery = "" },
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(top = 8.dp),
+                )
+            }
             Spacer(Modifier.height(28.dp))
         }
 
-        // 4-Column Circular Speed Dial with real site favicons
+        if (private) {
+            item {
+                PrivateTabNote(modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp))
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+
+        // The shortcuts, 4 a row: tap to open, hold to edit or remove; the last tile adds one.
         item {
-            val rows = remember { BROWSER_QUICK_SITES.chunked(4) }
+            val tiles: List<BrowserStore.Shortcut?> = remember(shortcuts, browsing) {
+                if (!browsing) BROWSER_QUICK_SITES.map { BrowserStore.Shortcut(it.url, it.name) }
+                else shortcuts + if (shortcuts.size < BrowserStore.SHORTCUTS_MAX) listOf(null) else emptyList()
+            }
             Column(
                 modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
-                rows.forEach { rowSites ->
+                tiles.chunked(4).forEach { rowTiles ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        rowSites.forEach { site ->
-                            BrowserSpeedDialItem(
-                                site = site,
-                                onClick = { onSearchOrUrl(site.url) },
-                                modifier = Modifier.weight(1f),
-                            )
+                        rowTiles.forEach { shortcut ->
+                            if (shortcut == null) {
+                                AddShortcutTile(onClick = { adding = true }, modifier = Modifier.weight(1f))
+                            } else {
+                                ShortcutTile(
+                                    url = shortcut.url,
+                                    title = shortcut.title,
+                                    onClick = { onSearchOrUrl(shortcut.url) },
+                                    onLongClick = if (browsing) ({ heldShortcut = shortcut }) else null,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
                         }
-                        repeat(4 - rowSites.size) { Spacer(modifier = Modifier.weight(1f)) }
+                        repeat(4 - rowTiles.size) { Spacer(modifier = Modifier.weight(1f)) }
                     }
                 }
             }
             Spacer(Modifier.height(24.dp))
+        }
+
+        if (mostVisited.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.browser_most_visited),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).padding(start = 8.dp, bottom = 12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                ) {
+                    mostVisited.forEach { visit ->
+                        ShortcutTile(
+                            url = visit.url,
+                            title = visit.title.ifBlank { BrowserStore.hostOf(visit.url) },
+                            onClick = { onSearchOrUrl(visit.url) },
+                            onLongClick = { heldVisit = visit },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    repeat(4 - mostVisited.size) { Spacer(modifier = Modifier.weight(1f)) }
+                }
+                Spacer(Modifier.height(24.dp))
+            }
+        }
+
+        if (browsing) {
+            item {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp),
+                ) {
+                    StartPagePill(icon = Icons.Outlined.Bookmarks, label = stringResource(R.string.browser_bookmarks), onClick = onOpenBookmarks)
+                    StartPagePill(icon = Icons.Outlined.History, label = stringResource(R.string.browser_history), onClick = onOpenHistory)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
         }
 
         // Subtle "How to download" pill
@@ -1909,52 +2163,45 @@ private fun BrowserStartPage(
             Spacer(Modifier.height(28.dp))
         }
     }
-}
-
-@Composable
-private fun BrowserSpeedDialItem(
-    site: BrowserQuickSite,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val accent = Color(site.accentHex)
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 4.dp, horizontal = 2.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            modifier = Modifier.size(50.dp),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                SubcomposeAsyncImage(
-                    model = "https://www.google.com/s2/favicons?domain=${site.faviconDomain}&sz=128",
-                    contentDescription = site.name,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(28.dp).clip(CircleShape),
-                    loading = { FallbackBrandCircle(accent = accent, label = site.badgeText) },
-                    error = { FallbackBrandCircle(accent = accent, label = site.badgeText) },
-                )
-            }
-        }
-        Text(
-            text = site.name,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center,
+    heldShortcut?.let { held ->
+        ShortcutActionsSheet(
+            title = held.title,
+            url = held.url,
+            onOpenInNewTab = onOpenInNewTab?.let { open -> { heldShortcut = null; open(held.url) } },
+            onEdit = { heldShortcut = null; editing = held },
+            onRemove = { heldShortcut = null; BrowserStore.removeShortcut(context, held.url) },
+            onDismiss = { heldShortcut = null },
+        )
+    }
+    heldVisit?.let { held ->
+        ShortcutActionsSheet(
+            title = held.title.ifBlank { BrowserStore.hostOf(held.url) },
+            url = held.url,
+            onOpenInNewTab = onOpenInNewTab?.let { open -> { heldVisit = null; open(held.url) } },
+            onEdit = null,
+            onRemove = { heldVisit = null; BrowserStore.removeVisit(context, held.url) },
+            removeLabel = stringResource(R.string.browser_remove_from_history),
+            onDismiss = { heldVisit = null },
+        )
+    }
+    if (adding || editing != null) {
+        val old = editing
+        ShortcutEditDialog(
+            initialTitle = old?.title.orEmpty(),
+            initialUrl = old?.url.orEmpty(),
+            adding = old == null,
+            onSave = { title, url ->
+                if (old == null) BrowserStore.addShortcut(context, url, title)
+                else BrowserStore.editShortcut(context, old.url, url, title)
+                adding = false; editing = null
+            },
+            onDismiss = { adding = false; editing = null },
         )
     }
 }
 
 @Composable
-private fun FallbackBrandCircle(accent: Color, label: String) {
+internal fun FallbackBrandCircle(accent: Color, label: String) {
     Box(
         modifier = Modifier.size(34.dp).clip(CircleShape).background(accent),
         contentAlignment = Alignment.Center,
@@ -2371,6 +2618,8 @@ private fun normalizeBrowserAddress(
  * entries and saved HTTP logins, and its sign-ins (the WebView's cookies). The cookies saved for
  * downloads (Settings › Cookies & Login, a file of their own) aren't touched. */
 internal fun clearBrowsingData(context: Context, webView: WebView?) {
+    // The browser's own history list too (bookmarks and start page stay).
+    BrowserStore.clearHistory(context)
     webView?.clearHistory()
     webView?.clearCache(true)
     webView?.clearFormData()
@@ -2596,6 +2845,8 @@ private fun BrowserLongPressSheet(
     onShare: (String) -> Unit,
     onOpenExternal: (String) -> Unit,
     onDismiss: () -> Unit,
+    onOpenInNewTab: ((String) -> Unit)? = null,
+    onOpenInPrivateTab: ((String) -> Unit)? = null,
 ) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     LaunchedEffect(hit) {
@@ -2739,6 +2990,20 @@ private fun BrowserLongPressSheet(
                     label = stringResource(R.string.open_link),
                     onClick = { onOpenLink(hit.linkHref) },
                 )
+                if (onOpenInNewTab != null) {
+                    LongPressActionRow(
+                        icon = Icons.Outlined.Tab,
+                        label = stringResource(R.string.browser_open_in_new_tab),
+                        onClick = { onOpenInNewTab(hit.linkHref) },
+                    )
+                }
+                if (onOpenInPrivateTab != null) {
+                    LongPressActionRow(
+                        icon = Icons.Outlined.VisibilityOff,
+                        label = stringResource(R.string.browser_open_in_private_tab),
+                        onClick = { onOpenInPrivateTab(hit.linkHref) },
+                    )
+                }
                 LongPressActionRow(
                     icon = Icons.Outlined.Download,
                     label = stringResource(R.string.browser_download_link),

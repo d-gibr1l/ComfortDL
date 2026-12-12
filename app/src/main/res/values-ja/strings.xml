@@ -1477,4 +1477,42 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">%d 件のダウンロードを編集</item>
     </plurals>
+    <string name="browser_new_tab">新しいタブ</string>
+    <string name="browser_new_private_tab">新しいプライベートタブ</string>
+    <string name="browser_bookmarks">ブックマーク</string>
+    <string name="browser_history">履歴</string>
+    <string name="browser_add_bookmark">このページをブックマーク</string>
+    <string name="browser_remove_bookmark">ブックマークを削除</string>
+    <string name="browser_bookmark_added">ブックマークしました</string>
+    <string name="browser_bookmark_removed">ブックマークを削除しました</string>
+    <string name="browser_add_to_start_page">スタートページに追加</string>
+    <string name="browser_shortcut_added">スタートページに追加しました</string>
+    <string name="browser_start_page_full">スタートページがいっぱいです。先にショートカットを削除してください</string>
+    <string name="browser_open_in_new_tab">新しいタブで開く</string>
+    <string name="browser_open_in_private_tab">プライベートタブで開く</string>
+    <string name="browser_private_tab">プライベートタブ</string>
+    <string name="browser_private_tab_note">ここで開いたページは履歴に保存されません。最後のプライベートタブを閉じると、その Cookie とサイトデータは削除されます。</string>
+    <string name="browser_close_all_tabs">すべて閉じる</string>
+    <string name="browser_close_tab">タブを閉じる</string>
+    <string name="browser_most_visited">よく見るサイト</string>
+    <string name="browser_add_shortcut">ショートカットを追加</string>
+    <string name="browser_edit_shortcut">ショートカットを編集</string>
+    <string name="browser_remove_shortcut">スタートページから削除</string>
+    <string name="browser_remove_from_history">履歴から削除</string>
+    <string name="browser_shortcut_name">名前</string>
+    <string name="browser_shortcut_address">アドレス</string>
+    <string name="browser_no_bookmarks">ブックマークはまだありません</string>
+    <string name="browser_no_bookmarks_hint">ページで ⋮ メニューを開き、ブックマークをタップするとここに保存されます。</string>
+    <string name="browser_no_history">履歴はまだありません</string>
+    <string name="browser_no_history_hint">ブラウザで開いたページがここに表示されます。プライベートタブは保存されません。</string>
+    <string name="browser_search_bookmarks">ブックマークを検索</string>
+    <string name="browser_search_history">履歴を検索</string>
+    <string name="browser_clear_history">履歴を消去</string>
+    <string name="browser_clear_history_title">ブラウザの履歴を消去しますか？</string>
+    <string name="browser_clear_history_message">このリストのページはすべて削除されます。ブックマーク、スタートページ、ログイン状態は残ります。</string>
+    <string name="browser_today">今日</string>
+    <string name="browser_yesterday">昨日</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="other">%d 個のタブ</item>
+    </plurals>
 </resources>

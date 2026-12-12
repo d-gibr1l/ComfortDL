@@ -1548,4 +1548,44 @@
         <item quantity="many">Editar %d descargas</item>
         <item quantity="other">Editar %d descargas</item>
     </plurals>
+    <string name="browser_new_tab">Nueva pestaña</string>
+    <string name="browser_new_private_tab">Nueva pestaña privada</string>
+    <string name="browser_bookmarks">Marcadores</string>
+    <string name="browser_history">Historial</string>
+    <string name="browser_add_bookmark">Añadir a marcadores</string>
+    <string name="browser_remove_bookmark">Quitar marcador</string>
+    <string name="browser_bookmark_added">Añadido a marcadores</string>
+    <string name="browser_bookmark_removed">Marcador quitado</string>
+    <string name="browser_add_to_start_page">Añadir a la página de inicio</string>
+    <string name="browser_shortcut_added">Añadido a la página de inicio</string>
+    <string name="browser_start_page_full">La página de inicio está llena. Quita primero un acceso directo</string>
+    <string name="browser_open_in_new_tab">Abrir en una pestaña nueva</string>
+    <string name="browser_open_in_private_tab">Abrir en una pestaña privada</string>
+    <string name="browser_private_tab">Pestaña privada</string>
+    <string name="browser_private_tab_note">Las páginas que abras aquí no se guardan en el historial. Sus cookies y datos de sitios se borran al cerrar tu última pestaña privada.</string>
+    <string name="browser_close_all_tabs">Cerrar todas</string>
+    <string name="browser_close_tab">Cerrar pestaña</string>
+    <string name="browser_most_visited">Más visitados</string>
+    <string name="browser_add_shortcut">Añadir acceso directo</string>
+    <string name="browser_edit_shortcut">Editar acceso directo</string>
+    <string name="browser_remove_shortcut">Quitar de la página de inicio</string>
+    <string name="browser_remove_from_history">Quitar del historial</string>
+    <string name="browser_shortcut_name">Nombre</string>
+    <string name="browser_shortcut_address">Dirección</string>
+    <string name="browser_no_bookmarks">Aún no hay marcadores</string>
+    <string name="browser_no_bookmarks_hint">En una página, abre el menú ⋮ y toca el marcador para guardarla aquí.</string>
+    <string name="browser_no_history">Aún no hay historial</string>
+    <string name="browser_no_history_hint">Las páginas que abras en el navegador aparecen aquí. Las pestañas privadas no se guardan.</string>
+    <string name="browser_search_bookmarks">Buscar en marcadores</string>
+    <string name="browser_search_history">Buscar en el historial</string>
+    <string name="browser_clear_history">Borrar historial</string>
+    <string name="browser_clear_history_title">¿Borrar el historial del navegador?</string>
+    <string name="browser_clear_history_message">Se quitan todas las páginas de esta lista. Los marcadores, la página de inicio y las sesiones iniciadas se mantienen.</string>
+    <string name="browser_today">Hoy</string>
+    <string name="browser_yesterday">Ayer</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d pestaña</item>
+        <item quantity="many">%d pestañas</item>
+        <item quantity="other">%d pestañas</item>
+    </plurals>
 </resources>

@@ -1512,4 +1512,43 @@
         <item quantity="one">%d डाउनलोड बदलें</item>
         <item quantity="other">%d डाउनलोड बदलें</item>
     </plurals>
+    <string name="browser_new_tab">नया टैब</string>
+    <string name="browser_new_private_tab">नया निजी टैब</string>
+    <string name="browser_bookmarks">बुकमार्क</string>
+    <string name="browser_history">इतिहास</string>
+    <string name="browser_add_bookmark">इस पेज को बुकमार्क करें</string>
+    <string name="browser_remove_bookmark">बुकमार्क हटाएं</string>
+    <string name="browser_bookmark_added">बुकमार्क किया गया</string>
+    <string name="browser_bookmark_removed">बुकमार्क हटाया गया</string>
+    <string name="browser_add_to_start_page">स्टार्ट पेज पर जोड़ें</string>
+    <string name="browser_shortcut_added">स्टार्ट पेज पर जोड़ा गया</string>
+    <string name="browser_start_page_full">स्टार्ट पेज भरा हुआ है। पहले कोई शॉर्टकट हटाएं</string>
+    <string name="browser_open_in_new_tab">नए टैब में खोलें</string>
+    <string name="browser_open_in_private_tab">निजी टैब में खोलें</string>
+    <string name="browser_private_tab">निजी टैब</string>
+    <string name="browser_private_tab_note">यहां खोले गए पेज इतिहास में सेव नहीं होते। आखिरी निजी टैब बंद करने पर उनकी कुकी और साइट डेटा मिटा दिए जाते हैं।</string>
+    <string name="browser_close_all_tabs">सभी बंद करें</string>
+    <string name="browser_close_tab">टैब बंद करें</string>
+    <string name="browser_most_visited">सबसे ज़्यादा देखे गए</string>
+    <string name="browser_add_shortcut">शॉर्टकट जोड़ें</string>
+    <string name="browser_edit_shortcut">शॉर्टकट बदलें</string>
+    <string name="browser_remove_shortcut">स्टार्ट पेज से हटाएं</string>
+    <string name="browser_remove_from_history">इतिहास से हटाएं</string>
+    <string name="browser_shortcut_name">नाम</string>
+    <string name="browser_shortcut_address">पता</string>
+    <string name="browser_no_bookmarks">अभी कोई बुकमार्क नहीं</string>
+    <string name="browser_no_bookmarks_hint">किसी पेज पर ⋮ मेनू खोलें और बुकमार्क पर टैप करें, ताकि वह यहां सेव हो जाए।</string>
+    <string name="browser_no_history">अभी कोई इतिहास नहीं</string>
+    <string name="browser_no_history_hint">ब्राउज़र में खोले गए पेज यहां दिखते हैं। निजी टैब सेव नहीं होते।</string>
+    <string name="browser_search_bookmarks">बुकमार्क में खोजें</string>
+    <string name="browser_search_history">इतिहास में खोजें</string>
+    <string name="browser_clear_history">इतिहास मिटाएं</string>
+    <string name="browser_clear_history_title">ब्राउज़र इतिहास मिटाएं?</string>
+    <string name="browser_clear_history_message">इस सूची के सभी पेज हटा दिए जाएंगे। बुकमार्क, स्टार्ट पेज और साइन-इन बने रहेंगे।</string>
+    <string name="browser_today">आज</string>
+    <string name="browser_yesterday">कल</string>
+    <plurals name="browser_tabs_open">
+        <item quantity="one">%d टैब</item>
+        <item quantity="other">%d टैब</item>
+    </plurals>
 </resources>
