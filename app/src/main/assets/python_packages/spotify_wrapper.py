@@ -550,6 +550,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             label = f"{by} - {name}" if name and by and not name.lower().startswith(by.lower()) else (name or by)
             if label:
                 callback(event("title", title=label[:200]))
+                # The folder its songs go in, with "A folder per playlist or album" on.
+                callback(event("collection", name=label[:200]))
 
         any_success = False
         for track_id in track_ids:

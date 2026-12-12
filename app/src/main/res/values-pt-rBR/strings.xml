@@ -1535,4 +1535,8 @@
     <string name="prop_lens">Lente</string>
     <string name="prop_location">Local</string>
     <string name="prop_folder">Pasta</string>
+    <string name="folder_per_site">Uma pasta por site</string>
+    <string name="folder_per_site_subtitle">Salva os downloads de cada site em uma pasta com o nome dele, como Videos/YouTube</string>
+    <string name="folder_per_playlist">Uma pasta por playlist ou álbum</string>
+    <string name="folder_per_playlist_subtitle">Mantém os arquivos de uma playlist ou álbum juntos em uma pasta com o nome dela</string>
 </resources>

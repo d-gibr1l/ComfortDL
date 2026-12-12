@@ -25,6 +25,8 @@ sealed interface EngineEvent {
     data class Title(val title: String) : EngineEvent
     data class Artist(val artist: String) : EngineEvent
     data class Album(val album: String) : EngineEvent
+    /** The playlist or album this download is (several items): "A folder per playlist or album". */
+    data class Collection(val name: String) : EngineEvent
     data class Track(val track: String) : EngineEvent
     /** The playlist entry downloading now ("Artist - Song"), for the queue card. */
     data class Item(val title: String) : EngineEvent
@@ -93,6 +95,7 @@ object EngineEventParser {
             "title" -> str("title")?.let { EngineEvent.Title(it) }
             "artist" -> str("artist")?.let { EngineEvent.Artist(it) }
             "album" -> str("album")?.let { EngineEvent.Album(it) }
+            "collection" -> str("name")?.let { EngineEvent.Collection(it) }
             "track" -> str("track")?.let { EngineEvent.Track(it) }
             "item" -> str("title")?.takeIf { it.isNotBlank() }?.let { EngineEvent.Item(it) }
             // A wrapper's own error is always a deliberate announcement. One relayed from

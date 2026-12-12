@@ -2755,6 +2755,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 if playlist_title:
                     reported_title[0] = True
                     callback(event("title", title=playlist_title[:200]))
+                    # The folder its files go in, with "A folder per playlist or album" on.
+                    callback(event("collection", name=playlist_title[:200]))
                 poster = info.get("uploader") or info.get("channel") or info.get("creator")
                 caption = _caption(info)
                 if not reported_title[0] and (poster or caption):

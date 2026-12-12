@@ -1466,4 +1466,8 @@
     <string name="prop_lens">镜头</string>
     <string name="prop_location">位置</string>
     <string name="prop_folder">文件夹</string>
+    <string name="folder_per_site">按网站分文件夹</string>
+    <string name="folder_per_site_subtitle">将每个网站的下载保存到以其命名的文件夹，例如 Videos/YouTube</string>
+    <string name="folder_per_playlist">按播放列表或专辑分文件夹</string>
+    <string name="folder_per_playlist_subtitle">将播放列表或专辑的文件一起保存到以其命名的文件夹</string>
 </resources>

@@ -1466,4 +1466,8 @@
     <string name="prop_lens">Ống kính</string>
     <string name="prop_location">Vị trí</string>
     <string name="prop_folder">Thư mục</string>
+    <string name="folder_per_site">Mỗi trang một thư mục</string>
+    <string name="folder_per_site_subtitle">Lưu tệp tải về của mỗi trang vào thư mục mang tên trang đó, ví dụ Videos/YouTube</string>
+    <string name="folder_per_playlist">Mỗi danh sách phát hoặc album một thư mục</string>
+    <string name="folder_per_playlist_subtitle">Giữ các tệp của một danh sách phát hoặc album chung trong thư mục mang tên nó</string>
 </resources>

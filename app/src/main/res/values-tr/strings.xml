@@ -1500,4 +1500,8 @@
     <string name="prop_lens">Lens</string>
     <string name="prop_location">Konum</string>
     <string name="prop_folder">Klasör</string>
+    <string name="folder_per_site">Her site için bir klasör</string>
+    <string name="folder_per_site_subtitle">Her sitenin indirmelerini onun adını taşıyan bir klasöre kaydet, ör. Videos/YouTube</string>
+    <string name="folder_per_playlist">Her oynatma listesi veya albüm için bir klasör</string>
+    <string name="folder_per_playlist_subtitle">Bir oynatma listesinin veya albümün dosyalarını onun adını taşıyan bir klasörde bir arada tut</string>
 </resources>

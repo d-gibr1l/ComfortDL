@@ -1500,4 +1500,8 @@
     <string name="prop_lens">लेंस</string>
     <string name="prop_location">स्थान</string>
     <string name="prop_folder">फ़ोल्डर</string>
+    <string name="folder_per_site">हर साइट के लिए एक फ़ोल्डर</string>
+    <string name="folder_per_site_subtitle">हर साइट के डाउनलोड उसके नाम वाले फ़ोल्डर में सहेजें, जैसे Videos/YouTube</string>
+    <string name="folder_per_playlist">हर प्लेलिस्ट या एल्बम के लिए एक फ़ोल्डर</string>
+    <string name="folder_per_playlist_subtitle">प्लेलिस्ट या एल्बम की फ़ाइलें उसके नाम वाले एक फ़ोल्डर में साथ रखें</string>
 </resources>

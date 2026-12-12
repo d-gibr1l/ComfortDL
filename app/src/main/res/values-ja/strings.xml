@@ -1466,4 +1466,8 @@
     <string name="prop_lens">レンズ</string>
     <string name="prop_location">場所</string>
     <string name="prop_folder">フォルダ</string>
+    <string name="folder_per_site">サイトごとにフォルダを作成</string>
+    <string name="folder_per_site_subtitle">サイトごとのダウンロードをその名前のフォルダに保存します（例: Videos/YouTube）</string>
+    <string name="folder_per_playlist">プレイリスト・アルバムごとにフォルダを作成</string>
+    <string name="folder_per_playlist_subtitle">プレイリストやアルバムのファイルをその名前のフォルダにまとめて保存します</string>
 </resources>

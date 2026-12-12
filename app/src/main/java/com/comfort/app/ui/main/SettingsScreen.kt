@@ -129,6 +129,8 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.restrict_filenames, R.string.removes_special_characters_and_replaces_spaces, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.trim_filenames, R.string.caps_long_titles_at_150_characters, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.download_location, R.string.where_downloaded_files_are_saved, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.folder_per_site, R.string.folder_per_site_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.folder_per_playlist, R.string.folder_per_playlist_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.storage, R.string.how_much_space_downloads_are_using, SettingsRoute.LIBRARY),
 
     // Processing

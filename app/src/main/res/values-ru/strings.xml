@@ -1570,4 +1570,8 @@
     <string name="prop_lens">Объектив</string>
     <string name="prop_location">Место</string>
     <string name="prop_folder">Папка</string>
+    <string name="folder_per_site">Папка для каждого сайта</string>
+    <string name="folder_per_site_subtitle">Сохранять загрузки с каждого сайта в папку с его названием, например Videos/YouTube</string>
+    <string name="folder_per_playlist">Папка для каждого плейлиста или альбома</string>
+    <string name="folder_per_playlist_subtitle">Сохранять файлы плейлиста или альбома вместе в папку с его названием</string>
 </resources>

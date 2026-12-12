@@ -1497,4 +1497,8 @@
     <string name="prop_lens">Lensa</string>
     <string name="prop_location">Lokasi</string>
     <string name="prop_folder">Folder</string>
+    <string name="folder_per_site">Satu folder per situs</string>
+    <string name="folder_per_site_subtitle">Simpan unduhan setiap situs di folder bernama situs itu, seperti Videos/YouTube</string>
+    <string name="folder_per_playlist">Satu folder per playlist atau album</string>
+    <string name="folder_per_playlist_subtitle">Simpan file playlist atau album bersama di folder bernama sesuai namanya</string>
 </resources>

@@ -1535,4 +1535,8 @@
     <string name="prop_lens">עדשה</string>
     <string name="prop_location">מיקום</string>
     <string name="prop_folder">תיקייה</string>
+    <string name="folder_per_site">תיקייה לכל אתר</string>
+    <string name="folder_per_site_subtitle">שמירת ההורדות מכל אתר בתיקייה בשמו, למשל Videos/YouTube</string>
+    <string name="folder_per_playlist">תיקייה לכל פלייליסט או אלבום</string>
+    <string name="folder_per_playlist_subtitle">שמירת הקבצים של פלייליסט או אלבום יחד בתיקייה בשמו</string>
 </resources>

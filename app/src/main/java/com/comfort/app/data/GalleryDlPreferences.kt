@@ -185,6 +185,8 @@ object GalleryDlPreferences {
     const val KEY_BROWSER_FORCE_DARK = "browser_force_dark"
     const val KEY_BROWSER_TEXT_ZOOM = "browser_text_zoom"
     const val KEY_UPLOAD_DATE_AS_FILE_DATE = "upload_date_as_file_date"
+    const val KEY_FOLDER_PER_SITE = "folder_per_site"
+    const val KEY_FOLDER_PER_PLAYLIST = "folder_per_playlist"
     const val KEY_ADBLOCK_ALLOWED_SITES = "adblock_allowed_sites"
     const val KEY_REMEMBER_DOWNLOAD_TYPE = "remember_download_type"
     const val KEY_AUDIO_LOCATION_URI = "audio_location_uri"
@@ -1580,6 +1582,22 @@ object GalleryDlPreferences {
 
     fun setUploadDateAsFileDate(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_UPLOAD_DATE_AS_FILE_DATE, enabled).apply()
+    }
+
+    /** "A folder per site": downloads saved in a folder named after the site inside their usual
+     * one (Download/Comfort/Videos/YouTube). Off by default. */
+    fun isFolderPerSite(context: Context): Boolean = prefs(context).getBoolean(KEY_FOLDER_PER_SITE, false)
+
+    fun setFolderPerSite(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FOLDER_PER_SITE, enabled).apply()
+    }
+
+    /** "A folder per playlist or album": a playlist's or album's files saved together in a folder
+     * named after it (after the site's folder when that's on too). Off by default. */
+    fun isFolderPerPlaylist(context: Context): Boolean = prefs(context).getBoolean(KEY_FOLDER_PER_PLAYLIST, false)
+
+    fun setFolderPerPlaylist(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_FOLDER_PER_PLAYLIST, enabled).apply()
     }
 
     /** "Block ads" in the in-app browser (AdBlockList). On by default (user, 2026-12-11): the list

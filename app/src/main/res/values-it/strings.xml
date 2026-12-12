@@ -1504,4 +1504,8 @@
     <string name="prop_lens">Obiettivo</string>
     <string name="prop_location">Posizione</string>
     <string name="prop_folder">Cartella</string>
+    <string name="folder_per_site">Una cartella per sito</string>
+    <string name="folder_per_site_subtitle">Salva i download di ogni sito in una cartella con il suo nome, come Videos/YouTube</string>
+    <string name="folder_per_playlist">Una cartella per playlist o album</string>
+    <string name="folder_per_playlist_subtitle">Tieni insieme i file di una playlist o di un album in una cartella con il suo nome</string>
 </resources>

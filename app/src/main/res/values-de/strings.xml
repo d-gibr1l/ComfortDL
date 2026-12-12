@@ -1500,4 +1500,8 @@
     <string name="prop_lens">Objektiv</string>
     <string name="prop_location">Ort</string>
     <string name="prop_folder">Ordner</string>
+    <string name="folder_per_site">Ein Ordner pro Website</string>
+    <string name="folder_per_site_subtitle">Downloads jeder Website in einem Ordner mit ihrem Namen speichern, z. B. Videos/YouTube</string>
+    <string name="folder_per_playlist">Ein Ordner pro Playlist oder Album</string>
+    <string name="folder_per_playlist_subtitle">Die Dateien einer Playlist oder eines Albums zusammen in einem Ordner mit ihrem Namen speichern</string>
 </resources>

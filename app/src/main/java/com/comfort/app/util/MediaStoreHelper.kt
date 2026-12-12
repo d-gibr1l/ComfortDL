@@ -186,6 +186,24 @@ object MediaStoreHelper {
         }
     }
 
+    /** [name] as one folder name: no path separators or characters Android's storage refuses,
+     * no leading or trailing dots or spaces, at most 80 characters. Null when nothing is left. */
+    internal fun folderName(name: String?): String? {
+        val cleaned = name.orEmpty()
+            .replace(Regex("[\\\\/:*?\"<>|\u0000-\u001F]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim().trim('.', ' ')
+        if (cleaned.isEmpty()) return null
+        // By code points, so an emoji isn't cut in half.
+        val cut = if (cleaned.codePointCount(0, cleaned.length) > 80) cleaned.substring(0, cleaned.offsetByCodePoints(0, 80)) else cleaned
+        return cut.trim().trim('.', ' ').ifEmpty { null }
+    }
+
+    /** "Site/Playlist" from the parts given (null or blank ones left out), each a [folderName]:
+     * the folders a download's files go in below their usual one. Null when there are none. */
+    fun subPath(vararg parts: String?): String? =
+        parts.mapNotNull { folderName(it) }.joinToString("/").ifEmpty { null }
+
     /** Moves downloads saved before the Download/Comfort layout (Pictures/, Movies/ and Music/
      * Comfort, or Download/Comfort's top level) into their [subfolderFor] folders. A MediaStore
      * move keeps each file's row, so the Library's links to them keep working. Only files this
@@ -300,16 +318,26 @@ object MediaStoreHelper {
                     } else null
                     // A song's name, for its .lrc lyrics (saved apart from it, not recorded with the
                     // download): deleted with the song, not left behind in Download/Comfort/Music.
-                    val songName = runCatching {
-                        context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE), null, null, null)
-                            ?.use { if (it.moveToFirst() && it.getString(1)?.startsWith("audio/") == true) it.getString(0) else null }
+                    // With its folder (Android 10+), which has the site's and playlist's folders in
+                    // it when those were on: its lyrics are in the same ones.
+                    val song = runCatching {
+                        val columns = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.RELATIVE_PATH)
+                        } else {
+                            arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE)
+                        }
+                        context.contentResolver.query(uri, columns, null, null, null)?.use {
+                            if (it.moveToFirst() && it.getString(1)?.startsWith("audio/") == true) {
+                                it.getString(0) to (if (columns.size > 2) it.getString(2) else null)
+                            } else null
+                        }
                     }.getOrNull()
                     val rows = context.contentResolver.delete(uri, null, null)
                     if (legacyPath != null) {
                         val f = File(legacyPath)
                         if (f.exists() && !f.delete()) android.util.Log.w("MediaStoreHelper", "Couldn't delete $legacyPath")
                     }
-                    if (songName != null && rows > 0) deleteLyricsOf(context, songName)
+                    if (song != null && rows > 0) deleteLyricsOf(context, song.first, song.second, legacyPath)
                     // Nothing deleted, no error, the file still there: one MediaStore won't let this
                     // app delete quietly (not its own to it). The user's OK is asked for, as on Android
                     // 11+'s SecurityException.
@@ -329,24 +357,34 @@ object MediaStoreHelper {
 
     /** Deletes the .lrc lyrics saved for the song named [songName] (DownloadWorker saves it to
      * Download/Comfort/Music under the song's name), if this app saved one there. */
-    private fun deleteLyricsOf(context: Context, songName: String) {
+    /** [songFolder]: the song's RELATIVE_PATH (Android 10+), [songPath] its file (Android 9 and
+     * older), when known. */
+    private fun deleteLyricsOf(context: Context, songName: String, songFolder: String? = null, songPath: String? = null) {
         val lrcName = songName.substringBeforeLast('.') + ".lrc"
         runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                // A song in Music/Comfort/<folders>/ has its lyrics in Download/Comfort/Music/<folders>/;
+                // one Music/ refused is in Download/Comfort/Music/<folders>/ itself.
+                val lrcFolder = when {
+                    songFolder == null -> "$RELATIVE_DIR/Music/"
+                    songFolder.startsWith("$MUSIC_RELATIVE_DIR/") -> "$RELATIVE_DIR/Music/" + songFolder.removePrefix("$MUSIC_RELATIVE_DIR/")
+                    else -> songFolder
+                }
                 context.contentResolver.delete(
                     MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
                     "${MediaStore.MediaColumns.RELATIVE_PATH} = ? AND ${MediaStore.MediaColumns.DISPLAY_NAME} = ? AND " +
                         "${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?",
-                    arrayOf("$RELATIVE_DIR/Music/", lrcName, context.packageName),
+                    arrayOf(lrcFolder, lrcName, context.packageName),
                 )
             } else {
-                // Beside the song in Music/Comfort, or in Download/Comfort/Music (where they went
-                // before).
+                // Beside the song (Music/Comfort, and its folders), or in Download/Comfort/Music
+                // (where they went before).
                 @Suppress("DEPRECATION")
-                val places = listOf(
+                val places = listOfNotNull(
+                    songPath?.let { File(File(it).parentFile, lrcName) },
                     File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_MUSIC), "Comfort/$lrcName"),
                     File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), "Comfort/Music/$lrcName"),
-                )
+                ).distinct()
                 for (f in places) {
                     @Suppress("DEPRECATION")
                     context.contentResolver.delete(MediaStore.Files.getContentUri("external"), "${MediaStore.MediaColumns.DATA} = ?", arrayOf(f.absolutePath))
@@ -361,7 +399,8 @@ object MediaStoreHelper {
      * content Uri. */
     /** [savedAt]: the date the file is saved with (its time in the gallery), now when null — a
      * download's file fetched again ("Download missing items") keeps the download's own. */
-    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null): Uri? {
+    /** [subPath]: folders below the usual one ([subPath] of the site and playlist), or null. */
+    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null): Uri? {
         val at = savedAt ?: System.currentTimeMillis()
         // Whatever the engine left as this file's mtime (a server's Last-Modified = upload time,
         // for Redgifs) must not become the saved file's date: copies made by some gallery/profile
@@ -448,12 +487,12 @@ object MediaStoreHelper {
             else -> GalleryDlPreferences.getDownloadLocationUri(context)
         }
         if (customTreeUri != null) {
-            saveToCustomTree(context, customTreeUri, sourceFile, mimeType)?.let { return it }
+            saveToCustomTree(context, customTreeUri, sourceFile, mimeType, subPath)?.let { return it }
             // Permission revoked or the folder was deleted outside the app — fall back to the
             // default location rather than silently losing the download.
         }
 
-        return saveToMediaStore(context, sourceFile, mimeType)
+        return saveToMediaStore(context, sourceFile, mimeType, subPath)
     }
 
     /** Pulls the cover art embedded in an audio file's own metadata (ID3/MP4 "covr" atom/etc,
@@ -497,9 +536,17 @@ object MediaStoreHelper {
         }
     }
 
-    private fun saveToCustomTree(context: Context, treeUri: Uri, sourceFile: File, mimeType: String): Uri? {
-        val dir = DocumentFile.fromTreeUri(context, treeUri) ?: return null
+    private fun saveToCustomTree(context: Context, treeUri: Uri, sourceFile: File, mimeType: String, subPath: String? = null): Uri? {
+        var dir = DocumentFile.fromTreeUri(context, treeUri) ?: return null
         if (!dir.canWrite()) return null
+        // The site's and playlist's folders, made when missing.
+        subPath?.split('/')?.filter { it.isNotEmpty() }?.forEach { part ->
+            val existing = dir.findFile(part)
+            dir = when {
+                existing != null && existing.isDirectory -> existing
+                else -> dir.createDirectory(part) ?: return null
+            }
+        }
 
         val name = uniqueName(dir, OldNames.visibleName(sourceFile.name))
         val doc = dir.createFile(mimeType, name) ?: return null
@@ -555,18 +602,18 @@ object MediaStoreHelper {
         return File(dir, "$base (${System.currentTimeMillis()})$ext")
     }
 
-    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String): Uri? {
+    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Real .mkv used to get flat-out rejected by MediaStore's own insert() with its honest
             // "video/x-matroska" type — try it as given first (correct on modern Android, avoiding
             // the DISPLAY_NAME/MIME_TYPE mismatch described in saveMediaToGallery's own comment),
             // and only fall back to lying about the type if that actually fails, keeping the
             // original fix's safety net for whatever device/OS combination still needs it.
-            insertIntoMediaStore(context, sourceFile, mimeType)
+            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath)
                 // A song Music/ wouldn't take: where everything else goes.
-                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true) else null)
+                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath) else null)
                 ?: when (mimeType) {
-                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4")
+                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath)
                     // "audio/webm" isn't a MIME MediaStore's Audio collection reliably accepts on
                     // every device (reproduced live: a Spotify opus/webm track's insert came back
                     // null, silently — see insertIntoMediaStore's own runCatching — turning a
@@ -574,7 +621,7 @@ object MediaStoreHelper {
                     // link"). Falling back to the plain, always-accepted "video/webm" guess trades
                     // away its indexing as a song, but a download that succeeds as a "video"
                     // beats one that fails outright.
-                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true)
+                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath)
                     else -> null
                 }
         } else {
@@ -585,7 +632,7 @@ object MediaStoreHelper {
             val isSong = mimeType.startsWith("audio/") || sourceFile.extension.equals("lrc", ignoreCase = true)
             @Suppress("DEPRECATION")
             val publicRoot = Environment.getExternalStoragePublicDirectory(if (isSong) Environment.DIRECTORY_MUSIC else Environment.DIRECTORY_DOWNLOADS)
-            val publicDir = File(publicRoot, if (isSong) "Comfort" else "Comfort/${subfolderFor(sourceFile.name, mimeType)}")
+            val publicDir = File(publicRoot, (if (isSong) "Comfort" else "Comfort/${subfolderFor(sourceFile.name, mimeType)}") + (subPath?.let { "/$it" } ?: ""))
             if (!publicDir.exists()) publicDir.mkdirs()
             val destFile = uniqueFile(publicDir, OldNames.visibleName(sourceFile.name))
             try {
@@ -667,7 +714,7 @@ object MediaStoreHelper {
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false): Uri? {
+    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null): Uri? {
         val resolver = context.contentResolver
         // A song: the Audio collection, in Music/Comfort ([MUSIC_RELATIVE_DIR]). Anything else (or
         // a song Music/ refused): the Downloads collection, the one that accepts Download/ paths,
@@ -677,7 +724,10 @@ object MediaStoreHelper {
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, OldNames.visibleName(sourceFile.name))
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(MediaStore.MediaColumns.RELATIVE_PATH, if (toMusic) MUSIC_RELATIVE_DIR else "$RELATIVE_DIR/${subfolderFor(sourceFile.name, mimeType)}")
+            put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                (if (toMusic) MUSIC_RELATIVE_DIR else "$RELATIVE_DIR/${subfolderFor(sourceFile.name, mimeType)}") + (subPath?.let { "/$it" } ?: ""),
+            )
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return null

@@ -1030,6 +1030,16 @@ class DownloadWorker(
                 // Staging path -> when it was published (ms), for "Use upload date as file date".
                 val uploadDates = java.util.concurrent.ConcurrentHashMap<String, Long>()
                 val useUploadDate = GalleryDlPreferences.isUploadDateAsFileDate(applicationContext)
+                // "A folder per site" / "A folder per playlist or album": the folders below the usual
+                // one the files go in. The playlist's name comes from the engine (Collection), before
+                // its first file.
+                val folderPerSite = GalleryDlPreferences.isFolderPerSite(applicationContext)
+                val folderPerPlaylist = GalleryDlPreferences.isFolderPerPlaylist(applicationContext)
+                val collectionName = java.util.concurrent.atomic.AtomicReference<String?>(null)
+                fun saveSubPath(): String? = MediaStoreHelper.subPath(
+                    if (folderPerSite) com.comfort.app.data.VideoSiteRouter.siteName(url, "") else null,
+                    if (folderPerPlaylist) collectionName.get() else null,
+                )
 
                 // [firstOfDownload]: the download's first file, whose thumbnail is the Library's.
                 suspend fun saveFile(original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0) {
@@ -1052,8 +1062,9 @@ class DownloadWorker(
                     val prep = if (isAudioFile) songPreps[original.absolutePath] else null
                     if (isAudioFile) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY, prep)
                     val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId, prep) else null
+                    val subPath = saveSubPath()
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
-                        applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt,
+                        applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt, subPath = subPath,
                     )
                     if (savedUri != null && lrcFile != null) {
                         // Named after the song as it was saved: a name already taken makes it
@@ -1066,7 +1077,7 @@ class DownloadWorker(
                         }.getOrNull()
                         val lrc = savedName?.substringBeforeLast('.')?.takeIf { it != candidate.nameWithoutExtension }
                             ?.let { base -> File(lrcFile.parentFile, "$base.lrc").takeIf { lrcFile.renameTo(it) } } ?: lrcFile
-                        runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = savedAt) }
+                        runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = savedAt, subPath = subPath) }
                         lrc.delete()
                     }
                     lrcFile?.delete()
@@ -1374,6 +1385,7 @@ class DownloadWorker(
                         is EngineEvent.Album -> dao.setAlbumIfAbsent(downloadId, event.album)
                         is EngineEvent.Track -> dao.setTrackIfAbsent(downloadId, event.track)
                         is EngineEvent.Item -> DownloadNotes.setItem(downloadId, event.title)
+                        is EngineEvent.Collection -> collectionName.compareAndSet(null, event.name)
                         // First error wins, unless it's unusable garbage — or only an engine saying
                         // the post isn't its kind (isNotItsKind), which a later engine's real error
                         // replaces. When gallery-dl and a
@@ -1832,7 +1844,7 @@ class DownloadWorker(
                                 .maxByOrNull { it.key.length }
                                 ?.let { (short, long) -> File(sidecarFile.parentFile, long + sidecarFile.name.substring(short.length)) }
                                 ?.takeIf { it.name.toByteArray().size <= 235 && !it.exists() && sidecarFile.renameTo(it) }
-                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile) }
+                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile, subPath = saveSubPath()) }
                         }
                 }
 

@@ -1535,4 +1535,8 @@
     <string name="prop_lens">Objetivo</string>
     <string name="prop_location">Ubicación</string>
     <string name="prop_folder">Carpeta</string>
+    <string name="folder_per_site">Una carpeta por sitio</string>
+    <string name="folder_per_site_subtitle">Guarda las descargas de cada sitio en una carpeta con su nombre, como Videos/YouTube</string>
+    <string name="folder_per_playlist">Una carpeta por lista o álbum</string>
+    <string name="folder_per_playlist_subtitle">Guarda juntos los archivos de una lista o un álbum en una carpeta con su nombre</string>
 </resources>

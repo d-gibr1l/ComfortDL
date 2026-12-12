@@ -45,6 +45,8 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
     var audioLocationUri by remember { mutableStateOf(GalleryDlPreferences.getAudioLocationUri(context)) }
     var videoLocationUri by remember { mutableStateOf(GalleryDlPreferences.getVideoLocationUri(context)) }
     var picturesLocationUri by remember { mutableStateOf(GalleryDlPreferences.getPicturesLocationUri(context)) }
+    var folderPerSite by remember { mutableStateOf(GalleryDlPreferences.isFolderPerSite(context)) }
+    var folderPerPlaylist by remember { mutableStateOf(GalleryDlPreferences.isFolderPerPlaylist(context)) }
 
     // Choosing another folder or going back to the default never releases the old folder's
     // permission: everything already saved there is still in the Library, and opening,
@@ -293,6 +295,34 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                     onUseDefault = {
                         picturesLocationUri = null
                         GalleryDlPreferences.setPicturesLocationUri(context, null)
+                    },
+                )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = Icons.Outlined.Public,
+                    title = stringResource(R.string.folder_per_site),
+                    subtitle = stringResource(R.string.folder_per_site_subtitle),
+                    checked = folderPerSite,
+                    onCheckedChange = {
+                        folderPerSite = it
+                        GalleryDlPreferences.setFolderPerSite(context, it)
+                    },
+                )
+
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = Icons.Outlined.LibraryMusic,
+                    title = stringResource(R.string.folder_per_playlist),
+                    subtitle = stringResource(R.string.folder_per_playlist_subtitle),
+                    checked = folderPerPlaylist,
+                    onCheckedChange = {
+                        folderPerPlaylist = it
+                        GalleryDlPreferences.setFolderPerPlaylist(context, it)
                     },
                 )
             }

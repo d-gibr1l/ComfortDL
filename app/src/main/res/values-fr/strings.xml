@@ -1535,4 +1535,8 @@
     <string name="prop_lens">Objectif</string>
     <string name="prop_location">Lieu</string>
     <string name="prop_folder">Dossier</string>
+    <string name="folder_per_site">Un dossier par site</string>
+    <string name="folder_per_site_subtitle">Enregistre les téléchargements de chaque site dans un dossier à son nom, comme Videos/YouTube</string>
+    <string name="folder_per_playlist">Un dossier par playlist ou album</string>
+    <string name="folder_per_playlist_subtitle">Regroupe les fichiers d\'une playlist ou d\'un album dans un dossier à son nom</string>
 </resources>

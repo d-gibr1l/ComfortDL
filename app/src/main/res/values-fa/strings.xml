@@ -1500,4 +1500,8 @@
     <string name="prop_lens">لنز</string>
     <string name="prop_location">مکان</string>
     <string name="prop_folder">پوشه</string>
+    <string name="folder_per_site">یک پوشه برای هر سایت</string>
+    <string name="folder_per_site_subtitle">دانلودهای هر سایت را در پوشه‌ای به نام آن ذخیره کن، مثل Videos/YouTube</string>
+    <string name="folder_per_playlist">یک پوشه برای هر فهرست پخش یا آلبوم</string>
+    <string name="folder_per_playlist_subtitle">فایل‌های یک فهرست پخش یا آلبوم را با هم در پوشه‌ای به نام آن نگه دار</string>
 </resources>
