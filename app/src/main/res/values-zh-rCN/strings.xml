@@ -1477,6 +1477,4 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">编辑 %d 个下载</item>
     </plurals>
-    <string name="batch_delete_title">要从手机中删除此文件吗？</string>
-    <string name="batch_delete_message">%1$s 将从手机中删除。此操作无法撤销。</string>
 </resources>

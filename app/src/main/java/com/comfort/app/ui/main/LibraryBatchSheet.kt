@@ -130,11 +130,13 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
     val items by produceState<List<BatchItem>?>(null, download.id, revision) {
         value = withContext(Dispatchers.IO) { loadItems(context, download) }
     }
-    // A scroll that runs into the list's end doesn't go on to pull the sheet down.
+    // A scroll that runs into the list's bottom end doesn't go on to move the sheet. One down at
+    // the list's top is left to the sheet, which it pulls down to close (taking both, the sheet
+    // only came down by its header).
     val keepSheet = remember {
         object : NestedScrollConnection {
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y)
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y)
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource) = Offset(0f, available.y.coerceAtMost(0f))
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity) = Velocity(0f, available.y.coerceAtMost(0f))
         }
     }
     // Lyrics, subtitles and a song's saved thumbnail: listed, but not items of their own.
@@ -181,24 +183,34 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
         }
     }
 
-    // The bin asks first: the file is deleted from the phone for good, not moved to a bin.
+    // Out of this download's list only, the file left on the phone ("Don't delete from phone").
+    fun keep(item: BatchItem) {
+        gone = gone + item.uri.toString()
+        scope.launch { forget(item); revision++ }
+    }
+    // The bin, as the Library's delete: asks first (DeleteFromPhoneDialog, the same two boxes)
+    // while Settings › Library's "Ask before deleting from phone" is on; otherwise as "When you
+    // delete" says.
     var confirming by remember { mutableStateOf<BatchItem?>(null) }
     confirming?.let { item ->
-        AlertDialog(
-            onDismissRequest = { confirming = null },
-            icon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(R.string.batch_delete_title)) },
-            text = { Text(stringResource(R.string.batch_delete_message, item.name)) },
-            confirmButton = {
-                TextButton(
-                    onClick = { confirming = null; delete(item) },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.action_cancel)) }
+        DeleteFromPhoneDialog(
+            onDismiss = { confirming = null },
+            onConfirm = { keepFiles, dontAsk ->
+                confirming = null
+                if (dontAsk) {
+                    if (keepFiles) com.comfort.app.data.LibrarySettings.setDeleteFromPhone(context, false)
+                    else com.comfort.app.data.LibrarySettings.setAskBeforeDeletingFromPhone(context, false)
+                }
+                if (keepFiles) keep(item) else delete(item)
             },
         )
+    }
+    fun requestDelete(item: BatchItem) {
+        when {
+            com.comfort.app.data.LibrarySettings.askBeforeDeletingFromPhone.value -> confirming = item
+            com.comfort.app.data.LibrarySettings.deleteFromPhone.value -> delete(item)
+            else -> keep(item)
+        }
     }
 
     // A song's lyrics (or a video's subtitles) open the file they go with: the one of the same name.
@@ -298,7 +310,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(shown, key = { it.uri.toString() }) { item ->
-                            GridTile(item, onClick = { open(item) }, onDelete = { confirming = item }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
+                            GridTile(item, onClick = { open(item) }, onDelete = { requestDelete(item) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
                         }
                     } else LazyColumn(
                         modifier = Modifier.fillMaxWidth().nestedScroll(keepSheet),
@@ -306,7 +318,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(shown, key = { it.uri.toString() }) { item ->
-                            ListRow(item, onClick = { open(item) }, onDelete = { confirming = item }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
+                            ListRow(item, onClick = { open(item) }, onDelete = { requestDelete(item) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
                         }
                     }
                 }

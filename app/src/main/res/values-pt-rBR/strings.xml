@@ -1548,6 +1548,4 @@
         <item quantity="many">Editar %d downloads</item>
         <item quantity="other">Editar %d downloads</item>
     </plurals>
-    <string name="batch_delete_title">Excluir este arquivo do celular?</string>
-    <string name="batch_delete_message">%1$s será excluído do seu celular. Não é possível desfazer.</string>
 </resources>

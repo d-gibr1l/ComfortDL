@@ -1477,6 +1477,4 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">Sửa %d lượt tải</item>
     </plurals>
-    <string name="batch_delete_title">Xóa tệp này khỏi điện thoại?</string>
-    <string name="batch_delete_message">%1$s sẽ bị xóa khỏi điện thoại. Không thể hoàn tác.</string>
 </resources>

@@ -1512,6 +1512,4 @@
         <item quantity="one">ویرایش %d دانلود</item>
         <item quantity="other">ویرایش %d دانلود</item>
     </plurals>
-    <string name="batch_delete_title">این فایل از گوشی حذف شود؟</string>
-    <string name="batch_delete_message">%1$s از گوشی شما حذف می‌شود. این کار برگشت‌پذیر نیست.</string>
 </resources>

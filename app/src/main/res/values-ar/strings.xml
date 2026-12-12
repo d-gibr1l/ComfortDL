@@ -1656,6 +1656,4 @@
         <item quantity="many">تعديل %d تنزيلًا</item>
         <item quantity="other">تعديل %d تنزيل</item>
     </plurals>
-    <string name="batch_delete_title">حذف هذا الملف من هاتفك؟</string>
-    <string name="batch_delete_message">سيُحذف %1$s من هاتفك. لا يمكن التراجع عن ذلك.</string>
 </resources>

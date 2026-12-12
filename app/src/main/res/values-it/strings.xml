@@ -1517,6 +1517,4 @@
         <item quantity="many">Modifica %d download</item>
         <item quantity="other">Modifica %d download</item>
     </plurals>
-    <string name="batch_delete_title">Eliminare questo file dal telefono?</string>
-    <string name="batch_delete_message">%1$s verrà eliminato dal telefono. L\'operazione non si può annullare.</string>
 </resources>

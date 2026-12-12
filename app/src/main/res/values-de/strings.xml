@@ -1512,6 +1512,4 @@
         <item quantity="one">%d Download bearbeiten</item>
         <item quantity="other">%d Downloads bearbeiten</item>
     </plurals>
-    <string name="batch_delete_title">Diese Datei vom Smartphone löschen?</string>
-    <string name="batch_delete_message">%1$s wird von deinem Smartphone gelöscht. Das lässt sich nicht rückgängig machen.</string>
 </resources>

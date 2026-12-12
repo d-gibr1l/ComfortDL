@@ -788,7 +788,7 @@ fun rememberDeleteFromPhone(
  * spring, the bin icon popping in after it; any way out (a button, back, a tap outside) plays it
  * back the other way, a quick shrink and fade, before the choice is acted on. */
 @Composable
-private fun DeleteFromPhoneDialog(onDismiss: () -> Unit, onConfirm: (keepFiles: Boolean, dontAsk: Boolean) -> Unit) {
+internal fun DeleteFromPhoneDialog(onDismiss: () -> Unit, onConfirm: (keepFiles: Boolean, dontAsk: Boolean) -> Unit) {
     var keepFiles by remember { mutableStateOf(false) }
     var dontAsk by remember { mutableStateOf(false) }
     val reducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()

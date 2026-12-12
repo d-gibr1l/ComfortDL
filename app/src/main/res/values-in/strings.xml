@@ -1508,6 +1508,4 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">Edit %d unduhan</item>
     </plurals>
-    <string name="batch_delete_title">Hapus file ini dari ponsel?</string>
-    <string name="batch_delete_message">%1$s akan dihapus dari ponsel Anda. Tindakan ini tidak dapat dibatalkan.</string>
 </resources>

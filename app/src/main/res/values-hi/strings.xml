@@ -1512,6 +1512,4 @@
         <item quantity="one">%d डाउनलोड बदलें</item>
         <item quantity="other">%d डाउनलोड बदलें</item>
     </plurals>
-    <string name="batch_delete_title">यह फ़ाइल फ़ोन से हटाएं?</string>
-    <string name="batch_delete_message">%1$s आपके फ़ोन से हटा दी जाएगी। इसे वापस नहीं लाया जा सकता।</string>
 </resources>

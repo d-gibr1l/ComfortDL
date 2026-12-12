@@ -1548,6 +1548,4 @@
         <item quantity="two">עריכת %d הורדות</item>
         <item quantity="other">עריכת %d הורדות</item>
     </plurals>
-    <string name="batch_delete_title">למחוק את הקובץ הזה מהטלפון?</string>
-    <string name="batch_delete_message">%1$s יימחק מהטלפון. אי אפשר לבטל את הפעולה.</string>
 </resources>
