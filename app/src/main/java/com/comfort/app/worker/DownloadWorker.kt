@@ -27,6 +27,7 @@ import com.comfort.app.util.GalleryDlListing
 import com.comfort.app.util.ImageConverter
 import com.comfort.app.util.MediaStoreHelper
 import com.comfort.app.util.PythonRuntime
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -230,6 +231,95 @@ class DownloadWorker(
     }
     private val prefetchScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
 
+    /** One song of an album or playlist, its details and lyrics looked up as soon as its file was
+     * in (prepareSong), into these caches: saving it (addMusicTags, addLyrics) waits for [job] and
+     * uses them instead of looking it up then, one song after another once the album had ended. */
+    private class SongPrep(val tagsCache: File, val lyricsCache: File, val job: kotlinx.coroutines.Deferred<Unit>)
+    // By the file's path as the engine announced it.
+    private val songPreps = java.util.concurrent.ConcurrentHashMap<String, SongPrep>()
+    // The songs in so far, in order: a second one makes it an album (prepareSongs).
+    private val songsArrived = mutableListOf<File>()
+    // One song's lookups at a time, in the order they came: MusicBrainz takes a request a second.
+    private val songPrepLock = kotlinx.coroutines.sync.Mutex()
+
+    /** A song file just in. From the second on, the download is an album or playlist: each song so
+     * far, and every one after, is looked up now (prepareSong) while the rest download. A single
+     * song keeps the lookups started with the download (startMusicTagsPrefetch, startLyricsPrefetch). */
+    private fun songArrived(downloadId: String, song: File) {
+        val songs = synchronized(songsArrived) { songsArrived += song; songsArrived.toList() }
+        if (songs.size >= 2) songs.forEach { prepareSong(downloadId, it) }
+    }
+
+    private fun prepareSong(downloadId: String, song: File) {
+        val tags = GalleryDlPreferences.isMusicTags(applicationContext)
+        val lyrics = GalleryDlPreferences.getLyricsMode(applicationContext) != GalleryDlPreferences.LYRICS_OFF
+        if (!tags && !lyrics) return
+        val key = song.absolutePath
+        if (songPreps.containsKey(key)) return
+        val stem = "$downloadId-${Integer.toHexString(key.hashCode())}"
+        val tagsCache = File(applicationContext.cacheDir, "music_tags/$stem.json").apply { parentFile?.mkdirs(); delete() }
+        val lyricsCache = File(applicationContext.cacheDir, "lyrics/$stem.json").apply { parentFile?.mkdirs(); delete() }
+        val job = prefetchScope.async(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+            songPrepLock.withLock {
+                val entity = runCatching { AppDatabase.getDatabase(applicationContext).downloadDao().getById(downloadId) }.getOrNull()
+                // The song's names: the catalogue's if it was found, else its file's own tags.
+                var info: org.json.JSONObject? = null
+                runCatching {
+                    kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
+                        PythonRuntime.run(
+                            applicationContext, "music_tags.py",
+                            listOf("--fetch-file", tagsCache.absolutePath, song.absolutePath, if (tags) "1" else "0", "", entity?.artist.orEmpty()),
+                        ) { line -> runCatching { org.json.JSONObject(line.trim()) }.getOrNull()?.let { info = it } }
+                    }
+                }
+                val title = info?.optString("title").orEmpty().takeIf { it != "null" }.orEmpty()
+                val artist = info?.optString("artist").orEmpty().takeIf { it != "null" }.orEmpty()
+                val seconds = info?.optLong("seconds", 0L)?.takeIf { it > 0 }
+                if (lyrics && title.isNotBlank() && artist.isNotBlank() && seconds != null) {
+                    runCatching {
+                        kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
+                            // Keyed by the song itself: the lookup remembers a recording by this key,
+                            // and the album's one link for every song gave them all the first's lyrics.
+                            lookUpLyricsInto(lyricsCache, title, artist, seconds, "download:${song.absolutePath}", null)
+                        }
+                    }
+                }
+            }
+            Unit
+        }
+        if (songPreps.putIfAbsent(key, SongPrep(tagsCache, lyricsCache, job)) == null) job.start() else job.cancel()
+    }
+
+    /** Waits for a song's early lookups (prepareSong), as long as both lookups may take. */
+    private suspend fun awaitSongPrep(prep: SongPrep) {
+        runCatching { kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS + LYRICS_CAP_MS) { prep.job.await() } }
+    }
+
+    /** The player's lyrics sources asked for a song (word-timed where one has them), in the Default
+     * lyrics provider's order; their answer left in [cache] as LRCLIB's would be, for lyrics.py. */
+    private suspend fun lookUpLyricsInto(cache: File, title: String, artist: String, seconds: Long, videoId: String, album: String?) {
+        com.comfort.app.music.MusicSettings.init(applicationContext)
+        val preferred = com.comfort.app.music.lyrics.LyricsSource.offered
+            .firstOrNull { it.name == com.comfort.app.music.MusicSettings.lyricsProvider.current }
+        val order = listOfNotNull(preferred) + com.comfort.app.music.lyrics.LyricsSource.entries.filter { it != preferred }
+        com.comfort.app.music.lyrics.LyricsRepository.lyrics(
+            videoId = videoId,
+            title = title,
+            artist = artist,
+            durationMs = seconds * 1000,
+            album = album,
+            order = order,
+            prioritizeSyllableSync = preferred == null,
+        )?.lines?.takeIf { it.isNotEmpty() }?.let { lines ->
+            val json = org.json.JSONObject()
+                .put("trackName", title)
+                .put("duration", seconds)
+                .put("plainLyrics", lines.toPlainText())
+            if (lines.any { it.timeMs > 0 }) json.put("syncedLyrics", lines.toLrcText())
+            runCatching { cache.writeText(json.toString()) }
+        }
+    }
+
     /** A song's lyrics, looked up as its download starts (from its title and artist, already known
      * from the preview) rather than only once it has finished: addLyrics then finds them waiting. */
     private suspend fun startLyricsPrefetch(downloadId: String, overrideTitle: String, overrideArtist: String) {
@@ -257,7 +347,7 @@ class DownloadWorker(
      * Processing › Song details from MusicBrainz; music_tags.py): title, artist, album, year,
      * track number, genre, full-size cover. Names set by hand (the preview sheet's edits) and a
      * Spotify download's own (already Spotify's) are kept; the rest is filled in. */
-    private suspend fun addMusicTags(song: File, title: String, artist: String, downloadId: String, fromSpotify: Boolean) {
+    private suspend fun addMusicTags(song: File, title: String, artist: String, downloadId: String, fromSpotify: Boolean, prep: SongPrep? = null) {
         if (!GalleryDlPreferences.isMusicTags(applicationContext)) return
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
         val entity = runCatching { dao.getById(downloadId) }.getOrNull()
@@ -266,14 +356,17 @@ class DownloadWorker(
             ?: entity?.title.orEmpty().removePrefix("$knownArtist - ").takeIf { knownArtist.isNotBlank() }.orEmpty()
         val keepNames = title.isNotBlank() || artist.isNotBlank() || fromSpotify
         var album: String? = null
-        // The lookup started with the download, if it's still going: waited for, then reused.
-        musicTagsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) { it.await() } } }
+        // The lookup started with the download (or, for an album's song, when its file came in), if
+        // it's still going: waited for, then reused.
+        if (prep != null) awaitSongPrep(prep)
+        else musicTagsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) { it.await() } } }
+        val tagsCache = prep?.tagsCache ?: musicTagsCache
         com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.music_tags))
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
                 PythonRuntime.run(
                     applicationContext, "music_tags.py",
-                    listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0", musicTagsCache?.absolutePath.orEmpty()),
+                    listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0", tagsCache?.absolutePath.orEmpty()),
                 ) { line ->
                     runCatching { org.json.JSONObject(line.trim()) }.getOrNull()
                         ?.takeIf { it.optString("source") != "none" }
@@ -285,11 +378,15 @@ class DownloadWorker(
         album?.let { runCatching { dao.setAlbum(downloadId, it) } }
     }
 
-    private suspend fun addLyrics(song: File, title: String, artist: String, downloadId: String): File? {
+    private suspend fun addLyrics(song: File, title: String, artist: String, downloadId: String, prep: SongPrep? = null): File? {
         val mode = GalleryDlPreferences.getLyricsMode(applicationContext)
         if (mode == GalleryDlPreferences.LYRICS_OFF) return null
         // The early lookup, if it's still going: waited for (it's further along than a new one).
-        lyricsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) { it.await() } } }
+        if (prep != null) awaitSongPrep(prep)
+        else lyricsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) { it.await() } } }
+        // An album's song was looked up by its own names when its file came in: that answer (or
+        // none) is used. (By the album's own name, as below, it was the album that was asked for.)
+        val cachePath = (prep?.lyricsCache ?: lyricsCache)?.absolutePath.orEmpty()
         val writeLrc = GalleryDlPreferences.isLyricsLrcFile(applicationContext)
         // What the app already knows about the song, for a file whose own tags can't be read
         // (a .webm): the engine's artist and track, or its "Artist - Title" title.
@@ -313,32 +410,12 @@ class DownloadWorker(
         // song, lyrics.py looks it up on LRCLIB as before.
         val lookTitle = title.ifBlank { knownTitle }
         val lookArtist = artist.ifBlank { knownArtist }
-        if (lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
+        if (prep == null && lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
             val cache = lyricsCache ?: File(applicationContext.cacheDir, "lyrics/$downloadId.json").also { it.parentFile?.mkdirs(); lyricsCache = it }
             runCatching {
                 kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
-                    com.comfort.app.music.MusicSettings.init(applicationContext)
-                    val preferred = com.comfort.app.music.lyrics.LyricsSource.offered
-                        .firstOrNull { it.name == com.comfort.app.music.MusicSettings.lyricsProvider.current }
-                    val order = listOfNotNull(preferred) + com.comfort.app.music.lyrics.LyricsSource.entries.filter { it != preferred }
-                    com.comfort.app.music.lyrics.LyricsRepository.lyrics(
-                        videoId = entity?.url.orEmpty(),
-                        title = lookTitle,
-                        artist = lookArtist,
-                        durationMs = seconds * 1000,
-                        album = entity?.album,
-                        order = order,
-                        prioritizeSyllableSync = preferred == null,
-                    )
+                    lookUpLyricsInto(cache, lookTitle, lookArtist, seconds, entity?.url.orEmpty(), entity?.album)
                 }
-            }.getOrNull()?.lines?.takeIf { it.isNotEmpty() }?.let { lines ->
-                val synced = lines.any { it.timeMs > 0 }
-                val json = org.json.JSONObject()
-                    .put("trackName", lookTitle)
-                    .put("duration", seconds)
-                    .put("plainLyrics", lines.toPlainText())
-                if (synced) json.put("syncedLyrics", lines.toLrcText())
-                runCatching { cache.writeText(json.toString()) }
             }
         }
         runCatching {
@@ -350,7 +427,7 @@ class DownloadWorker(
                         // the video id, "(Official Video)" and the like taken off.
                         song.absolutePath, mode, if (writeLrc) "1" else "0",
                         title.takeIf { it.isNotBlank() }?.forLyricsSearch(artist).orEmpty(), artist.artistForLyricsSearch(),
-                        knownTitle.takeIf { it.isNotBlank() }?.forLyricsSearch(knownArtist).orEmpty(), knownArtist.artistForLyricsSearch(), seconds?.toString().orEmpty(), lyricsCache?.absolutePath.orEmpty(),
+                        knownTitle.takeIf { it.isNotBlank() }?.forLyricsSearch(knownArtist).orEmpty(), knownArtist.artistForLyricsSearch(), seconds?.toString().orEmpty(), if (prep != null) cachePath else lyricsCache?.absolutePath.orEmpty(),
                     ),
                 ) { }
             }
@@ -726,13 +803,13 @@ class DownloadWorker(
                 val browserExtracted = if (
                     engineOverride == null &&
                     entity?.itemFilter == null &&
-                    VideoSiteRouter.isInstagramReel(url) &&
+                    VideoSiteRouter.isInstagramPost(url) &&
                     GalleryDlPreferences.isBrowserRouteInstagram(applicationContext)
                 ) {
                     DownloadLog.line(applicationContext, downloadId, "Instagram: trying passive background browser extraction")
                     com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url).also { got ->
                         if (got != null) {
-                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
+                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()
                                 val cookies = linkedMapOf<String, String>()
@@ -971,8 +1048,10 @@ class DownloadWorker(
                     // Lyrics go into the staging file's tags before it's saved;
                     // a synced .lrc lands beside it and is saved after the song.
                     // The song's details from a music catalogue, then its lyrics (looked up by those).
-                    if (isAudioFile) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY)
-                    val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId) else null
+                    // An album's song: looked up when its file came in (prepareSong).
+                    val prep = if (isAudioFile) songPreps[original.absolutePath] else null
+                    if (isAudioFile) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY, prep)
+                    val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId, prep) else null
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
                         applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt,
                     )
@@ -1373,6 +1452,8 @@ class DownloadWorker(
                                     // Lyrics and subtitles are saved but aren't items of their own.
                                     val count = if (com.comfort.app.data.DeletedFiles.isSidecarName(candidate.name)) savedCount.get() else savedCount.incrementAndGet()
                                     heldFiles += Triple(candidate, isAudioFile, nextPosition())
+                                    // An album's songs are looked up as they come in, not when it ends.
+                                    if (isAudioFile && engine != DownloadEngine.GALLERY_DL) songArrived(downloadId, candidate)
                                     dao.setDownloadedItems(downloadId, count)
                                     com.comfort.app.data.LiveProgress.speed(liveRun, measuredSpeedMbs.get())
                                     DownloadNotifications.updateProgress(
@@ -1587,7 +1668,60 @@ class DownloadWorker(
                     }
                     try {
                         try {
-                            plan.execute(executor)
+                            if (browserExtracted != null && browserExtracted.carouselSlides.size > 1) {
+                                val cb = callbackFor("browser")
+                                val slides = browserExtracted.carouselSlides
+                                cb(org.json.JSONObject().put("type", "total").put("count", slides.size).toString())
+                                val uploader = browserExtracted.uploader.ifBlank { "instagram" }
+                                val rawTitle = browserExtracted.pageTitle.ifBlank { "Instagram" }
+                                val safeBase = "$uploader - $rawTitle"
+                                    .replace(Regex("""[\\/:*?"<>|\r\n]+"""), " ")
+                                    .replace(Regex("""\s+"""), " ")
+                                    .trim()
+                                    .take(90)
+                                val cm = android.webkit.CookieManager.getInstance()
+                                slides.forEachIndexed { idx, slide ->
+                                    if (isStopped) return@forEachIndexed
+                                    val ext = if (slide.isVideo) "mp4" else {
+                                        val path = android.net.Uri.parse(slide.url).path.orEmpty().lowercase()
+                                        when {
+                                            path.endsWith(".png") -> "png"
+                                            path.endsWith(".webp") -> "webp"
+                                            else -> "jpg"
+                                        }
+                                    }
+                                    val outFile = File(stagingDir, "${safeBase}_${String.format(java.util.Locale.US, "%02d", idx + 1)}.$ext")
+                                    val ok = runCatching {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            val conn = (java.net.URL(slide.url).openConnection() as java.net.HttpURLConnection).apply {
+                                                connectTimeout = 15_000
+                                                readTimeout = 30_000
+                                                instanceFollowRedirects = true
+                                                if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
+                                                setRequestProperty("Referer", browserExtracted.referer)
+                                                cm.getCookie(slide.url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                                            }
+                                            try {
+                                                if (conn.responseCode !in 200..299) return@withContext false
+                                                conn.inputStream.use { input ->
+                                                    outFile.outputStream().use { output -> input.copyTo(output) }
+                                                }
+                                                outFile.length() > 0L
+                                            } finally {
+                                                conn.disconnect()
+                                            }
+                                        }
+                                    }.getOrDefault(false)
+                                    if (ok) {
+                                        cb(org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath).toString())
+                                    } else {
+                                        outFile.delete()
+                                    }
+                                }
+                                cb(org.json.JSONObject().put("type", "exit").put("status", "Done").toString())
+                            } else {
+                                plan.execute(executor)
+                            }
                         } finally {
                             DownloadNotes.clear(downloadId)
                             // A comic that ran to the end is packed below, after the staging sweep;

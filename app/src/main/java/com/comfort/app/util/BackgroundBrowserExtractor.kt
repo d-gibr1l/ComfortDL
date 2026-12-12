@@ -33,6 +33,11 @@ import java.util.concurrent.ConcurrentHashMap
  */
 object BackgroundBrowserExtractor {
 
+    data class Slide(
+        val url: String,
+        val isVideo: Boolean,
+    )
+
     data class ExtractedMedia(
         val primaryUrl: String,
         val pairedAudioUrl: String? = null,
@@ -42,6 +47,7 @@ object BackgroundBrowserExtractor {
         val referer: String,
         val userAgent: String,
         val extraHeaders: Map<String, String> = emptyMap(),
+        val carouselSlides: List<Slide> = emptyList(),
     )
 
     private data class Candidate(
@@ -77,6 +83,7 @@ object BackgroundBrowserExtractor {
         val pageTitle = java.util.concurrent.atomic.AtomicReference("")
         val currentUserAgent = java.util.concurrent.atomic.AtomicReference("")
         val settleScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
+        val authWallHit = java.util.concurrent.atomic.AtomicBoolean(false)
         var webView: WebView? = null
         val settleRunnable = Runnable {
             if (!done.isCompleted) {
@@ -202,6 +209,7 @@ object BackgroundBrowserExtractor {
                                 return true
                             }
                             if (isAuthOrChallenge(u.path)) {
+                                authWallHit.set(true)
                                 if (!done.isCompleted) done.complete(null)
                                 return true
                             }
@@ -216,6 +224,7 @@ object BackgroundBrowserExtractor {
                         override fun onPageFinished(view: WebView, url: String?) {
                             val path = url?.let { runCatching { Uri.parse(it).path }.getOrNull() }
                             if (isAuthOrChallenge(path)) {
+                                authWallHit.set(true)
                                 if (!done.isCompleted) done.complete(null)
                                 return
                             }
@@ -229,13 +238,45 @@ object BackgroundBrowserExtractor {
 
             val base = withTimeoutOrNull(MAX_WAIT_MS) { done.await() }
                 ?: pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
-            if (base == null) return null
+            if (authWallHit.get()) return null
             val activeView = webView ?: return base
-            val meta = withTimeoutOrNull(1_200L) { readPageMetadata(activeView, pageTitle.get()) }
+            val shortcode = runCatching {
+                Uri.parse(pageUrl).pathSegments.lastOrNull { it.isNotBlank() && it != "p" && it != "reel" && it != "reels" && it != "tv" }
+            }.getOrNull().orEmpty()
+            val meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcode) }
+            if (meta != null && meta.slides.size > 1) {
+                val first = meta.slides.first()
+                return ExtractedMedia(
+                    primaryUrl = first.url,
+                    pairedAudioUrl = null,
+                    isVideo = first.isVideo,
+                    pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
+                    uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
+                    referer = pageUrl,
+                    userAgent = currentUserAgent.get(),
+                    carouselSlides = meta.slides,
+                )
+            }
+            if (base == null) {
+                if (meta != null && meta.slides.size == 1) {
+                    val only = meta.slides.first()
+                    return ExtractedMedia(
+                        primaryUrl = only.url,
+                        pairedAudioUrl = null,
+                        isVideo = only.isVideo,
+                        pageTitle = meta.title,
+                        uploader = meta.uploader,
+                        referer = pageUrl,
+                        userAgent = currentUserAgent.get(),
+                        carouselSlides = meta.slides,
+                    )
+                }
+                return null
+            }
             return if (meta != null) {
                 base.copy(
-                    pageTitle = meta.first.ifBlank { base.pageTitle },
-                    uploader = meta.second.ifBlank { base.uploader },
+                    pageTitle = meta.title.ifBlank { base.pageTitle },
+                    uploader = meta.uploader.ifBlank { base.uploader },
                 )
             } else {
                 base
@@ -260,27 +301,111 @@ object BackgroundBrowserExtractor {
         return p.startsWith("/accounts/login") || p.startsWith("/challenge") || p.startsWith("/consent")
     }
 
+    private data class PageMeta(
+        val title: String,
+        val uploader: String,
+        val slides: List<Slide>,
+    )
+
     /**
-     * One-shot, read-only DOM metadata read executed right before the WebView is destroyed.
-     * Creates no window globals, touches no prototypes, makes no network requests, and mutates
-     * nothing in the DOM. Returns `(cleanTitle, uploader)`.
+     * One-shot, read-only DOM metadata & embedded-JSON read executed right before the WebView is
+     * destroyed. Creates no window globals, touches no prototypes, makes no network requests, and
+     * mutates nothing in the DOM.
      */
-    private suspend fun readPageMetadata(view: WebView, fallbackTitle: String): Pair<String, String>? {
+    private suspend fun readPageMetadata(view: WebView, fallbackTitle: String, shortcode: String): PageMeta? {
         val deferred = CompletableDeferred<String?>()
+        val safeCode = shortcode.replace("\\", "").replace("'", "")
         val js = """
             (function(){
               try {
+                var targetCode = '$safeCode';
                 var m = function(s){ var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; };
                 var h1El = document.querySelector('h1');
                 var h1 = (h1El && h1El.innerText) ? h1El.innerText.trim() : '';
                 var authorEl = document.querySelector('article header a[href^="/"], main header a[href^="/"], header a[href^="/"]');
                 var author = (authorEl && authorEl.innerText) ? authorEl.innerText.trim() : '';
+                var slides = [];
+                var jsonCaption = '';
+                var jsonAuthor = '';
+                var bestCand = function(arr){
+                  if (!Array.isArray(arr) || !arr.length) return '';
+                  var best = arr[0];
+                  var bestArea = (best.width || 0) * (best.height || 0);
+                  for (var i = 1; i < arr.length; i++) {
+                    var area = (arr[i].width || 0) * (arr[i].height || 0);
+                    if (area > bestArea) { best = arr[i]; bestArea = area; }
+                  }
+                  return best && best.url ? best.url : '';
+                };
+                var extractItem = function(item){
+                  if (!item || typeof item !== 'object') return null;
+                  if (Array.isArray(item.video_versions) && item.video_versions.length) {
+                    var vu = bestCand(item.video_versions);
+                    if (vu) return { url: vu, isVideo: true };
+                  }
+                  if (item.video_url) return { url: item.video_url, isVideo: true };
+                  if (item.image_versions2 && Array.isArray(item.image_versions2.candidates)) {
+                    var iu = bestCand(item.image_versions2.candidates);
+                    if (iu) return { url: iu, isVideo: false };
+                  }
+                  if (item.display_url) return { url: item.display_url, isVideo: false };
+                  return null;
+                };
+                var visit = function(node, depth){
+                  if (!node || typeof node !== 'object' || depth > 18 || slides.length > 0) return;
+                  if (Array.isArray(node)) {
+                    for (var i = 0; i < node.length; i++) { visit(node[i], depth + 1); if (slides.length > 0) return; }
+                    return;
+                  }
+                  var code = node.code || node.shortcode || '';
+                  var matchesCode = !targetCode || code === targetCode;
+                  if (matchesCode && Array.isArray(node.carousel_media) && node.carousel_media.length > 0) {
+                    for (var j = 0; j < node.carousel_media.length; j++) {
+                      var s = extractItem(node.carousel_media[j]);
+                      if (s) slides.push(s);
+                    }
+                    if (node.caption && node.caption.text) jsonCaption = node.caption.text;
+                    if (node.user && node.user.username) jsonAuthor = node.user.username;
+                    return;
+                  }
+                  if (matchesCode && node.edge_sidecar_to_children && Array.isArray(node.edge_sidecar_to_children.edges)) {
+                    var edges = node.edge_sidecar_to_children.edges;
+                    for (var k = 0; k < edges.length; k++) {
+                      var s2 = extractItem(edges[k] && edges[k].node);
+                      if (s2) slides.push(s2);
+                    }
+                    if (node.owner && node.owner.username) jsonAuthor = node.owner.username;
+                    return;
+                  }
+                  if (targetCode && code === targetCode && (node.image_versions2 || node.video_versions || node.display_url || node.video_url)) {
+                    var single = extractItem(node);
+                    if (single) slides.push(single);
+                    if (node.caption && node.caption.text) jsonCaption = node.caption.text;
+                    if (node.user && node.user.username) jsonAuthor = node.user.username;
+                    if (!jsonAuthor && node.owner && node.owner.username) jsonAuthor = node.owner.username;
+                    return;
+                  }
+                  var keys = Object.keys(node);
+                  for (var idx = 0; idx < keys.length; idx++) {
+                    var v = node[keys[idx]];
+                    if (v && typeof v === 'object') { visit(v, depth + 1); if (slides.length > 0) return; }
+                  }
+                };
+                var scripts = document.querySelectorAll('script[type="application/json"]');
+                for (var si = 0; si < scripts.length && slides.length === 0; si++) {
+                  var txt = scripts[si].textContent || '';
+                  if (txt.indexOf('carousel_media') === -1 && txt.indexOf('edge_sidecar_to_children') === -1 && (!targetCode || txt.indexOf(targetCode) === -1)) continue;
+                  try { visit(JSON.parse(txt), 0); } catch (e) {}
+                }
                 return JSON.stringify({
                   title: (document.title || '').trim(),
                   ogTitle: m('meta[property="og:title"]'),
                   ogDesc: m('meta[property="og:description"]') || m('meta[name="description"]'),
                   h1: h1,
-                  author: author
+                  author: author,
+                  jsonCaption: jsonCaption,
+                  jsonAuthor: jsonAuthor,
+                  slides: slides
                 });
               } catch (e) { return '{}'; }
             })()
@@ -302,7 +427,7 @@ object BackgroundBrowserExtractor {
     private val DESC_AUTHOR_RE = Regex("""-\s*([A-Za-z0-9._]+)\s+on\s+[A-Z][a-z]+\s+\d+,\s+\d{4}:\s*["“]?(.+?)["”]?$""")
     private val GENERIC_TITLE_RE = Regex("""^(?:\(\d+\)\s*)?Instagram(?:\s*[-•|]\s*.*)?$""", RegexOption.IGNORE_CASE)
 
-    private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String): Pair<String, String>? {
+    private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String): PageMeta? {
         val obj = runCatching {
             val unwrapped = org.json.JSONTokener(rawJsResult).nextValue() as? String ?: return null
             JSONObject(unwrapped)
@@ -313,9 +438,26 @@ object BackgroundBrowserExtractor {
         val ogDesc = obj.optString("ogDesc").trim()
         val h1 = obj.optString("h1").trim()
         val domAuthor = obj.optString("author").trim().removePrefix("@")
+        val jsonCaption = obj.optString("jsonCaption").trim()
+        val jsonAuthor = obj.optString("jsonAuthor").trim().removePrefix("@")
 
-        var uploader = domAuthor.takeIf { it.isNotBlank() && !it.equals("Instagram", ignoreCase = true) }.orEmpty()
-        var caption = ""
+        val slides = buildList {
+            val arr = obj.optJSONArray("slides")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val u = item.optString("url").trim()
+                    if (u.startsWith("http")) {
+                        add(Slide(url = u, isVideo = item.optBoolean("isVideo", false)))
+                    }
+                }
+            }
+        }
+
+        var uploader = jsonAuthor.ifBlank {
+            domAuthor.takeIf { it.isNotBlank() && !it.equals("Instagram", ignoreCase = true) }.orEmpty()
+        }
+        var caption = jsonCaption
 
         // 1. Parse "Author on Instagram: \"caption\"" from ogTitle or docTitle.
         for (candidate in listOf(ogTitle, docTitle)) {
@@ -354,7 +496,7 @@ object BackgroundBrowserExtractor {
             .trim()
             .take(60)
 
-        return cleanTitle to cleanUploader
+        return PageMeta(title = cleanTitle, uploader = cleanUploader, slides = slides)
     }
 
     /** Extracts `(vencode_tag, bitrate)` from Instagram's base64-encoded JSON `efg` query param. */
