@@ -466,7 +466,8 @@ def _resolve_share_url(url, cookies_path=None, proxy_url=None, socket_timeout_se
     if not url or not _SHARE_RE.search(url):
         return url
     try:
-        loader, _ua = _build_loader(cookies_path, proxy_url, socket_timeout_seconds)
+        cookies = _read_instagram_cookies(cookies_path) if cookies_path else {}
+        loader = _new_loader(cookies, proxy_url, socket_timeout_seconds)
         resp = loader.context._session.get(
             url,
             allow_redirects=True,
@@ -474,9 +475,15 @@ def _resolve_share_url(url, cookies_path=None, proxy_url=None, socket_timeout_se
             stream=True,
         )
         final_url = resp.url
-        resp.close()
         if final_url and final_url != url and not _SHARE_RE.search(final_url):
+            resp.close()
             return final_url
+        # Some /share/ responses return 200 with canonical/og:url in the HTML head.
+        head = resp.raw.read(64 * 1024).decode("utf-8", errors="ignore")
+        resp.close()
+        m = _SHORTCODE_RE.search(head)
+        if m:
+            return f"https://www.instagram.com/p/{m.group(1)}/"
     except Exception:
         pass
     return url
