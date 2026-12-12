@@ -87,16 +87,29 @@ object VideoSiteRouter {
     ).also { blocked = GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_BLOCKED) }
 
     /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: any
-     * Instagram link still goes to Instaloader while its switch is on ([isInstaloaderOnly]). */
+     * Instagram link still goes to Instaloader while its switch is on ([isInstaloaderOnly]), and
+     * Instagram posts/reels still go to the debug background browser extractor while its switch is on. */
     fun blockedSite(context: Context, url: String): String? =
-        blockedSite(url)?.takeUnless { isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context) }
+        blockedSite(url)?.takeUnless {
+            (isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) ||
+                (isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context))
+        }
 
     /** The blocked site [url] is on when only Instaloader may download it (no fallback to yt-dlp
      * or gallery-dl if it saves nothing), or null. */
     fun instaloaderOnlySite(context: Context, url: String): String? =
-        blockedSite(url)?.takeIf { blockedSite(context, url) == null }
+        blockedSite(url)?.takeIf {
+            isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)
+        }
 
     fun isInstaloaderOnly(context: Context, url: String): Boolean = instaloaderOnlySite(context, url) != null
+
+    /** True when [url]'s site is blocked for yt-dlp/gallery-dl AND Instaloader is off, so only the
+     * debug background browser extractor may handle it (no fallback to engines). */
+    fun isBrowserOnly(context: Context, url: String): Boolean =
+        blockedSite(url) != null &&
+            !(isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) &&
+            isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)
 
     /** The blocked site [url] is on (its host, or a parent domain of it, blocked), or null. */
     private fun blockedSite(url: String): String? {

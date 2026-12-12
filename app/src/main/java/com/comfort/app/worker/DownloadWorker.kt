@@ -826,6 +826,9 @@ class DownloadWorker(
                         }
                     }
                 } else null
+                if (browserExtracted == null && VideoSiteRouter.isBrowserOnly(applicationContext, url)) {
+                    throw java.io.IOException("Background browser found no media and other engines are blocked for instagram.com")
+                }
                 val effectiveUrl = browserExtracted?.primaryUrl ?: url
                 val effectiveEntity = if (browserExtracted != null && entity != null) {
                     fun shellQ(v: String) = "'" + v.replace("'", "'\\''") + "'"
@@ -1712,27 +1715,34 @@ class DownloadWorker(
                                         }
                                     }
                                     val outFile = File(stagingDir, "${safeBase}_${String.format(java.util.Locale.US, "%02d", idx + 1)}.$ext")
-                                    val ok = runCatching {
-                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                            val conn = (java.net.URL(slide.url).openConnection() as java.net.HttpURLConnection).apply {
-                                                connectTimeout = 15_000
-                                                readTimeout = 30_000
-                                                instanceFollowRedirects = true
-                                                if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
-                                                setRequestProperty("Referer", browserExtracted.referer)
-                                                cm.getCookie(slide.url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
-                                            }
-                                            try {
-                                                if (conn.responseCode !in 200..299) return@withContext false
-                                                conn.inputStream.use { input ->
-                                                    outFile.outputStream().use { output -> input.copyTo(output) }
+                                    var ok = false
+                                    for (attempt in 1..3) {
+                                        if (isStopped) break
+                                        ok = runCatching {
+                                            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                val conn = (java.net.URL(slide.url).openConnection() as java.net.HttpURLConnection).apply {
+                                                    connectTimeout = 15_000
+                                                    readTimeout = 30_000
+                                                    instanceFollowRedirects = true
+                                                    if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
+                                                    setRequestProperty("Referer", browserExtracted.referer)
+                                                    cm.getCookie(slide.url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
                                                 }
-                                                outFile.length() > 0L
-                                            } finally {
-                                                conn.disconnect()
+                                                try {
+                                                    if (conn.responseCode !in 200..299) return@withContext false
+                                                    conn.inputStream.use { input ->
+                                                        outFile.outputStream().use { output -> input.copyTo(output) }
+                                                    }
+                                                    outFile.length() > 0L
+                                                } finally {
+                                                    conn.disconnect()
+                                                }
                                             }
-                                        }
-                                    }.getOrDefault(false)
+                                        }.getOrDefault(false)
+                                        if (ok) break
+                                        outFile.delete()
+                                        if (attempt < 3) kotlinx.coroutines.delay(attempt * 1_000L)
+                                    }
                                     if (ok) {
                                         cb(emit(org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)))
                                     } else {

@@ -60,9 +60,11 @@ object BackgroundBrowserExtractor {
         val seenAt: Long,
     )
 
-    private const val MAX_WAIT_MS = 12_000L
+    private const val MAX_WAIT_MS = 20_000L
     private const val SETTLE_AFTER_VIDEO_MS = 2_500L
     private const val SETTLE_AFTER_LOAD_MS = 3_000L
+    private const val MAX_ATTEMPTS = 2
+    private const val RETRY_DELAY_MS = 1_200L
 
     private val MEDIA_HOST_SUFFIXES = listOf("cdninstagram.com", "fbcdn.net")
     private val VIDEO_EXT = Regex("""\.(mp4|webm|m4v|mov)(?:[?#]|$)""", RegexOption.IGNORE_CASE)
@@ -74,14 +76,29 @@ object BackgroundBrowserExtractor {
 
     /**
      * Loads [pageUrl] in a standard offscreen WebView on the main thread and waits up to
-     * [MAX_WAIT_MS] for media requests to be observed passively. Returns null if no usable media
-     * is seen or if the site redirects to a login/challenge page.
+     * [MAX_WAIT_MS] for media requests to be observed passively, retrying once on a slow-network
+     * timeout (never retrying if Instagram redirected to a login/challenge wall).
      */
     suspend fun extractInstagram(
         context: Context,
         pageUrl: String,
         quality: com.comfort.app.data.VideoQuality = com.comfort.app.data.VideoQuality.BEST,
     ): ExtractedMedia? {
+        for (attempt in 1..MAX_ATTEMPTS) {
+            val (media, authWall) = extractInstagramOnce(context, pageUrl, quality)
+            if (media != null || authWall) return media
+            if (attempt < MAX_ATTEMPTS) {
+                kotlinx.coroutines.delay(RETRY_DELAY_MS)
+            }
+        }
+        return null
+    }
+
+    private suspend fun extractInstagramOnce(
+        context: Context,
+        pageUrl: String,
+        quality: com.comfort.app.data.VideoQuality,
+    ): Pair<ExtractedMedia?, Boolean> {
         val mainHandler = Handler(Looper.getMainLooper())
         val done = CompletableDeferred<ExtractedMedia?>()
         val candidates = ConcurrentHashMap<String, Candidate>()
@@ -245,8 +262,8 @@ object BackgroundBrowserExtractor {
 
             val base = withTimeoutOrNull(MAX_WAIT_MS) { done.await() }
                 ?: pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
-            if (authWallHit.get()) return null
-            val activeView = webView ?: return base
+            if (authWallHit.get()) return null to true
+            val activeView = webView ?: return base to false
             val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
             val shortcode = runCatching {
                 Uri.parse(finalUrl).pathSegments.lastOrNull { it.isNotBlank() && it != "p" && it != "reel" && it != "reels" && it != "tv" && it != "share" }
@@ -263,7 +280,7 @@ object BackgroundBrowserExtractor {
                     referer = finalUrl,
                     userAgent = currentUserAgent.get(),
                     carouselSlides = meta.slides,
-                )
+                ) to false
             }
             // If the page's embedded JSON contains the full DASH MPD manifest, pick directly from
             // all available rungs according to [quality] — immune to slow-connection ABR downshifts.
@@ -279,7 +296,7 @@ object BackgroundBrowserExtractor {
                     userAgent = currentUserAgent.get(),
                     extraHeaders = base?.extraHeaders.orEmpty(),
                     qualityNote = dashPick.note,
-                )
+                ) to false
             }
             if (base == null) {
                 if (meta != null && meta.slides.size == 1) {
@@ -293,18 +310,18 @@ object BackgroundBrowserExtractor {
                         referer = finalUrl,
                         userAgent = currentUserAgent.get(),
                         carouselSlides = meta.slides,
-                    )
+                    ) to false
                 }
-                return null
+                return null to false
             }
-            return if (meta != null) {
+            return (if (meta != null) {
                 base.copy(
                     pageTitle = meta.title.ifBlank { base.pageTitle },
                     uploader = meta.uploader.ifBlank { base.uploader },
                 )
             } else {
                 base
-            }
+            }) to false
         } finally {
             mainHandler.removeCallbacks(settleRunnable)
             withContext(Dispatchers.Main) {
