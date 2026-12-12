@@ -160,7 +160,6 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
     // bar above the list acts on them (share, delete); back drops them.
     var selected by remember { mutableStateOf(emptySet<String>()) }
     val selecting = selected.isNotEmpty()
-    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
     fun toggle(item: BatchItem) {
         val key = item.uri.toString()
         selected = if (key in selected) selected - key else selected + key
@@ -248,6 +247,9 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         contentWindowInsets = { WindowInsets(0) },
     ) {
+        // In the sheet: it's a window of its own, and back there would close it before a handler
+        // outside it was asked.
+        androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
         val height = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp
         Column(Modifier.fillMaxWidth().heightIn(max = height).padding(horizontal = 16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp, bottom = 12.dp)) {
