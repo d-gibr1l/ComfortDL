@@ -259,10 +259,16 @@ object PythonRuntime {
             // the engines so adding it didn't need a PROVISION_VERSION bump (which would have
             // rolled back every engine updated in-app).
             context.assets.open("python_packages/pysocks.whl").use { unzipStreamTo(it, sitePackagesDir(context)) }
-            // yt-dlp-ejs 0.8.0 (pure Python, 53KB): the JS challenge solver's "lib" script, which
+            // yt-dlp-ejs 0.9.0 (pure Python, 48KB): the JS challenge solver's "lib" script, which
             // yt-dlp doesn't build in for QuickJS (only the core one) — without it YouTube's
             // challenges were skipped ("[jsc] ... was skipped"), losing formats. Must match the
             // bundled yt-dlp's EJS version (yt_dlp/extractor/youtube/jsc/_builtin/vendor/_info.py).
+            // The one there before goes first: unpacked over it, the old version's dist-info stayed
+            // beside the new one's (two versions installed), and any file it had that the new one
+            // doesn't. A newer one EngineUpdater.ensureMatchingEjs put in for an updated yt-dlp is
+            // fetched again on its next check.
+            sitePackagesDir(context).listFiles { f -> f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info")) }
+                ?.forEach { it.deleteRecursively() }
             context.assets.open("python_packages/yt_dlp_ejs.whl").use { unzipStreamTo(it, sitePackagesDir(context)) }
             marker.writeText(installId)
             android.util.Log.i("PythonRuntime", "wrapper scripts copied for $installId")

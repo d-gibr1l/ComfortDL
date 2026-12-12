@@ -446,6 +446,9 @@ object EngineUpdater {
         onFailed: (VersionStatus, String?) -> Unit,
     ): List<VersionStatus> = withContext(Dispatchers.IO) {
         PythonRuntime.ensureProvisioned(context)
+        // Also after an app update, which copies its bundled scripts back in over newer ones a
+        // yt-dlp updated in-app may need.
+        if (ensureMatchingEjs(context) == EjsSync.REPLACED) PythonRuntime.restartServer()
         var statuses = checkAll(context)
         val deferredDueToRunning = java.util.concurrent.atomic.AtomicBoolean(false)
         val autoUpdate = GalleryDlPreferences.isAutoUpdateEnginesEnabled(context)
@@ -494,6 +497,66 @@ object EngineUpdater {
             GalleryDlPreferences.setEngineUpdateLastCheckMs(context, System.currentTimeMillis())
         }
         statuses
+    }
+
+    enum class EjsSync { MATCHING, REPLACED, FAILED }
+
+    /**
+     * yt-dlp-ejs, YouTube's JS challenge solver scripts, at the version the installed yt-dlp asks
+     * for (VERSION in its jsc/_builtin/vendor/_info.py; it checks the scripts' hashes too, and
+     * skips them when they differ). The app bundles the version its own yt-dlp asks for, but a
+     * yt-dlp updated in-app can ask for a newer one: 1.6.0 shipped yt-dlp 2026.12.06 (wants 0.9.0)
+     * with 0.8.0, the challenges went unsolved, and YouTube answered some downloads with 403.
+     * That version's wheel from PyPI, checked against PyPI's sha256, swapped in for the old one.
+     * Not while a download runs (yt-dlp loads the scripts as it needs them): the next check does it.
+     */
+    suspend fun ensureMatchingEjs(context: Context): EjsSync = withContext(Dispatchers.IO) {
+        runCatching {
+            val sitePackages = PythonRuntime.sitePackagesDir(context)
+            val info = File(sitePackages, "yt_dlp/extractor/youtube/jsc/_builtin/vendor/_info.py")
+            if (!info.isFile) return@runCatching EjsSync.MATCHING
+            val wanted = Regex("""^VERSION\s*=\s*['"]([0-9A-Za-z.]+)['"]""", RegexOption.MULTILINE)
+                .find(info.readText())?.groupValues?.get(1) ?: return@runCatching EjsSync.MATCHING
+            fun installedEjs() = sitePackages.listFiles { f -> f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info") }
+                ?.map { it.name.removePrefix("yt_dlp_ejs-").removeSuffix(".dist-info") }.orEmpty()
+            if (installedEjs() == listOf(wanted)) return@runCatching EjsSync.MATCHING
+            if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) return@runCatching EjsSync.FAILED
+
+            val json = httpGetText("https://pypi.org/pypi/yt-dlp-ejs/$wanted/json") ?: return@runCatching EjsSync.FAILED
+            val urls = JSONObject(json).getJSONArray("urls")
+            val wheel = (0 until urls.length()).map { urls.getJSONObject(it) }
+                .firstOrNull { it.optString("packagetype") == "bdist_wheel" } ?: return@runCatching EjsSync.FAILED
+            val sha256 = wheel.optJSONObject("digests")?.optString("sha256")?.takeIf { it.isNotBlank() }
+                ?: return@runCatching EjsSync.FAILED
+            val tempFile = File(context.cacheDir, "yt_dlp_ejs_update.download")
+            val staging = File(sitePackages.parentFile, ".update-yt_dlp_ejs-${System.nanoTime()}")
+            try {
+                if (!downloadArtifactWithRetry(wheel.getString("url"), tempFile)) return@runCatching EjsSync.FAILED
+                if (!sha256Of(tempFile).equals(sha256, ignoreCase = true)) return@runCatching EjsSync.FAILED
+                staging.mkdirs()
+                tempFile.inputStream().use { PythonRuntime.unzipStreamTo(it, staging) }
+                if (!File(staging, "yt_dlp_ejs/__init__.py").isFile ||
+                    !File(staging, "yt_dlp_ejs-$wanted.dist-info").isDirectory
+                ) return@runCatching EjsSync.FAILED
+                PythonRuntime.withProvisionLock {
+                    if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) return@withProvisionLock EjsSync.FAILED
+                    sitePackages.listFiles { f -> f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info")) }
+                        ?.forEach { it.deleteRecursively() }
+                    staging.listFiles()?.forEach { entry ->
+                        val target = File(sitePackages, entry.name)
+                        if (!entry.renameTo(target)) entry.copyRecursively(target, overwrite = true)
+                    }
+                    android.util.Log.i("EngineUpdater", "yt-dlp-ejs $wanted in, for the installed yt-dlp")
+                    EjsSync.REPLACED
+                }
+            } finally {
+                staging.deleteRecursively()
+                tempFile.delete()
+            }
+        }.getOrElse {
+            android.util.Log.w("EngineUpdater", "yt-dlp-ejs couldn't be matched to yt-dlp", it)
+            EjsSync.FAILED
+        }
     }
 
     /** An update put off because a download is running (replacing an engine under it would crash
@@ -672,6 +735,8 @@ object EngineUpdater {
                     stagingName?.let { PythonRuntime.stagingInUse -= it }
                     tempFile.delete()
                 }
+                // A new yt-dlp can ask for newer challenge solver scripts than the ones in.
+                if (engine == YT_DLP) ensureMatchingEjs(context)
                 // The fork server still has the old version imported.
                 PythonRuntime.restartServer()
                 // The new version's modules have no .pyc yet — compile them now, in the background,
