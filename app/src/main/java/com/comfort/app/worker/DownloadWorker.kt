@@ -807,9 +807,11 @@ class DownloadWorker(
                     GalleryDlPreferences.isBrowserRouteInstagram(applicationContext)
                 ) {
                     DownloadLog.line(applicationContext, downloadId, "Instagram: trying passive background browser extraction")
-                    com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url).also { got ->
+                    val effectiveQuality = entity?.videoQuality?.let { runCatching { com.comfort.app.data.VideoQuality.valueOf(it) }.getOrNull() }
+                        ?: GalleryDlPreferences.getVideoQuality(applicationContext)
+                    com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url, effectiveQuality).also { got ->
                         if (got != null) {
-                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
+                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, quality='${got.qualityNote}', title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()
                                 val cookies = linkedMapOf<String, String>()

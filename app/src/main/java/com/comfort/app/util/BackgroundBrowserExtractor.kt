@@ -48,6 +48,7 @@ object BackgroundBrowserExtractor {
         val userAgent: String,
         val extraHeaders: Map<String, String> = emptyMap(),
         val carouselSlides: List<Slide> = emptyList(),
+        val qualityNote: String = "",
     )
 
     private data class Candidate(
@@ -76,7 +77,11 @@ object BackgroundBrowserExtractor {
      * [MAX_WAIT_MS] for media requests to be observed passively. Returns null if no usable media
      * is seen or if the site redirects to a login/challenge page.
      */
-    suspend fun extractInstagram(context: Context, pageUrl: String): ExtractedMedia? {
+    suspend fun extractInstagram(
+        context: Context,
+        pageUrl: String,
+        quality: com.comfort.app.data.VideoQuality = com.comfort.app.data.VideoQuality.BEST,
+    ): ExtractedMedia? {
         val mainHandler = Handler(Looper.getMainLooper())
         val done = CompletableDeferred<ExtractedMedia?>()
         val candidates = ConcurrentHashMap<String, Candidate>()
@@ -144,12 +149,14 @@ object BackgroundBrowserExtractor {
                     ),
                 )
                 // Once we have a video track (and ideally an audio track), give the player a brief
-                // natural window to fetch the companion track, then finish.
-                val hasVideo = candidates.values.any { it.isVideo }
+                // natural window to fetch the companion track (and step up ABR if it started low).
+                val bestVideoRank = candidates.values.filter { it.isVideo }.maxOfOrNull { it.qualityRank } ?: -1
+                val hasVideo = bestVideoRank >= 0
                 val hasAudio = candidates.values.any { it.isAudio }
                 if (hasVideo && hasAudio) {
+                    val highTier = bestVideoRank >= 1_000_000 || (bestVideoRank in 80_000..999_999)
                     mainHandler.removeCallbacks(settleRunnable)
-                    mainHandler.postDelayed(settleRunnable, 900L)
+                    mainHandler.postDelayed(settleRunnable, if (highTier) 900L else 2_200L)
                 } else if (hasVideo) {
                     scheduleSettle(SETTLE_AFTER_VIDEO_MS)
                 }
@@ -253,9 +260,25 @@ object BackgroundBrowserExtractor {
                     isVideo = first.isVideo,
                     pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
                     uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
-                    referer = pageUrl,
+                    referer = finalUrl,
                     userAgent = currentUserAgent.get(),
                     carouselSlides = meta.slides,
+                )
+            }
+            // If the page's embedded JSON contains the full DASH MPD manifest, pick directly from
+            // all available rungs according to [quality] — immune to slow-connection ABR downshifts.
+            val dashPick = meta?.dashManifest?.takeIf { it.isNotBlank() }?.let { parseDashManifest(it, quality) }
+            if (dashPick != null) {
+                return ExtractedMedia(
+                    primaryUrl = dashPick.videoUrl,
+                    pairedAudioUrl = dashPick.audioUrl ?: base?.pairedAudioUrl,
+                    isVideo = true,
+                    pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
+                    uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
+                    referer = base?.referer ?: finalUrl,
+                    userAgent = currentUserAgent.get(),
+                    extraHeaders = base?.extraHeaders.orEmpty(),
+                    qualityNote = dashPick.note,
                 )
             }
             if (base == null) {
@@ -267,7 +290,7 @@ object BackgroundBrowserExtractor {
                         isVideo = only.isVideo,
                         pageTitle = meta.title,
                         uploader = meta.uploader,
-                        referer = pageUrl,
+                        referer = finalUrl,
                         userAgent = currentUserAgent.get(),
                         carouselSlides = meta.slides,
                     )
@@ -306,7 +329,106 @@ object BackgroundBrowserExtractor {
         val title: String,
         val uploader: String,
         val slides: List<Slide>,
+        val dashManifest: String = "",
     )
+
+    private data class DashTrack(
+        val url: String,
+        val isVideo: Boolean,
+        val shortSide: Int,
+        val bandwidth: Long,
+    )
+
+    private data class DashPick(
+        val videoUrl: String,
+        val audioUrl: String?,
+        val note: String,
+    )
+
+    /**
+     * Parses Instagram's embedded DASH MPD XML (`video_dash_manifest`) and selects the best video
+     * track matching [quality] (using short-side resolution just like yt-dlp's `res:N`) plus the
+     * highest-bitrate paired audio track.
+     */
+    private fun parseDashManifest(xml: String, quality: com.comfort.app.data.VideoQuality): DashPick? {
+        val tracks = mutableListOf<DashTrack>()
+        runCatching {
+            val parser = android.util.Xml.newPullParser()
+            parser.setFeature(org.xmlpull.v1.XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+            parser.setInput(java.io.StringReader(xml))
+            var adaptMime = ""
+            var repMime = ""
+            var repWidth = 0
+            var repHeight = 0
+            var repBandwidth = 0L
+            var inBaseUrl = false
+            val baseUrlBuf = StringBuilder()
+            var event = parser.eventType
+            while (event != org.xmlpull.v1.XmlPullParser.END_DOCUMENT) {
+                when (event) {
+                    org.xmlpull.v1.XmlPullParser.START_TAG -> when (parser.name.lowercase()) {
+                        "adaptationset" -> {
+                            adaptMime = parser.getAttributeValue(null, "mimeType")
+                                ?: parser.getAttributeValue(null, "contentType")
+                                ?: ""
+                        }
+                        "representation" -> {
+                            repMime = parser.getAttributeValue(null, "mimeType") ?: adaptMime
+                            repWidth = parser.getAttributeValue(null, "width")?.toIntOrNull() ?: 0
+                            repHeight = parser.getAttributeValue(null, "height")?.toIntOrNull() ?: 0
+                            repBandwidth = parser.getAttributeValue(null, "bandwidth")?.toLongOrNull() ?: 0L
+                        }
+                        "baseurl" -> {
+                            inBaseUrl = true
+                            baseUrlBuf.setLength(0)
+                        }
+                    }
+                    org.xmlpull.v1.XmlPullParser.TEXT -> if (inBaseUrl) baseUrlBuf.append(parser.text)
+                    org.xmlpull.v1.XmlPullParser.END_TAG -> when (parser.name.lowercase()) {
+                        "baseurl" -> {
+                            inBaseUrl = false
+                            val u = baseUrlBuf.toString().trim()
+                            if (u.startsWith("http")) {
+                                val lowerMime = repMime.lowercase()
+                                val isVideo = lowerMime.startsWith("video") || (repWidth > 0 && repHeight > 0 && !lowerMime.startsWith("audio"))
+                                val isAudio = lowerMime.startsWith("audio")
+                                if (isVideo || isAudio) {
+                                    val shortSide = if (repWidth > 0 && repHeight > 0) minOf(repWidth, repHeight) else maxOf(repWidth, repHeight)
+                                    tracks += DashTrack(u, isVideo, shortSide, repBandwidth)
+                                }
+                            }
+                        }
+                        "representation" -> {
+                            repMime = ""
+                            repWidth = 0
+                            repHeight = 0
+                            repBandwidth = 0L
+                        }
+                        "adaptationset" -> adaptMime = ""
+                    }
+                }
+                event = parser.next()
+            }
+        }
+        val videos = tracks.filter { it.isVideo }
+        if (videos.isEmpty()) return null
+        val chosenVideo = when {
+            quality == com.comfort.app.data.VideoQuality.LOWEST ->
+                videos.minWithOrNull(compareBy<DashTrack> { if (it.shortSide > 0) it.shortSide else Int.MAX_VALUE }.thenBy { it.bandwidth })
+            quality.resolutionCap() != null -> {
+                val cap = quality.resolutionCap()!!
+                videos.filter { it.shortSide in 1..cap }
+                    .maxWithOrNull(compareBy<DashTrack> { it.shortSide }.thenBy { it.bandwidth })
+                    ?: videos.minWithOrNull(compareBy<DashTrack> { if (it.shortSide > 0) it.shortSide else Int.MAX_VALUE }.thenBy { it.bandwidth })
+            }
+            else ->
+                videos.maxWithOrNull(compareBy<DashTrack> { it.shortSide }.thenBy { it.bandwidth })
+        } ?: return null
+        val chosenAudio = tracks.filter { !it.isVideo }.maxByOrNull { it.bandwidth }
+        val kbps = chosenVideo.bandwidth / 1000
+        val note = "dash ${chosenVideo.shortSide}p ${kbps}kbps (${videos.size} rungs)"
+        return DashPick(chosenVideo.url, chosenAudio?.url, note)
+    }
 
     /**
      * One-shot, read-only DOM metadata & embedded-JSON read executed right before the WebView is
@@ -328,6 +450,7 @@ object BackgroundBrowserExtractor {
                 var slides = [];
                 var jsonCaption = '';
                 var jsonAuthor = '';
+                var dashManifest = '';
                 var bestCand = function(arr){
                   if (!Array.isArray(arr) || !arr.length) return '';
                   var best = arr[0];
@@ -378,9 +501,11 @@ object BackgroundBrowserExtractor {
                     if (node.owner && node.owner.username) jsonAuthor = node.owner.username;
                     return;
                   }
-                  if (targetCode && code === targetCode && (node.image_versions2 || node.video_versions || node.display_url || node.video_url)) {
+                  if (targetCode && code === targetCode && (node.image_versions2 || node.video_versions || node.display_url || node.video_url || node.video_dash_manifest || (node.dash_info && node.dash_info.video_dash_manifest))) {
                     var single = extractItem(node);
                     if (single) slides.push(single);
+                    var dm = node.video_dash_manifest || (node.dash_info && node.dash_info.video_dash_manifest) || '';
+                    if (typeof dm === 'string' && dm.indexOf('<MPD') !== -1) dashManifest = dm;
                     if (node.caption && node.caption.text) jsonCaption = node.caption.text;
                     if (node.user && node.user.username) jsonAuthor = node.user.username;
                     if (!jsonAuthor && node.owner && node.owner.username) jsonAuthor = node.owner.username;
@@ -406,6 +531,7 @@ object BackgroundBrowserExtractor {
                   author: author,
                   jsonCaption: jsonCaption,
                   jsonAuthor: jsonAuthor,
+                  dashManifest: dashManifest,
                   slides: slides
                 });
               } catch (e) { return '{}'; }
@@ -441,6 +567,7 @@ object BackgroundBrowserExtractor {
         val domAuthor = obj.optString("author").trim().removePrefix("@")
         val jsonCaption = obj.optString("jsonCaption").trim()
         val jsonAuthor = obj.optString("jsonAuthor").trim().removePrefix("@")
+        val dashManifest = obj.optString("dashManifest").trim()
 
         val slides = buildList {
             val arr = obj.optJSONArray("slides")
@@ -497,7 +624,7 @@ object BackgroundBrowserExtractor {
             .trim()
             .take(60)
 
-        return PageMeta(title = cleanTitle, uploader = cleanUploader, slides = slides)
+        return PageMeta(title = cleanTitle, uploader = cleanUploader, slides = slides, dashManifest = dashManifest)
     }
 
     /** Extracts `(vencode_tag, bitrate)` from Instagram's base64-encoded JSON `efg` query param. */
