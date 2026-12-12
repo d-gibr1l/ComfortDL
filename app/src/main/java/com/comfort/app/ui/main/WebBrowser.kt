@@ -1863,7 +1863,7 @@ private fun BrowserOverflowMenu(
             if (onSaveForLater != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.save_for_later)) },
-                    leadingIcon = { Icon(Icons.Outlined.WatchLater, contentDescription = null) },
+                    leadingIcon = { Icon(Icons.Outlined.SaveClock, contentDescription = null) },
                     onClick = { onDismiss(); onSaveForLater() },
                 )
             }
@@ -3049,7 +3049,7 @@ private fun BrowserLongPressSheet(
                 )
                 if (onSaveForLater != null && hit.linkHref.startsWith("http")) {
                     LongPressActionRow(
-                        icon = Icons.Outlined.WatchLater,
+                        icon = Icons.Outlined.SaveClock,
                         label = stringResource(R.string.save_for_later),
                         onClick = { onSaveForLater(hit.linkHref) },
                     )

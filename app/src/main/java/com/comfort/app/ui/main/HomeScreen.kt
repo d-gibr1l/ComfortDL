@@ -310,7 +310,7 @@ fun HomeScreen(
                                             fieldFocus.clearFocus()
                                             url = ""
                                         }) {
-                                            Icon(Icons.Outlined.WatchLater, contentDescription = stringResource(R.string.save_for_later))
+                                            Icon(Icons.Outlined.SaveClock, contentDescription = stringResource(R.string.save_for_later))
                                         }
                                     }
                                     IconButton(onClick = { url = "" }) {
@@ -462,7 +462,7 @@ fun HomeScreen(
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(Icons.Outlined.WatchLater, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                            Icon(Icons.Outlined.SaveClock, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {

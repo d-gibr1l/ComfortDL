@@ -151,7 +151,7 @@ internal fun MainPreviewScreen(
                 }
                 if (onSaveForLater != null) {
                     FilledTonalIconButton(onClick = onSaveForLater, modifier = Modifier.size(48.dp)) {
-                        Icon(Icons.Outlined.WatchLater, contentDescription = stringResource(R.string.save_for_later))
+                        Icon(Icons.Outlined.SaveClock, contentDescription = stringResource(R.string.save_for_later))
                     }
                 }
             }

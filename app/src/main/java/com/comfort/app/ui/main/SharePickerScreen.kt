@@ -420,6 +420,25 @@ fun SharePickerScreen(
                             Text(stringResource(R.string.try_downloading_anyway))
                         }
                         Spacer(Modifier.height(10.dp))
+                        // Offline, or the site's down: kept on Home's saved links for later.
+                        OutlinedButton(
+                            onClick = {
+                                val added = com.comfort.app.data.SavedLinks.add(context, url)
+                                android.widget.Toast.makeText(
+                                    context,
+                                    context.getString(if (added) R.string.saved_for_later else R.string.already_saved_for_later),
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                                onDismiss()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(50.dp),
+                            shape = MaterialTheme.shapes.medium,
+                        ) {
+                            Icon(Icons.Outlined.SaveClock, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.save_for_later))
+                        }
+                        Spacer(Modifier.height(10.dp))
                         TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
                             Text(stringResource(R.string.action_cancel))
                         }
