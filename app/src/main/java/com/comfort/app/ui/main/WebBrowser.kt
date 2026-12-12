@@ -454,6 +454,7 @@ internal fun WebBrowserContent(
                 adBlockingHere = adBlockingHere,
                 blockedCount = pageAdsBlocked,
                 showMediaMenuItem = fabMode == com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF && primaryAction == null,
+                showExtractCookies = primaryAction == null,
                 detectedMediaCount = rankedMedia.size,
                 onDismiss = { menuOpen = false },
                 onBack = { webView?.goBack() },
@@ -461,6 +462,22 @@ internal fun WebBrowserContent(
                 onShare = { sharePage(context, currentUrl, pageTitle) },
                 onFind = { findOpen = true },
                 onOpenMediaSheet = { mediaSheetOpen = true },
+                onExtractCookies = {
+                    val page = currentUrl
+                    val userAgent = webView?.settings?.userAgentString.orEmpty()
+                    scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { CookieManager.getInstance().flush() }
+                        val cookieHeader = runCatching { CookieManager.getInstance().getCookie(page) }.getOrNull()
+                        val merged = com.comfort.app.data.CookieStore.saveFromBrowser(context, page, cookieHeader, userAgent)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                            Toast.makeText(
+                                context,
+                                context.getString(if (merged != null) R.string.cookies_saved_and_applied else R.string.no_cookies_saved_yet),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                    }
+                },
                 onToggleDesktop = {
                     desktopMode = !desktopMode
                     webView?.let { applyDesktopMode(it, desktopMode); it.reload() }
@@ -802,10 +819,9 @@ internal fun WebBrowserContent(
                                     com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF -> false
                                 }
                                 if (showFab) {
-                                    MovableFab {
+                                    MovableFab(onClick = { mediaSheetOpen = true }) {
                                         SnifferFloatingActionButton(
                                             detectedCount = rankedMedia.size,
-                                            onClick = { mediaSheetOpen = true },
                                         )
                                     }
                                 }
@@ -1555,6 +1571,7 @@ private fun BrowserOverflowMenu(
     adBlockingHere: Boolean,
     blockedCount: Int,
     showMediaMenuItem: Boolean,
+    showExtractCookies: Boolean,
     detectedMediaCount: Int,
     onDismiss: () -> Unit,
     onBack: () -> Unit,
@@ -1562,6 +1579,7 @@ private fun BrowserOverflowMenu(
     onShare: () -> Unit,
     onFind: () -> Unit,
     onOpenMediaSheet: () -> Unit,
+    onExtractCookies: () -> Unit,
     onToggleDesktop: () -> Unit,
     onToggleAdblock: () -> Unit,
     onCopyLink: () -> Unit,
@@ -1636,6 +1654,13 @@ private fun BrowserOverflowMenu(
                         toggleableState = ToggleableState(adBlockingHere)
                     },
                     onClick = { onDismiss(); onToggleAdblock() },
+                )
+            }
+            if (showExtractCookies) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.extract_cookies)) },
+                    leadingIcon = { Icon(Icons.Outlined.Cookie, contentDescription = null) },
+                    onClick = { onDismiss(); onExtractCookies() },
                 )
             }
             DropdownMenuItem(
@@ -1946,10 +1971,15 @@ private fun FallbackBrandCircle(accent: Color, label: String) {
 
 /** The Download button, draggable anywhere over the page so it can be moved off what it covers:
  * let go and it slides to the nearer side, at that height; the place is kept for next time. A
- * tap (no drag) still reaches the button. */
+ * tap (no drag) opens the media sheet. Handling tap + drag in one pointerInput avoids gesture
+ * competition with a clickable child Surface. */
 @Composable
-private fun androidx.compose.foundation.layout.BoxScope.MovableFab(content: @Composable () -> Unit) {
+private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     val context = LocalContext.current
+    val currentOnClick by rememberUpdatedState(onClick)
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.matchParentSize().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 12.dp),
     ) {
@@ -1961,6 +1991,11 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(content: @Com
         var x by remember { mutableStateOf(if (onLeft) 0f else maxX) }
         var y by remember { mutableStateOf(yFraction * maxY) }
         var dragging by remember { mutableStateOf(false) }
+        val dragScale by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = if (dragging) 1.08f else 1f,
+            animationSpec = tween(120),
+            label = "fab_drag_scale",
+        )
         val scope = rememberCoroutineScope()
         var slide by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
         // A new size (rotation, the keyboard): the same side and the same share of the height.
@@ -1974,6 +2009,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(content: @Com
         Box(
             Modifier
                 .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+                .scale(dragScale)
                 .pointerInput(maxX, maxY) {
                     fun settle() {
                         dragging = false
@@ -1988,14 +2024,46 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(content: @Com
                             ) { value, _ -> x = value }
                         }
                     }
-                    detectDragGestures(
-                        onDragStart = { slide?.cancel(); dragging = true },
-                        onDragEnd = { settle() },
-                        onDragCancel = { settle() },
-                    ) { change, drag ->
-                        change.consume()
-                        x = (x + drag.x).coerceIn(0f, maxX)
-                        y = (y + drag.y).coerceIn(0f, maxY)
+                    awaitPointerEventScope {
+                        while (true) {
+                            val down = awaitPointerEvent().changes.firstOrNull { it.pressed } ?: continue
+                            val pointerId = down.id
+                            var moved = false
+                            var totalDx = 0f
+                            var totalDy = 0f
+                            val slop = viewConfiguration.touchSlop
+                            down.consume()
+                            var completed = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    change.consume()
+                                    completed = true
+                                    if (moved) {
+                                        settle()
+                                    } else {
+                                        currentOnClick()
+                                    }
+                                    break
+                                }
+                                val dx = change.position.x - change.previousPosition.x
+                                val dy = change.position.y - change.previousPosition.y
+                                totalDx += dx
+                                totalDy += dy
+                                if (!moved && kotlin.math.hypot(totalDx.toDouble(), totalDy.toDouble()) > slop) {
+                                    moved = true
+                                    slide?.cancel()
+                                    dragging = true
+                                }
+                                if (moved) {
+                                    change.consume()
+                                    x = (x + dx).coerceIn(0f, maxX)
+                                    y = (y + dy).coerceIn(0f, maxY)
+                                }
+                            }
+                            if (!completed && moved) settle()
+                        }
                     }
                 },
         ) { content() }
@@ -2005,7 +2073,6 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(content: @Com
 @Composable
 private fun SnifferFloatingActionButton(
     detectedCount: Int,
-    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val hasStreams = detectedCount > 0
@@ -2049,7 +2116,6 @@ private fun SnifferFloatingActionButton(
         }
 
         Surface(
-            onClick = onClick,
             shape = CircleShape,
             color = if (hasStreams) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
             shadowElevation = if (hasStreams) 8.dp else 4.dp,
