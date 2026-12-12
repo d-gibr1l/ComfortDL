@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -51,7 +52,14 @@ internal fun SavedLinksSheet(
     var selected by remember { mutableStateOf(emptySet<String>()) }
     LaunchedEffect(links) { selected = selected intersect links.map { it.url }.toSet() }
     val selecting = selected.isNotEmpty()
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        // The default (surfaceContainerLow) is the page's own near-black, and the cards' colour
+        // (surfaceContainerHigh) is #141414 in pure black: either way the sheet didn't stand out
+        // from Home behind it. Highest is a clear step above both.
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
         // Inside the sheet: it's its own window, so a BackHandler outside never sees Back.
         androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
         Column(modifier = Modifier.fillMaxWidth().heightIn(max = (androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * 0.85f).dp)) {
@@ -183,7 +191,15 @@ private fun SavedLinkRow(
             IconButton(onClick = { menuOpen = true }) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = stringResource(R.string.more_options))
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            // A step lighter than the sheet (Material's hover-layer amount), so it doesn't sink into it.
+            DropdownMenu(
+                expanded = menuOpen,
+                onDismissRequest = { menuOpen = false },
+                containerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                    .compositeOver(MaterialTheme.colorScheme.surfaceContainerHighest),
+                shape = MaterialTheme.shapes.large,
+                shadowElevation = 8.dp,
+            ) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.open_this_link_in_the_browser)) }, leadingIcon = { Icon(Icons.Outlined.TravelExplore, null) }, onClick = { menuOpen = false; onOpenInBrowser() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.copy_link)) }, leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) }, onClick = { menuOpen = false; onCopy() })
                 DropdownMenuItem(text = { Text(stringResource(R.string.saved_links_remove)) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menuOpen = false; onRemove() })
