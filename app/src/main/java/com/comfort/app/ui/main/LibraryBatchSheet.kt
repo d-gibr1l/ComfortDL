@@ -5,7 +5,10 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -153,29 +156,43 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
     // Deleted just now: out of the list at once, animated (the others close up the gap), before
     // the items are looked at again.
     var gone by remember { mutableStateOf(emptySet<String>()) }
-    // A file Android only deletes with the user's OK (its own dialog).
-    var awaitingOk by remember { mutableStateOf<BatchItem?>(null) }
+    // Picked files (their uris): a long press starts picking, then a tap picks or drops one. The
+    // bar above the list acts on them (share, delete); back drops them.
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    val selecting = selected.isNotEmpty()
+    androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
+    fun toggle(item: BatchItem) {
+        val key = item.uri.toString()
+        selected = if (key in selected) selected - key else selected + key
+    }
+    // Files Android only deletes with the user's OK (its own dialog, one for all of them).
+    var awaitingOk by remember { mutableStateOf<List<BatchItem>>(emptyList()) }
     val consent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { result ->
-        val item = awaitingOk ?: return@rememberLauncherForActivityResult
-        awaitingOk = null
-        if (result.resultCode == android.app.Activity.RESULT_OK) {
-            gone = gone + item.uri.toString()
-            scope.launch { forget(item); revision++ }
+        val waiting = awaitingOk
+        awaitingOk = emptyList()
+        if (waiting.isNotEmpty() && result.resultCode == android.app.Activity.RESULT_OK) {
+            gone = gone + waiting.map { it.uri.toString() }
+            scope.launch { waiting.forEach { forget(it) }; revision++ }
         }
     }
-    fun delete(item: BatchItem) {
+    fun delete(batch: List<BatchItem>) {
+        if (batch.isEmpty()) return
         scope.launch {
-            android.util.Log.i("LibraryBatchSheet", "delete #${item.number} ${item.uri} (${item.mime})")
+            android.util.Log.i("LibraryBatchSheet", "delete ${batch.size}: ${batch.joinToString { "#${it.number}" }}")
             val needsOk = withContext(Dispatchers.IO) {
-                com.comfort.app.util.MediaStoreHelper.deleteSavedFiles(context, listOf(item.uri)).also { if (it.isEmpty()) forget(item) }
+                com.comfort.app.util.MediaStoreHelper.deleteSavedFiles(context, batch.map { it.uri }).also { left ->
+                    batch.filter { it.uri !in left }.forEach { forget(it) }
+                }
             }
-            if (needsOk.isEmpty()) { gone = gone + item.uri.toString(); revision++; return@launch }
+            gone = gone + batch.filter { it.uri !in needsOk }.map { it.uri.toString() }
+            revision++
+            if (needsOk.isEmpty()) return@launch
             // The system's delete dialog is Android 11+; before it, the file stays (said so below).
             val request = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                 runCatching { MediaStore.createDeleteRequest(context.contentResolver, needsOk) }.getOrNull()
             } else null
             if (request != null) {
-                awaitingOk = item
+                awaitingOk = batch.filter { it.uri in needsOk }
                 consent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
             } else {
                 android.widget.Toast.makeText(context, R.string.batch_item_not_deleted, android.widget.Toast.LENGTH_LONG).show()
@@ -184,32 +201,35 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
     }
 
     // Out of this download's list only, the file left on the phone ("Don't delete from phone").
-    fun keep(item: BatchItem) {
-        gone = gone + item.uri.toString()
-        scope.launch { forget(item); revision++ }
+    fun keep(batch: List<BatchItem>) {
+        gone = gone + batch.map { it.uri.toString() }
+        scope.launch { batch.forEach { forget(it) }; revision++ }
     }
     // The bin, as the Library's delete: asks first (DeleteFromPhoneDialog, the same two boxes)
     // while Settings › Library's "Ask before deleting from phone" is on; otherwise as "When you
     // delete" says.
-    var confirming by remember { mutableStateOf<BatchItem?>(null) }
-    confirming?.let { item ->
+    var confirming by remember { mutableStateOf<List<BatchItem>>(emptyList()) }
+    if (confirming.isNotEmpty()) {
+        val batch = confirming
         DeleteFromPhoneDialog(
-            onDismiss = { confirming = null },
+            onDismiss = { confirming = emptyList() },
             onConfirm = { keepFiles, dontAsk ->
-                confirming = null
+                confirming = emptyList()
+                selected = emptySet()
                 if (dontAsk) {
                     if (keepFiles) com.comfort.app.data.LibrarySettings.setDeleteFromPhone(context, false)
                     else com.comfort.app.data.LibrarySettings.setAskBeforeDeletingFromPhone(context, false)
                 }
-                if (keepFiles) keep(item) else delete(item)
+                if (keepFiles) keep(batch) else delete(batch)
             },
         )
     }
-    fun requestDelete(item: BatchItem) {
+    fun requestDelete(batch: List<BatchItem>) {
         when {
-            com.comfort.app.data.LibrarySettings.askBeforeDeletingFromPhone.value -> confirming = item
-            com.comfort.app.data.LibrarySettings.deleteFromPhone.value -> delete(item)
-            else -> keep(item)
+            batch.isEmpty() -> Unit
+            com.comfort.app.data.LibrarySettings.askBeforeDeletingFromPhone.value -> confirming = batch
+            com.comfort.app.data.LibrarySettings.deleteFromPhone.value -> { selected = emptySet(); delete(batch) }
+            else -> { selected = emptySet(); keep(batch) }
         }
     }
 
@@ -285,6 +305,48 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                 }
             }
             val shown = items?.filterNot { it.uri.toString() in gone }
+            // Picking files: how many, Select all, and what to do with them.
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selecting && shown != null,
+                enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+            ) {
+                val all = shown.orEmpty()
+                val picked = all.filter { it.uri.toString() in selected }
+                val allPicked = all.isNotEmpty() && picked.size == all.size
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                        IconButton(onClick = { selected = emptySet() }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cancel_selection))
+                        }
+                        Text(
+                            stringResource(R.string.x_selected, picked.size),
+                            style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily),
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(onClick = { selected = if (allPicked) emptySet() else all.map { it.uri.toString() }.toSet() }) {
+                            Text(stringResource(if (allPicked) R.string.deselect_all else R.string.select_all), maxLines = 1)
+                        }
+                        IconButton(onClick = {
+                            val uris = picked.map { it.uri }
+                            scope.launch { runCatching { com.comfort.app.ui.viewer.ShareUtils.shareMedia(context, uris, false) } }
+                        }) {
+                            Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share))
+                        }
+                        IconButton(onClick = { requestDelete(picked) }) {
+                            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_from_phone), tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
             if (shown == null) {
                 Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             } else {
@@ -310,7 +372,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(shown, key = { it.uri.toString() }) { item ->
-                            GridTile(item, onClick = { open(item) }, onDelete = { requestDelete(item) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
+                            GridTile(item, selecting = selecting, picked = item.uri.toString() in selected, onClick = { if (selecting) toggle(item) else open(item) }, onLongClick = { toggle(item) }, onDelete = { requestDelete(listOf(item)) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
                         }
                     } else LazyColumn(
                         modifier = Modifier.fillMaxWidth().nestedScroll(keepSheet),
@@ -318,7 +380,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(shown, key = { it.uri.toString() }) { item ->
-                            ListRow(item, onClick = { open(item) }, onDelete = { requestDelete(item) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
+                            ListRow(item, selecting = selecting, picked = item.uri.toString() in selected, onClick = { if (selecting) toggle(item) else open(item) }, onLongClick = { toggle(item) }, onDelete = { requestDelete(listOf(item)) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
                         }
                     }
                 }
@@ -336,15 +398,22 @@ private val BATCH_ITEM_MOVE = androidx.compose.animation.core.spring<androidx.co
 )
 
 @Composable
-private fun GridTile(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
+private fun GridTile(item: BatchItem, selecting: Boolean, picked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (picked) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).pickable(onClick, onLongClick),
+    ) {
         Column {
             Box(Modifier.fillMaxWidth().height(120.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 Thumb(item, Modifier.fillMaxSize())
                 Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f), modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
                     Text("#${item.number}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp))
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(36.dp)) {
+                if (selecting) {
+                    PickMark(picked, Modifier.align(Alignment.TopEnd).padding(8.dp))
+                } else IconButton(onClick = onDelete, modifier = Modifier.align(Alignment.TopEnd).padding(2.dp).size(36.dp)) {
                     Surface(shape = androidx.compose.foundation.shape.CircleShape, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)) {
                         Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_from_phone), tint = MaterialTheme.colorScheme.error, modifier = Modifier.padding(5.dp).size(18.dp))
                     }
@@ -359,8 +428,13 @@ private fun GridTile(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit,
 }
 
 @Composable
-private fun ListRow(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick)) {
+private fun ListRow(item: BatchItem, selecting: Boolean, picked: Boolean, onClick: () -> Unit, onLongClick: () -> Unit, onDelete: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (picked) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = if (picked) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).pickable(onClick, onLongClick),
+    ) {
         Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(52.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
                 Thumb(item, Modifier.fillMaxSize())
@@ -370,10 +444,35 @@ private fun ListRow(item: BatchItem, onClick: () -> Unit, onDelete: () -> Unit, 
                 Text("${item.number}. ${item.shownName}", style = MaterialTheme.typography.bodyMedium.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta(item), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
             }
-            IconButton(onClick = onDelete) {
+            if (selecting) {
+                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) { PickMark(picked) }
+            } else IconButton(onClick = onDelete) {
                 Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete_from_phone), tint = MaterialTheme.colorScheme.error)
             }
         }
+    }
+}
+
+/** A tap, and a long press (which starts picking). */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private fun Modifier.pickable(onClick: () -> Unit, onLongClick: () -> Unit) =
+    combinedClickable(onClick = onClick, onLongClick = onLongClick)
+
+/** While picking: a filled check on a picked file, an empty ring on the others. */
+@Composable
+private fun PickMark(picked: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(24.dp)
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+            .then(
+                if (picked) Modifier
+                else Modifier.border(2.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f), androidx.compose.foundation.shape.CircleShape)
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (picked) Icon(Icons.Filled.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(16.dp))
     }
 }
 
