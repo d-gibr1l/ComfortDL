@@ -1548,4 +1548,6 @@
         <item quantity="many">Modifier %d téléchargements</item>
         <item quantity="other">Modifier %d téléchargements</item>
     </plurals>
+    <string name="batch_delete_title">Supprimer ce fichier du téléphone ?</string>
+    <string name="batch_delete_message">%1$s sera supprimé de votre téléphone. Cette action est irréversible.</string>
 </resources>

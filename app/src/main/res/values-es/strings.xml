@@ -1548,4 +1548,6 @@
         <item quantity="many">Editar %d descargas</item>
         <item quantity="other">Editar %d descargas</item>
     </plurals>
+    <string name="batch_delete_title">¿Eliminar este archivo del teléfono?</string>
+    <string name="batch_delete_message">%1$s se eliminará de tu teléfono. No se puede deshacer.</string>
 </resources>

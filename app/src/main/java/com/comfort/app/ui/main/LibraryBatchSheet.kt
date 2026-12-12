@@ -181,6 +181,26 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
         }
     }
 
+    // The bin asks first: the file is deleted from the phone for good, not moved to a bin.
+    var confirming by remember { mutableStateOf<BatchItem?>(null) }
+    confirming?.let { item ->
+        AlertDialog(
+            onDismissRequest = { confirming = null },
+            icon = { Icon(Icons.Outlined.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+            title = { Text(stringResource(R.string.batch_delete_title)) },
+            text = { Text(stringResource(R.string.batch_delete_message, item.name)) },
+            confirmButton = {
+                TextButton(
+                    onClick = { confirming = null; delete(item) },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text(stringResource(R.string.delete)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirming = null }) { Text(stringResource(R.string.action_cancel)) }
+            },
+        )
+    }
+
     // A song's lyrics (or a video's subtitles) open the file they go with: the one of the same name.
     fun open(item: BatchItem) {
         val target = if (item.isSidecar) {
@@ -278,7 +298,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(shown, key = { it.uri.toString() }) { item ->
-                            GridTile(item, onClick = { open(item) }, onDelete = { delete(item) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
+                            GridTile(item, onClick = { open(item) }, onDelete = { confirming = item }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
                         }
                     } else LazyColumn(
                         modifier = Modifier.fillMaxWidth().nestedScroll(keepSheet),
@@ -286,7 +306,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         contentPadding = PaddingValues(bottom = 24.dp),
                     ) {
                         items(shown, key = { it.uri.toString() }) { item ->
-                            ListRow(item, onClick = { open(item) }, onDelete = { delete(item) }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
+                            ListRow(item, onClick = { open(item) }, onDelete = { confirming = item }, modifier = Modifier.animateItem(fadeInSpec = null, fadeOutSpec = BATCH_ITEM_OUT, placementSpec = BATCH_ITEM_MOVE))
                         }
                     }
                 }

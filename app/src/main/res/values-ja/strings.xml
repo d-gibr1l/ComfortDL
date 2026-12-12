@@ -1477,4 +1477,6 @@
     <plurals name="bulk_edit_title">
         <item quantity="other">%d 件のダウンロードを編集</item>
     </plurals>
+    <string name="batch_delete_title">このファイルをスマートフォンから削除しますか？</string>
+    <string name="batch_delete_message">%1$s をスマートフォンから削除します。元に戻すことはできません。</string>
 </resources>

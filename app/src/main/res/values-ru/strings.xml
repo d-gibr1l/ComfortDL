@@ -1584,4 +1584,6 @@
         <item quantity="many">Изменить %d загрузок</item>
         <item quantity="other">Изменить %d загрузки</item>
     </plurals>
+    <string name="batch_delete_title">Удалить этот файл с телефона?</string>
+    <string name="batch_delete_message">%1$s будет удалён с телефона. Это действие нельзя отменить.</string>
 </resources>

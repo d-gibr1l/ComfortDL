@@ -1565,4 +1565,6 @@
         <item quantity="one">Edit %d download</item>
         <item quantity="other">Edit %d downloads</item>
     </plurals>
+    <string name="batch_delete_title">Delete this file from your phone?</string>
+    <string name="batch_delete_message">%1$s will be deleted from your phone. This can\'t be undone.</string>
 </resources>

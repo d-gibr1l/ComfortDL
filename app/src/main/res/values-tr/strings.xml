@@ -1512,4 +1512,6 @@
         <item quantity="one">%d indirmeyi düzenle</item>
         <item quantity="other">%d indirmeyi düzenle</item>
     </plurals>
+    <string name="batch_delete_title">Bu dosya telefondan silinsin mi?</string>
+    <string name="batch_delete_message">%1$s telefonunuzdan silinecek. Bu işlem geri alınamaz.</string>
 </resources>
