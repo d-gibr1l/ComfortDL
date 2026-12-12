@@ -1670,10 +1670,17 @@ class DownloadWorker(
                         try {
                             if (browserExtracted != null && browserExtracted.carouselSlides.size > 1) {
                                 val cb = callbackFor("browser")
+                                fun emit(obj: org.json.JSONObject) = "${EngineEventParser.MARK}${obj}"
                                 val slides = browserExtracted.carouselSlides
-                                cb(org.json.JSONObject().put("type", "total").put("count", slides.size).toString())
+                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
                                 val uploader = browserExtracted.uploader.ifBlank { "instagram" }
                                 val rawTitle = browserExtracted.pageTitle.ifBlank { "Instagram" }
+                                if (browserExtracted.uploader.isNotBlank()) {
+                                    cb(emit(org.json.JSONObject().put("type", "artist").put("artist", uploader)))
+                                }
+                                if (browserExtracted.pageTitle.isNotBlank()) {
+                                    cb(emit(org.json.JSONObject().put("type", "title").put("title", "$uploader - $rawTitle")))
+                                }
                                 val safeBase = "$uploader - $rawTitle"
                                     .replace(Regex("""[\\/:*?"<>|\r\n]+"""), " ")
                                     .replace(Regex("""\s+"""), " ")
@@ -1713,12 +1720,12 @@ class DownloadWorker(
                                         }
                                     }.getOrDefault(false)
                                     if (ok) {
-                                        cb(org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath).toString())
+                                        cb(emit(org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)))
                                     } else {
                                         outFile.delete()
                                     }
                                 }
-                                cb(org.json.JSONObject().put("type", "exit").put("status", "Done").toString())
+                                cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {
                                 plan.execute(executor)
                             }

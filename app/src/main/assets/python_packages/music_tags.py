@@ -7,6 +7,7 @@ number, genre and ISRC, and the album's cover in full size.
 
     music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names 0|1] [cache.json]
     music_tags.py --fetch <cache.json> <title> <artist>
+    music_tags.py --fetch-file <cache.json> <path> <lookup 0|1> [fallback_title] [fallback_artist]
 
 --fetch looks the song up while it downloads (from what the app already knows of it) and leaves
 the match in cache.json; the run that tags the finished file uses it when it fits (same title,
@@ -453,12 +454,43 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
                 pass
     return result
 
+def fetch_file(cache, path, lookup=True, fallback_title=None, fallback_artist=None):
+    """A song of an album or playlist, looked up as soon as its file is in (the rest still
+    downloading), from the file's own tags: the match left in [cache] as fetch() leaves it, for the
+    run that tags the file when it's saved. Prints {"title", "artist", "seconds"}: the catalogue's
+    names if it was found, else the file's, for the song's lyrics lookup. [lookup] off (song details
+    turned off): only the file's names, nothing looked up or written."""
+    title, artist, seconds = None, None, None
+    try:
+        t, a, seconds = _tags(path)
+        artist = (a or fallback_artist or "").strip()
+        title = _clean_title(t or fallback_title or "", artist)
+        if lookup and title and artist:
+            started = time.monotonic()
+            found, source = _lookup(title, artist, seconds, started + _LOOKUP_SECONDS)
+            data = _first_cover((found or {}).get("covers") or [], started + _COVER_SECONDS)
+            if data:
+                with open(cache + ".cover", "wb") as f:
+                    f.write(data)
+            with open(cache, "w", encoding="utf-8") as f:
+                json.dump({"found": found, "source": source, "title": title}, f)
+            if found:
+                title = found.get("title") or title
+                artist = found.get("artist") or artist
+    except Exception:
+        pass
+    print(json.dumps({"title": title, "artist": artist, "seconds": seconds}), flush=True)
+
 
 if __name__ == "__main__":
     a = sys.argv[1:]
     if a and a[0] == "--fetch":
         if len(a) >= 4:
             fetch(a[1], a[2], a[3])
+        sys.exit(0)
+    if a and a[0] == "--fetch-file":
+        if len(a) >= 4:
+            fetch_file(a[1], a[2], a[3] == "1", (a[4] or None) if len(a) > 4 else None, (a[5] or None) if len(a) > 5 else None)
         sys.exit(0)
     if not a:
         print("Usage: music_tags.py <path> [title] [artist] [fallback_title] [fallback_artist] [seconds] [keep_names]", file=sys.stderr)
