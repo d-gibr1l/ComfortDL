@@ -1155,6 +1155,10 @@ fun MainScreen(
         }
         // Behind the growing picture: the viewer's background coming in (going, as it shrinks
         // back), all over the screen; none when it was pulled down (already gone then).
+        val navFloor = NavFloor(
+            with(androidx.compose.ui.platform.LocalDensity.current) { navBarClearance().toPx() },
+            MaterialTheme.colorScheme.background,
+        )
         if (origin != null) {
             val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -1170,7 +1174,7 @@ fun MainScreen(
                 // A card partly behind the nav pill: grown out from behind it, gone back in behind
                 // it (the pill's shape cut out, sliding down off the screen as it grows).
                 .drawWithContent {
-                    withoutNavPill(look, viewerOpen.value, viewerGrowing) { this@drawWithContent.drawContent() }
+                    withoutNavPill(look, viewerOpen.value, viewerGrowing, navFloor) { this@drawWithContent.drawContent() }
                 }
                 .graphicsLayer {
                     // Waiting: all but invisible, not invisible: at 0 it isn't drawn at all, and
@@ -1300,7 +1304,7 @@ fun MainScreen(
                 val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR + f.pullCorner * p)
                 outline.reset()
                 outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
-                withoutNavPill(look, p, true) {
+                withoutNavPill(look, p, true, navFloor) {
                 clipPath(outline) {
                     drawImage(
                         img,
@@ -1437,6 +1441,7 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPi
     look: com.comfort.app.ui.viewer.ViewerOrigin.Look?,
     p: Float,
     growing: Boolean,
+    floor: NavFloor,
     draw: () -> Unit,
 ) {
     val pill = com.comfort.app.ui.viewer.ViewerOrigin.navPill
@@ -1452,8 +1457,31 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPi
     val hole = androidx.compose.ui.graphics.Path().apply {
         addRoundRect(androidx.compose.ui.geometry.RoundRect(pill.translate(0f, dy), r))
     }
+    // Under the pill the page fades into its colour (the soft floor behind the pill): the picture
+    // too, as the card it goes into is, or the part below the pill showed bright until the card
+    // took over, then went dark at once (recorded). Gone as the viewer's background comes in.
+    val floorTop = size.height - floor.height
+    val fade = viewerChromeHidden(p)
+    if (floor.height <= 0f || fade <= 0f) {
+        clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
+        return
+    }
+    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint())
     clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
+    drawRect(
+        androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(Color.Transparent, floor.color.copy(alpha = floor.color.alpha * fade)),
+            startY = floorTop, endY = size.height,
+        ),
+        topLeft = androidx.compose.ui.geometry.Offset(0f, floorTop),
+        size = androidx.compose.ui.geometry.Size(size.width, floor.height),
+        blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
+    )
+    drawContext.canvas.restore()
 }
+
+/** The soft floor behind the nav pill: its height on the screen and the colour it fades into. */
+internal class NavFloor(val height: Float, val color: Color)
 
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
 private const val VIEWER_GROW_MS = 450
