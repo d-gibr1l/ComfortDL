@@ -460,6 +460,7 @@ internal fun PreviewSheetOverlayHost(
                 modifier = Modifier.statusBarsPadding(),
                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                 contentWindowInsets = { androidx.compose.foundation.layout.WindowInsets(0) },
+                black = true,
             ) {
                 LightStatusIconsOnSheet()
                 Column(modifier = Modifier.navigationBarsPadding()) {

@@ -485,6 +485,7 @@ fun DownloadPreviewSheet(
         // camera. The padding is outside the sheet's surface, so a shorter sheet looks the same.
         modifier = Modifier.statusBarsPadding(),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        black = true,
         // The default (BottomSheetDefaults.windowInsets) pads our whole content lambda above the
         // navigation bar *before* it ever reaches us — which is exactly how MAIN gets to bleed
         // behind the bar for free (the sheet's own Surface still extends the rest of the way, we

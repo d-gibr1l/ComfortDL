@@ -39,6 +39,9 @@ fun AppBottomSheet(
     containerColor: Color = BottomSheetDefaults.ContainerColor,
     dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
     contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
+    /** The page's own black in dark mode, not the step up: the download sheets (a link's preview,
+     * its picker and their panels), as the share screen's picker always was. */
+    black: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val base = LocalSheetBaseScheme.current ?: MaterialTheme.colorScheme
@@ -54,6 +57,23 @@ fun AppBottomSheet(
             contentWindowInsets = contentWindowInsets,
             content = content,
         )
+        return
+    }
+    if (black) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            sheetState = sheetState,
+            shape = shape,
+            containerColor = base.surface,
+            contentColor = base.onSurface,
+            dragHandle = dragHandle,
+            contentWindowInsets = contentWindowInsets,
+        ) {
+            CompositionLocalProvider(LocalSheetBaseScheme provides base) {
+                MaterialTheme(colorScheme = base) { content() }
+            }
+        }
         return
     }
     val raised = remember(base) { raisedForSheet(base) }

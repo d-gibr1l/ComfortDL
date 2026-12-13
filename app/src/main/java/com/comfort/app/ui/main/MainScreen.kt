@@ -976,7 +976,7 @@ fun MainScreen(
         // look broken with no feedback at all.
         if (route is LinkRoute.Listing) {
             // As sturdy as the download sheet: a short or slow pull springs back.
-            AppBottomSheet(onDismissRequest = { router.close() }, sheetState = rememberSturdySheetState()) {
+            AppBottomSheet(onDismissRequest = { router.close() }, sheetState = rememberSturdySheetState(), black = true) {
                 LightStatusIconsOnSheet()
                 Column(
                     modifier = Modifier.fillMaxWidth().height(220.dp),
@@ -1006,6 +1006,7 @@ fun MainScreen(
                 // As hard to swipe away as the download sheet (the default closed on a short pull).
                 sheetState = rememberSturdySheetState(),
                 dragHandle = null,
+                black = true,
             ) {
                 LightStatusIconsOnSheet()
                 Box(modifier = Modifier.fillMaxWidth().height(animatedHeight)) {
