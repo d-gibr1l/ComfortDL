@@ -815,6 +815,9 @@ class DownloadWorker(
                         ?: GalleryDlPreferences.getVideoQuality(applicationContext)
                     com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url, effectiveQuality).also { got ->
                         if (got != null) {
+                            // Its card's picture while it downloads, as an engine's thumbnail
+                            // report gives (the first file saved replaces it). A direct file has none.
+                            got.coverUrl?.let { dao.setThumbnailIfAbsent(downloadId, it) }
                             DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, quality='${got.qualityNote}', title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()

@@ -51,6 +51,9 @@ object BackgroundBrowserExtractor {
         val uploadedAt: Long? = null,
         /** The post's whole caption (the title is its first 120 characters). */
         val description: String = "",
+        /** A picture of the post (a video's cover frame, a carousel's first), for its card while
+         * it downloads; null if the page had none. */
+        val coverUrl: String? = null,
     )
 
     private data class Candidate(
@@ -360,7 +363,11 @@ object BackgroundBrowserExtractor {
         userAgent: String,
         quality: com.comfort.app.data.VideoQuality,
     ): ExtractedMedia? = buildMedia(meta, base, finalUrl, userAgent, quality)?.let { got ->
-        if (meta == null) got else got.copy(uploadedAt = meta.takenAt ?: got.uploadedAt, description = meta.description.ifBlank { got.description })
+        if (meta == null) got else got.copy(
+            uploadedAt = meta.takenAt ?: got.uploadedAt,
+            description = meta.description.ifBlank { got.description },
+            coverUrl = meta.cover.ifBlank { null } ?: got.coverUrl,
+        )
     }
 
     private fun buildMedia(
@@ -436,6 +443,7 @@ object BackgroundBrowserExtractor {
         val uploader: String,
         val takenAt: Long?,
         val description: String,
+        val cover: String,
         val slides: List<Slide>,
         val dashManifest: String = "",
     )
@@ -560,6 +568,12 @@ object BackgroundBrowserExtractor {
                 var jsonAuthor = '';
                 var dashManifest = '';
                 var takenAt = 0;
+                var cover = '';
+                var coverOf = function(n){
+                  if (cover || !n) return;
+                  var c = n.image_versions2 && bestCand(n.image_versions2.candidates);
+                  cover = c || n.display_url || n.thumbnail_src || '';
+                };
                 var when = function(n){ var t = n && (n.taken_at || n.taken_at_timestamp); if (typeof t === 'number' && t > 0) takenAt = t; };
                 var bestCand = function(arr){
                   if (!Array.isArray(arr) || !arr.length) return '';
@@ -599,6 +613,7 @@ object BackgroundBrowserExtractor {
                   var code = node.code || node.shortcode || '';
                   var matchesCode = !targetCode || code === targetCode;
                   if (matchesCode && Array.isArray(node.carousel_media) && node.carousel_media.length > 0) {
+                    coverOf(node); coverOf(node.carousel_media[0]);
                     for (var j = 0; j < node.carousel_media.length; j++) {
                       var s = extractItem(node.carousel_media[j]);
                       if (s) slides.push(s);
@@ -609,6 +624,7 @@ object BackgroundBrowserExtractor {
                     return;
                   }
                   if (matchesCode && node.edge_sidecar_to_children && Array.isArray(node.edge_sidecar_to_children.edges)) {
+                    coverOf(node);
                     var edges = node.edge_sidecar_to_children.edges;
                     for (var k = 0; k < edges.length; k++) {
                       var s2 = extractItem(edges[k] && edges[k].node);
@@ -619,6 +635,7 @@ object BackgroundBrowserExtractor {
                     return;
                   }
                   if (targetCode && code === targetCode && (node.image_versions2 || node.video_versions || node.display_url || node.video_url || node.video_dash_manifest || (node.dash_info && node.dash_info.video_dash_manifest))) {
+                    coverOf(node);
                     var single = extractItem(node);
                     if (single) slides.push(single);
                     var dm = node.video_dash_manifest || (node.dash_info && node.dash_info.video_dash_manifest) || '';
@@ -651,6 +668,7 @@ object BackgroundBrowserExtractor {
                   jsonAuthor: jsonAuthor,
                   dashManifest: dashManifest,
                   takenAt: takenAt,
+                  cover: cover || m('meta[property="og:image"]'),
                   slides: slides
                 });
               } catch (e) { return '{}'; }
@@ -752,6 +770,7 @@ object BackgroundBrowserExtractor {
         val description = caption.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("""\n{3,}"""), "\n\n").trim()
         return PageMeta(
             title = cleanTitle, uploader = cleanUploader, takenAt = takenAt, description = description,
+            cover = obj.optString("cover").trim().takeIf { it.startsWith("http") }.orEmpty(),
             slides = slides, dashManifest = dashManifest,
         )
     }
