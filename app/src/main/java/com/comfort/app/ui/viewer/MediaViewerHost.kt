@@ -137,8 +137,8 @@ val LocalOpenMediaViewer = staticCompositionLocalOf<(MediaViewerRequest) -> Unit
  * one of Photon's GalleryItems, read from MediaStore; favourite, rename and delete through the
  * Library's own actions — a delete hides the item at once and the snackbar's Undo brings it back,
  * the same as in the Library (rememberUndoableDelete). A post with several files (a carousel) is
- * one page per file, with a filmstrip of them; favourite, rename and delete act on the whole post,
- * as they do in the Library.
+ * one page per file, with a filmstrip of them; favourite and rename act on the whole post, as they
+ * do in the Library, and delete on the file shown (the whole post when it's the last one).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -192,6 +192,79 @@ fun MediaViewerHost(
 
     // Back is MainScreen's (viewerBack): a predictive back, the viewer following the finger.
 
+    // Files of a several-file post deleted here, one at a time: out of the pager at once.
+    var goneFiles by remember { androidx.compose.runtime.mutableStateOf(emptySet<String>()) }
+    // The file is gone: its record, and the download's count and size follow; its card's
+    // picture, if it was this file, becomes [next]'s.
+    suspend fun forgetFile(item: GalleryItem, next: GalleryItem) = withContext(Dispatchers.IO) {
+        val id = downloadIdOf(item)
+        val dao = com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao()
+        val uri = item.uri.toString()
+        dao.deleteSavedFile(id, uri)
+        dao.decrementDownloadedItems(id, 1)
+        if (item.size > 0) dao.addBytes(id, -item.size)
+        val download = dao.getById(id)
+        if (download?.thumbnailPath == uri || download?.mediaUri == uri) dao.setThumbnail(id, next.uri.toString())
+    }
+    // Files Android only deletes with the user's OK (its own dialog).
+    var awaitingOk by remember { androidx.compose.runtime.mutableStateOf<Pair<GalleryItem, GalleryItem>?>(null) }
+    val consent = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult()) { result ->
+        val waiting = awaitingOk
+        awaitingOk = null
+        if (waiting != null && result.resultCode == android.app.Activity.RESULT_OK) {
+            goneFiles = goneFiles + waiting.first.uri.toString()
+            scope.launch { forgetFile(waiting.first, waiting.second) }
+        }
+    }
+    fun deleteFile(item: GalleryItem, next: GalleryItem, fromPhone: Boolean) {
+        scope.launch {
+            if (!fromPhone) {
+                goneFiles = goneFiles + item.uri.toString()
+                forgetFile(item, next)
+                return@launch
+            }
+            val needsOk = withContext(Dispatchers.IO) {
+                com.comfort.app.util.MediaStoreHelper.deleteSavedFiles(context, listOf(item.uri))
+            }
+            if (needsOk.isEmpty()) {
+                goneFiles = goneFiles + item.uri.toString()
+                forgetFile(item, next)
+                return@launch
+            }
+            val request = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+                runCatching { android.provider.MediaStore.createDeleteRequest(context.contentResolver, needsOk) }.getOrNull()
+            } else null
+            if (request != null) {
+                awaitingOk = item to next
+                consent.launch(androidx.activity.result.IntentSenderRequest.Builder(request.intentSender).build())
+            } else {
+                android.widget.Toast.makeText(context, com.comfort.app.R.string.batch_item_not_deleted, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    // As the Library's delete: asks first while "Ask before deleting from phone" is on (the same
+    // two boxes), otherwise as "When you delete" says.
+    var confirmingFile by remember { androidx.compose.runtime.mutableStateOf<Pair<GalleryItem, GalleryItem>?>(null) }
+    confirmingFile?.let { (item, next) ->
+        com.comfort.app.ui.main.DeleteFromPhoneDialog(
+            onDismiss = { confirmingFile = null },
+            onConfirm = { keepFiles, dontAsk ->
+                confirmingFile = null
+                if (dontAsk) {
+                    if (keepFiles) com.comfort.app.data.LibrarySettings.setDeleteFromPhone(context, false)
+                    else com.comfort.app.data.LibrarySettings.setAskBeforeDeletingFromPhone(context, false)
+                }
+                deleteFile(item, next, fromPhone = !keepFiles)
+            },
+        )
+    }
+    fun requestDeleteFile(item: GalleryItem, next: GalleryItem) {
+        when {
+            com.comfort.app.data.LibrarySettings.askBeforeDeletingFromPhone.value -> confirmingFile = item to next
+            else -> deleteFile(item, next, fromPhone = com.comfort.app.data.LibrarySettings.deleteFromPhone.value)
+        }
+    }
+
     // Opaque only while the files are looked up: then the viewer's own backdrop, which fades as
     // it's pulled down so the page behind shows through.
     Box(modifier = Modifier.fillMaxSize().then(
@@ -230,7 +303,7 @@ fun MediaViewerHost(
             }
         }
         if (all != null) {
-            val items = remember(all, live) { all.filter { downloadIdOf(it) in live } }
+            val items = remember(all, live, goneFiles) { all.filter { downloadIdOf(it) in live && it.uri.toString() !in goneFiles } }
             MediaViewerScreen(
                 galleryItems = items,
                 mediaId = request.startId,
@@ -238,8 +311,16 @@ fun MediaViewerHost(
                 onToggleFavorite = { item -> live[downloadIdOf(item)]?.let { viewModel.setFavorite(it.id, !it.isFavorite) } },
                 // As Settings › Library says: from the phone, or from the Library only.
                 onDelete = { item ->
-                    val ids = setOf(downloadIdOf(item))
-                    if (com.comfort.app.data.LibrarySettings.deleteFromPhone.value) requestDeleteFromPhone(ids) else requestDelete(ids)
+                    val id = downloadIdOf(item)
+                    val others = items.filter { downloadIdOf(it) == id && it.id != item.id }
+                    if (others.isNotEmpty()) {
+                        // One of a post's several files: that one only (asked for), as the
+                        // download's file list (LibrarySheet's bin) deletes one.
+                        requestDeleteFile(item, others.first())
+                    } else {
+                        val ids = setOf(id)
+                        if (com.comfort.app.data.LibrarySettings.deleteFromPhone.value) requestDeleteFromPhone(ids) else requestDelete(ids)
+                    }
                 },
                 renameText = { item -> live[downloadIdOf(item)]?.title.orEmpty() },
                 onRename = { item, name -> viewModel.renameDownload(downloadIdOf(item), name) },
