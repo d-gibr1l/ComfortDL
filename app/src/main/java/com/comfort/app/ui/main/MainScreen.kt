@@ -1431,7 +1431,7 @@ internal fun joinNames(names: List<String>): String =
 /**
  * Growing out of (or shrinking into) a card partly behind the nav pill: drawn without the pill's
  * shape, only where the pill is (the card still shows beside its ends), the cut-out sliding down
- * off the screen as it grows.
+ * off the screen as the viewer's background comes in.
  */
 private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPill(
     look: com.comfort.app.ui.viewer.ViewerOrigin.Look?,
@@ -1444,7 +1444,10 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPi
         draw()
         return
     }
-    val dy = (size.height - pill.top) * p
+    // Held on the pill until the viewer's background comes in over it (the last third), then
+    // sliding away with it: moving from the start, it slid off the pill early and the picture
+    // cut across the pill's top, the Home button gone under it (recorded).
+    val dy = (size.height - pill.top) * (1f - viewerChromeHidden(p))
     val r = androidx.compose.ui.geometry.CornerRadius(pill.height / 2f)
     val hole = androidx.compose.ui.graphics.Path().apply {
         addRoundRect(androidx.compose.ui.geometry.RoundRect(pill.translate(0f, dy), r))
