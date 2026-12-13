@@ -667,6 +667,9 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
             val outcome = if (private) com.comfort.app.data.PrivateMoves.makePrivate(context, ids)
             else com.comfort.app.data.PrivateMoves.unhide(context, ids)
             onDone(outcome)
+            // The cards marked leaving as they moved (PrivateMoves), once they've faded out.
+            kotlinx.coroutines.delay(1500)
+            com.comfort.app.data.DeletedFiles.leaving.value = com.comfort.app.data.DeletedFiles.leaving.value - ids
         }
     }
 

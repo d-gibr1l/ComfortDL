@@ -1,5 +1,6 @@
 package com.comfort.app.data
 
+import androidx.room.withTransaction
 import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
@@ -21,7 +22,8 @@ object PrivateMoves {
     /** Into the private folder. A download whose files Android deletes only with the user's OK
      * (saved by another app or an earlier install) is skipped: it would end up in both places. */
     suspend fun makePrivate(context: Context, ids: Collection<String>): Outcome = withContext(Dispatchers.IO) {
-        val dao = AppDatabase.getDatabase(context).downloadDao()
+        val db = AppDatabase.getDatabase(context)
+        val dao = db.downloadDao()
         var moved = 0
         var skipped = 0
         for (id in ids) {
@@ -48,8 +50,13 @@ object PrivateMoves {
                 continue
             }
             MediaStoreHelper.deleteSavedFiles(context, uris.map(Uri::parse))
-            for ((old, new) in copies) replace(dao, id, old, new)
-            dao.setPrivate(id, true)
+            leaving(id)
+            // In one change, so the list sees the card go, not first its thumbnail switch to the
+            // moved file (it flickered as it reloaded, reported).
+            db.withTransaction {
+                for ((old, new) in copies) replace(dao, id, old, new)
+                dao.setPrivate(id, true)
+            }
             moved++
         }
         Outcome(moved, skipped)
@@ -57,7 +64,8 @@ object PrivateMoves {
 
     /** Back to the gallery (or the folder picked in Settings), as a new download's files would go. */
     suspend fun unhide(context: Context, ids: Collection<String>): Outcome = withContext(Dispatchers.IO) {
-        val dao = AppDatabase.getDatabase(context).downloadDao()
+        val db = AppDatabase.getDatabase(context)
+        val dao = db.downloadDao()
         val staging = File(context.cacheDir, "unhide").apply { mkdirs() }
         var moved = 0
         var skipped = 0
@@ -87,14 +95,28 @@ object PrivateMoves {
                 skipped++
                 continue
             }
-            for ((old, new) in saved) {
-                PrivateVault.delete(context, Uri.parse(old))
-                replace(dao, id, old, new)
+            leaving(id)
+            // In one change, as makePrivate's.
+            db.withTransaction {
+                for ((old, new) in saved) replace(dao, id, old, new)
+                dao.setPrivate(id, false)
             }
-            dao.setPrivate(id, false)
+            for (old in saved.keys) PrivateVault.delete(context, Uri.parse(old))
             moved++
         }
         Outcome(moved, skipped)
+    }
+
+    /**
+     * Its card about to leave the list it's in (the Library's, or its Private filter's): marked
+     * leaving first, as a delete does, so the card fades out and the rest close up, and the viewer's
+     * page shrinks away (DeletedFiles.leaving). Only once its files have moved, so one that's
+     * skipped stays put. The caller (DownloadsViewModel.setPrivate) clears the mark after.
+     */
+    private suspend fun leaving(id: String) {
+        DeletedFiles.leaving.value = DeletedFiles.leaving.value + id
+        // As the delete's: the viewer's page fading out before the list drops it.
+        kotlinx.coroutines.delay(120)
     }
 
     private suspend fun replace(dao: DownloadDao, id: String, old: String, new: String) {

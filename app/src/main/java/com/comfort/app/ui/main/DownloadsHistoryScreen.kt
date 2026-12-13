@@ -552,7 +552,19 @@ fun DownloadsHistoryScreen(
     // LazyColumn/LazyVerticalGrid these two branches don't even use — has no way to know the
     // content underneath just changed shape. Reported live as exactly that: the compact bar still
     // showing, stacked directly on top of this branch's own always-visible full header.
-    val usingStaticFullHeaderBranch = if (showDuplicatesOnly) duplicateAttempts.isEmpty() else visibleItems.isEmpty()
+    // The last cards leaving (moved into or out of private, deleted): the list stays a moment longer
+    // for their fade-out, rather than the empty state taking its place at once.
+    var lastShownIds by remember { mutableStateOf(emptySet<String>()) }
+    val lastLeaving = visibleItems.isEmpty() && !reducedMotion && lastShownIds.isNotEmpty() && leavingIds.containsAll(lastShownIds)
+    androidx.compose.runtime.SideEffect { if (visibleItems.isNotEmpty()) lastShownIds = visibleItems.mapTo(HashSet()) { it.id } }
+    LaunchedEffect(lastLeaving) {
+        if (lastLeaving) {
+            kotlinx.coroutines.delay(400)
+            lastShownIds = emptySet()
+        }
+    }
+    val showEmptyState = visibleItems.isEmpty() && !lastLeaving
+    val usingStaticFullHeaderBranch = if (showDuplicatesOnly) duplicateAttempts.isEmpty() else showEmptyState
 
     Box(
         modifier = Modifier
@@ -708,7 +720,7 @@ fun DownloadsHistoryScreen(
                     )
                 }
             }
-        } else if (visibleItems.isEmpty()) {
+        } else if (showEmptyState) {
             val searching = searchQuery.isNotBlank()
             Column(modifier = Modifier.fillMaxSize().padding(top = topPaddingWhileSelecting)) {
                 fullHeaderContent()
