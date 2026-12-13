@@ -110,8 +110,10 @@ data class TrackPreview(val num: Int, val title: String?, val artist: String?, v
 data class ListingResult(val items: List<GalleryItem>, val errorMessage: String? = null, val timedOut: Boolean = false)
 
 /** Whether a listing should land on DownloadPreviewSheet (quality/trim/format/commands controls)
- * rather than SharePickerScreen's picker grid — a single detected video, or two-or-more videos
- * anywhere in the listing regardless of how many non-video items sit alongside them. Shared by
+ * rather than SharePickerScreen's picker grid — a single detected video, or four or more videos
+ * anywhere in the listing regardless of how many non-video items sit alongside them (fewer, among
+ * pictures, keep the picker's grid, which has its own quality chips: with two, a carousel of
+ * mostly pictures opened as a list). Shared by
  * every caller that has to make this same "which sheet does this link deserve" call before it even
  * knows what's in the link (ShareActivity's own share-sheet flow, MainScreen's paste-a-link flow)
  * so the two never quietly drift into deciding it differently. A single video mixed with photos
@@ -126,7 +128,7 @@ data class ListingResult(val items: List<GalleryItem>, val errorMessage: String?
 fun ListingResult.shouldUsePreviewSheet(url: String): Boolean {
     if (VideoSiteRouter.isSongSource(url) && errorMessage == null) return true
     val videoItemCount = items.count { it.filename?.let(VideoSiteRouter::isVideoFilename) == true }
-    return items.isNotEmpty() && ((items.size == 1 && videoItemCount == 1) || videoItemCount >= 2)
+    return items.isNotEmpty() && ((items.size == 1 && videoItemCount == 1) || videoItemCount >= 4)
 }
 
 object GalleryDlListing {
@@ -351,15 +353,17 @@ object GalleryDlListing {
     }
     private const val BROWSER_LISTING_CAP_MS = 16_000L
 
-    /** [media] as the picker's items: each slide (a single post: itself), a video's picture its
-     * cover where the page gave one. */
+    /** [media] as the picker's items: each slide (a single post: itself), shown by a small
+     * picture of it (the full one's fetched once, by the download). */
     private fun browserListing(media: BackgroundBrowserExtractor.ExtractedMedia): ListingResult {
         val slides = media.carouselSlides.ifEmpty { listOf(BackgroundBrowserExtractor.Slide(media.primaryUrl, media.isVideo)) }
         val title = media.pageTitle.ifBlank { null }
         return ListingResult(slides.mapIndexed { i, slide ->
             GalleryItem(
                 num = i + 1,
-                url = if (slide.isVideo && i == 0 && media.coverUrl != null) media.coverUrl else slide.url,
+                url = slide.thumb
+                    ?: media.coverUrl?.takeIf { media.carouselSlides.isEmpty() || (slide.isVideo && i == 0) }
+                    ?: slide.url,
                 filename = "${i + 1}.${if (slide.isVideo) "mp4" else "jpg"}",
                 title = title,
                 listIndex = i,

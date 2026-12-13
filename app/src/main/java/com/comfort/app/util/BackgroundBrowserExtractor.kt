@@ -34,6 +34,8 @@ object BackgroundBrowserExtractor {
     data class Slide(
         val url: String,
         val isVideo: Boolean,
+        /** A small picture of it (a video's cover), for the preview's picker; null if none. */
+        val thumb: String? = null,
     )
 
     data class ExtractedMedia(
@@ -631,17 +633,34 @@ object BackgroundBrowserExtractor {
                   }
                   return pick ? pick.url : bestCand(arr);
                 };
+                // A version's size: as listed, else from its link's stp ("p1080x1080"); a link
+                // with an stp naming no size is the original, larger than any sized one. Signed
+                // out the sizes aren't listed, and the first was taken: the original only because
+                // it's listed first.
+                var candArea = function(c){
+                  if (c.width && c.height) return c.width * c.height;
+                  var w = candWidth(c);
+                  if (w) return w * w;
+                  return /[?&]stp=/.test(c.url || '') ? 1e9 : 0;
+                };
                 var bestCand = function(arr){
                   if (!Array.isArray(arr) || !arr.length) return '';
                   var best = arr[0];
-                  var bestArea = (best.width || 0) * (best.height || 0);
+                  var bestArea = candArea(best);
                   for (var i = 1; i < arr.length; i++) {
-                    var area = (arr[i].width || 0) * (arr[i].height || 0);
+                    var area = candArea(arr[i]);
                     if (area > bestArea) { best = arr[i]; bestArea = area; }
                   }
                   return best && best.url ? best.url : '';
                 };
+                // Each slide with a small picture of it (a video's: its cover), for the preview's
+                // picker: it showed the full files, downloaded again when Download was tapped.
                 var extractItem = function(item){
+                  var got = extractItemFull(item);
+                  if (got) { var th = smallOf(item); if (th) got.thumb = th; }
+                  return got;
+                };
+                var extractItemFull = function(item){
                   if (!item || typeof item !== 'object') return null;
                   if (Array.isArray(item.video_versions) && item.video_versions.length) {
                     var vu = bestCand(item.video_versions);
@@ -776,7 +795,7 @@ object BackgroundBrowserExtractor {
                     val u = (if (isVideo) pickVersion(item.optJSONArray("versions"), quality) else null)
                         ?: item.optString("url").trim()
                     if (u.startsWith("http")) {
-                        add(Slide(url = u, isVideo = isVideo))
+                        add(Slide(url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { it.startsWith("http") }))
                     }
                 }
             }
