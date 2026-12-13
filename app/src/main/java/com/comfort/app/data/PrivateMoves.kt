@@ -24,7 +24,8 @@ object PrivateMoves {
     suspend fun makePrivate(context: Context, ids: Collection<String>): Outcome = withContext(Dispatchers.IO) {
         val db = AppDatabase.getDatabase(context)
         val dao = db.downloadDao()
-        var moved = 0
+        // id -> its files' old Uri -> new
+        val done = linkedMapOf<String, Map<String, String>>()
         var skipped = 0
         for (id in ids) {
             val entity = dao.getById(id) ?: continue
@@ -49,17 +50,12 @@ object PrivateMoves {
                 skipped++
                 continue
             }
-            MediaStoreHelper.deleteSavedFiles(context, uris.map(Uri::parse))
-            leaving(id)
-            // In one change, so the list sees the card go, not first its thumbnail switch to the
-            // moved file (it flickered as it reloaded, reported).
-            db.withTransaction {
-                for ((old, new) in copies) replace(dao, id, old, new)
-                dao.setPrivate(id, true)
-            }
-            moved++
+            done[id] = copies
         }
-        Outcome(moved, skipped)
+        // All of them at once (finish): the gallery's copies deleted only after.
+        finish(db, done, private = true)
+        MediaStoreHelper.deleteSavedFiles(context, done.values.flatMap { it.keys }.map(Uri::parse))
+        Outcome(done.size, skipped)
     }
 
     /** Back to the gallery (or the folder picked in Settings), as a new download's files would go. */
@@ -67,7 +63,8 @@ object PrivateMoves {
         val db = AppDatabase.getDatabase(context)
         val dao = db.downloadDao()
         val staging = File(context.cacheDir, "unhide").apply { mkdirs() }
-        var moved = 0
+        // id -> its files' old Uri -> new
+        val done = linkedMapOf<String, Map<String, String>>()
         var skipped = 0
         for (id in ids) {
             val entity = dao.getById(id) ?: continue
@@ -95,28 +92,35 @@ object PrivateMoves {
                 skipped++
                 continue
             }
-            leaving(id)
-            // In one change, as makePrivate's.
-            db.withTransaction {
-                for ((old, new) in saved) replace(dao, id, old, new)
-                dao.setPrivate(id, false)
-            }
-            for (old in saved.keys) PrivateVault.delete(context, Uri.parse(old))
-            moved++
+            done[id] = saved
         }
-        Outcome(moved, skipped)
+        finish(db, done, private = false)
+        for (old in done.values.flatMap { it.keys }) PrivateVault.delete(context, Uri.parse(old))
+        Outcome(done.size, skipped)
     }
 
     /**
-     * Its card about to leave the list it's in (the Library's, or its Private filter's): marked
-     * leaving first, as a delete does, so the card fades out and the rest close up, and the viewer's
-     * page shrinks away (DeletedFiles.leaving). Only once its files have moved, so one that's
+     * The moved downloads' cards leaving the list they're in (the Library's, or its Private
+     * filter's): marked leaving first, as a delete does, so they fade out and the rest close up,
+     * and the viewer's page shrinks away (DeletedFiles.leaving). Only those whose files moved, so one that's
      * skipped stays put. The caller (DownloadsViewModel.setPrivate) clears the mark after.
      */
-    private suspend fun leaving(id: String) {
-        DeletedFiles.leaving.value = DeletedFiles.leaving.value + id
+    private suspend fun finish(db: AppDatabase, done: Map<String, Map<String, String>>, private: Boolean) {
+        if (done.isEmpty()) return
+        // Every card at once, once all their files have moved: one by one, as each finished, the
+        // list kept closing up and refilling for seconds over a big selection (reported).
+        DeletedFiles.leaving.value = DeletedFiles.leaving.value + done.keys
         // As the delete's: the viewer's page fading out before the list drops it.
         kotlinx.coroutines.delay(120)
+        // In one change, so the list sees the cards go, not first their thumbnails switch to the
+        // moved files (they flickered as they reloaded, reported).
+        val dao = db.downloadDao()
+        db.withTransaction {
+            for ((id, files) in done) {
+                for ((old, new) in files) replace(dao, id, old, new)
+                dao.setPrivate(id, private)
+            }
+        }
     }
 
     private suspend fun replace(dao: DownloadDao, id: String, old: String, new: String) {
