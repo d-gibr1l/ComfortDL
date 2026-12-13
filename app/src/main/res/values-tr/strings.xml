@@ -1432,8 +1432,8 @@
     <string name="reader_keep_screen_on">Ekranı açık tut</string>
     <string name="show_page_number">Sayfa numarasını göster</string>
     <string name="reader_fullscreen">Tam ekran</string>
-    <string name="library_settings">Kitaplık ve klasörler</string>
-    <string name="library_settings_subtitle">Silme, Silinenler, oynatıcılar ve klasörler</string>
+    <string name="library_settings">Kitaplık</string>
+    <string name="library_settings_subtitle">Görünüm, silme, oynatıcılar ve özel indirmeler</string>
     <string name="deleting">Silme</string>
     <string name="when_you_delete">Sil şunu kaldırır</string>
     <string name="when_you_delete_subtitle">Sil komutunun Kitaplık ve görüntüleyicide yaptığı</string>
@@ -1596,5 +1596,41 @@
     <plurals name="unhidden_some_skipped">
         <item quantity="one">%1$d görünür yapıldı, %2$d yapılamadı</item>
         <item quantity="other">%1$d görünür yapıldı, %2$d yapılamadı</item>
+    </plurals>
+    <string name="files_and_folders">Dosyalar ve klasörler</string>
+    <string name="files_and_folders_subtitle">İndirme konumu, klasörler ve dosya adları</string>
+    <string name="library_view">Görünüm</string>
+    <string name="library_layout">Düzen</string>
+    <string name="library_layout_subtitle">Kitaplığın indirmelerini nasıl gösterdiği. Kitaplığın kendi düğmesi de bunu değiştirir.</string>
+    <string name="layout_list">Liste</string>
+    <string name="layout_grid">Izgara</string>
+    <string name="grid_size">Izgara boyutu</string>
+    <string name="grid_size_subtitle">Her resmin ne kadar büyük olduğu. Izgarada iki parmakla sıkıştırmak da bunu değiştirir.</string>
+    <string name="size_small">Küçük</string>
+    <string name="size_medium">Orta</string>
+    <string name="size_large">Büyük</string>
+    <string name="default_sort">Varsayılan sıralama</string>
+    <string name="default_sort_subtitle">Kitaplığın açıldığı ve ondan ayrıldığında döndüğü sıra.</string>
+    <string name="viewer_sound_title">Videoları sesli oynat</string>
+    <string name="viewer_sound_subtitle">Görüntüleyicideki videolar sesli başlar. Görüntüleyicinin hoparlör düğmesi de bunu değiştirir.</string>
+    <string name="private_settings">Özel indirmeler</string>
+    <string name="private_settings_subtitle">Kilitleme, ekran görüntüleri ve yeni indirmeler</string>
+    <string name="private_none_yet">Henüz özel indirme yok</string>
+    <string name="private_locking">Kilitleme</string>
+    <string name="private_lock_after">Yeniden kilitle</string>
+    <string name="private_lock_after_subtitle">Comfort\'tan çıktıktan sonra. Kitaplıktan çıkmak veya Özel\'i kapatmak onları hemen kilitler.</string>
+    <string name="lock_right_away">Hemen</string>
+    <string name="lock_after_1_min">1 dakika</string>
+    <string name="lock_after_5_min">5 dakika</string>
+    <string name="private_block_screenshots">Ekran görüntülerini engelle</string>
+    <string name="private_block_screenshots_subtitle">Özel indirmeler açıkken ekran görüntüsü veya ekran kaydı alınamaz. Son uygulamalar her durumda boş bir kart gösterir.</string>
+    <string name="private_in_the_app">Uygulamada</string>
+    <string name="private_chip_always">Özel çipini her zaman göster</string>
+    <string name="private_chip_always_subtitle">Aksi halde özel indirmelerin olduğunda kitaplıkta görünür.</string>
+    <string name="private_by_default">Varsayılan olarak özel</string>
+    <string name="private_by_default_subtitle">Yeni indirmeler özel olarak kaydedilir. Tek bir indirme için Yapılandır\'da Özel\'i kapat.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d özel indirme</item>
+        <item quantity="other">%d özel indirme</item>
     </plurals>
 </resources>

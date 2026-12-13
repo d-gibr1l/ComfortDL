@@ -23,6 +23,13 @@ object PrivateVault {
     private const val DIR = "private"
     private const val PREFS = "private_vault"
     private const val KEY_WARNED = "warned"
+    private const val KEY_LOCK_AFTER = "lock_after_seconds"
+    private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
+    private const val KEY_CHIP_ALWAYS = "chip_always"
+    private const val KEY_BY_DEFAULT = "private_by_default"
+
+    /** The choices for [lockAfterSeconds]: right away, after a minute, after five. */
+    val LOCK_AFTER_CHOICES = listOf(0, 60, 300)
 
     private val _unlocked = MutableStateFlow(false)
     /** Unlocked with the phone's lock: private downloads show (the Library's Private filter, the
@@ -34,7 +41,78 @@ object PrivateVault {
     @Volatile var authenticating = false
 
     fun unlock() { _unlocked.value = true }
-    fun lock() { _unlocked.value = false }
+    fun lock() { _unlocked.value = false; stoppedAt = 0L }
+
+    // Settings › Library › Private. Flows, so what's open follows a change at once.
+    private val _lockAfterSeconds = MutableStateFlow(0)
+    /** How long after the app goes out of sight private downloads lock again (0: right away).
+     * Leaving the Library, or turning its Private filter off, locks them at once whatever this is. */
+    val lockAfterSeconds: StateFlow<Int> = _lockAfterSeconds.asStateFlow()
+    private val _blockScreenshots = MutableStateFlow(true)
+    /** No screenshots or screen recording while they're open (Recents shows a blank card either way). */
+    val blockScreenshots: StateFlow<Boolean> = _blockScreenshots.asStateFlow()
+    private val _chipAlways = MutableStateFlow(false)
+    /** The Library's Private chip even with no private downloads (otherwise only once there are). */
+    val chipAlways: StateFlow<Boolean> = _chipAlways.asStateFlow()
+    private val _byDefault = MutableStateFlow(false)
+    /** New downloads are private unless turned off for one (Configure's Private chip). */
+    val byDefault: StateFlow<Boolean> = _byDefault.asStateFlow()
+
+    @Volatile private var loaded = false
+
+    fun init(context: Context) {
+        if (loaded) return
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        _lockAfterSeconds.value = p.getInt(KEY_LOCK_AFTER, 0)
+        // On unless it's a debug build (those are checked with screenshots), as before the setting.
+        val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
+        _blockScreenshots.value = p.getBoolean(KEY_BLOCK_SCREENSHOTS, !debuggable)
+        _chipAlways.value = p.getBoolean(KEY_CHIP_ALWAYS, false)
+        _byDefault.value = p.getBoolean(KEY_BY_DEFAULT, false)
+        loaded = true
+    }
+
+    fun setLockAfterSeconds(context: Context, seconds: Int) {
+        _lockAfterSeconds.value = seconds
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putInt(KEY_LOCK_AFTER, seconds).apply()
+    }
+
+    fun setBlockScreenshots(context: Context, on: Boolean) {
+        _blockScreenshots.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BLOCK_SCREENSHOTS, on).apply()
+    }
+
+    fun setChipAlways(context: Context, on: Boolean) {
+        _chipAlways.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_CHIP_ALWAYS, on).apply()
+    }
+
+    fun setByDefault(context: Context, on: Boolean) {
+        _byDefault.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BY_DEFAULT, on).apply()
+    }
+
+    /** Whether a download with no choice of its own is private: [byDefault], when the phone has a lock. */
+    fun privateByDefault(context: Context): Boolean {
+        init(context)
+        return _byDefault.value && canLock(context)
+    }
+
+    // When the app went out of sight while they were open (elapsedRealtime), for [lockAfterSeconds].
+    @Volatile private var stoppedAt = 0L
+
+    /** The app went out of sight: locked now, or its time noted for [onAppStarted]. */
+    fun onAppStopped() {
+        if (!_unlocked.value) return
+        if (_lockAfterSeconds.value <= 0) lock() else stoppedAt = android.os.SystemClock.elapsedRealtime()
+    }
+
+    /** Back in sight: locked if it was away for [lockAfterSeconds] or longer. */
+    fun onAppStarted() {
+        val at = stoppedAt
+        stoppedAt = 0L
+        if (at > 0L && android.os.SystemClock.elapsedRealtime() - at >= _lockAfterSeconds.value * 1000L) lock()
+    }
 
     /** The phone has a screen lock: without one there's nothing to keep private downloads behind. */
     fun canLock(context: Context): Boolean =

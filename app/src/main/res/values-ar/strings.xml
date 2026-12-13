@@ -1568,8 +1568,8 @@
     <string name="reader_keep_screen_on">إبقاء الشاشة قيد التشغيل</string>
     <string name="show_page_number">إظهار رقم الصفحة</string>
     <string name="reader_fullscreen">ملء الشاشة</string>
-    <string name="library_settings">المكتبة والمجلدات</string>
-    <string name="library_settings_subtitle">الحذف والمحذوفات والمشغلات والمجلدات</string>
+    <string name="library_settings">المكتبة</string>
+    <string name="library_settings_subtitle">العرض والحذف والمشغّلات والتنزيلات الخاصة</string>
     <string name="deleting">الحذف</string>
     <string name="when_you_delete">الحذف يزيل</string>
     <string name="when_you_delete_subtitle">ما يفعله الحذف في المكتبة والعارض</string>
@@ -1768,5 +1768,45 @@
         <item quantity="few">أُظهر %1$d، وتعذّر إظهار %2$d</item>
         <item quantity="many">أُظهر %1$d، وتعذّر إظهار %2$d</item>
         <item quantity="other">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+    </plurals>
+    <string name="files_and_folders">الملفات والمجلدات</string>
+    <string name="files_and_folders_subtitle">موقع التنزيل والمجلدات وأسماء الملفات</string>
+    <string name="library_view">العرض</string>
+    <string name="library_layout">التخطيط</string>
+    <string name="library_layout_subtitle">كيف تعرض المكتبة تنزيلاتك. زر المكتبة نفسه يغيّره أيضًا.</string>
+    <string name="layout_list">قائمة</string>
+    <string name="layout_grid">شبكة</string>
+    <string name="grid_size">حجم الشبكة</string>
+    <string name="grid_size_subtitle">حجم كل صورة. ضمّ الإصبعين على الشبكة يغيّره أيضًا.</string>
+    <string name="size_small">صغير</string>
+    <string name="size_medium">متوسط</string>
+    <string name="size_large">كبير</string>
+    <string name="default_sort">الترتيب الافتراضي</string>
+    <string name="default_sort_subtitle">الترتيب الذي تُفتح به المكتبة، وتعود إليه عند مغادرتها.</string>
+    <string name="viewer_sound_title">تشغيل الفيديوهات مع الصوت</string>
+    <string name="viewer_sound_subtitle">تبدأ الفيديوهات في العارض بالصوت. زر مكبر الصوت في العارض يغيّر ذلك أيضًا.</string>
+    <string name="private_settings">التنزيلات الخاصة</string>
+    <string name="private_settings_subtitle">القفل ولقطات الشاشة والتنزيلات الجديدة</string>
+    <string name="private_none_yet">لا توجد تنزيلات خاصة بعد</string>
+    <string name="private_locking">القفل</string>
+    <string name="private_lock_after">القفل من جديد</string>
+    <string name="private_lock_after_subtitle">بعد مغادرة Comfort. مغادرة المكتبة أو إيقاف الخاص يقفلها فورًا.</string>
+    <string name="lock_right_away">فورًا</string>
+    <string name="lock_after_1_min">دقيقة واحدة</string>
+    <string name="lock_after_5_min">5 دقائق</string>
+    <string name="private_block_screenshots">منع لقطات الشاشة</string>
+    <string name="private_block_screenshots_subtitle">لا لقطات شاشة ولا تسجيل للشاشة أثناء فتح التنزيلات الخاصة. تعرض التطبيقات الحديثة بطاقة فارغة في كل الأحوال.</string>
+    <string name="private_in_the_app">في التطبيق</string>
+    <string name="private_chip_always">إظهار شريحة الخاص دائمًا</string>
+    <string name="private_chip_always_subtitle">وإلا فإنها تظهر في المكتبة عندما تكون لديك تنزيلات خاصة.</string>
+    <string name="private_by_default">خاص افتراضيًا</string>
+    <string name="private_by_default_subtitle">تُحفظ التنزيلات الجديدة بشكل خاص. أوقف الخاص في الإعداد لتنزيل واحد.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="zero">التنزيلات الخاصة: %d</item>
+        <item quantity="one">التنزيلات الخاصة: %d</item>
+        <item quantity="two">التنزيلات الخاصة: %d</item>
+        <item quantity="few">التنزيلات الخاصة: %d</item>
+        <item quantity="many">التنزيلات الخاصة: %d</item>
+        <item quantity="other">التنزيلات الخاصة: %d</item>
     </plurals>
 </resources>

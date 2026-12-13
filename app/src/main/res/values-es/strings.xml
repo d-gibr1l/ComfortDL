@@ -1466,8 +1466,8 @@
     <string name="reader_keep_screen_on">Mantener la pantalla encendida</string>
     <string name="show_page_number">Mostrar número de página</string>
     <string name="reader_fullscreen">Pantalla completa</string>
-    <string name="library_settings">Biblioteca y carpetas</string>
-    <string name="library_settings_subtitle">Eliminar, Eliminados, reproductores y carpetas</string>
+    <string name="library_settings">Biblioteca</string>
+    <string name="library_settings_subtitle">Vista, eliminación, reproductores y descargas privadas</string>
     <string name="deleting">Eliminar</string>
     <string name="when_you_delete">Eliminar quita</string>
     <string name="when_you_delete_subtitle">Lo que hace Eliminar en la Biblioteca y el visor</string>
@@ -1639,5 +1639,42 @@
         <item quantity="one">%1$d visible de nuevo, %2$d no se pudo</item>
         <item quantity="many">%1$d visibles de nuevo, %2$d no se pudieron</item>
         <item quantity="other">%1$d visibles de nuevo, %2$d no se pudieron</item>
+    </plurals>
+    <string name="files_and_folders">Archivos y carpetas</string>
+    <string name="files_and_folders_subtitle">Ubicación de descarga, carpetas y nombres de archivo</string>
+    <string name="library_view">Vista</string>
+    <string name="library_layout">Diseño</string>
+    <string name="library_layout_subtitle">Cómo muestra la biblioteca tus descargas. El botón de la propia biblioteca también lo cambia.</string>
+    <string name="layout_list">Lista</string>
+    <string name="layout_grid">Cuadrícula</string>
+    <string name="grid_size">Tamaño de la cuadrícula</string>
+    <string name="grid_size_subtitle">Qué tan grande es cada imagen. Pellizcar la cuadrícula también lo cambia.</string>
+    <string name="size_small">Pequeño</string>
+    <string name="size_medium">Mediano</string>
+    <string name="size_large">Grande</string>
+    <string name="default_sort">Orden predeterminado</string>
+    <string name="default_sort_subtitle">El orden en que se abre la biblioteca y al que vuelve cuando la dejas.</string>
+    <string name="viewer_sound_title">Reproducir vídeos con sonido</string>
+    <string name="viewer_sound_subtitle">Los vídeos del visor empiezan con sonido. El botón de altavoz del visor también lo cambia.</string>
+    <string name="private_settings">Descargas privadas</string>
+    <string name="private_settings_subtitle">Bloqueo, capturas de pantalla y nuevas descargas</string>
+    <string name="private_none_yet">Aún no hay descargas privadas</string>
+    <string name="private_locking">Bloqueo</string>
+    <string name="private_lock_after">Volver a bloquear</string>
+    <string name="private_lock_after_subtitle">Después de salir de Comfort. Salir de la biblioteca o desactivar Privado las bloquea al instante.</string>
+    <string name="lock_right_away">Al instante</string>
+    <string name="lock_after_1_min">1 minuto</string>
+    <string name="lock_after_5_min">5 minutos</string>
+    <string name="private_block_screenshots">Bloquear capturas de pantalla</string>
+    <string name="private_block_screenshots_subtitle">Sin capturas ni grabaciones de pantalla mientras las descargas privadas están abiertas. Recientes muestra una tarjeta en blanco de todos modos.</string>
+    <string name="private_in_the_app">En la app</string>
+    <string name="private_chip_always">Mostrar siempre el chip Privado</string>
+    <string name="private_chip_always_subtitle">Si no, aparece en la biblioteca cuando tengas descargas privadas.</string>
+    <string name="private_by_default">Privado por defecto</string>
+    <string name="private_by_default_subtitle">Las nuevas descargas se guardan en privado. Desactiva Privado en Configurar para una sola descarga.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d descarga privada</item>
+        <item quantity="many">%d descargas privadas</item>
+        <item quantity="other">%d descargas privadas</item>
     </plurals>
 </resources>

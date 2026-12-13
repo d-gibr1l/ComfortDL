@@ -1429,8 +1429,8 @@
     <string name="reader_keep_screen_on">Biarkan layar menyala</string>
     <string name="show_page_number">Tampilkan nomor halaman</string>
     <string name="reader_fullscreen">Layar penuh</string>
-    <string name="library_settings">Pustaka &amp; folder</string>
-    <string name="library_settings_subtitle">Penghapusan, Dihapus, pemutar, dan folder</string>
+    <string name="library_settings">Pustaka</string>
+    <string name="library_settings_subtitle">Tampilan, penghapusan, pemutar, dan unduhan pribadi</string>
     <string name="deleting">Penghapusan</string>
     <string name="when_you_delete">Hapus menghapus</string>
     <string name="when_you_delete_subtitle">Yang dilakukan Hapus di Pustaka dan penampil</string>
@@ -1585,5 +1585,40 @@
     </plurals>
     <plurals name="unhidden_some_skipped">
         <item quantity="other">%1$d ditampilkan, %2$d tidak bisa</item>
+    </plurals>
+    <string name="files_and_folders">File &amp; folder</string>
+    <string name="files_and_folders_subtitle">Lokasi unduhan, folder, dan nama file</string>
+    <string name="library_view">Tampilan</string>
+    <string name="library_layout">Tata letak</string>
+    <string name="library_layout_subtitle">Cara Pustaka menampilkan unduhan Anda. Tombol di Pustaka juga mengubahnya.</string>
+    <string name="layout_list">Daftar</string>
+    <string name="layout_grid">Kisi</string>
+    <string name="grid_size">Ukuran kisi</string>
+    <string name="grid_size_subtitle">Seberapa besar setiap gambar. Mencubit kisi juga mengubahnya.</string>
+    <string name="size_small">Kecil</string>
+    <string name="size_medium">Sedang</string>
+    <string name="size_large">Besar</string>
+    <string name="default_sort">Urutan default</string>
+    <string name="default_sort_subtitle">Urutan saat Pustaka dibuka, dan kembali ke urutan ini saat Anda meninggalkannya.</string>
+    <string name="viewer_sound_title">Putar video dengan suara</string>
+    <string name="viewer_sound_subtitle">Video di penampil dimulai dengan suara. Tombol speaker penampil juga mengubahnya.</string>
+    <string name="private_settings">Unduhan pribadi</string>
+    <string name="private_settings_subtitle">Penguncian, tangkapan layar, dan unduhan baru</string>
+    <string name="private_none_yet">Belum ada unduhan pribadi</string>
+    <string name="private_locking">Penguncian</string>
+    <string name="private_lock_after">Kunci lagi</string>
+    <string name="private_lock_after_subtitle">Setelah Anda keluar dari Comfort. Meninggalkan Pustaka atau mematikan Pribadi langsung menguncinya.</string>
+    <string name="lock_right_away">Langsung</string>
+    <string name="lock_after_1_min">1 menit</string>
+    <string name="lock_after_5_min">5 menit</string>
+    <string name="private_block_screenshots">Blokir tangkapan layar</string>
+    <string name="private_block_screenshots_subtitle">Tidak ada tangkapan atau rekaman layar saat unduhan pribadi terbuka. Aplikasi terbaru tetap menampilkan kartu kosong.</string>
+    <string name="private_in_the_app">Di aplikasi</string>
+    <string name="private_chip_always">Selalu tampilkan chip Pribadi</string>
+    <string name="private_chip_always_subtitle">Jika tidak, chip muncul di Pustaka begitu Anda punya unduhan pribadi.</string>
+    <string name="private_by_default">Pribadi secara default</string>
+    <string name="private_by_default_subtitle">Unduhan baru disimpan secara pribadi. Matikan Pribadi di Atur untuk satu unduhan.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="other">%d unduhan pribadi</item>
     </plurals>
 </resources>

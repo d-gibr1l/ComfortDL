@@ -1398,8 +1398,8 @@
     <string name="reader_keep_screen_on">Giữ màn hình luôn bật</string>
     <string name="show_page_number">Hiện số trang</string>
     <string name="reader_fullscreen">Toàn màn hình</string>
-    <string name="library_settings">Thư viện và thư mục</string>
-    <string name="library_settings_subtitle">Xóa, Đã xóa, trình phát và thư mục</string>
+    <string name="library_settings">Thư viện</string>
+    <string name="library_settings_subtitle">Hiển thị, xóa, trình phát và bản tải xuống riêng tư</string>
     <string name="deleting">Xóa</string>
     <string name="when_you_delete">Xóa sẽ gỡ</string>
     <string name="when_you_delete_subtitle">Việc Xóa làm trong Thư viện và trình xem</string>
@@ -1554,5 +1554,40 @@
     </plurals>
     <plurals name="unhidden_some_skipped">
         <item quantity="other">Đã bỏ ẩn %1$d mục, %2$d mục không bỏ ẩn được</item>
+    </plurals>
+    <string name="files_and_folders">Tệp và thư mục</string>
+    <string name="files_and_folders_subtitle">Vị trí tải xuống, thư mục và tên tệp</string>
+    <string name="library_view">Hiển thị</string>
+    <string name="library_layout">Bố cục</string>
+    <string name="library_layout_subtitle">Cách Thư viện hiển thị các bản tải xuống. Nút trong Thư viện cũng thay đổi được.</string>
+    <string name="layout_list">Danh sách</string>
+    <string name="layout_grid">Lưới</string>
+    <string name="grid_size">Kích thước lưới</string>
+    <string name="grid_size_subtitle">Mỗi ảnh lớn đến đâu. Chụm ngón tay trên lưới cũng thay đổi được.</string>
+    <string name="size_small">Nhỏ</string>
+    <string name="size_medium">Vừa</string>
+    <string name="size_large">Lớn</string>
+    <string name="default_sort">Sắp xếp mặc định</string>
+    <string name="default_sort_subtitle">Thứ tự Thư viện mở ra, và quay lại khi bạn rời đi.</string>
+    <string name="viewer_sound_title">Phát video có âm thanh</string>
+    <string name="viewer_sound_subtitle">Video trong trình xem bắt đầu có âm thanh. Nút loa của trình xem cũng thay đổi được.</string>
+    <string name="private_settings">Bản tải xuống riêng tư</string>
+    <string name="private_settings_subtitle">Khóa, ảnh chụp màn hình và bản tải xuống mới</string>
+    <string name="private_none_yet">Chưa có bản tải xuống riêng tư</string>
+    <string name="private_locking">Khóa</string>
+    <string name="private_lock_after">Khóa lại</string>
+    <string name="private_lock_after_subtitle">Sau khi bạn rời Comfort. Rời Thư viện hoặc tắt Riêng tư sẽ khóa ngay.</string>
+    <string name="lock_right_away">Ngay</string>
+    <string name="lock_after_1_min">1 phút</string>
+    <string name="lock_after_5_min">5 phút</string>
+    <string name="private_block_screenshots">Chặn ảnh chụp màn hình</string>
+    <string name="private_block_screenshots_subtitle">Không chụp hay quay màn hình khi bản tải xuống riêng tư đang mở. Ứng dụng gần đây luôn hiện thẻ trống.</string>
+    <string name="private_in_the_app">Trong ứng dụng</string>
+    <string name="private_chip_always">Luôn hiện chip Riêng tư</string>
+    <string name="private_chip_always_subtitle">Nếu không, chip sẽ hiện trong Thư viện khi bạn có bản tải xuống riêng tư.</string>
+    <string name="private_by_default">Riêng tư theo mặc định</string>
+    <string name="private_by_default_subtitle">Bản tải xuống mới được lưu riêng tư. Tắt Riêng tư trong Cấu hình cho một bản tải xuống.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="other">%d bản tải xuống riêng tư</item>
     </plurals>
 </resources>

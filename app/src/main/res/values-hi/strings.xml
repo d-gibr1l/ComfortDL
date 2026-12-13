@@ -1432,8 +1432,8 @@
     <string name="reader_keep_screen_on">स्क्रीन चालू रखें</string>
     <string name="show_page_number">पेज नंबर दिखाएँ</string>
     <string name="reader_fullscreen">फ़ुल स्क्रीन</string>
-    <string name="library_settings">लाइब्रेरी और फ़ोल्डर</string>
-    <string name="library_settings_subtitle">डिलीट, डिलीट किए गए, प्लेयर और फ़ोल्डर</string>
+    <string name="library_settings">लाइब्रेरी</string>
+    <string name="library_settings_subtitle">दृश्य, हटाना, प्लेयर और निजी डाउनलोड</string>
     <string name="deleting">डिलीट करना</string>
     <string name="when_you_delete">डिलीट हटाता है</string>
     <string name="when_you_delete_subtitle">लाइब्रेरी और व्यूअर में डिलीट क्या करता है</string>
@@ -1596,5 +1596,41 @@
     <plurals name="unhidden_some_skipped">
         <item quantity="one">%1$d दिखाया गया, %2$d नहीं</item>
         <item quantity="other">%1$d दिखाए गए, %2$d नहीं</item>
+    </plurals>
+    <string name="files_and_folders">फ़ाइलें और फ़ोल्डर</string>
+    <string name="files_and_folders_subtitle">डाउनलोड की जगह, फ़ोल्डर और फ़ाइल नाम</string>
+    <string name="library_view">दृश्य</string>
+    <string name="library_layout">लेआउट</string>
+    <string name="library_layout_subtitle">लाइब्रेरी आपके डाउनलोड कैसे दिखाती है। लाइब्रेरी का अपना बटन भी इसे बदलता है।</string>
+    <string name="layout_list">सूची</string>
+    <string name="layout_grid">ग्रिड</string>
+    <string name="grid_size">ग्रिड का आकार</string>
+    <string name="grid_size_subtitle">हर तस्वीर कितनी बड़ी है। ग्रिड पर पिंच करना भी इसे बदलता है।</string>
+    <string name="size_small">छोटा</string>
+    <string name="size_medium">मध्यम</string>
+    <string name="size_large">बड़ा</string>
+    <string name="default_sort">डिफ़ॉल्ट क्रम</string>
+    <string name="default_sort_subtitle">वह क्रम जिसमें लाइब्रेरी खुलती है, और छोड़ने पर जिस पर लौटती है।</string>
+    <string name="viewer_sound_title">वीडियो आवाज़ के साथ चलाएँ</string>
+    <string name="viewer_sound_subtitle">व्यूअर में वीडियो आवाज़ के साथ शुरू होते हैं। व्यूअर का स्पीकर बटन भी इसे बदलता है।</string>
+    <string name="private_settings">निजी डाउनलोड</string>
+    <string name="private_settings_subtitle">लॉक, स्क्रीनशॉट और नए डाउनलोड</string>
+    <string name="private_none_yet">अभी तक कोई निजी डाउनलोड नहीं</string>
+    <string name="private_locking">लॉक</string>
+    <string name="private_lock_after">फिर से लॉक करें</string>
+    <string name="private_lock_after_subtitle">Comfort छोड़ने के बाद। लाइब्रेरी छोड़ना या निजी बंद करना उन्हें तुरंत लॉक कर देता है।</string>
+    <string name="lock_right_away">तुरंत</string>
+    <string name="lock_after_1_min">1 मिनट</string>
+    <string name="lock_after_5_min">5 मिनट</string>
+    <string name="private_block_screenshots">स्क्रीनशॉट रोकें</string>
+    <string name="private_block_screenshots_subtitle">निजी डाउनलोड खुले रहने तक कोई स्क्रीनशॉट या स्क्रीन रिकॉर्डिंग नहीं। हाल के ऐप्स में हर हाल में खाली कार्ड दिखता है।</string>
+    <string name="private_in_the_app">ऐप में</string>
+    <string name="private_chip_always">निजी चिप हमेशा दिखाएँ</string>
+    <string name="private_chip_always_subtitle">नहीं तो यह लाइब्रेरी में तब दिखती है जब आपके पास निजी डाउनलोड हों।</string>
+    <string name="private_by_default">डिफ़ॉल्ट रूप से निजी</string>
+    <string name="private_by_default_subtitle">नए डाउनलोड निजी रूप से सहेजे जाते हैं। किसी एक डाउनलोड के लिए कॉन्फ़िगर में निजी बंद करें।</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d निजी डाउनलोड</item>
+        <item quantity="other">%d निजी डाउनलोड</item>
     </plurals>
 </resources>

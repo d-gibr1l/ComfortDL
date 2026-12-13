@@ -1432,8 +1432,8 @@
     <string name="reader_keep_screen_on">Bildschirm anlassen</string>
     <string name="show_page_number">Seitenzahl anzeigen</string>
     <string name="reader_fullscreen">Vollbild</string>
-    <string name="library_settings">Mediathek &amp; Ordner</string>
-    <string name="library_settings_subtitle">Löschen, Gelöscht, Player und Ordner</string>
+    <string name="library_settings">Mediathek</string>
+    <string name="library_settings_subtitle">Ansicht, Löschen, Player und private Downloads</string>
     <string name="deleting">Löschen</string>
     <string name="when_you_delete">Löschen entfernt</string>
     <string name="when_you_delete_subtitle">Was Löschen in der Mediathek und im Viewer tut</string>
@@ -1596,5 +1596,41 @@
     <plurals name="unhidden_some_skipped">
         <item quantity="one">%1$d sichtbar gemacht, %2$d nicht</item>
         <item quantity="other">%1$d sichtbar gemacht, %2$d nicht</item>
+    </plurals>
+    <string name="files_and_folders">Dateien &amp; Ordner</string>
+    <string name="files_and_folders_subtitle">Speicherort, Ordner und Dateinamen</string>
+    <string name="library_view">Ansicht</string>
+    <string name="library_layout">Layout</string>
+    <string name="library_layout_subtitle">Wie die Mediathek deine Downloads zeigt. Die Schaltfläche in der Mediathek ändert es auch.</string>
+    <string name="layout_list">Liste</string>
+    <string name="layout_grid">Raster</string>
+    <string name="grid_size">Rastergröße</string>
+    <string name="grid_size_subtitle">Wie groß jedes Bild ist. Ein Zusammenziehen des Rasters ändert es auch.</string>
+    <string name="size_small">Klein</string>
+    <string name="size_medium">Mittel</string>
+    <string name="size_large">Groß</string>
+    <string name="default_sort">Standardsortierung</string>
+    <string name="default_sort_subtitle">Die Reihenfolge, in der die Mediathek öffnet und zu der sie zurückkehrt, wenn du sie verlässt.</string>
+    <string name="viewer_sound_title">Videos mit Ton abspielen</string>
+    <string name="viewer_sound_subtitle">Videos im Viewer starten mit Ton. Die Lautsprecher-Schaltfläche im Viewer ändert es auch.</string>
+    <string name="private_settings">Private Downloads</string>
+    <string name="private_settings_subtitle">Sperren, Screenshots und neue Downloads</string>
+    <string name="private_none_yet">Noch keine privaten Downloads</string>
+    <string name="private_locking">Sperren</string>
+    <string name="private_lock_after">Wieder sperren</string>
+    <string name="private_lock_after_subtitle">Nachdem du Comfort verlässt. Die Mediathek zu verlassen oder Privat auszuschalten sperrt sie sofort.</string>
+    <string name="lock_right_away">Sofort</string>
+    <string name="lock_after_1_min">1 Minute</string>
+    <string name="lock_after_5_min">5 Minuten</string>
+    <string name="private_block_screenshots">Screenshots blockieren</string>
+    <string name="private_block_screenshots_subtitle">Keine Screenshots oder Bildschirmaufnahmen, solange private Downloads offen sind. „Zuletzt verwendet“ zeigt so oder so eine leere Karte.</string>
+    <string name="private_in_the_app">In der App</string>
+    <string name="private_chip_always">Privat-Chip immer zeigen</string>
+    <string name="private_chip_always_subtitle">Sonst erscheint er in der Mediathek, sobald du private Downloads hast.</string>
+    <string name="private_by_default">Standardmäßig privat</string>
+    <string name="private_by_default_subtitle">Neue Downloads werden privat gespeichert. Schalte Privat in „Anpassen“ für einen einzelnen Download aus.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d privater Download</item>
+        <item quantity="other">%d private Downloads</item>
     </plurals>
 </resources>

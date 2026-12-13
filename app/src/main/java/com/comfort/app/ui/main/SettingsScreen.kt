@@ -42,7 +42,7 @@ import com.comfort.app.ui.icons.outlined.*
 
 // Settings: the root list, its search, and the route each subpage is reached by.
 
-enum class SettingsRoute { ROOT, APPEARANCE, LIBRARY, DOWNLOADS, PROCESSING, ADVANCED, COOKIES, UPDATES, BACKUP, SUBSCRIPTIONS, BROWSER, ABOUT }
+enum class SettingsRoute { ROOT, APPEARANCE, LIBRARY, FILES, DOWNLOADS, PROCESSING, ADVANCED, COOKIES, UPDATES, BACKUP, SUBSCRIPTIONS, BROWSER, ABOUT }
 
 /** The page's name, as a string resource. */
 @androidx.annotation.StringRes
@@ -50,6 +50,7 @@ private fun SettingsRoute.displayName(): Int = when (this) {
     SettingsRoute.ROOT -> R.string.backup_part_settings
     SettingsRoute.APPEARANCE -> R.string.look_and_feel
     SettingsRoute.LIBRARY -> R.string.library_settings
+    SettingsRoute.FILES -> R.string.files_and_folders
     SettingsRoute.DOWNLOADS -> R.string.downloads
     SettingsRoute.PROCESSING -> R.string.processing
     SettingsRoute.ADVANCED -> R.string.advanced
@@ -65,6 +66,7 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
     SettingsRoute.ROOT -> Icons.Outlined.Settings
     SettingsRoute.APPEARANCE -> Icons.Outlined.WbSunny
     SettingsRoute.LIBRARY -> Icons.Outlined.VideoLibrary
+    SettingsRoute.FILES -> Icons.Outlined.Folder
     SettingsRoute.DOWNLOADS -> Icons.Outlined.Download
     SettingsRoute.PROCESSING -> Icons.Outlined.Movie
     SettingsRoute.ADVANCED -> Icons.Outlined.Terminal
@@ -125,13 +127,13 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.clean_up_leftover_downloads, R.string.automatically_deletes_partial_files_when_a, SettingsRoute.DOWNLOADS),
 
     // Folders
-    SubpageSearchEntry(R.string.filename_format, R.string.how_downloaded_files_are_named, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.restrict_filenames, R.string.removes_special_characters_and_replaces_spaces, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.trim_filenames, R.string.caps_long_titles_at_150_characters, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.download_location, R.string.where_downloaded_files_are_saved, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.folder_per_site, R.string.folder_per_site_subtitle, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.folder_per_playlist, R.string.folder_per_playlist_subtitle, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.storage, R.string.how_much_space_downloads_are_using, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.filename_format, R.string.how_downloaded_files_are_named, SettingsRoute.FILES),
+    SubpageSearchEntry(R.string.restrict_filenames, R.string.removes_special_characters_and_replaces_spaces, SettingsRoute.FILES),
+    SubpageSearchEntry(R.string.trim_filenames, R.string.caps_long_titles_at_150_characters, SettingsRoute.FILES),
+    SubpageSearchEntry(R.string.download_location, R.string.where_downloaded_files_are_saved, SettingsRoute.FILES),
+    SubpageSearchEntry(R.string.folder_per_site, R.string.folder_per_site_subtitle, SettingsRoute.FILES),
+    SubpageSearchEntry(R.string.folder_per_playlist, R.string.folder_per_playlist_subtitle, SettingsRoute.FILES),
+    SubpageSearchEntry(R.string.storage, R.string.how_much_space_downloads_are_using, SettingsRoute.FILES),
 
     // Processing
     SubpageSearchEntry(R.string.single_video_only, R.string.only_downloads_the_specific_video_from, SettingsRoute.PROCESSING),
@@ -195,6 +197,16 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.show_duplicates_section, R.string.show_duplicates_section_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.videos_in_phone_player, R.string.videos_in_phone_player_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.music_in_phone_player, R.string.music_in_phone_player_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.viewer_sound_title, R.string.viewer_sound_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.library_layout, R.string.library_layout_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.grid_size, R.string.grid_size_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.default_sort, R.string.default_sort_subtitle, SettingsRoute.LIBRARY),
+    // Library › Private (a page inside Library's: these open Library, at its Private row)
+    SubpageSearchEntry(R.string.private_settings, R.string.private_settings_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.private_lock_after, R.string.private_lock_after_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.private_block_screenshots, R.string.private_block_screenshots_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.private_chip_always, R.string.private_chip_always_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.private_by_default, R.string.private_by_default_subtitle, SettingsRoute.LIBRARY),
 
     // Appearance
     SubpageSearchEntry(R.string.follow_system_theme, R.string.switch_between_your_light_and_dark, SettingsRoute.APPEARANCE),
@@ -262,6 +274,7 @@ fun MoreScreen(
                 SettingsRoute.ROOT -> Unit
                 SettingsRoute.APPEARANCE -> AppearanceScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.LIBRARY -> LibrarySettingsScreen(onBack = onBack, highlightKey = highlightKey)
+                SettingsRoute.FILES -> FilesSettingsScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.DOWNLOADS -> DownloadsSettingsScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.PROCESSING -> ProcessingSettingsScreen(onBack = onBack, highlightKey = highlightKey)
                 SettingsRoute.ADVANCED -> AdvancedSettingsScreen(onBack = onBack, highlightKey = highlightKey)
@@ -333,6 +346,7 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
         listOf(
             SettingsItemSpec(Icons.Outlined.WbSunny, stringResource(R.string.look_and_feel), themeSummary, SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.APPEARANCE, null) },
             SettingsItemSpec(Icons.Outlined.VideoLibrary, stringResource(R.string.library_settings), stringResource(R.string.library_settings_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.LIBRARY, null) },
+            SettingsItemSpec(Icons.Outlined.Folder, stringResource(R.string.files_and_folders), stringResource(R.string.files_and_folders_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.FILES, null) },
             SettingsItemSpec(Icons.Outlined.Download, stringResource(R.string.downloads), stringResource(R.string.network_scheduling_and_queue_behavior), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.DOWNLOADS, null) },
             SettingsItemSpec(Icons.Outlined.Movie, stringResource(R.string.processing), stringResource(R.string.quality_format_and_embedding), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.PROCESSING, null) },
             SettingsItemSpec(Icons.Outlined.Terminal, stringResource(R.string.advanced), stringResource(R.string.advanced_summary), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.ADVANCED, null) },

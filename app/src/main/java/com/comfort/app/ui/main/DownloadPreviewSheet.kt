@@ -254,10 +254,10 @@ fun DownloadPreviewSheet(
     // This download only: no Library entry or history once it's saved (Settings › Downloads'
     // "Incognito by default" is the starting point).
     val incognitoContext = androidx.compose.ui.platform.LocalContext.current
-    var incognito by remember { mutableStateOf(GalleryDlPreferences.isIncognitoDefault(incognitoContext)) }
-    // Saved privately (PrivateVault). Not with Incognito: that one drops the download's record,
-    // the only way back to a private file.
-    var privateDownload by remember { mutableStateOf(false) }
+    // Saved privately (PrivateVault), from "Private by default" (Settings › Library › Private). Not
+    // with Incognito: that one drops the download's record, the only way back to a private file.
+    var privateDownload by remember { mutableStateOf(com.comfort.app.data.PrivateVault.privateByDefault(incognitoContext)) }
+    var incognito by remember { mutableStateOf(!privateDownload && GalleryDlPreferences.isIncognitoDefault(incognitoContext)) }
     var privateWarning by remember { mutableStateOf(false) }
     if (privateWarning) {
         PrivateWarningDialog(

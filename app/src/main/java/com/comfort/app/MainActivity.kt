@@ -132,14 +132,17 @@ class MainActivity : ComponentActivity() {
     super.onStart()
     // Back from outside the app (or opened): the players glide to the song's position.
     com.comfort.app.ui.music.markAppStarted()
+    // Private downloads lock if the app was away longer than Settings › Library › Private allows.
+    com.comfort.app.data.PrivateVault.onAppStarted()
   }
 
   override fun onStop() {
     super.onStop()
-    // Private downloads lock again once the app is out of sight — not for the phone's own lock
-    // prompt (on older Android it's an activity over this one) or a rotation.
+    // Private downloads lock again once the app is out of sight (right away, or after the time
+    // Settings › Library › Private gives) — not for the phone's own lock prompt (on older Android
+    // it's an activity over this one) or a rotation.
     if (!isChangingConfigurations && !com.comfort.app.data.PrivateVault.authenticating) {
-      com.comfort.app.data.PrivateVault.lock()
+      com.comfort.app.data.PrivateVault.onAppStopped()
     }
   }
 
@@ -149,17 +152,17 @@ class MainActivity : ComponentActivity() {
     // before the window's normal onCreate machinery runs.
     val splashScreen = installSplashScreen()
     super.onCreate(savedInstanceState)
-    // While private downloads are open, a blank card in Recents in every build (Android 13+: no
-    // snapshot taken). Release builds also block screenshots then (FLAG_SECURE; debug builds don't,
-    // so they can be checked with screenshots).
-    val secureWhenPrivate = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0
+    // While private downloads are open, a blank card in Recents (Android 13+: no snapshot taken),
+    // and no screenshots when Settings › Library › Private blocks them (FLAG_SECURE; on by default
+    // except in debug builds, which are checked with screenshots).
     lifecycleScope.launch {
-      com.comfort.app.data.PrivateVault.unlocked.collect { open ->
+      kotlinx.coroutines.flow.combine(
+        com.comfort.app.data.PrivateVault.unlocked,
+        com.comfort.app.data.PrivateVault.blockScreenshots,
+      ) { open, block -> open to block }.collect { (open, block) ->
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!open)
-        if (secureWhenPrivate) {
-          if (open) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-          else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        if (open && block) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
       }
     }
 

@@ -1398,8 +1398,8 @@
     <string name="reader_keep_screen_on">保持屏幕常亮</string>
     <string name="show_page_number">显示页码</string>
     <string name="reader_fullscreen">全屏</string>
-    <string name="library_settings">媒体库和文件夹</string>
-    <string name="library_settings_subtitle">删除、已删除、播放器和文件夹</string>
+    <string name="library_settings">媒体库</string>
+    <string name="library_settings_subtitle">视图、删除、播放器和私密下载</string>
     <string name="deleting">删除</string>
     <string name="when_you_delete">删除会移除</string>
     <string name="when_you_delete_subtitle">“删除”在媒体库和查看器中的作用</string>
@@ -1554,5 +1554,40 @@
     </plurals>
     <plurals name="unhidden_some_skipped">
         <item quantity="other">已取消隐藏 %1$d 项，%2$d 项无法取消</item>
+    </plurals>
+    <string name="files_and_folders">文件和文件夹</string>
+    <string name="files_and_folders_subtitle">下载位置、文件夹和文件名</string>
+    <string name="library_view">视图</string>
+    <string name="library_layout">布局</string>
+    <string name="library_layout_subtitle">媒体库显示下载内容的方式。媒体库自己的按钮也可以更改。</string>
+    <string name="layout_list">列表</string>
+    <string name="layout_grid">网格</string>
+    <string name="grid_size">网格大小</string>
+    <string name="grid_size_subtitle">每张图片的大小。在网格上双指缩放也可以更改。</string>
+    <string name="size_small">小</string>
+    <string name="size_medium">中</string>
+    <string name="size_large">大</string>
+    <string name="default_sort">默认排序</string>
+    <string name="default_sort_subtitle">媒体库打开时的顺序，离开后也会恢复为此顺序。</string>
+    <string name="viewer_sound_title">播放视频时开启声音</string>
+    <string name="viewer_sound_subtitle">查看器中的视频开始时有声音。查看器的扬声器按钮也可以更改。</string>
+    <string name="private_settings">私密下载</string>
+    <string name="private_settings_subtitle">锁定、截图和新下载</string>
+    <string name="private_none_yet">还没有私密下载</string>
+    <string name="private_locking">锁定</string>
+    <string name="private_lock_after">重新锁定</string>
+    <string name="private_lock_after_subtitle">离开 Comfort 之后。离开媒体库或关闭私密会立即锁定。</string>
+    <string name="lock_right_away">立即</string>
+    <string name="lock_after_1_min">1 分钟</string>
+    <string name="lock_after_5_min">5 分钟</string>
+    <string name="private_block_screenshots">禁止截图</string>
+    <string name="private_block_screenshots_subtitle">私密下载打开时无法截图或录屏。最近任务中始终显示空白卡片。</string>
+    <string name="private_in_the_app">在应用中</string>
+    <string name="private_chip_always">始终显示私密筛选</string>
+    <string name="private_chip_always_subtitle">否则在有私密下载后才会在媒体库中显示。</string>
+    <string name="private_by_default">默认私密</string>
+    <string name="private_by_default_subtitle">新下载会以私密方式保存。如需单次下载不私密，请在配置中关闭私密。</string>
+    <plurals name="private_downloads_count">
+        <item quantity="other">%d 个私密下载</item>
     </plurals>
 </resources>

@@ -1466,8 +1466,8 @@
     <string name="reader_keep_screen_on">Manter a tela ligada</string>
     <string name="show_page_number">Mostrar número da página</string>
     <string name="reader_fullscreen">Tela cheia</string>
-    <string name="library_settings">Biblioteca e pastas</string>
-    <string name="library_settings_subtitle">Exclusão, Excluídos, players e pastas</string>
+    <string name="library_settings">Biblioteca</string>
+    <string name="library_settings_subtitle">Visualização, exclusão, players e downloads privados</string>
     <string name="deleting">Exclusão</string>
     <string name="when_you_delete">Excluir remove</string>
     <string name="when_you_delete_subtitle">O que Excluir faz na Biblioteca e no visualizador</string>
@@ -1639,5 +1639,42 @@
         <item quantity="one">%1$d reexibido, %2$d não</item>
         <item quantity="many">%1$d reexibidos, %2$d não</item>
         <item quantity="other">%1$d reexibidos, %2$d não</item>
+    </plurals>
+    <string name="files_and_folders">Arquivos e pastas</string>
+    <string name="files_and_folders_subtitle">Local de download, pastas e nomes de arquivo</string>
+    <string name="library_view">Visualização</string>
+    <string name="library_layout">Layout</string>
+    <string name="library_layout_subtitle">Como a biblioteca mostra seus downloads. O botão da própria biblioteca também muda isso.</string>
+    <string name="layout_list">Lista</string>
+    <string name="layout_grid">Grade</string>
+    <string name="grid_size">Tamanho da grade</string>
+    <string name="grid_size_subtitle">O tamanho de cada imagem. Fazer pinça na grade também muda isso.</string>
+    <string name="size_small">Pequeno</string>
+    <string name="size_medium">Médio</string>
+    <string name="size_large">Grande</string>
+    <string name="default_sort">Ordem padrão</string>
+    <string name="default_sort_subtitle">A ordem em que a biblioteca abre, e para a qual volta quando você sai dela.</string>
+    <string name="viewer_sound_title">Reproduzir vídeos com som</string>
+    <string name="viewer_sound_subtitle">Os vídeos no visualizador começam com som. O botão de alto-falante do visualizador também muda isso.</string>
+    <string name="private_settings">Downloads privados</string>
+    <string name="private_settings_subtitle">Bloqueio, capturas de tela e novos downloads</string>
+    <string name="private_none_yet">Nenhum download privado ainda</string>
+    <string name="private_locking">Bloqueio</string>
+    <string name="private_lock_after">Bloquear de novo</string>
+    <string name="private_lock_after_subtitle">Depois que você sai do Comfort. Sair da biblioteca ou desativar Privado os bloqueia na hora.</string>
+    <string name="lock_right_away">Na hora</string>
+    <string name="lock_after_1_min">1 minuto</string>
+    <string name="lock_after_5_min">5 minutos</string>
+    <string name="private_block_screenshots">Bloquear capturas de tela</string>
+    <string name="private_block_screenshots_subtitle">Sem capturas ou gravações de tela enquanto os downloads privados estão abertos. Os apps recentes mostram um cartão em branco de qualquer forma.</string>
+    <string name="private_in_the_app">No app</string>
+    <string name="private_chip_always">Sempre mostrar o filtro Privado</string>
+    <string name="private_chip_always_subtitle">Caso contrário, ele aparece na biblioteca quando você tiver downloads privados.</string>
+    <string name="private_by_default">Privado por padrão</string>
+    <string name="private_by_default_subtitle">Novos downloads são salvos no privado. Desative Privado em Configurar para um único download.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d download privado</item>
+        <item quantity="many">%d downloads privados</item>
+        <item quantity="other">%d downloads privados</item>
     </plurals>
 </resources>

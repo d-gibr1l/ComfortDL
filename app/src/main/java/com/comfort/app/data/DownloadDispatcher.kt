@@ -259,10 +259,12 @@ object DownloadDispatcher {
         scheduledAt: Long? = null,
         // The preview sheet's Incognito chip; null follows "Incognito by default".
         incognito: Boolean? = null,
-        // The preview sheet's Private chip: saved into the app's own storage (PrivateVault).
-        isPrivate: Boolean = false,
+        // The preview sheet's Private chip: saved into the app's own storage (PrivateVault); null
+        // follows "Private by default" (Settings › Library › Private).
+        isPrivate: Boolean? = null,
         forceDuplicate: Boolean = false,
     ): EnqueueResult {
+        val isPrivate = isPrivate ?: PrivateVault.privateByDefault(context)
         // "Clean links": what's saved and downloaded is the link without its share tracking (the
         // in-app browser, subscriptions and redownloads come here without the preview's open()).
         val trimmedUrl = LinkCleaner.cleanIfOn(context, url.trim())

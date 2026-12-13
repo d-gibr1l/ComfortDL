@@ -1466,8 +1466,8 @@
     <string name="reader_keep_screen_on">השארת המסך דלוק</string>
     <string name="show_page_number">הצגת מספר עמוד</string>
     <string name="reader_fullscreen">מסך מלא</string>
-    <string name="library_settings">ספרייה ותיקיות</string>
-    <string name="library_settings_subtitle">מחיקה, נמחקו, נגנים ותיקיות</string>
+    <string name="library_settings">ספרייה</string>
+    <string name="library_settings_subtitle">תצוגה, מחיקה, נגנים והורדות פרטיות</string>
     <string name="deleting">מחיקה</string>
     <string name="when_you_delete">מחיקה מסירה</string>
     <string name="when_you_delete_subtitle">מה מחיקה עושה בספרייה ובמציג</string>
@@ -1639,5 +1639,42 @@
         <item quantity="one">%1$d הוצגה, %2$d לא</item>
         <item quantity="two">%1$d הוצגו, %2$d לא</item>
         <item quantity="other">%1$d הוצגו, %2$d לא</item>
+    </plurals>
+    <string name="files_and_folders">קבצים ותיקיות</string>
+    <string name="files_and_folders_subtitle">מיקום ההורדה, תיקיות ושמות קבצים</string>
+    <string name="library_view">תצוגה</string>
+    <string name="library_layout">פריסה</string>
+    <string name="library_layout_subtitle">איך הספרייה מציגה את ההורדות שלך. גם הכפתור של הספרייה עצמה משנה את זה.</string>
+    <string name="layout_list">רשימה</string>
+    <string name="layout_grid">רשת</string>
+    <string name="grid_size">גודל הרשת</string>
+    <string name="grid_size_subtitle">כמה גדולה כל תמונה. גם צביטה ברשת משנה את זה.</string>
+    <string name="size_small">קטן</string>
+    <string name="size_medium">בינוני</string>
+    <string name="size_large">גדול</string>
+    <string name="default_sort">מיון ברירת מחדל</string>
+    <string name="default_sort_subtitle">הסדר שבו הספרייה נפתחת, ואליו היא חוזרת כשיוצאים ממנה.</string>
+    <string name="viewer_sound_title">הפעלת סרטונים עם קול</string>
+    <string name="viewer_sound_subtitle">סרטונים במציג מתחילים עם קול. גם כפתור הרמקול במציג משנה את זה.</string>
+    <string name="private_settings">הורדות פרטיות</string>
+    <string name="private_settings_subtitle">נעילה, צילומי מסך והורדות חדשות</string>
+    <string name="private_none_yet">עדיין אין הורדות פרטיות</string>
+    <string name="private_locking">נעילה</string>
+    <string name="private_lock_after">נעילה מחדש</string>
+    <string name="private_lock_after_subtitle">אחרי שיוצאים מ-Comfort. יציאה מהספרייה או כיבוי של פרטי נועלים אותן מיד.</string>
+    <string name="lock_right_away">מיד</string>
+    <string name="lock_after_1_min">דקה אחת</string>
+    <string name="lock_after_5_min">5 דקות</string>
+    <string name="private_block_screenshots">חסימת צילומי מסך</string>
+    <string name="private_block_screenshots_subtitle">אין צילומי מסך או הקלטות מסך כשההורדות הפרטיות פתוחות. האפליקציות האחרונות מציגות כרטיס ריק בכל מקרה.</string>
+    <string name="private_in_the_app">באפליקציה</string>
+    <string name="private_chip_always">תמיד להציג את הצ\'יפ פרטי</string>
+    <string name="private_chip_always_subtitle">אחרת הוא מופיע בספרייה כשיש לך הורדות פרטיות.</string>
+    <string name="private_by_default">פרטי כברירת מחדל</string>
+    <string name="private_by_default_subtitle">הורדות חדשות נשמרות באופן פרטי. כבו את פרטי בהגדרה עבור הורדה אחת.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">הורדה פרטית אחת</item>
+        <item quantity="two">%d הורדות פרטיות</item>
+        <item quantity="other">%d הורדות פרטיות</item>
     </plurals>
 </resources>

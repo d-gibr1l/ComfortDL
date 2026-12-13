@@ -1435,8 +1435,8 @@
     <string name="reader_keep_screen_on">Mantieni lo schermo acceso</string>
     <string name="show_page_number">Mostra numero di pagina</string>
     <string name="reader_fullscreen">Schermo intero</string>
-    <string name="library_settings">Libreria e cartelle</string>
-    <string name="library_settings_subtitle">Eliminazione, Eliminati, lettori e cartelle</string>
+    <string name="library_settings">Libreria</string>
+    <string name="library_settings_subtitle">Visualizzazione, eliminazione, lettori e download privati</string>
     <string name="deleting">Eliminazione</string>
     <string name="when_you_delete">Elimina rimuove</string>
     <string name="when_you_delete_subtitle">Cosa fa Elimina nella Libreria e nel visualizzatore</string>
@@ -1608,5 +1608,42 @@
         <item quantity="one">%1$d reso visibile, %2$d no</item>
         <item quantity="many">%1$d resi visibili, %2$d no</item>
         <item quantity="other">%1$d resi visibili, %2$d no</item>
+    </plurals>
+    <string name="files_and_folders">File e cartelle</string>
+    <string name="files_and_folders_subtitle">Posizione dei download, cartelle e nomi dei file</string>
+    <string name="library_view">Visualizzazione</string>
+    <string name="library_layout">Layout</string>
+    <string name="library_layout_subtitle">Come la libreria mostra i tuoi download. Anche il pulsante della libreria lo cambia.</string>
+    <string name="layout_list">Elenco</string>
+    <string name="layout_grid">Griglia</string>
+    <string name="grid_size">Dimensione della griglia</string>
+    <string name="grid_size_subtitle">Quanto è grande ogni immagine. Anche pizzicare la griglia la cambia.</string>
+    <string name="size_small">Piccola</string>
+    <string name="size_medium">Media</string>
+    <string name="size_large">Grande</string>
+    <string name="default_sort">Ordinamento predefinito</string>
+    <string name="default_sort_subtitle">L\'ordine in cui si apre la libreria, e a cui torna quando la lasci.</string>
+    <string name="viewer_sound_title">Riproduci i video con l\'audio</string>
+    <string name="viewer_sound_subtitle">I video nel visualizzatore partono con l\'audio. Anche il pulsante dell\'altoparlante del visualizzatore lo cambia.</string>
+    <string name="private_settings">Download privati</string>
+    <string name="private_settings_subtitle">Blocco, screenshot e nuovi download</string>
+    <string name="private_none_yet">Ancora nessun download privato</string>
+    <string name="private_locking">Blocco</string>
+    <string name="private_lock_after">Blocca di nuovo</string>
+    <string name="private_lock_after_subtitle">Dopo che esci da Comfort. Uscire dalla libreria o disattivare Privato li blocca subito.</string>
+    <string name="lock_right_away">Subito</string>
+    <string name="lock_after_1_min">1 minuto</string>
+    <string name="lock_after_5_min">5 minuti</string>
+    <string name="private_block_screenshots">Blocca gli screenshot</string>
+    <string name="private_block_screenshots_subtitle">Niente screenshot o registrazioni dello schermo mentre i download privati sono aperti. Le app recenti mostrano comunque una scheda vuota.</string>
+    <string name="private_in_the_app">Nell\'app</string>
+    <string name="private_chip_always">Mostra sempre il filtro Privato</string>
+    <string name="private_chip_always_subtitle">Altrimenti appare nella libreria quando hai dei download privati.</string>
+    <string name="private_by_default">Privato per impostazione predefinita</string>
+    <string name="private_by_default_subtitle">I nuovi download vengono salvati in privato. Disattiva Privato in Configura per un singolo download.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d download privato</item>
+        <item quantity="many">%d download privati</item>
+        <item quantity="other">%d download privati</item>
     </plurals>
 </resources>

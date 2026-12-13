@@ -233,7 +233,8 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val context = getApplication<Application>()
             val entity = dao.getById(id) ?: return@launch
-            DownloadDispatcher.enqueueDownload(context, entity.url, entity.title, forceDuplicate = true)
+            // A private one stays private.
+            DownloadDispatcher.enqueueDownload(context, entity.url, entity.title, forceDuplicate = true, isPrivate = entity.isPrivate)
             DownloadDispatcher.deleteDownload(context, id)
         }
     }

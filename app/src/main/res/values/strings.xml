@@ -1452,8 +1452,8 @@
     <string name="reader_keep_screen_on">Keep screen on</string>
     <string name="show_page_number">Show page number</string>
     <string name="reader_fullscreen">Full screen</string>
-    <string name="library_settings">Library &amp; folders</string>
-    <string name="library_settings_subtitle">Deleting, Deleted, players and folders</string>
+    <string name="library_settings">Library</string>
+    <string name="library_settings_subtitle">View, deleting, players and private downloads</string>
     <string name="deleting">Deleting</string>
     <string name="when_you_delete">Delete removes</string>
     <string name="when_you_delete_subtitle">What Delete does in the Library and the viewer</string>
@@ -1649,5 +1649,41 @@
     <plurals name="unhidden_some_skipped">
         <item quantity="one">%1$d unhidden, %2$d couldn\'t be</item>
         <item quantity="other">%1$d unhidden, %2$d couldn\'t be</item>
+    </plurals>
+    <string name="files_and_folders">Files &amp; folders</string>
+    <string name="files_and_folders_subtitle">Download location, folders and file names</string>
+    <string name="library_view">View</string>
+    <string name="library_layout">Layout</string>
+    <string name="library_layout_subtitle">How the Library shows your downloads. The Library\'s own button changes it too.</string>
+    <string name="layout_list">List</string>
+    <string name="layout_grid">Grid</string>
+    <string name="grid_size">Grid size</string>
+    <string name="grid_size_subtitle">How big each picture is. Pinching the grid changes it too.</string>
+    <string name="size_small">Small</string>
+    <string name="size_medium">Medium</string>
+    <string name="size_large">Large</string>
+    <string name="default_sort">Default sort</string>
+    <string name="default_sort_subtitle">The order the Library opens in, and goes back to when you leave it.</string>
+    <string name="viewer_sound_title">Play videos with sound</string>
+    <string name="viewer_sound_subtitle">Videos in the viewer start with sound on. The viewer\'s speaker button changes it too.</string>
+    <string name="private_settings">Private downloads</string>
+    <string name="private_settings_subtitle">Locking, screenshots and new downloads</string>
+    <string name="private_none_yet">No private downloads yet</string>
+    <string name="private_locking">Locking</string>
+    <string name="private_lock_after">Lock again</string>
+    <string name="private_lock_after_subtitle">After you leave Comfort. Leaving the Library or turning Private off locks them right away.</string>
+    <string name="lock_right_away">Right away</string>
+    <string name="lock_after_1_min">1 minute</string>
+    <string name="lock_after_5_min">5 minutes</string>
+    <string name="private_block_screenshots">Block screenshots</string>
+    <string name="private_block_screenshots_subtitle">No screenshots or screen recording while private downloads are open. Recents shows a blank card either way.</string>
+    <string name="private_in_the_app">In the app</string>
+    <string name="private_chip_always">Always show the Private chip</string>
+    <string name="private_chip_always_subtitle">Otherwise it shows in the Library once you have private downloads.</string>
+    <string name="private_by_default">Private by default</string>
+    <string name="private_by_default_subtitle">New downloads are saved privately. Turn Private off in Configure for a single download.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d private download</item>
+        <item quantity="other">%d private downloads</item>
     </plurals>
 </resources>

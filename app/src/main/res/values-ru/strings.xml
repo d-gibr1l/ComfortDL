@@ -1500,8 +1500,8 @@
     <string name="reader_keep_screen_on">Не выключать экран</string>
     <string name="show_page_number">Показывать номер страницы</string>
     <string name="reader_fullscreen">Полный экран</string>
-    <string name="library_settings">Библиотека и папки</string>
-    <string name="library_settings_subtitle">Удаление, Удалённые, плееры и папки</string>
+    <string name="library_settings">Медиатека</string>
+    <string name="library_settings_subtitle">Вид, удаление, проигрыватели и личные загрузки</string>
     <string name="deleting">Удаление</string>
     <string name="when_you_delete">Удаление убирает</string>
     <string name="when_you_delete_subtitle">Что делает Удалить в Библиотеке и просмотрщике</string>
@@ -1682,5 +1682,43 @@
         <item quantity="few">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
         <item quantity="many">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
         <item quantity="other">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
+    </plurals>
+    <string name="files_and_folders">Файлы и папки</string>
+    <string name="files_and_folders_subtitle">Место загрузки, папки и имена файлов</string>
+    <string name="library_view">Вид</string>
+    <string name="library_layout">Макет</string>
+    <string name="library_layout_subtitle">Как медиатека показывает загрузки. Кнопка в самой медиатеке тоже меняет это.</string>
+    <string name="layout_list">Список</string>
+    <string name="layout_grid">Сетка</string>
+    <string name="grid_size">Размер сетки</string>
+    <string name="grid_size_subtitle">Насколько велика каждая картинка. Сведение пальцев на сетке тоже меняет это.</string>
+    <string name="size_small">Мелкий</string>
+    <string name="size_medium">Средний</string>
+    <string name="size_large">Крупный</string>
+    <string name="default_sort">Сортировка по умолчанию</string>
+    <string name="default_sort_subtitle">Порядок, в котором открывается медиатека и к которому она возвращается, когда вы уходите.</string>
+    <string name="viewer_sound_title">Воспроизводить видео со звуком</string>
+    <string name="viewer_sound_subtitle">Видео в просмотрщике начинаются со звуком. Кнопка динамика в просмотрщике тоже меняет это.</string>
+    <string name="private_settings">Личные загрузки</string>
+    <string name="private_settings_subtitle">Блокировка, скриншоты и новые загрузки</string>
+    <string name="private_none_yet">Личных загрузок пока нет</string>
+    <string name="private_locking">Блокировка</string>
+    <string name="private_lock_after">Блокировать снова</string>
+    <string name="private_lock_after_subtitle">После выхода из Comfort. Уход из медиатеки или выключение «Личное» блокирует их сразу.</string>
+    <string name="lock_right_away">Сразу</string>
+    <string name="lock_after_1_min">1 минута</string>
+    <string name="lock_after_5_min">5 минут</string>
+    <string name="private_block_screenshots">Запретить скриншоты</string>
+    <string name="private_block_screenshots_subtitle">Никаких скриншотов и записи экрана, пока личные загрузки открыты. В недавних приложениях в любом случае пустая карточка.</string>
+    <string name="private_in_the_app">В приложении</string>
+    <string name="private_chip_always">Всегда показывать фильтр «Личное»</string>
+    <string name="private_chip_always_subtitle">Иначе он появляется в медиатеке, когда есть личные загрузки.</string>
+    <string name="private_by_default">Личное по умолчанию</string>
+    <string name="private_by_default_subtitle">Новые загрузки сохраняются как личные. Для одной загрузки выключите «Личное» в «Настроить».</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">Личных загрузок: %d</item>
+        <item quantity="few">Личных загрузок: %d</item>
+        <item quantity="many">Личных загрузок: %d</item>
+        <item quantity="other">Личных загрузок: %d</item>
     </plurals>
 </resources>

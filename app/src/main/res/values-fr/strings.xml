@@ -1466,8 +1466,8 @@
     <string name="reader_keep_screen_on">Garder l\'écran allumé</string>
     <string name="show_page_number">Afficher le numéro de page</string>
     <string name="reader_fullscreen">Plein écran</string>
-    <string name="library_settings">Bibliothèque et dossiers</string>
-    <string name="library_settings_subtitle">Suppression, Supprimés, lecteurs et dossiers</string>
+    <string name="library_settings">Bibliothèque</string>
+    <string name="library_settings_subtitle">Affichage, suppression, lecteurs et téléchargements privés</string>
     <string name="deleting">Suppression</string>
     <string name="when_you_delete">Supprimer retire</string>
     <string name="when_you_delete_subtitle">Ce que fait Supprimer dans la Bibliothèque et la visionneuse</string>
@@ -1639,5 +1639,42 @@
         <item quantity="one">%1$d rendu visible, %2$d impossible</item>
         <item quantity="many">%1$d rendus visibles, %2$d impossibles</item>
         <item quantity="other">%1$d rendus visibles, %2$d impossibles</item>
+    </plurals>
+    <string name="files_and_folders">Fichiers et dossiers</string>
+    <string name="files_and_folders_subtitle">Emplacement, dossiers et noms de fichiers</string>
+    <string name="library_view">Affichage</string>
+    <string name="library_layout">Disposition</string>
+    <string name="library_layout_subtitle">Comment la bibliothèque affiche vos téléchargements. Le bouton de la bibliothèque le change aussi.</string>
+    <string name="layout_list">Liste</string>
+    <string name="layout_grid">Grille</string>
+    <string name="grid_size">Taille de la grille</string>
+    <string name="grid_size_subtitle">La taille de chaque image. Pincer la grille la change aussi.</string>
+    <string name="size_small">Petite</string>
+    <string name="size_medium">Moyenne</string>
+    <string name="size_large">Grande</string>
+    <string name="default_sort">Tri par défaut</string>
+    <string name="default_sort_subtitle">L\'ordre dans lequel la bibliothèque s\'ouvre, et auquel elle revient quand vous la quittez.</string>
+    <string name="viewer_sound_title">Lire les vidéos avec le son</string>
+    <string name="viewer_sound_subtitle">Les vidéos de la visionneuse démarrent avec le son. Le bouton haut-parleur de la visionneuse le change aussi.</string>
+    <string name="private_settings">Téléchargements privés</string>
+    <string name="private_settings_subtitle">Verrouillage, captures d\'écran et nouveaux téléchargements</string>
+    <string name="private_none_yet">Aucun téléchargement privé pour l\'instant</string>
+    <string name="private_locking">Verrouillage</string>
+    <string name="private_lock_after">Verrouiller à nouveau</string>
+    <string name="private_lock_after_subtitle">Après avoir quitté Comfort. Quitter la bibliothèque ou désactiver Privé les verrouille aussitôt.</string>
+    <string name="lock_right_away">Aussitôt</string>
+    <string name="lock_after_1_min">1 minute</string>
+    <string name="lock_after_5_min">5 minutes</string>
+    <string name="private_block_screenshots">Bloquer les captures d\'écran</string>
+    <string name="private_block_screenshots_subtitle">Aucune capture ni enregistrement d\'écran tant que les téléchargements privés sont ouverts. Les applis récentes affichent une carte vide dans tous les cas.</string>
+    <string name="private_in_the_app">Dans l\'appli</string>
+    <string name="private_chip_always">Toujours afficher le filtre Privé</string>
+    <string name="private_chip_always_subtitle">Sinon, il apparaît dans la bibliothèque dès que vous avez des téléchargements privés.</string>
+    <string name="private_by_default">Privé par défaut</string>
+    <string name="private_by_default_subtitle">Les nouveaux téléchargements sont enregistrés en privé. Désactivez Privé dans Configurer pour un seul téléchargement.</string>
+    <plurals name="private_downloads_count">
+        <item quantity="one">%d téléchargement privé</item>
+        <item quantity="many">%d téléchargements privés</item>
+        <item quantity="other">%d téléchargements privés</item>
     </plurals>
 </resources>

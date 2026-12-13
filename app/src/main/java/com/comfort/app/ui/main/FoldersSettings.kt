@@ -28,10 +28,19 @@ import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
 import com.comfort.app.ui.icons.outlined.*
 
-// Settings › Library: the folders part.
+// Settings › Files & folders.
 
-/** Paths, filenames, and local storage: once a Folders page of its own, now the end of
- * Settings › Library (LibrarySettingsScreen), which adds these sections to its list. */
+/** Settings › Files & folders: where downloads are saved, their folders and file names, and the
+ * space they take (split off Settings › Library, which kept the Library's own settings). */
+@Composable
+internal fun FilesSettingsScreen(onBack: () -> Unit, highlightKey: String? = null) {
+    val folders = foldersSettingsItems()
+    SettingsSubScaffold(title = stringResource(R.string.files_and_folders), topicIcon = Icons.Outlined.Folder, onBack = onBack, highlightKey = highlightKey) {
+        folders()
+    }
+}
+
+/** Paths, filenames, and local storage: the sections of Settings › Files & folders. */
 @Composable
 internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListScope.() -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current

@@ -303,7 +303,9 @@ internal fun LibraryHeader(
                 // rounded on whichever chips are there.
                 val withDeleted by com.comfort.app.data.LibrarySettings.showDeleted.collectAsState()
                 val withDuplicates by com.comfort.app.data.LibrarySettings.showDuplicates.collectAsState()
-                val withPrivate = privateCount > 0 || privateOnly
+                // Private: once there are private downloads, or always (Settings › Library › Private).
+                val privateChipAlways by com.comfort.app.data.PrivateVault.chipAlways.collectAsState()
+                val withPrivate = privateChipAlways || privateCount > 0 || privateOnly
                 val chipCount = 2 + (if (withDeleted) 1 else 0) + (if (withDuplicates) 1 else 0) + (if (withPrivate) 1 else 0)
                 val duplicatesIndex = if (withDeleted) 2 else 1
                 Box {
@@ -312,7 +314,7 @@ internal fun LibraryHeader(
                         label = stringResource(R.string.sort),
                         // Lit while its card is open, and while a sort other than the usual
                         // newest-first is on, like Deleted and Duplicates when they're on.
-                        active = sortMenuExpanded || sortOption != LibrarySort.DATE_NEWEST,
+                        active = sortMenuExpanded || sortOption != LibrarySort.rememberDefault(),
                         onClick = { onSortMenuExpandedChange(true) },
                         groupIndex = 0, groupSize = chipCount,
                     )
