@@ -571,10 +571,22 @@ object BackgroundBrowserExtractor {
                 var cover = '';
                 var coverOf = function(n){
                   if (cover || !n) return;
-                  var c = n.image_versions2 && bestCand(n.image_versions2.candidates);
-                  cover = c || n.display_url || n.thumbnail_src || '';
+                  // A small version (the card is small, and on a slow network the largest,
+                  // megabytes, didn't show before the download was done).
+                  var c = n.image_versions2 && smallCand(n.image_versions2.candidates);
+                  cover = c || n.thumbnail_src || n.display_url || '';
                 };
                 var when = function(n){ var t = n && (n.taken_at || n.taken_at_timestamp); if (typeof t === 'number' && t > 0) takenAt = t; };
+                var smallCand = function(arr){
+                  if (!Array.isArray(arr) || !arr.length) return '';
+                  var pick = null;
+                  for (var i = 0; i < arr.length; i++) {
+                    var w = arr[i].width || 0;
+                    if (!arr[i].url || w < 320) continue;
+                    if (!pick || w < (pick.width || 0)) pick = arr[i];
+                  }
+                  return pick ? pick.url : bestCand(arr);
+                };
                 var bestCand = function(arr){
                   if (!Array.isArray(arr) || !arr.length) return '';
                   var best = arr[0];

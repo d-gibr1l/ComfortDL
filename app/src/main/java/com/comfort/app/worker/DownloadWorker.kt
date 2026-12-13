@@ -818,7 +818,7 @@ class DownloadWorker(
                             // Its card's picture while it downloads, as an engine's thumbnail
                             // report gives (the first file saved replaces it). A direct file has none.
                             got.coverUrl?.let { dao.setThumbnailIfAbsent(downloadId, it) }
-                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, quality='${got.qualityNote}', title='${got.pageTitle.take(60)}', uploader='${got.uploader}')")
+                            DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, quality='${got.qualityNote}', title='${got.pageTitle.take(60)}', uploader='${got.uploader}', cover=${got.coverUrl?.substringBefore('?')?.takeLast(40) ?: "none"})")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()
                                 val cookies = linkedMapOf<String, String>()
@@ -1706,7 +1706,10 @@ class DownloadWorker(
                                 val cb = callbackFor("browser")
                                 fun emit(obj: org.json.JSONObject) = "${EngineEventParser.MARK}${obj}"
                                 val slides = browserExtracted.carouselSlides
-                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
+                                // The count is sent at the end, not now: with it the card's bar goes by
+                                // whole pictures, and on a slow network sat empty for minutes ("0 of 4")
+                                // with a slide or two well on their way. Without it, it goes by bytes
+                                // against the slides' sizes (sent below), like a single video.
                                 val uploader = browserExtracted.uploader.ifBlank { "instagram" }
                                 val rawTitle = browserExtracted.pageTitle.ifBlank { "Instagram" }
                                 if (browserExtracted.uploader.isNotBlank()) {
@@ -1721,13 +1724,84 @@ class DownloadWorker(
                                     .trim()
                                     .take(90)
                                 val cm = android.webkit.CookieManager.getInstance()
+                                fun open(url: String) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                                    instanceFollowRedirects = true
+                                    if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
+                                    setRequestProperty("Referer", browserExtracted.referer)
+                                    cm.getCookie(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                                }
+                                // All the slides' sizes, asked for at once (a few seconds at most): the
+                                // whole download's size, if every one is known.
+                                val sizes = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                                    kotlinx.coroutines.coroutineScope {
+                                        slides.map { slide ->
+                                            async(kotlinx.coroutines.Dispatchers.IO) {
+                                                runCatching {
+                                                    val conn = open(slide.url).apply { requestMethod = "HEAD"; connectTimeout = 8_000; readTimeout = 8_000 }
+                                                    try { if (conn.responseCode in 200..299) conn.contentLengthLong else -1L } finally { conn.disconnect() }
+                                                }.getOrDefault(-1L)
+                                            }
+                                        }.map { it.await() }
+                                    }
+                                }
+                                if (sizes != null && sizes.all { it > 0L }) {
+                                    cb(emit(org.json.JSONObject().put("type", "size").put("bytes", sizes.sum())))
+                                }
+                                // Bytes of slides downloaded and not yet reported as files.
+                                val inFlight = java.util.concurrent.atomic.AtomicLong(0L)
+                                // All bytes received (never taken back), for the speed.
+                                val received = java.util.concurrent.atomic.AtomicLong(0L)
                                 // Three at a time (one after another took a while for a big carousel).
                                 val gate = kotlinx.coroutines.sync.Semaphore(3)
-                                // Reported once all are in, in the post's order: the Library numbers a
-                                // download's files as they're reported, and its card shows the first
-                                // (in parallel, slide 4 came in first and would have been the cover).
+                                // Reported in the post's order, each as soon as those before it are done:
+                                // the Library numbers a download's files as they're reported, and its
+                                // card shows the first (in parallel, slide 4 came in first and would
+                                // have been the cover).
                                 val saved = arrayOfNulls<File>(slides.size)
-                                kotlinx.coroutines.coroutineScope { slides.forEachIndexed { idx, slide -> launch { gate.withPermit {
+                                val finished = BooleanArray(slides.size)
+                                var reported = 0
+                                val reportLock = kotlinx.coroutines.sync.Mutex()
+                                suspend fun reportReady() = reportLock.withLock {
+                                    var any = false
+                                    while (reported < slides.size && finished[reported]) {
+                                        saved[reported]?.let { outFile ->
+                                            if (!any) {
+                                                // What's in flight starts again from these files' end.
+                                                cb(emit(org.json.JSONObject().put("type", "progress").put("downloaded", 0)))
+                                                any = true
+                                            }
+                                            val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
+                                            // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
+                                            browserExtracted.uploadedAt?.let { file.put("uploaded", it) }
+                                            cb(emit(file))
+                                            inFlight.addAndGet(-outFile.length())
+                                        }
+                                        reported++
+                                    }
+                                }
+                                // Bytes come in, about once a second, for the card's speed and size
+                                // (on a slow network a slide took a minute or two with nothing moving).
+                                // With the speed: a downloader that reports its progress gives its own
+                                // (the app's estimate stops then), and without it the card said 0 kB/s.
+                                val ticker = launch {
+                                    var lastReceived = 0L
+                                    var lastAt = android.os.SystemClock.elapsedRealtime()
+                                    var speed = 0.0
+                                    while (true) {
+                                        kotlinx.coroutines.delay(1_000L)
+                                        val at = android.os.SystemClock.elapsedRealtime()
+                                        val got = received.get()
+                                        val instant = (got - lastReceived) * 1000.0 / (at - lastAt).coerceAtLeast(1L)
+                                        speed = if (speed == 0.0) instant else speed * 0.6 + instant * 0.4
+                                        lastReceived = got
+                                        lastAt = at
+                                        val now = inFlight.get().coerceAtLeast(0L)
+                                        reportLock.withLock {
+                                            cb(emit(org.json.JSONObject().put("type", "progress").put("downloaded", now).put("speed", speed)))
+                                        }
+                                    }
+                                }
+                                try { kotlinx.coroutines.coroutineScope { slides.forEachIndexed { idx, slide -> launch { gate.withPermit {
                                     if (isStopped) return@withPermit
                                     val ext = if (slide.isVideo) "mp4" else {
                                         val path = android.net.Uri.parse(slide.url).path.orEmpty().lowercase()
@@ -1739,42 +1813,69 @@ class DownloadWorker(
                                     }
                                     val outFile = File(stagingDir, "${safeBase}_${String.format(java.util.Locale.US, "%02d", idx + 1)}.$ext")
                                     var ok = false
+                                    var lastWhy = ""
+                                    val slideStart = android.os.SystemClock.elapsedRealtime()
                                     for (attempt in 1..3) {
                                         if (isStopped) break
+                                        var why = ""
                                         ok = runCatching {
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                val conn = (java.net.URL(slide.url).openConnection() as java.net.HttpURLConnection).apply {
+                                                val conn = open(slide.url).apply {
                                                     connectTimeout = 15_000
                                                     readTimeout = 30_000
-                                                    instanceFollowRedirects = true
-                                                    if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
-                                                    setRequestProperty("Referer", browserExtracted.referer)
-                                                    cm.getCookie(slide.url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
                                                 }
                                                 try {
-                                                    if (conn.responseCode !in 200..299) return@withContext false
-                                                    conn.inputStream.use { input ->
-                                                        outFile.outputStream().use { output -> input.copyTo(output) }
+                                                    if (conn.responseCode !in 200..299) {
+                                                        why = "HTTP ${conn.responseCode}"
+                                                        return@withContext false
+                                                    }
+                                                    var got = 0L
+                                                    try {
+                                                        conn.inputStream.use { input ->
+                                                            outFile.outputStream().use { output ->
+                                                                val buf = ByteArray(64 * 1024)
+                                                                while (true) {
+                                                                    val n = input.read(buf)
+                                                                    if (n < 0) break
+                                                                    output.write(buf, 0, n)
+                                                                    got += n
+                                                                    inFlight.addAndGet(n.toLong())
+                                                                    received.addAndGet(n.toLong())
+                                                                }
+                                                            }
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        inFlight.addAndGet(-got)
+                                                        throw e
                                                     }
                                                     outFile.length() > 0L
                                                 } finally {
                                                     conn.disconnect()
                                                 }
                                             }
-                                        }.getOrDefault(false)
+                                        }.getOrElse { e -> why = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""); false }
                                         if (ok) break
+                                        lastWhy = why.ifBlank { "empty" }
+                                        DownloadLog.line(applicationContext, downloadId, "Instagram: slide ${idx + 1} of ${slides.size}, try $attempt failed (${why.ifBlank { "empty" }}) after ${(android.os.SystemClock.elapsedRealtime() - slideStart) / 1000}s")
                                         outFile.delete()
                                         if (attempt < 3) kotlinx.coroutines.delay(attempt * 1_000L)
                                     }
-                                    if (ok) saved[idx] = outFile else outFile.delete()
-                                } } } }
-                                for (outFile in saved) {
-                                    if (outFile == null) continue
-                                    val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
-                                    // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
-                                    browserExtracted.uploadedAt?.let { file.put("uploaded", it) }
-                                    cb(emit(file))
-                                }
+                                    if (ok) {
+                                        saved[idx] = outFile
+                                    } else {
+                                        inFlight.addAndGet(-outFile.length().coerceAtLeast(0L))
+                                        outFile.delete()
+                                        // An error, so the download ends as "N of M couldn't be
+                                        // downloaded" (with Download missing), not as all of it.
+                                        if (!isStopped) reportLock.withLock {
+                                            cb(emit(org.json.JSONObject().put("type", "error").put("message", "Slide ${idx + 1} of ${slides.size} couldn't be downloaded ($lastWhy)")))
+                                        }
+                                    }
+                                    finished[idx] = true
+                                    reportReady()
+                                    DownloadLog.line(applicationContext, downloadId, "Instagram: slide ${idx + 1} of ${slides.size} ${if (ok) "saved (${outFile.length() / 1024} KB)" else "not saved"} in ${(android.os.SystemClock.elapsedRealtime() - slideStart) / 1000}s")
+                                } } } } } finally { ticker.cancel() }
+                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
                                 cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {
                                 plan.execute(executor)
