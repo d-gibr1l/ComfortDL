@@ -1578,4 +1578,5 @@
     <plurals name="private_downloads_count">
         <item quantity="other">非公開のダウンロード %d 件</item>
     </plurals>
+    <string name="remove_selected_from_favorites">選択項目をお気に入りから削除</string>
 </resources>

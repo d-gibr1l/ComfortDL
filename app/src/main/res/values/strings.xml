@@ -1674,4 +1674,5 @@
         <item quantity="one">%d private download</item>
         <item quantity="other">%d private downloads</item>
     </plurals>
+    <string name="remove_selected_from_favorites">Remove selected from favorites</string>
 </resources>

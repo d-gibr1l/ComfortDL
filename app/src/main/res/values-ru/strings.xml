@@ -1709,4 +1709,5 @@
         <item quantity="many">Личных загрузок: %d</item>
         <item quantity="other">Личных загрузок: %d</item>
     </plurals>
+    <string name="remove_selected_from_favorites">Убрать выбранные из избранного</string>
 </resources>

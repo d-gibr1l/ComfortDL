@@ -1621,4 +1621,5 @@
         <item quantity="one">%d निजी डाउनलोड</item>
         <item quantity="other">%d निजी डाउनलोड</item>
     </plurals>
+    <string name="remove_selected_from_favorites">चुने हुए पसंदीदा से हटाएं</string>
 </resources>

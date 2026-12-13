@@ -1621,4 +1621,5 @@
         <item quantity="one">%d özel indirme</item>
         <item quantity="other">%d özel indirme</item>
     </plurals>
+    <string name="remove_selected_from_favorites">Seçilenleri favorilerden kaldır</string>
 </resources>

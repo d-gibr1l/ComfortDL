@@ -1621,4 +1621,5 @@
         <item quantity="one">%d privater Download</item>
         <item quantity="other">%d private Downloads</item>
     </plurals>
+    <string name="remove_selected_from_favorites">Auswahl aus Favoriten entfernen</string>
 </resources>

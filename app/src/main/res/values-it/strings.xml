@@ -1634,4 +1634,5 @@
         <item quantity="many">%d download privati</item>
         <item quantity="other">%d download privati</item>
     </plurals>
+    <string name="remove_selected_from_favorites">Rimuovi selezionati dai preferiti</string>
 </resources>

@@ -49,6 +49,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.material.icons.filled.PlayArrow
 import com.comfort.app.ui.icons.rounded.Shuffle
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -1088,11 +1089,19 @@ fun DownloadsHistoryScreen(
                     }) {
                         Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share_selected))
                     }
+                    // Every one selected a favourite already: out of favourites instead (it only ever
+                    // added, so there was no taking them out again here, reported).
+                    val allFavorites = selectedIds.isNotEmpty() && visibleItems.filter { it.id in selectedIds }.let { picked ->
+                        picked.size == selectedIds.size && picked.all { it.isFavorite }
+                    }
                     IconButton(onClick = {
-                        selectedIds.forEach { viewModel.setFavorite(it, true) }
+                        selectedIds.forEach { viewModel.setFavorite(it, !allFavorites) }
                         selectedIds = emptySet()
                     }) {
-                        Icon(ImageVector.vectorResource(R.drawable.ic_ms_favorite), contentDescription = stringResource(R.string.add_selected_to_favorites))
+                        Icon(
+                            if (allFavorites) Icons.Filled.Favorite else ImageVector.vectorResource(R.drawable.ic_ms_favorite),
+                            contentDescription = stringResource(if (allFavorites) R.string.remove_selected_from_favorites else R.string.add_selected_to_favorites),
+                        )
                     }
                     // Into the private folder, or (in the Private filter) back out of it.
                     IconButton(onClick = {

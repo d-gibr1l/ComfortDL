@@ -1621,4 +1621,5 @@
         <item quantity="one">%d بارگیری خصوصی</item>
         <item quantity="other">%d بارگیری خصوصی</item>
     </plurals>
+    <string name="remove_selected_from_favorites">حذف انتخاب‌شده‌ها از موردعلاقه‌ها</string>
 </resources>

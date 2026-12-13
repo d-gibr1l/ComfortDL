@@ -1665,4 +1665,5 @@
         <item quantity="many">%d descargas privadas</item>
         <item quantity="other">%d descargas privadas</item>
     </plurals>
+    <string name="remove_selected_from_favorites">Quitar seleccionados de favoritos</string>
 </resources>

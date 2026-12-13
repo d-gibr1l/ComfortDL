@@ -1797,4 +1797,5 @@
         <item quantity="many">التنزيلات الخاصة: %d</item>
         <item quantity="other">التنزيلات الخاصة: %d</item>
     </plurals>
+    <string name="remove_selected_from_favorites">إزالة المحدد من المفضلة</string>
 </resources>

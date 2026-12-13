@@ -1665,4 +1665,5 @@
         <item quantity="two">%d הורדות פרטיות</item>
         <item quantity="other">%d הורדות פרטיות</item>
     </plurals>
+    <string name="remove_selected_from_favorites">הסרת הנבחרים מהמועדפים</string>
 </resources>
