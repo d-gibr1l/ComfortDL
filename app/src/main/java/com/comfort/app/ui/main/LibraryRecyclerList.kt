@@ -569,6 +569,11 @@ private class LibraryRecyclerAdapter(
     fun submitModels(newModels: List<LibraryRowModel>) {
         val oldModels = models
         if (oldModels === newModels) return
+        // At the top (the header showing), kept there: with many cards at the top gone at once (a
+        // big selection moved to private) the list settled far down on one further on, the header
+        // scrolled away without the compact bar coming (it's shown by scrolling), a blank band left
+        // at the top (reported).
+        val wasAtTop = attachedRv?.canScrollVertically(-1) == false
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = oldModels.size
             override fun getNewListSize(): Int = newModels.size
@@ -594,6 +599,7 @@ private class LibraryRecyclerAdapter(
             override fun onMoved(fromPosition: Int, toPosition: Int) = notifyItemMoved(fromPosition + 1, toPosition + 1)
             override fun onChanged(position: Int, count: Int, payload: Any?) = notifyItemRangeChanged(position + 1, count, payload)
         })
+        if (wasAtTop) attachedRv?.scrollToPosition(0)
     }
 
     /** Where the download [id]'s card is in the adapter, or -1. */
