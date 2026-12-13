@@ -198,9 +198,6 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.videos_in_phone_player, R.string.videos_in_phone_player_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.music_in_phone_player, R.string.music_in_phone_player_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.viewer_sound_title, R.string.viewer_sound_subtitle, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.library_layout, R.string.library_layout_subtitle, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.grid_size, R.string.grid_size_subtitle, SettingsRoute.LIBRARY),
-    SubpageSearchEntry(R.string.default_sort, R.string.default_sort_subtitle, SettingsRoute.LIBRARY),
     // Library › Private (a page inside Library's: these open Library, at its Private row)
     SubpageSearchEntry(R.string.private_settings, R.string.private_settings_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.private_lock_after, R.string.private_lock_after_subtitle, SettingsRoute.LIBRARY),

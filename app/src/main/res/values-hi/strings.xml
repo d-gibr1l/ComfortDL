@@ -1433,7 +1433,7 @@
     <string name="show_page_number">पेज नंबर दिखाएँ</string>
     <string name="reader_fullscreen">फ़ुल स्क्रीन</string>
     <string name="library_settings">लाइब्रेरी</string>
-    <string name="library_settings_subtitle">दृश्य, हटाना, प्लेयर और निजी डाउनलोड</string>
+    <string name="library_settings_subtitle">हटाना, प्लेयर और निजी डाउनलोड</string>
     <string name="deleting">डिलीट करना</string>
     <string name="when_you_delete">डिलीट हटाता है</string>
     <string name="when_you_delete_subtitle">लाइब्रेरी और व्यूअर में डिलीट क्या करता है</string>
@@ -1599,18 +1599,6 @@
     </plurals>
     <string name="files_and_folders">फ़ाइलें और फ़ोल्डर</string>
     <string name="files_and_folders_subtitle">डाउनलोड की जगह, फ़ोल्डर और फ़ाइल नाम</string>
-    <string name="library_view">दृश्य</string>
-    <string name="library_layout">लेआउट</string>
-    <string name="library_layout_subtitle">लाइब्रेरी आपके डाउनलोड कैसे दिखाती है। लाइब्रेरी का अपना बटन भी इसे बदलता है।</string>
-    <string name="layout_list">सूची</string>
-    <string name="layout_grid">ग्रिड</string>
-    <string name="grid_size">ग्रिड का आकार</string>
-    <string name="grid_size_subtitle">हर तस्वीर कितनी बड़ी है। ग्रिड पर पिंच करना भी इसे बदलता है।</string>
-    <string name="size_small">छोटा</string>
-    <string name="size_medium">मध्यम</string>
-    <string name="size_large">बड़ा</string>
-    <string name="default_sort">डिफ़ॉल्ट क्रम</string>
-    <string name="default_sort_subtitle">वह क्रम जिसमें लाइब्रेरी खुलती है, और छोड़ने पर जिस पर लौटती है।</string>
     <string name="viewer_sound_title">वीडियो आवाज़ के साथ चलाएँ</string>
     <string name="viewer_sound_subtitle">व्यूअर में वीडियो आवाज़ के साथ शुरू होते हैं। व्यूअर का स्पीकर बटन भी इसे बदलता है।</string>
     <string name="private_settings">निजी डाउनलोड</string>

@@ -314,7 +314,7 @@ internal fun LibraryHeader(
                         label = stringResource(R.string.sort),
                         // Lit while its card is open, and while a sort other than the usual
                         // newest-first is on, like Deleted and Duplicates when they're on.
-                        active = sortMenuExpanded || sortOption != LibrarySort.rememberDefault(),
+                        active = sortMenuExpanded || sortOption != LibrarySort.DATE_NEWEST,
                         onClick = { onSortMenuExpandedChange(true) },
                         groupIndex = 0, groupSize = chipCount,
                     )

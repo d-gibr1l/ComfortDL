@@ -1467,7 +1467,7 @@
     <string name="show_page_number">Mostrar número da página</string>
     <string name="reader_fullscreen">Tela cheia</string>
     <string name="library_settings">Biblioteca</string>
-    <string name="library_settings_subtitle">Visualização, exclusão, players e downloads privados</string>
+    <string name="library_settings_subtitle">Exclusão, players e downloads privados</string>
     <string name="deleting">Exclusão</string>
     <string name="when_you_delete">Excluir remove</string>
     <string name="when_you_delete_subtitle">O que Excluir faz na Biblioteca e no visualizador</string>
@@ -1642,18 +1642,6 @@
     </plurals>
     <string name="files_and_folders">Arquivos e pastas</string>
     <string name="files_and_folders_subtitle">Local de download, pastas e nomes de arquivo</string>
-    <string name="library_view">Visualização</string>
-    <string name="library_layout">Layout</string>
-    <string name="library_layout_subtitle">Como a biblioteca mostra seus downloads. O botão da própria biblioteca também muda isso.</string>
-    <string name="layout_list">Lista</string>
-    <string name="layout_grid">Grade</string>
-    <string name="grid_size">Tamanho da grade</string>
-    <string name="grid_size_subtitle">O tamanho de cada imagem. Fazer pinça na grade também muda isso.</string>
-    <string name="size_small">Pequeno</string>
-    <string name="size_medium">Médio</string>
-    <string name="size_large">Grande</string>
-    <string name="default_sort">Ordem padrão</string>
-    <string name="default_sort_subtitle">A ordem em que a biblioteca abre, e para a qual volta quando você sai dela.</string>
     <string name="viewer_sound_title">Reproduzir vídeos com som</string>
     <string name="viewer_sound_subtitle">Os vídeos no visualizador começam com som. O botão de alto-falante do visualizador também muda isso.</string>
     <string name="private_settings">Downloads privados</string>

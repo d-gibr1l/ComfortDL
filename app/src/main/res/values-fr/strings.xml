@@ -1467,7 +1467,7 @@
     <string name="show_page_number">Afficher le numéro de page</string>
     <string name="reader_fullscreen">Plein écran</string>
     <string name="library_settings">Bibliothèque</string>
-    <string name="library_settings_subtitle">Affichage, suppression, lecteurs et téléchargements privés</string>
+    <string name="library_settings_subtitle">Suppression, lecteurs et téléchargements privés</string>
     <string name="deleting">Suppression</string>
     <string name="when_you_delete">Supprimer retire</string>
     <string name="when_you_delete_subtitle">Ce que fait Supprimer dans la Bibliothèque et la visionneuse</string>
@@ -1642,18 +1642,6 @@
     </plurals>
     <string name="files_and_folders">Fichiers et dossiers</string>
     <string name="files_and_folders_subtitle">Emplacement, dossiers et noms de fichiers</string>
-    <string name="library_view">Affichage</string>
-    <string name="library_layout">Disposition</string>
-    <string name="library_layout_subtitle">Comment la bibliothèque affiche vos téléchargements. Le bouton de la bibliothèque le change aussi.</string>
-    <string name="layout_list">Liste</string>
-    <string name="layout_grid">Grille</string>
-    <string name="grid_size">Taille de la grille</string>
-    <string name="grid_size_subtitle">La taille de chaque image. Pincer la grille la change aussi.</string>
-    <string name="size_small">Petite</string>
-    <string name="size_medium">Moyenne</string>
-    <string name="size_large">Grande</string>
-    <string name="default_sort">Tri par défaut</string>
-    <string name="default_sort_subtitle">L\'ordre dans lequel la bibliothèque s\'ouvre, et auquel elle revient quand vous la quittez.</string>
     <string name="viewer_sound_title">Lire les vidéos avec le son</string>
     <string name="viewer_sound_subtitle">Les vidéos de la visionneuse démarrent avec le son. Le bouton haut-parleur de la visionneuse le change aussi.</string>
     <string name="private_settings">Téléchargements privés</string>

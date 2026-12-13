@@ -1433,7 +1433,7 @@
     <string name="show_page_number">Seitenzahl anzeigen</string>
     <string name="reader_fullscreen">Vollbild</string>
     <string name="library_settings">Mediathek</string>
-    <string name="library_settings_subtitle">Ansicht, Löschen, Player und private Downloads</string>
+    <string name="library_settings_subtitle">Löschen, Player und private Downloads</string>
     <string name="deleting">Löschen</string>
     <string name="when_you_delete">Löschen entfernt</string>
     <string name="when_you_delete_subtitle">Was Löschen in der Mediathek und im Viewer tut</string>
@@ -1599,18 +1599,6 @@
     </plurals>
     <string name="files_and_folders">Dateien &amp; Ordner</string>
     <string name="files_and_folders_subtitle">Speicherort, Ordner und Dateinamen</string>
-    <string name="library_view">Ansicht</string>
-    <string name="library_layout">Layout</string>
-    <string name="library_layout_subtitle">Wie die Mediathek deine Downloads zeigt. Die Schaltfläche in der Mediathek ändert es auch.</string>
-    <string name="layout_list">Liste</string>
-    <string name="layout_grid">Raster</string>
-    <string name="grid_size">Rastergröße</string>
-    <string name="grid_size_subtitle">Wie groß jedes Bild ist. Ein Zusammenziehen des Rasters ändert es auch.</string>
-    <string name="size_small">Klein</string>
-    <string name="size_medium">Mittel</string>
-    <string name="size_large">Groß</string>
-    <string name="default_sort">Standardsortierung</string>
-    <string name="default_sort_subtitle">Die Reihenfolge, in der die Mediathek öffnet und zu der sie zurückkehrt, wenn du sie verlässt.</string>
     <string name="viewer_sound_title">Videos mit Ton abspielen</string>
     <string name="viewer_sound_subtitle">Videos im Viewer starten mit Ton. Die Lautsprecher-Schaltfläche im Viewer ändert es auch.</string>
     <string name="private_settings">Private Downloads</string>

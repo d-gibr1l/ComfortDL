@@ -1453,7 +1453,7 @@
     <string name="show_page_number">Show page number</string>
     <string name="reader_fullscreen">Full screen</string>
     <string name="library_settings">Library</string>
-    <string name="library_settings_subtitle">View, deleting, players and private downloads</string>
+    <string name="library_settings_subtitle">Deleting, players and private downloads</string>
     <string name="deleting">Deleting</string>
     <string name="when_you_delete">Delete removes</string>
     <string name="when_you_delete_subtitle">What Delete does in the Library and the viewer</string>
@@ -1652,18 +1652,6 @@
     </plurals>
     <string name="files_and_folders">Files &amp; folders</string>
     <string name="files_and_folders_subtitle">Download location, folders and file names</string>
-    <string name="library_view">View</string>
-    <string name="library_layout">Layout</string>
-    <string name="library_layout_subtitle">How the Library shows your downloads. The Library\'s own button changes it too.</string>
-    <string name="layout_list">List</string>
-    <string name="layout_grid">Grid</string>
-    <string name="grid_size">Grid size</string>
-    <string name="grid_size_subtitle">How big each picture is. Pinching the grid changes it too.</string>
-    <string name="size_small">Small</string>
-    <string name="size_medium">Medium</string>
-    <string name="size_large">Large</string>
-    <string name="default_sort">Default sort</string>
-    <string name="default_sort_subtitle">The order the Library opens in, and goes back to when you leave it.</string>
     <string name="viewer_sound_title">Play videos with sound</string>
     <string name="viewer_sound_subtitle">Videos in the viewer start with sound on. The viewer\'s speaker button changes it too.</string>
     <string name="private_settings">Private downloads</string>

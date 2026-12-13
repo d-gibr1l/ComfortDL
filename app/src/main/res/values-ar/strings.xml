@@ -1569,7 +1569,7 @@
     <string name="show_page_number">إظهار رقم الصفحة</string>
     <string name="reader_fullscreen">ملء الشاشة</string>
     <string name="library_settings">المكتبة</string>
-    <string name="library_settings_subtitle">العرض والحذف والمشغّلات والتنزيلات الخاصة</string>
+    <string name="library_settings_subtitle">الحذف والمشغّلات والتنزيلات الخاصة</string>
     <string name="deleting">الحذف</string>
     <string name="when_you_delete">الحذف يزيل</string>
     <string name="when_you_delete_subtitle">ما يفعله الحذف في المكتبة والعارض</string>
@@ -1771,18 +1771,6 @@
     </plurals>
     <string name="files_and_folders">الملفات والمجلدات</string>
     <string name="files_and_folders_subtitle">موقع التنزيل والمجلدات وأسماء الملفات</string>
-    <string name="library_view">العرض</string>
-    <string name="library_layout">التخطيط</string>
-    <string name="library_layout_subtitle">كيف تعرض المكتبة تنزيلاتك. زر المكتبة نفسه يغيّره أيضًا.</string>
-    <string name="layout_list">قائمة</string>
-    <string name="layout_grid">شبكة</string>
-    <string name="grid_size">حجم الشبكة</string>
-    <string name="grid_size_subtitle">حجم كل صورة. ضمّ الإصبعين على الشبكة يغيّره أيضًا.</string>
-    <string name="size_small">صغير</string>
-    <string name="size_medium">متوسط</string>
-    <string name="size_large">كبير</string>
-    <string name="default_sort">الترتيب الافتراضي</string>
-    <string name="default_sort_subtitle">الترتيب الذي تُفتح به المكتبة، وتعود إليه عند مغادرتها.</string>
     <string name="viewer_sound_title">تشغيل الفيديوهات مع الصوت</string>
     <string name="viewer_sound_subtitle">تبدأ الفيديوهات في العارض بالصوت. زر مكبر الصوت في العارض يغيّر ذلك أيضًا.</string>
     <string name="private_settings">التنزيلات الخاصة</string>

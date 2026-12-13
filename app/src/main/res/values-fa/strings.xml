@@ -1433,7 +1433,7 @@
     <string name="show_page_number">نمایش شمارهٔ صفحه</string>
     <string name="reader_fullscreen">تمام‌صفحه</string>
     <string name="library_settings">کتابخانه</string>
-    <string name="library_settings_subtitle">نما، حذف، پخش‌کننده‌ها و بارگیری‌های خصوصی</string>
+    <string name="library_settings_subtitle">حذف، پخش‌کننده‌ها و بارگیری‌های خصوصی</string>
     <string name="deleting">حذف</string>
     <string name="when_you_delete">حذف پاک می‌کند</string>
     <string name="when_you_delete_subtitle">کاری که حذف در کتابخانه و نمایشگر انجام می‌دهد</string>
@@ -1599,18 +1599,6 @@
     </plurals>
     <string name="files_and_folders">فایل‌ها و پوشه‌ها</string>
     <string name="files_and_folders_subtitle">محل بارگیری، پوشه‌ها و نام فایل‌ها</string>
-    <string name="library_view">نما</string>
-    <string name="library_layout">چیدمان</string>
-    <string name="library_layout_subtitle">اینکه کتابخانه بارگیری‌هایتان را چطور نشان می‌دهد. دکمه خود کتابخانه هم آن را تغییر می‌دهد.</string>
-    <string name="layout_list">فهرست</string>
-    <string name="layout_grid">شبکه</string>
-    <string name="grid_size">اندازه شبکه</string>
-    <string name="grid_size_subtitle">اندازه هر تصویر. جمع کردن دو انگشت روی شبکه هم آن را تغییر می‌دهد.</string>
-    <string name="size_small">کوچک</string>
-    <string name="size_medium">متوسط</string>
-    <string name="size_large">بزرگ</string>
-    <string name="default_sort">مرتب‌سازی پیش‌فرض</string>
-    <string name="default_sort_subtitle">ترتیبی که کتابخانه با آن باز می‌شود و وقتی از آن خارج می‌شوید به آن برمی‌گردد.</string>
     <string name="viewer_sound_title">پخش ویدیوها با صدا</string>
     <string name="viewer_sound_subtitle">ویدیوها در نمایشگر با صدا شروع می‌شوند. دکمه بلندگوی نمایشگر هم آن را تغییر می‌دهد.</string>
     <string name="private_settings">بارگیری‌های خصوصی</string>

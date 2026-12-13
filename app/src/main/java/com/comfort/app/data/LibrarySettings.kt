@@ -24,7 +24,6 @@ object LibrarySettings {
     private const val KEY_SHOW_DELETED = "show_deleted"
     private const val KEY_SHOW_DUPLICATES = "show_duplicates"
     private const val KEY_CLEAR_DELETED_DAYS = "clear_deleted_days"
-    private const val KEY_DEFAULT_SORT = "default_sort"
     // When each download was first seen under Deleted (id -> ms), for [clearDeletedAfterDays].
     private const val SEEN_PREFS = "library_deleted_seen"
 
@@ -41,9 +40,6 @@ object LibrarySettings {
     val showDuplicates: StateFlow<Boolean> = _showDuplicates.asStateFlow()
     private val _clearDeletedAfterDays = MutableStateFlow(0)
     val clearDeletedAfterDays: StateFlow<Int> = _clearDeletedAfterDays.asStateFlow()
-    private val _defaultSort = MutableStateFlow("DATE_NEWEST")
-    /** The order the Library opens in and goes back to (a LibrarySort's name). */
-    val defaultSort: StateFlow<String> = _defaultSort.asStateFlow()
 
     @Volatile private var loaded = false
 
@@ -55,7 +51,6 @@ object LibrarySettings {
         _showDeleted.value = p.getBoolean(KEY_SHOW_DELETED, true)
         _showDuplicates.value = p.getBoolean(KEY_SHOW_DUPLICATES, true)
         _clearDeletedAfterDays.value = p.getInt(KEY_CLEAR_DELETED_DAYS, 0)
-        _defaultSort.value = p.getString(KEY_DEFAULT_SORT, null) ?: "DATE_NEWEST"
         loaded = true
     }
 
@@ -77,11 +72,6 @@ object LibrarySettings {
     fun setShowDuplicates(context: Context, on: Boolean) {
         _showDuplicates.value = on
         prefs(context).edit().putBoolean(KEY_SHOW_DUPLICATES, on).apply()
-    }
-
-    fun setDefaultSort(context: Context, sort: String) {
-        _defaultSort.value = sort
-        prefs(context).edit().putString(KEY_DEFAULT_SORT, sort).apply()
     }
 
     fun setClearDeletedAfterDays(context: Context, days: Int) {

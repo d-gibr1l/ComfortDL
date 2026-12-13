@@ -1433,7 +1433,7 @@
     <string name="show_page_number">Sayfa numarasını göster</string>
     <string name="reader_fullscreen">Tam ekran</string>
     <string name="library_settings">Kitaplık</string>
-    <string name="library_settings_subtitle">Görünüm, silme, oynatıcılar ve özel indirmeler</string>
+    <string name="library_settings_subtitle">Silme, oynatıcılar ve özel indirmeler</string>
     <string name="deleting">Silme</string>
     <string name="when_you_delete">Sil şunu kaldırır</string>
     <string name="when_you_delete_subtitle">Sil komutunun Kitaplık ve görüntüleyicide yaptığı</string>
@@ -1599,18 +1599,6 @@
     </plurals>
     <string name="files_and_folders">Dosyalar ve klasörler</string>
     <string name="files_and_folders_subtitle">İndirme konumu, klasörler ve dosya adları</string>
-    <string name="library_view">Görünüm</string>
-    <string name="library_layout">Düzen</string>
-    <string name="library_layout_subtitle">Kitaplığın indirmelerini nasıl gösterdiği. Kitaplığın kendi düğmesi de bunu değiştirir.</string>
-    <string name="layout_list">Liste</string>
-    <string name="layout_grid">Izgara</string>
-    <string name="grid_size">Izgara boyutu</string>
-    <string name="grid_size_subtitle">Her resmin ne kadar büyük olduğu. Izgarada iki parmakla sıkıştırmak da bunu değiştirir.</string>
-    <string name="size_small">Küçük</string>
-    <string name="size_medium">Orta</string>
-    <string name="size_large">Büyük</string>
-    <string name="default_sort">Varsayılan sıralama</string>
-    <string name="default_sort_subtitle">Kitaplığın açıldığı ve ondan ayrıldığında döndüğü sıra.</string>
     <string name="viewer_sound_title">Videoları sesli oynat</string>
     <string name="viewer_sound_subtitle">Görüntüleyicideki videolar sesli başlar. Görüntüleyicinin hoparlör düğmesi de bunu değiştirir.</string>
     <string name="private_settings">Özel indirmeler</string>

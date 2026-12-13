@@ -24,7 +24,7 @@ import com.comfort.app.data.GestureSettings
 import com.comfort.app.data.LibrarySettings
 import com.comfort.app.data.PlayerChoice
 
-// Settings › Library: how the Library looks and sorts, what Delete does, the Deleted and Duplicates
+// Settings › Library: what Delete does, the Deleted and Duplicates
 // sections, the Library's swipe, the players it opens things in, and Private downloads (a page of
 // its own, over this one). The folders downloads are saved to are Settings › Files & folders.
 @Composable
@@ -55,50 +55,9 @@ private fun LibraryPage(onBack: () -> Unit, highlightKey: String?, onOpenPrivate
     val swipeRemove by GestureSettings.swipeToRemove.collectAsState()
     val externalVideo by PlayerChoice.externalVideo.collectAsState()
     val externalMusic by PlayerChoice.externalMusic.collectAsState()
-    // Also changed in the Library itself (its grid button, a pinch): read here when the page opens.
-    var gridView by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isLibraryGridView(context)) }
-    var gridSize by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.getLibraryGridSize(context)) }
     var viewerSound by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isViewerSound(context)) }
-    val defaultSort = LibrarySort.rememberDefault()
 
     SettingsSubScaffold(title = stringResource(R.string.library_settings), topicIcon = Icons.Outlined.VideoLibrary, onBack = onBack, highlightKey = highlightKey) {
-        item {
-            SettingsSection(title = stringResource(R.string.library_view), icon = Icons.Outlined.GridView) {
-                ChoiceRow(
-                    title = stringResource(R.string.library_layout),
-                    subtitle = stringResource(R.string.library_layout_subtitle),
-                    options = listOf(false to stringResource(R.string.layout_list), true to stringResource(R.string.layout_grid)),
-                    selected = gridView,
-                    onSelect = { gridView = it; com.comfort.app.data.GalleryDlPreferences.setLibraryGridView(context, it) },
-                )
-                if (gridView) {
-                    Spacer(Modifier.height(12.dp))
-                    ChoiceRow(
-                        title = stringResource(R.string.grid_size),
-                        subtitle = stringResource(R.string.grid_size_subtitle),
-                        options = listOf(0 to stringResource(R.string.size_small), 1 to stringResource(R.string.size_medium), 2 to stringResource(R.string.size_large)),
-                        selected = gridSize.coerceIn(0, LIBRARY_GRID_SIZES.lastIndex),
-                        onSelect = { gridSize = it; com.comfort.app.data.GalleryDlPreferences.setLibraryGridSize(context, it) },
-                    )
-                }
-                Spacer(Modifier.height(12.dp))
-                ChoiceRow(
-                    title = stringResource(R.string.default_sort),
-                    subtitle = stringResource(R.string.default_sort_subtitle),
-                    options = LibrarySortKey.entries.map { it to stringResource(it.label) },
-                    selected = defaultSort.key,
-                    onSelect = { key -> LibrarySettings.setDefaultSort(context, LibrarySort.of(key, defaultSort.reversed).name) },
-                )
-                Spacer(Modifier.height(12.dp))
-                IconToggleRow(
-                    icon = Icons.Outlined.SwapVert,
-                    title = stringResource(R.string.sort_reverse),
-                    subtitle = stringResource(if (defaultSort.reversed) defaultSort.key.reverseOrder else defaultSort.key.usualOrder),
-                    checked = defaultSort.reversed,
-                    onCheckedChange = { LibrarySettings.setDefaultSort(context, LibrarySort.of(defaultSort.key, it).name) },
-                )
-            }
-        }
         item {
             SettingsSection(title = stringResource(R.string.private_settings), icon = Icons.Outlined.Lock, onClick = onOpenPrivate) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

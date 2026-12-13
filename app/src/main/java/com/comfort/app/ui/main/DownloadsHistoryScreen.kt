@@ -132,13 +132,6 @@ internal enum class LibrarySort(val key: LibrarySortKey, val reversed: Boolean) 
 
     companion object {
         fun of(key: LibrarySortKey, reversed: Boolean = false): LibrarySort = entries.first { it.key == key && it.reversed == reversed }
-
-        /** Settings › Library's default sort: what the Library opens in and goes back to. */
-        @Composable
-        fun rememberDefault(): LibrarySort {
-            val name by com.comfort.app.data.LibrarySettings.defaultSort.collectAsState()
-            return entries.firstOrNull { it.name == name } ?: DATE_NEWEST
-        }
     }
 }
 
@@ -280,10 +273,7 @@ fun DownloadsHistoryScreen(
     // replaces the old always-visible PillSearchBar that used to sit permanently below the title.
     var searchExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(openSearchSignal) { if (openSearchSignal > 0) searchExpanded = true }
-    val defaultSort = LibrarySort.rememberDefault()
-    var sortOption by remember { mutableStateOf(defaultSort) }
-    // Changed in Settings › Library: the Library follows at once.
-    LaunchedEffect(defaultSort) { sortOption = defaultSort }
+    var sortOption by remember { mutableStateOf(LibrarySort.DATE_NEWEST) }
     var sortMenuExpanded by remember { mutableStateOf(false) }
     // When a touch outside the sort card closed it: that touch also reaches the list, and a tap
     // that only meant to close the card shouldn't open the item under it.
@@ -292,13 +282,6 @@ fun DownloadsHistoryScreen(
     var gridView by remember { mutableStateOf(GalleryDlPreferences.isLibraryGridView(context)) }
     // Tile size, changed by pinching the grid.
     var gridSize by remember { mutableStateOf(GalleryDlPreferences.getLibraryGridSize(context)) }
-    // Both can be set in Settings › Library too: read again each time the Library comes on screen.
-    LaunchedEffect(isVisible) {
-        if (isVisible) {
-            gridView = GalleryDlPreferences.isLibraryGridView(context)
-            gridSize = GalleryDlPreferences.getLibraryGridSize(context)
-        }
-    }
     val selectionMode = selectedIds.isNotEmpty()
     // Long-press a download and drag: every one to the finger gets picked (DragSelect.kt).
     val dragSelect = rememberDragSelectState()
@@ -532,13 +515,13 @@ fun DownloadsHistoryScreen(
             // Back to the top only when the list itself is about to change (a filter, search or
             // sort put back); otherwise the next visit picks up where this one was scrolled to.
             val listChanges = favoritesOnly || showDeletedOnly || showDuplicatesOnly || audioOnly || privateOnly ||
-                searchQuery.isNotEmpty() || sortOption != defaultSort
+                searchQuery.isNotEmpty() || sortOption != LibrarySort.DATE_NEWEST
             selectedIds = emptySet()
             favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false; audioOnly = false
             if (privateOnly) setPrivateOnly(false)
             searchQuery = ""
             searchExpanded = false
-            sortOption = defaultSort
+            sortOption = LibrarySort.DATE_NEWEST
             sortMenuExpanded = false
             if (listChanges) {
                 recyclerState.scrollToTop(smooth = false)

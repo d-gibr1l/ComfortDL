@@ -1399,7 +1399,7 @@
     <string name="show_page_number">Hiện số trang</string>
     <string name="reader_fullscreen">Toàn màn hình</string>
     <string name="library_settings">Thư viện</string>
-    <string name="library_settings_subtitle">Hiển thị, xóa, trình phát và bản tải xuống riêng tư</string>
+    <string name="library_settings_subtitle">Xóa, trình phát và bản tải xuống riêng tư</string>
     <string name="deleting">Xóa</string>
     <string name="when_you_delete">Xóa sẽ gỡ</string>
     <string name="when_you_delete_subtitle">Việc Xóa làm trong Thư viện và trình xem</string>
@@ -1557,18 +1557,6 @@
     </plurals>
     <string name="files_and_folders">Tệp và thư mục</string>
     <string name="files_and_folders_subtitle">Vị trí tải xuống, thư mục và tên tệp</string>
-    <string name="library_view">Hiển thị</string>
-    <string name="library_layout">Bố cục</string>
-    <string name="library_layout_subtitle">Cách Thư viện hiển thị các bản tải xuống. Nút trong Thư viện cũng thay đổi được.</string>
-    <string name="layout_list">Danh sách</string>
-    <string name="layout_grid">Lưới</string>
-    <string name="grid_size">Kích thước lưới</string>
-    <string name="grid_size_subtitle">Mỗi ảnh lớn đến đâu. Chụm ngón tay trên lưới cũng thay đổi được.</string>
-    <string name="size_small">Nhỏ</string>
-    <string name="size_medium">Vừa</string>
-    <string name="size_large">Lớn</string>
-    <string name="default_sort">Sắp xếp mặc định</string>
-    <string name="default_sort_subtitle">Thứ tự Thư viện mở ra, và quay lại khi bạn rời đi.</string>
     <string name="viewer_sound_title">Phát video có âm thanh</string>
     <string name="viewer_sound_subtitle">Video trong trình xem bắt đầu có âm thanh. Nút loa của trình xem cũng thay đổi được.</string>
     <string name="private_settings">Bản tải xuống riêng tư</string>

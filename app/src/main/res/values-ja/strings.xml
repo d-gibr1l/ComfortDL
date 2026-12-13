@@ -1399,7 +1399,7 @@
     <string name="show_page_number">ページ番号を表示</string>
     <string name="reader_fullscreen">全画面</string>
     <string name="library_settings">ライブラリ</string>
-    <string name="library_settings_subtitle">表示、削除、プレーヤー、非公開のダウンロード</string>
+    <string name="library_settings_subtitle">削除、プレーヤー、非公開のダウンロード</string>
     <string name="deleting">削除</string>
     <string name="when_you_delete">削除の対象</string>
     <string name="when_you_delete_subtitle">ライブラリとビューアでの削除の動作</string>
@@ -1557,18 +1557,6 @@
     </plurals>
     <string name="files_and_folders">ファイルとフォルダ</string>
     <string name="files_and_folders_subtitle">ダウンロード先、フォルダ、ファイル名</string>
-    <string name="library_view">表示</string>
-    <string name="library_layout">レイアウト</string>
-    <string name="library_layout_subtitle">ライブラリでのダウンロードの表示方法です。ライブラリ内のボタンでも変更できます。</string>
-    <string name="layout_list">リスト</string>
-    <string name="layout_grid">グリッド</string>
-    <string name="grid_size">グリッドのサイズ</string>
-    <string name="grid_size_subtitle">各画像の大きさです。グリッドをピンチしても変更できます。</string>
-    <string name="size_small">小</string>
-    <string name="size_medium">中</string>
-    <string name="size_large">大</string>
-    <string name="default_sort">既定の並び順</string>
-    <string name="default_sort_subtitle">ライブラリを開いたときの順序で、ライブラリを離れるとこの順序に戻ります。</string>
     <string name="viewer_sound_title">動画を音声付きで再生</string>
     <string name="viewer_sound_subtitle">ビューアの動画は音声ありで始まります。ビューアのスピーカーボタンでも変更できます。</string>
     <string name="private_settings">非公開のダウンロード</string>

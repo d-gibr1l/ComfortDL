@@ -1430,7 +1430,7 @@
     <string name="show_page_number">Tampilkan nomor halaman</string>
     <string name="reader_fullscreen">Layar penuh</string>
     <string name="library_settings">Pustaka</string>
-    <string name="library_settings_subtitle">Tampilan, penghapusan, pemutar, dan unduhan pribadi</string>
+    <string name="library_settings_subtitle">Penghapusan, pemutar, dan unduhan pribadi</string>
     <string name="deleting">Penghapusan</string>
     <string name="when_you_delete">Hapus menghapus</string>
     <string name="when_you_delete_subtitle">Yang dilakukan Hapus di Pustaka dan penampil</string>
@@ -1588,18 +1588,6 @@
     </plurals>
     <string name="files_and_folders">File &amp; folder</string>
     <string name="files_and_folders_subtitle">Lokasi unduhan, folder, dan nama file</string>
-    <string name="library_view">Tampilan</string>
-    <string name="library_layout">Tata letak</string>
-    <string name="library_layout_subtitle">Cara Pustaka menampilkan unduhan Anda. Tombol di Pustaka juga mengubahnya.</string>
-    <string name="layout_list">Daftar</string>
-    <string name="layout_grid">Kisi</string>
-    <string name="grid_size">Ukuran kisi</string>
-    <string name="grid_size_subtitle">Seberapa besar setiap gambar. Mencubit kisi juga mengubahnya.</string>
-    <string name="size_small">Kecil</string>
-    <string name="size_medium">Sedang</string>
-    <string name="size_large">Besar</string>
-    <string name="default_sort">Urutan default</string>
-    <string name="default_sort_subtitle">Urutan saat Pustaka dibuka, dan kembali ke urutan ini saat Anda meninggalkannya.</string>
     <string name="viewer_sound_title">Putar video dengan suara</string>
     <string name="viewer_sound_subtitle">Video di penampil dimulai dengan suara. Tombol speaker penampil juga mengubahnya.</string>
     <string name="private_settings">Unduhan pribadi</string>
