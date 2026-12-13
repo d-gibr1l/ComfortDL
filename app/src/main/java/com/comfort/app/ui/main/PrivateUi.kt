@@ -46,7 +46,8 @@ internal fun rememberMovePrivate(viewModel: com.comfort.app.viewmodel.DownloadsV
                     )
                     else -> context.getString(if (private) R.string.couldnt_move_to_private else R.string.couldnt_unhide)
                 }
-                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+                // The app's: the screen may be gone by now (a move goes on after it).
+                Toast.makeText(context.applicationContext, text, Toast.LENGTH_LONG).show()
             }
         }
     }

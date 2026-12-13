@@ -662,15 +662,8 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     /** The Library's "Move to private" (PrivateVault) and, in its Private filter, "Unhide". */
     fun setPrivate(ids: Set<String>, private: Boolean, onDone: (com.comfort.app.data.PrivateMoves.Outcome) -> Unit) {
         if (ids.isEmpty()) return
-        viewModelScope.launch {
-            val context = getApplication<Application>()
-            val outcome = if (private) com.comfort.app.data.PrivateMoves.makePrivate(context, ids)
-            else com.comfort.app.data.PrivateMoves.unhide(context, ids)
-            onDone(outcome)
-            // The cards marked leaving as they moved (PrivateMoves), once they've faded out.
-            kotlinx.coroutines.delay(1500)
-            com.comfort.app.data.DeletedFiles.leaving.value = com.comfort.app.data.DeletedFiles.leaving.value - ids
-        }
+        // Not in viewModelScope: leaving the app (Back) cut it off midway.
+        com.comfort.app.data.PrivateMoves.start(getApplication(), ids, private, onDone)
     }
 
     fun setFavorite(id: String, isFavorite: Boolean) {

@@ -326,6 +326,12 @@ interface DownloadDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun recordSavedFile(file: SavedFile)
 
+    @Query("SELECT uri FROM saved_files")
+    suspend fun allSavedFileUris(): List<String>
+
+    @Query("SELECT thumbnailPath FROM downloads WHERE thumbnailPath IS NOT NULL UNION SELECT mediaUri FROM downloads WHERE mediaUri IS NOT NULL")
+    suspend fun allFileUris(): List<String>
+
     @Query("SELECT * FROM saved_files WHERE downloadId = :downloadId ORDER BY position")
     suspend fun savedFiles(downloadId: String): List<SavedFile>
 

@@ -48,6 +48,8 @@ class ComfortApp : Application() {
         com.comfort.app.data.PlayerChoice.init(this)
         com.comfort.app.ui.viewer.VideoSettings.init(this)
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            // Copies a move to or from private left behind when it was cut off (the app ended).
+            runCatching { com.comfort.app.data.PrivateMoves.removeLeftovers(this@ComfortApp) }
             // Once: cards that showed a later file than their first (see pointThumbnailsAtFirstItem).
             val prefs = getSharedPreferences("app_repairs", MODE_PRIVATE)
             if (!prefs.getBoolean("thumbnails_first_item", false)) {

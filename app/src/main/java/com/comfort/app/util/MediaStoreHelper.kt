@@ -404,7 +404,13 @@ object MediaStoreHelper {
      * download's file fetched again ("Download missing items") keeps the download's own. */
     /** [subPath]: folders below the usual one ([subPath] of the site and playlist), or null. */
     /** [private]: into the app's own private folder (PrivateVault) instead, out of the gallery. */
-    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null, private: Boolean = false): Uri? {
+    /**
+     * [pending]: a MediaStore copy is left pending (IS_PENDING), unseen by other apps, until
+     * [publishPending]; Android drops one never published after about a week. For Unhide
+     * (PrivateMoves), so one cut off midway never shows private files in the gallery. A copy in a
+     * folder picked in Settings can't be pending: it's published as usual.
+     */
+    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null, private: Boolean = false, pending: Boolean = false): Uri? {
         val at = savedAt ?: System.currentTimeMillis()
         // Whatever the engine left as this file's mtime (a server's Last-Modified = upload time,
         // for Redgifs) must not become the saved file's date: copies made by some gallery/profile
@@ -498,7 +504,7 @@ object MediaStoreHelper {
             // default location rather than silently losing the download.
         }
 
-        return saveToMediaStore(context, sourceFile, mimeType, subPath)
+        return saveToMediaStore(context, sourceFile, mimeType, subPath, pending)
     }
 
     /** Pulls the cover art embedded in an audio file's own metadata (ID3/MP4 "covr" atom/etc,
@@ -608,18 +614,18 @@ object MediaStoreHelper {
         return File(dir, "$base (${System.currentTimeMillis()})$ext")
     }
 
-    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null): Uri? {
+    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null, pending: Boolean = false): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Real .mkv used to get flat-out rejected by MediaStore's own insert() with its honest
             // "video/x-matroska" type — try it as given first (correct on modern Android, avoiding
             // the DISPLAY_NAME/MIME_TYPE mismatch described in saveMediaToGallery's own comment),
             // and only fall back to lying about the type if that actually fails, keeping the
             // original fix's safety net for whatever device/OS combination still needs it.
-            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath)
+            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath, pending = pending)
                 // A song Music/ wouldn't take: where everything else goes.
-                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath) else null)
+                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath, pending = pending) else null)
                 ?: when (mimeType) {
-                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath)
+                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath, pending = pending)
                     // "audio/webm" isn't a MIME MediaStore's Audio collection reliably accepts on
                     // every device (reproduced live: a Spotify opus/webm track's insert came back
                     // null, silently — see insertIntoMediaStore's own runCatching — turning a
@@ -627,7 +633,7 @@ object MediaStoreHelper {
                     // link"). Falling back to the plain, always-accepted "video/webm" guess trades
                     // away its indexing as a song, but a download that succeeds as a "video"
                     // beats one that fails outright.
-                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath)
+                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath, pending = pending)
                     else -> null
                 }
         } else {
@@ -720,7 +726,7 @@ object MediaStoreHelper {
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null): Uri? {
+    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null, pending: Boolean = false): Uri? {
         val resolver = context.contentResolver
         // A song: the Audio collection, in Music/Comfort ([MUSIC_RELATIVE_DIR]). Anything else (or
         // a song Music/ refused): the Downloads collection, the one that accepts Download/ paths,
@@ -747,7 +753,21 @@ object MediaStoreHelper {
             runCatching { resolver.delete(uri, null, null) }
             return null
         }
-        values.clear()
+        if (pending) return uri
+        publish(context, uri, sourceFile.lastModified())
+        return uri
+    }
+
+    /** A copy [saveMediaToGallery] left pending, into the gallery; [at]: the saved file's time
+     * then. Nothing for any other Uri (a picked folder's, a private one). */
+    fun publishPending(context: Context, uri: Uri, at: Long) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || uri.authority != MediaStore.AUTHORITY) return
+        runCatching { publish(context, uri, at) }.onFailure { android.util.Log.w("MediaStoreHelper", "couldn't publish $uri", it) }
+    }
+
+    private fun publish(context: Context, uri: Uri, sourceTime: Long) {
+        val resolver = context.contentResolver
+        val values = ContentValues()
         values.put(MediaStore.MediaColumns.IS_PENDING, 0)
         resolver.update(uri, values, null, null)
         // An older date (the upload date, or a download's own for a file fetched again): the
@@ -755,7 +775,7 @@ object MediaStoreHelper {
         // DATE_TAKEN ("Ignoring mutation of datetaken") and galleries then go by the file's time,
         // so that's what is set, on the copy itself, and the copy scanned again to pick it up.
         // saveMediaToGallery left that date as the source's file time; now, unless it's older.
-        val at = sourceFile.lastModified()
+        val at = sourceTime
         if (at > 0 && at < System.currentTimeMillis() - 60_000 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val path = runCatching {
                 resolver.query(uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)
@@ -776,7 +796,7 @@ object MediaStoreHelper {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // The time saveMediaToGallery gave the file (now, or the download's own for a file
             // fetched again).
-            val takenAt = sourceFile.lastModified().takeIf { it > 0 } ?: System.currentTimeMillis()
+            val takenAt = sourceTime.takeIf { it > 0 } ?: System.currentTimeMillis()
             stampDateTaken(resolver, uri, takenAt)
             // Indexing after IS_PENDING=0 isn't always finished by the time that returns (seen on
             // device: every download since the first fix had datetaken NULL, i.e. the stamp above
@@ -792,7 +812,6 @@ object MediaStoreHelper {
                 }
             }
         }
-        return uri
     }
 
     private val restampScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
