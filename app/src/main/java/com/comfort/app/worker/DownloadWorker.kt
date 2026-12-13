@@ -28,6 +28,7 @@ import com.comfort.app.util.ImageConverter
 import com.comfort.app.util.MediaStoreHelper
 import com.comfort.app.util.PythonRuntime
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -849,6 +850,16 @@ class DownloadWorker(
                             .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
                             .ifBlank { if (shortcode != null) "Instagram $shortcode" else "Instagram" }
                         append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
+                        // The post's date (for "Use upload date", and the file's own tags) and its
+                        // whole caption, from the page's data: a direct file has neither.
+                        browserExtracted.uploadedAt?.let { at ->
+                            val day = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.US)
+                                .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date(at * 1000))
+                            append(" --parse-metadata ").append(shellQ("#$day:#(?P<upload_date>.+)"))
+                        }
+                        browserExtracted.description.takeIf { it.isNotBlank() }?.let { caption ->
+                            append(" --parse-metadata ").append(shellQ(metaLit(caption) + ":(?s)#(?P<description>.+)"))
+                        }
                     }
                     if (browserExtracted.pageTitle.isNotBlank()) {
                         val extractedTitle = browserExtracted.pageTitle.trim()
@@ -1707,8 +1718,14 @@ class DownloadWorker(
                                     .trim()
                                     .take(90)
                                 val cm = android.webkit.CookieManager.getInstance()
-                                slides.forEachIndexed { idx, slide ->
-                                    if (isStopped) return@forEachIndexed
+                                // Three at a time (one after another took a while for a big carousel).
+                                val gate = kotlinx.coroutines.sync.Semaphore(3)
+                                // Reported once all are in, in the post's order: the Library numbers a
+                                // download's files as they're reported, and its card shows the first
+                                // (in parallel, slide 4 came in first and would have been the cover).
+                                val saved = arrayOfNulls<File>(slides.size)
+                                kotlinx.coroutines.coroutineScope { slides.forEachIndexed { idx, slide -> launch { gate.withPermit {
+                                    if (isStopped) return@withPermit
                                     val ext = if (slide.isVideo) "mp4" else {
                                         val path = android.net.Uri.parse(slide.url).path.orEmpty().lowercase()
                                         when {
@@ -1746,11 +1763,14 @@ class DownloadWorker(
                                         outFile.delete()
                                         if (attempt < 3) kotlinx.coroutines.delay(attempt * 1_000L)
                                     }
-                                    if (ok) {
-                                        cb(emit(org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)))
-                                    } else {
-                                        outFile.delete()
-                                    }
+                                    if (ok) saved[idx] = outFile else outFile.delete()
+                                } } } }
+                                for (outFile in saved) {
+                                    if (outFile == null) continue
+                                    val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
+                                    // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
+                                    browserExtracted.uploadedAt?.let { file.put("uploaded", it) }
+                                    cb(emit(file))
                                 }
                                 cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {

@@ -2527,7 +2527,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             if parsed.get("type") == "file":
                 saved_any[0] = True
                 if merge_audio and parsed.get("path"):
-                    held_files.append(parsed["path"])
+                    held_files.append(parsed)
                     return None
             return _report(line)
 
@@ -3446,11 +3446,12 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             if callback:
                 callback(event("error", message=str(e)))
             return f"Error: {e}"
-    for path in held_files:
+    for held in held_files:
         if should_cancel and should_cancel():
             return "Cancelled"
-        merged = _merge_audio(path, merge_audio, ydl_opts, ffmpeg_path, _report)
-        _report(event("file", path=merged))
+        merged = _merge_audio(held["path"], merge_audio, ydl_opts, ffmpeg_path, _report)
+        # Its report as it was (the post's date with it), but for the merged file's path.
+        _report(event("file", path=merged, **({"uploaded": held["uploaded"]} if held.get("uploaded") else {})))
     return status
 
 

@@ -47,6 +47,10 @@ object BackgroundBrowserExtractor {
         val extraHeaders: Map<String, String> = emptyMap(),
         val carouselSlides: List<Slide> = emptyList(),
         val qualityNote: String = "",
+        /** When the post was published (epoch seconds), from the page's data; null if unknown. */
+        val uploadedAt: Long? = null,
+        /** The post's whole caption (the title is its first 120 characters). */
+        val description: String = "",
     )
 
     private data class Candidate(
@@ -315,7 +319,7 @@ object BackgroundBrowserExtractor {
             while (!done.isCompleted && System.currentTimeMillis() < deadline) {
                 kotlinx.coroutines.delay(META_POLL_MS)
                 if (done.isCompleted || !pageLoaded.get()) continue
-                val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow()) }
+                val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality) }
                 if (m != null && m.isDecisive()) {
                     meta = m
                     break
@@ -325,7 +329,7 @@ object BackgroundBrowserExtractor {
             val base = if (done.isCompleted) done.await()
             else pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
             val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
-            if (meta == null) meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow()) }
+            if (meta == null) meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality) }
             return build(meta, base, finalUrl, currentUserAgent.get(), quality) to Stop.NONE
         } finally {
             mainHandler.removeCallbacks(settleRunnable)
@@ -347,8 +351,19 @@ object BackgroundBrowserExtractor {
     private fun PageMeta.isDecisive(): Boolean =
         slides.size > 1 || dashManifest.isNotBlank() || (slides.size == 1 && !slides[0].isVideo)
 
-    /** The result from the page's data ([meta]) and what the player fetched ([base]). */
+    /** The result from the page's data ([meta]) and what the player fetched ([base]), with the
+     * post's date and whole caption when the page had them. */
     private fun build(
+        meta: PageMeta?,
+        base: ExtractedMedia?,
+        finalUrl: String,
+        userAgent: String,
+        quality: com.comfort.app.data.VideoQuality,
+    ): ExtractedMedia? = buildMedia(meta, base, finalUrl, userAgent, quality)?.let { got ->
+        if (meta == null) got else got.copy(uploadedAt = meta.takenAt ?: got.uploadedAt, description = meta.description.ifBlank { got.description })
+    }
+
+    private fun buildMedia(
         meta: PageMeta?,
         base: ExtractedMedia?,
         finalUrl: String,
@@ -419,6 +434,8 @@ object BackgroundBrowserExtractor {
     private data class PageMeta(
         val title: String,
         val uploader: String,
+        val takenAt: Long?,
+        val description: String,
         val slides: List<Slide>,
         val dashManifest: String = "",
     )
@@ -526,7 +543,7 @@ object BackgroundBrowserExtractor {
      * destroyed. Creates no window globals, touches no prototypes, makes no network requests, and
      * mutates nothing in the DOM.
      */
-    private suspend fun readPageMetadata(view: WebView, fallbackTitle: String, shortcode: String): PageMeta? {
+    private suspend fun readPageMetadata(view: WebView, fallbackTitle: String, shortcode: String, quality: com.comfort.app.data.VideoQuality): PageMeta? {
         val deferred = CompletableDeferred<String?>()
         val safeCode = shortcode.replace("\\", "").replace("'", "")
         val js = """
@@ -542,6 +559,8 @@ object BackgroundBrowserExtractor {
                 var jsonCaption = '';
                 var jsonAuthor = '';
                 var dashManifest = '';
+                var takenAt = 0;
+                var when = function(n){ var t = n && (n.taken_at || n.taken_at_timestamp); if (typeof t === 'number' && t > 0) takenAt = t; };
                 var bestCand = function(arr){
                   if (!Array.isArray(arr) || !arr.length) return '';
                   var best = arr[0];
@@ -556,7 +575,12 @@ object BackgroundBrowserExtractor {
                   if (!item || typeof item !== 'object') return null;
                   if (Array.isArray(item.video_versions) && item.video_versions.length) {
                     var vu = bestCand(item.video_versions);
-                    if (vu) return { url: vu, isVideo: true };
+                    var vs = [];
+                    for (var vi = 0; vi < item.video_versions.length; vi++) {
+                      var v = item.video_versions[vi];
+                      if (v && v.url) vs.push({ url: v.url, w: v.width || 0, h: v.height || 0 });
+                    }
+                    if (vu) return { url: vu, isVideo: true, versions: vs };
                   }
                   if (item.video_url) return { url: item.video_url, isVideo: true };
                   if (item.image_versions2 && Array.isArray(item.image_versions2.candidates)) {
@@ -581,6 +605,7 @@ object BackgroundBrowserExtractor {
                     }
                     if (node.caption && node.caption.text) jsonCaption = node.caption.text;
                     if (node.user && node.user.username) jsonAuthor = node.user.username;
+                    when(node);
                     return;
                   }
                   if (matchesCode && node.edge_sidecar_to_children && Array.isArray(node.edge_sidecar_to_children.edges)) {
@@ -590,6 +615,7 @@ object BackgroundBrowserExtractor {
                       if (s2) slides.push(s2);
                     }
                     if (node.owner && node.owner.username) jsonAuthor = node.owner.username;
+                    when(node);
                     return;
                   }
                   if (targetCode && code === targetCode && (node.image_versions2 || node.video_versions || node.display_url || node.video_url || node.video_dash_manifest || (node.dash_info && node.dash_info.video_dash_manifest))) {
@@ -600,6 +626,7 @@ object BackgroundBrowserExtractor {
                     if (node.caption && node.caption.text) jsonCaption = node.caption.text;
                     if (node.user && node.user.username) jsonAuthor = node.user.username;
                     if (!jsonAuthor && node.owner && node.owner.username) jsonAuthor = node.owner.username;
+                    when(node);
                     return;
                   }
                   var keys = Object.keys(node);
@@ -623,6 +650,7 @@ object BackgroundBrowserExtractor {
                   jsonCaption: jsonCaption,
                   jsonAuthor: jsonAuthor,
                   dashManifest: dashManifest,
+                  takenAt: takenAt,
                   slides: slides
                 });
               } catch (e) { return '{}'; }
@@ -638,14 +666,14 @@ object BackgroundBrowserExtractor {
             }
         }
         val raw = deferred.await() ?: return null
-        return parseInstagramMetadata(raw, fallbackTitle)
+        return parseInstagramMetadata(raw, fallbackTitle, quality)
     }
 
     private val ON_INSTAGRAM_RE = Regex("""^(.+?)\s+on\s+Instagram(?::\s*["“]?(.+?)["”]?)?$""", RegexOption.IGNORE_CASE)
     private val DESC_AUTHOR_RE = Regex("""-\s*([A-Za-z0-9._]+)\s+on\s+[A-Z][a-z]+\s+\d+,\s+\d{4}:\s*["“]?(.+?)["”]?$""")
     private val GENERIC_TITLE_RE = Regex("""^(?:\(\d+\)\s*)?Instagram(?:\s*[-•|]\s*.*)?$""", RegexOption.IGNORE_CASE)
 
-    private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String): PageMeta? {
+    private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String, quality: com.comfort.app.data.VideoQuality): PageMeta? {
         val obj = runCatching {
             val unwrapped = org.json.JSONTokener(rawJsResult).nextValue() as? String ?: return null
             JSONObject(unwrapped)
@@ -665,9 +693,13 @@ object BackgroundBrowserExtractor {
             if (arr != null) {
                 for (i in 0 until arr.length()) {
                     val item = arr.optJSONObject(i) ?: continue
-                    val u = item.optString("url").trim()
+                    val isVideo = item.optBoolean("isVideo", false)
+                    // A video: the version the quality setting asks for, of those the post has
+                    // (they're whole files with their sound), not always the largest.
+                    val u = (if (isVideo) pickVersion(item.optJSONArray("versions"), quality) else null)
+                        ?: item.optString("url").trim()
                     if (u.startsWith("http")) {
-                        add(Slide(url = u, isVideo = item.optBoolean("isVideo", false)))
+                        add(Slide(url = u, isVideo = isVideo))
                     }
                 }
             }
@@ -715,7 +747,41 @@ object BackgroundBrowserExtractor {
             .trim()
             .take(60)
 
-        return PageMeta(title = cleanTitle, uploader = cleanUploader, slides = slides, dashManifest = dashManifest)
+        val takenAt = obj.optLong("takenAt", 0L).takeIf { it > 0 }
+        // Whole, its line breaks kept (trailing spaces and blank runs aside).
+        val description = caption.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("""\n{3,}"""), "\n\n").trim()
+        return PageMeta(
+            title = cleanTitle, uploader = cleanUploader, takenAt = takenAt, description = description,
+            slides = slides, dashManifest = dashManifest,
+        )
+    }
+
+    /** One of a video's versions in the page's data: a whole file with its sound. */
+    internal data class Version(val url: String, val width: Int, val height: Int) {
+        val shortSide: Int get() = if (width > 0 && height > 0) minOf(width, height) else maxOf(width, height)
+    }
+
+    private fun pickVersion(versions: org.json.JSONArray?, quality: com.comfort.app.data.VideoQuality): String? {
+        if (versions == null) return null
+        val all = (0 until versions.length()).mapNotNull { i ->
+            val o = versions.optJSONObject(i) ?: return@mapNotNull null
+            val url = o.optString("url").trim().takeIf { it.startsWith("http") } ?: return@mapNotNull null
+            Version(url, o.optInt("w", 0), o.optInt("h", 0))
+        }
+        return pickVersion(all, quality)?.url
+    }
+
+    /** The version [quality] asks for: by the short side, as yt-dlp's res:N (the largest under
+     * the cap, else the smallest there is), the largest for Best, the smallest for Lowest. */
+    internal fun pickVersion(all: List<Version>, quality: com.comfort.app.data.VideoQuality): Version? {
+        if (all.isEmpty()) return null
+        val smallest = { all.minByOrNull { if (it.shortSide > 0) it.shortSide else Int.MAX_VALUE } }
+        val cap = quality.resolutionCap()
+        return when {
+            quality == com.comfort.app.data.VideoQuality.LOWEST -> smallest()
+            cap != null -> all.filter { it.shortSide in 1..cap }.maxByOrNull { it.shortSide } ?: smallest()
+            else -> all.maxByOrNull { it.shortSide }
+        }
     }
 
     /** Extracts `(vencode_tag, bitrate)` from Instagram's base64-encoded JSON `efg` query param. */
