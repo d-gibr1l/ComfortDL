@@ -613,13 +613,21 @@ object BackgroundBrowserExtractor {
                   cover = smallOf(n) || n.display_url || '';
                 };
                 var when = function(n){ var t = n && (n.taken_at || n.taken_at_timestamp); if (typeof t === 'number' && t > 0) takenAt = t; };
+                // A version's width: as listed, else from its link ("..._s640x640_..." or
+                // "p750x750" in its stp; a logged-out page lists the versions without widths, and
+                // the full picture was taken as the cover, 2.3 MB).
+                var candWidth = function(c){
+                  if (c.width) return c.width;
+                  var m2 = /[?&]stp=[^&]*?[_.-]?[spc](\d{2,4})x(\d{2,4})/.exec(c.url || '');
+                  return m2 ? Math.max(parseInt(m2[1], 10), parseInt(m2[2], 10)) : 0;
+                };
                 var smallCand = function(arr){
                   if (!Array.isArray(arr) || !arr.length) return '';
-                  var pick = null;
+                  var pick = null, pickW = 0;
                   for (var i = 0; i < arr.length; i++) {
-                    var w = arr[i].width || 0;
+                    var w = candWidth(arr[i]);
                     if (!arr[i].url || w < 320) continue;
-                    if (!pick || w < (pick.width || 0)) pick = arr[i];
+                    if (!pick || w < pickW) { pick = arr[i]; pickW = w; }
                   }
                   return pick ? pick.url : bestCand(arr);
                 };
