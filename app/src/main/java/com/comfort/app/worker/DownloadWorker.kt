@@ -817,7 +817,7 @@ class DownloadWorker(
                         if (got != null) {
                             // Its card's picture while it downloads, as an engine's thumbnail
                             // report gives (the first file saved replaces it). A direct file has none.
-                            got.coverUrl?.let { dao.setThumbnailIfAbsent(downloadId, it) }
+                            got.coverUrl?.let { cover -> dao.setThumbnailIfAbsent(downloadId, fetchCover(downloadId, cover) ?: cover) }
                             DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, quality='${got.qualityNote}', title='${got.pageTitle.take(60)}', uploader='${got.uploader}', cover=${got.coverUrl?.substringBefore('?')?.takeLast(40) ?: "none"})")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()
@@ -2288,3 +2288,32 @@ private val ENGINE_START_FAILURE = Regex("CANNOT LINK EXECUTABLE|Exec format err
 
 /** Carousel slides downloading at once, all downloads together (Instagram's, fetched directly). */
 private val CAROUSEL_SLOTS = kotlinx.coroutines.sync.Semaphore(4)
+
+/** The post's cover, fetched here before its files start (a few seconds at most), into the app's
+ * cache: the card shows it at once. Left to the card, it was fetched alongside the slides on a
+ * busy network and showed late (recorded). Null if it couldn't be had in time: the card fetches
+ * it then. Covers over a day old are cleared out. */
+private suspend fun DownloadWorker.fetchCover(id: String, url: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val started = android.os.SystemClock.elapsedRealtime()
+    val dir = File(applicationContext.cacheDir, "covers").apply { mkdirs() }
+    runCatching {
+        val old = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        dir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
+    }
+    val out = File(dir, "$id.jpg")
+    val got = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+        runCatching {
+            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                connectTimeout = 4_000; readTimeout = 4_000
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+            }
+            try {
+                if (conn.responseCode !in 200..299) return@runCatching false
+                conn.inputStream.use { input -> out.outputStream().use { input.copyTo(it) } }
+                out.length() > 0L
+            } finally { conn.disconnect() }
+        }.getOrDefault(false)
+    } == true
+    DownloadLog.line(applicationContext, id, "Cover ${if (got) "fetched (${out.length() / 1024} KB)" else "not fetched"} in ${android.os.SystemClock.elapsedRealtime() - started} ms")
+    if (got) android.net.Uri.fromFile(out).toString() else { out.delete(); null }
+}
