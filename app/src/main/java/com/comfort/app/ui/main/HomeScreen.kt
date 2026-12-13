@@ -42,6 +42,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
@@ -703,6 +706,25 @@ fun HomeScreen(
                 }
                 // Comfort: a tap opens the item in the media viewer, paging through the strip.
                 val openViewer = com.comfort.app.ui.viewer.LocalOpenMediaViewer.current
+                // Where each thumbnail is, for the viewer to grow out of it and shrink back into it
+                // (ViewerOrigin), as from the Library's cards: only one wholly on the screen.
+                val recentPlaces = remember { mutableMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
+                val recentLook: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = look@{ id ->
+                    val c = recentPlaces[id]?.takeIf { it.isAttached } ?: return@look null
+                    val r = c.boundsInRoot()
+                    val root = c.findRootCoordinates().size
+                    if (r.width <= 0f || r.left < 0f || r.top < 0f || r.right > root.width || r.bottom > root.height) return@look null
+                    val pill = com.comfort.app.ui.viewer.ViewerOrigin.navPill
+                    if (pill != null && r.bottom > pill.top) return@look null
+                    // The Arch's corners (THUMBNAIL_ARCH_SHAPE), as the Library's cards give them.
+                    com.comfort.app.ui.viewer.ViewerOrigin.Look(r, topRadius = r.width / 2f, bottomRadius = r.width * 13.7f / 76f, picture = null, pictureSrc = null)
+                }
+                androidx.compose.runtime.DisposableEffect(Unit) {
+                    com.comfort.app.ui.viewer.ViewerOrigin.homeLocator = recentLook
+                    onDispose {
+                        if (com.comfort.app.ui.viewer.ViewerOrigin.homeLocator === recentLook) com.comfort.app.ui.viewer.ViewerOrigin.homeLocator = null
+                    }
+                }
                 LazyRow(
                     state = recentListState,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -733,6 +755,7 @@ fun HomeScreen(
                             onClick = {
                                 val viewable = recentDownloads.filter { it.status != com.comfort.app.data.DownloadStatus.DELETED }
                                 if (item in viewable) {
+                                    recentLook(item.id)?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, it) }
                                     openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(viewable, item.id))
                                 } else {
                                     onOpenLibrary()
@@ -740,7 +763,11 @@ fun HomeScreen(
                             },
                             // One whose file was deleted outside the app fades out and the rest
                             // close up (DeletedFiles.leaving); everything else is instant.
-                            modifier = Modifier.animateItem(
+                            modifier = Modifier
+                                .onGloballyPositioned { recentPlaces[item.id] = it }
+                                // Emptied while it's out in the viewer, as the Library's card is.
+                                .graphicsLayer { alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else 1f }
+                                .animateItem(
                                 fadeInSpec = null,
                                 fadeOutSpec = if (!reducedMotion && item.id in leavingIds) androidx.compose.animation.core.tween(220) else null,
                                 placementSpec = if (!reducedMotion && leavingIds.isNotEmpty()) {

@@ -1114,10 +1114,19 @@ fun MainScreen(
             viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
         }
         val viewerScope = androidx.compose.runtime.rememberCoroutineScope()
+        // The thumbnail to shrink back into: the tab on the screen's (the Library's card, Home's
+        // Recently downloaded). The Library stays composed behind the other tabs, so asking it from
+        // Home took the viewer into its card, wherever that sat under Home (over Supported sources).
+        val libraryCardFor: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = { id ->
+            when {
+                showQueueScreen -> null
+                selectedTab == 1 -> com.comfort.app.ui.viewer.ViewerOrigin.locate(id)
+                selectedTab == 0 -> com.comfort.app.ui.viewer.ViewerOrigin.locateOnHome(id)
+                else -> null
+            }
+        }
         val dismissInto: () -> Boolean = {
-            val into = com.comfort.app.ui.viewer.ViewerOrigin.locate(
-                com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId,
-            )
+            val into = libraryCardFor(com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId)
             if (into == null) false else {
                 viewerLook = into
                 viewerGrowing = true
@@ -1133,9 +1142,8 @@ fun MainScreen(
         }
         androidx.compose.runtime.DisposableEffect(request) {
             viewerBack.closeInto = closeInto@{
-                val into = com.comfort.app.ui.viewer.ViewerOrigin.locate(
-                    com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId,
-                ) ?: return@closeInto null
+                val into = libraryCardFor(com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId)
+                    ?: return@closeInto null
                 val shrink: suspend () -> Unit = {
                     viewerLook = into
                     viewerGrowing = true

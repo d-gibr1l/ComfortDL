@@ -112,6 +112,12 @@ object ViewerOrigin {
     /** [locator] for a viewer item's id (a batch's files are "id#n": their download's card). */
     fun locate(viewerId: String): Look? = locator?.invoke(viewerId.substringBefore('#'))
 
+    /** The same as [locator], for Home's Recently downloaded strip. Its own: the Library stays
+     * composed behind Home, and the viewer went back into its card from Home. */
+    var homeLocator: ((String) -> Look?)? = null
+
+    fun locateOnHome(viewerId: String): Look? = homeLocator?.invoke(viewerId.substringBefore('#'))
+
     /** The thumbnail if it was this item's, and forgets it. */
     fun take(startId: String): Look? {
         val l = look.takeIf { id == startId || startId.startsWith("$id#") }
