@@ -771,13 +771,26 @@ fun DownloadsHistoryScreen(
             // a tile wholly inside the grid's own area.
             val gridTilePlaces = remember { mutableMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
             var gridBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
+            // The nav pill's top, as the list finds it (its bottom padding reaches 24 dp above it):
+            // a tile partly behind the pill is cut there as the viewer grows out of it or shrinks
+            // back, not drawn over the pill to the screen's edge (recorded).
+            val pillLift = with(androidx.compose.ui.platform.LocalDensity.current) { (navBarClearance() - 24.dp).toPx() }
+            val tileLook: (androidx.compose.ui.geometry.Rect) -> com.comfort.app.ui.viewer.ViewerOrigin.Look = { r ->
+                val pillTop = gridBounds?.let { it.bottom - pillLift }
+                com.comfort.app.ui.viewer.ViewerOrigin.Look(
+                    r, 0f, 0f, null, null,
+                    visibleBottom = pillTop?.takeIf { r.bottom > it } ?: Float.POSITIVE_INFINITY,
+                )
+            }
+            // The latest (the mini player moves the pill), for the locator kept from the first frame.
+            val currentTileLook by androidx.compose.runtime.rememberUpdatedState(tileLook)
             androidx.compose.runtime.DisposableEffect(Unit) {
                 val locate: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = locate@{ id ->
                     val c = gridTilePlaces[id]?.takeIf { it.isAttached } ?: return@locate null
                     val r = c.boundsInRoot()
                     val area = gridBounds ?: return@locate null
                     if (r.width <= 0f || r.top < area.top || r.bottom > area.bottom) return@locate null
-                    com.comfort.app.ui.viewer.ViewerOrigin.Look(r, 0f, 0f, null, null)
+                    currentTileLook(r).takeIf { r.top < it.visibleBottom - 8f }
                 }
                 com.comfort.app.ui.viewer.ViewerOrigin.locator = locate
                 onDispose {
@@ -843,7 +856,7 @@ fun DownloadsHistoryScreen(
                         },
                         onLongPress = { selectedIds = dragSelect.start(item.id, selectedIds) },
                         onOpen = {
-                            tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, it.boundsInRoot()) }
+                            tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, tileLook(it.boundsInRoot())) }
                             openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id))
                         },
                         onDelete = { requestDelete(setOf(item.id)) },
