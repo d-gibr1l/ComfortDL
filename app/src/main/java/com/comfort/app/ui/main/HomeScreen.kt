@@ -42,7 +42,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.Role
@@ -707,13 +708,19 @@ fun HomeScreen(
                 // Comfort: a tap opens the item in the media viewer, paging through the strip.
                 val openViewer = com.comfort.app.ui.viewer.LocalOpenMediaViewer.current
                 // Where each thumbnail is, for the viewer to grow out of it and shrink back into it
-                // (ViewerOrigin), as from the Library's cards: only one wholly on the screen.
+                // (ViewerOrigin), as from the Library's cards. Its whole size even when the screen's
+                // edge cuts it (boundsInRoot gave only the part showing, so the picture grew out of,
+                // and went back into, a squeezed copy beside it); any one showing at all.
                 val recentPlaces = remember { mutableMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
+                // Which item each slot shows now: the row reuses a slot scrolled off for another
+                // item, and the viewer went into that one (an item far off to the left, into a
+                // thumbnail at the right end).
+                val recentSlotItem = remember { mutableMapOf<androidx.compose.ui.layout.LayoutCoordinates, String>() }
                 val recentLook: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = look@{ id ->
-                    val c = recentPlaces[id]?.takeIf { it.isAttached } ?: return@look null
-                    val r = c.boundsInRoot()
+                    val c = recentPlaces[id]?.takeIf { it.isAttached && recentSlotItem[it] == id } ?: return@look null
+                    val r = androidx.compose.ui.geometry.Rect(c.positionInRoot(), c.size.toSize())
                     val root = c.findRootCoordinates().size
-                    if (r.width <= 0f || r.left < 0f || r.top < 0f || r.right > root.width || r.bottom > root.height) return@look null
+                    if (r.width <= 0f || r.right <= 0f || r.left >= root.width || r.top < 0f || r.bottom > root.height) return@look null
                     val pill = com.comfort.app.ui.viewer.ViewerOrigin.navPill
                     if (pill != null && r.bottom > pill.top) return@look null
                     // The Arch's corners (THUMBNAIL_ARCH_SHAPE), as the Library's cards give them.
@@ -764,7 +771,7 @@ fun HomeScreen(
                             // One whose file was deleted outside the app fades out and the rest
                             // close up (DeletedFiles.leaving); everything else is instant.
                             modifier = Modifier
-                                .onGloballyPositioned { recentPlaces[item.id] = it }
+                                .onGloballyPositioned { recentPlaces[item.id] = it; recentSlotItem[it] = item.id }
                                 // Emptied while it's out in the viewer, as the Library's card is.
                                 .graphicsLayer { alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else 1f }
                                 .animateItem(
