@@ -624,6 +624,7 @@ fun DownloadsHistoryScreen(
                     },
                     gridView = gridView,
                     onToggleGridView = {
+                        LibraryViewSwitch.switched()
                         gridView = !gridView
                         GalleryDlPreferences.setLibraryGridView(context, gridView)
                     },
@@ -841,6 +842,17 @@ fun DownloadsHistoryScreen(
                     // Where the tile is, for the viewer to grow out of (ViewerOrigin); kept, not
                     // measured into a state (no recomposition as it moves).
                     val tilePlace = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+                    // Just switched from the list: the tiles come in one after another (LibraryViewSwitch).
+                    val arrive = remember {
+                        if (!reducedMotion && LibraryViewSwitch.fresh()) androidx.compose.animation.core.Animatable(0f) else null
+                    }
+                    if (arrive != null) {
+                        val step = (index + 1 - gridState.firstVisibleItemIndex).coerceIn(0, LibraryViewSwitch.MAX_STEPS)
+                        LaunchedEffect(Unit) {
+                            kotlinx.coroutines.delay(step * LibraryViewSwitch.STEP_MS)
+                            arrive.animateTo(1f, androidx.compose.animation.core.tween(LibraryViewSwitch.DURATION_MS, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
+                        }
+                    }
                     androidx.compose.runtime.DisposableEffect(item.id) { onDispose { gridTilePlaces.remove(item.id) } }
                     HistoryGridItem(
                         item = item,
@@ -876,7 +888,11 @@ fun DownloadsHistoryScreen(
                             )
                             .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
                             // Its item out in the viewer: an empty place.
-                            .graphicsLayer { alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else 1f },
+                            .graphicsLayer {
+                                val p = arrive?.value ?: 1f
+                                alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else p
+                                translationY = (1f - p) * LibraryViewSwitch.RISE_DP.dp.toPx()
+                            },
                     )
                 }
             }
@@ -1163,6 +1179,7 @@ fun DownloadsHistoryScreen(
                 },
                 gridView = gridView,
                 onToggleGridView = {
+                    LibraryViewSwitch.switched()
                     gridView = !gridView
                     GalleryDlPreferences.setLibraryGridView(context, gridView)
                 },

@@ -320,6 +320,8 @@ internal fun LibraryRecyclerList(
 
             val adapter = LibraryRecyclerAdapter(context, colors, twoColumns, reducedMotion, callbacks)
             rv.adapter = adapter
+            // Just switched from the grid: the cards come in one after another (LibraryViewSwitch).
+            if (!reducedMotion && LibraryViewSwitch.fresh()) LibraryViewSwitch.cascadeIn(rv)
 
             val swipeCallback = LibrarySwipeCallback(context, adapter, callbacks)
             val swipeHelper = ItemTouchHelper(swipeCallback)
@@ -1575,5 +1577,51 @@ private class LibrarySwipeCallback(
             }
         }
         super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+    }
+}
+
+
+/**
+ * The Library switching between its list and its grid: the new one's cards come in from just
+ * below, fading in, one after another from the top (the header stays as it is). [at] is when the
+ * switch was made; what's built within [WINDOW_MS] of it comes in that way.
+ */
+internal object LibraryViewSwitch {
+    private const val WINDOW_MS = 450L
+    const val STEP_MS = 28L
+    const val MAX_STEPS = 10
+    const val DURATION_MS = 320
+    const val RISE_DP = 18f
+
+    @Volatile var at = 0L
+
+    fun switched() { at = android.os.SystemClock.uptimeMillis() }
+
+    fun fresh(): Boolean = android.os.SystemClock.uptimeMillis() - at < WINDOW_MS
+
+    /** The list's cards, on the first frame they're laid out (the header, item 0, left alone). */
+    fun cascadeIn(rv: RecyclerView) {
+        val started = android.os.SystemClock.uptimeMillis()
+        val rise = RISE_DP * rv.resources.displayMetrics.density
+        val observer = rv.viewTreeObserver
+        observer.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val cards = (0 until rv.childCount).map { rv.getChildAt(it) }
+                    .filter { rv.getChildViewHolder(it) is CardViewHolder }
+                    .sortedWith(compareBy({ it.top }, { it.left }))
+                if (cards.isEmpty() && android.os.SystemClock.uptimeMillis() - started < 800L) return true
+                if (rv.viewTreeObserver.isAlive) rv.viewTreeObserver.removeOnPreDrawListener(this)
+                cards.forEachIndexed { i, card ->
+                    card.alpha = 0f
+                    card.translationY = rise
+                    card.animate().alpha(1f).translationY(0f)
+                        .setStartDelay(minOf(i, MAX_STEPS) * STEP_MS)
+                        .setDuration(DURATION_MS.toLong())
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(2f))
+                        .start()
+                }
+                return true
+            }
+        })
     }
 }
