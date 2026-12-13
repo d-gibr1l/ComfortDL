@@ -7,8 +7,6 @@ import android.os.Looper
 import android.util.Base64
 import android.view.View
 import android.webkit.CookieManager
-import android.webkit.ServiceWorkerClient
-import android.webkit.ServiceWorkerController
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -74,10 +72,24 @@ object BackgroundBrowserExtractor {
     private val HEIGHT_RE = Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
     private val QUALITY_Q_RE = Regex("""_q(\d+)\b""", RegexOption.IGNORE_CASE)
 
+    /** How one look at the page ended, besides media found or not. */
+    private enum class Stop {
+        /** Nothing seen in time: worth another try (a slow network). */
+        NONE,
+        /** A login, challenge or consent page: the engines' turn. */
+        AUTH_WALL,
+        /** The post isn't there (deleted, or the link's wrong): no use trying again. */
+        UNAVAILABLE,
+    }
+
+    /** The post isn't there (deleted, or the link's wrong): the download fails with this, the
+     * engines having nothing to fetch either. Its wording is EngineErrors' "isn't available". */
+    class PostUnavailable : java.io.IOException("Instagram: this post could not be found. It may have been removed.")
+
     /**
      * Loads [pageUrl] in a standard offscreen WebView on the main thread and waits up to
-     * [MAX_WAIT_MS] for media requests to be observed passively, retrying once on a slow-network
-     * timeout (never retrying if Instagram redirected to a login/challenge wall).
+     * [MAX_WAIT_MS] for its media, retrying once on a slow-network timeout (not after a login or
+     * challenge page). Throws [PostUnavailable] for a post that isn't there.
      */
     suspend fun extractInstagram(
         context: Context,
@@ -85,8 +97,9 @@ object BackgroundBrowserExtractor {
         quality: com.comfort.app.data.VideoQuality = com.comfort.app.data.VideoQuality.BEST,
     ): ExtractedMedia? {
         for (attempt in 1..MAX_ATTEMPTS) {
-            val (media, authWall) = extractInstagramOnce(context, pageUrl, quality)
-            if (media != null || authWall) return media
+            val (media, stop) = extractInstagramOnce(context, pageUrl, quality)
+            if (stop == Stop.UNAVAILABLE) throw PostUnavailable()
+            if (media != null || stop != Stop.NONE) return media
             if (attempt < MAX_ATTEMPTS) {
                 kotlinx.coroutines.delay(RETRY_DELAY_MS)
             }
@@ -94,23 +107,37 @@ object BackgroundBrowserExtractor {
         return null
     }
 
+    // How often the page's own data is looked at while it loads, and how long one look may take.
+    private const val META_POLL_MS = 700L
+    private const val META_READ_TIMEOUT_MS = 1_500L
+    // Instagram's title for a post that isn't there ("Page not found • Instagram", and the like).
+    // From the start only: a post's own title is its caption, which may say anything.
+    // A missing post's page loads like any other (200) with "Post isn't available • Instagram".
+    private val UNAVAILABLE_TITLE = Regex("""^(?:page not found|post isn.t available|(?:sorry, )?this page isn.t available|content (?:isn.t|not) available)""", RegexOption.IGNORE_CASE)
+
     private suspend fun extractInstagramOnce(
         context: Context,
         pageUrl: String,
         quality: com.comfort.app.data.VideoQuality,
-    ): Pair<ExtractedMedia?, Boolean> {
+    ): Pair<ExtractedMedia?, Stop> {
         val mainHandler = Handler(Looper.getMainLooper())
         val done = CompletableDeferred<ExtractedMedia?>()
         val candidates = ConcurrentHashMap<String, Candidate>()
         val pageTitle = java.util.concurrent.atomic.AtomicReference("")
         val currentUserAgent = java.util.concurrent.atomic.AtomicReference("")
         val settleScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
-        val authWallHit = java.util.concurrent.atomic.AtomicBoolean(false)
+        val stop = java.util.concurrent.atomic.AtomicReference(Stop.NONE)
+        val pageLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
         var webView: WebView? = null
         val settleRunnable = Runnable {
             if (!done.isCompleted) {
                 done.complete(pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get()))
             }
+        }
+
+        fun stopWith(why: Stop) {
+            stop.compareAndSet(Stop.NONE, why)
+            if (!done.isCompleted) done.complete(null)
         }
 
         fun scheduleSettle(delayMs: Long) {
@@ -122,6 +149,9 @@ object BackgroundBrowserExtractor {
         fun inspectRequest(rawUrl: String, headers: Map<String, String>) {
             val host = runCatching { Uri.parse(rawUrl).host?.lowercase() }.getOrNull() ?: return
             if (MEDIA_HOST_SUFFIXES.none { host == it || host.endsWith(".$it") }) return
+            // Instagram's own interface (icons, its pictures for "Post isn't available"), never a
+            // post's media: one was saved as the post of a missing one.
+            if (host.startsWith("static.") || "/rsrc.php/" in rawUrl) return
 
             val cleanUrl = MediaSniffer.wholeFile(rawUrl)
             val keptHeaders = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
@@ -181,17 +211,12 @@ object BackgroundBrowserExtractor {
             }
         }
 
-        val serviceWorkers = runCatching { ServiceWorkerController.getInstance() }.getOrNull()
+        // Service workers' requests too, through the app's one client (shared with the in-app
+        // browser's tab: taking it over broke the browser's, see ServiceWorkerRequests).
+        val swWatcher: (WebResourceRequest) -> Unit = { request -> inspectRequest(request.url.toString(), request.requestHeaders.orEmpty()) }
         try {
             withContext(Dispatchers.Main) {
-                runCatching {
-                    serviceWorkers?.setServiceWorkerClient(object : ServiceWorkerClient() {
-                        override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? {
-                            inspectRequest(request.url.toString(), request.requestHeaders.orEmpty())
-                            return null
-                        }
-                    })
-                }
+                ServiceWorkerRequests.watch(swWatcher)
 
                 webView = WebView(context.applicationContext).apply {
                     settings.javaScriptEnabled = true
@@ -218,6 +243,10 @@ object BackgroundBrowserExtractor {
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView, title: String?) {
                             val trimmed = title?.trim().orEmpty()
+                            if (UNAVAILABLE_TITLE.containsMatchIn(trimmed)) {
+                                stopWith(Stop.UNAVAILABLE)
+                                return
+                            }
                             if (trimmed.isNotBlank() && !trimmed.equals("Instagram", ignoreCase = true)) {
                                 pageTitle.set(trimmed)
                             }
@@ -233,8 +262,7 @@ object BackgroundBrowserExtractor {
                                 return true
                             }
                             if (isAuthOrChallenge(u.path)) {
-                                authWallHit.set(true)
-                                if (!done.isCompleted) done.complete(null)
+                                stopWith(Stop.AUTH_WALL)
                                 return true
                             }
                             return false
@@ -245,13 +273,24 @@ object BackgroundBrowserExtractor {
                             return null
                         }
 
+                        // The post itself answered 404/410: it's gone (or the link's wrong).
+                        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+                            if (request.isForMainFrame && errorResponse.statusCode in setOf(404, 410)) stopWith(Stop.UNAVAILABLE)
+                        }
+
+                        // The page is showing (well before it has finished loading: 3-5 s later on
+                        // Instagram, logged): its data can be looked at from here.
+                        override fun onPageCommitVisible(view: WebView, url: String?) {
+                            if (!isAuthOrChallenge(url?.let { runCatching { Uri.parse(it).path }.getOrNull() })) pageLoaded.set(true)
+                        }
+
                         override fun onPageFinished(view: WebView, url: String?) {
                             val path = url?.let { runCatching { Uri.parse(it).path }.getOrNull() }
                             if (isAuthOrChallenge(path)) {
-                                authWallHit.set(true)
-                                if (!done.isCompleted) done.complete(null)
+                                stopWith(Stop.AUTH_WALL)
                                 return
                             }
+                            pageLoaded.set(true)
                             scheduleSettle(SETTLE_AFTER_LOAD_MS)
                         }
                     }
@@ -260,72 +299,38 @@ object BackgroundBrowserExtractor {
                 }
             }
 
-            val base = withTimeoutOrNull(MAX_WAIT_MS) { done.await() }
-                ?: pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
-            if (authWallHit.get()) return null to true
-            val activeView = webView ?: return base to false
-            val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
-            val shortcode = runCatching {
-                Uri.parse(finalUrl).pathSegments.lastOrNull { it.isNotBlank() && it != "p" && it != "reel" && it != "reels" && it != "tv" && it != "share" }
-            }.getOrNull().orEmpty()
-            val meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcode) }
-            if (meta != null && meta.slides.size > 1) {
-                val first = meta.slides.first()
-                return ExtractedMedia(
-                    primaryUrl = first.url,
-                    pairedAudioUrl = null,
-                    isVideo = first.isVideo,
-                    pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
-                    uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
-                    referer = finalUrl,
-                    userAgent = currentUserAgent.get(),
-                    carouselSlides = meta.slides,
-                ) to false
+            val activeView = webView ?: return null to Stop.NONE
+            suspend fun shortcodeNow(): String {
+                val url = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
+                return runCatching {
+                    Uri.parse(url).pathSegments.lastOrNull { it.isNotBlank() && it != "p" && it != "reel" && it != "reels" && it != "tv" && it != "share" }
+                }.getOrNull().orEmpty()
             }
-            // If the page's embedded JSON contains the full DASH MPD manifest, pick directly from
-            // all available rungs according to [quality] — immune to slow-connection ABR downshifts.
-            val dashPick = meta?.dashManifest?.takeIf { it.isNotBlank() }?.let { parseDashManifest(it, quality) }
-            if (dashPick != null) {
-                return ExtractedMedia(
-                    primaryUrl = dashPick.videoUrl,
-                    pairedAudioUrl = dashPick.audioUrl ?: base?.pairedAudioUrl,
-                    isVideo = true,
-                    pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
-                    uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
-                    referer = base?.referer ?: finalUrl,
-                    userAgent = currentUserAgent.get(),
-                    extraHeaders = base?.extraHeaders.orEmpty(),
-                    qualityNote = dashPick.note,
-                ) to false
-            }
-            if (base == null) {
-                if (meta != null && meta.slides.size == 1) {
-                    val only = meta.slides.first()
-                    return ExtractedMedia(
-                        primaryUrl = only.url,
-                        pairedAudioUrl = null,
-                        isVideo = only.isVideo,
-                        pageTitle = meta.title,
-                        uploader = meta.uploader,
-                        referer = finalUrl,
-                        userAgent = currentUserAgent.get(),
-                        carouselSlides = meta.slides,
-                    ) to false
+            // The page's own data is the better source (every quality the post has, each slide at
+            // full size) and is usually there as soon as the page has loaded: looked at as it
+            // loads, not only after the player has fetched its streams and things have settled,
+            // which took 5-20 s a post (logged). Done as soon as it says enough.
+            val deadline = System.currentTimeMillis() + MAX_WAIT_MS
+            var meta: PageMeta? = null
+            while (!done.isCompleted && System.currentTimeMillis() < deadline) {
+                kotlinx.coroutines.delay(META_POLL_MS)
+                if (done.isCompleted || !pageLoaded.get()) continue
+                val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow()) }
+                if (m != null && m.isDecisive()) {
+                    meta = m
+                    break
                 }
-                return null to false
             }
-            return (if (meta != null) {
-                base.copy(
-                    pageTitle = meta.title.ifBlank { base.pageTitle },
-                    uploader = meta.uploader.ifBlank { base.uploader },
-                )
-            } else {
-                base
-            }) to false
+            if (stop.get() != Stop.NONE) return null to stop.get()
+            val base = if (done.isCompleted) done.await()
+            else pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
+            val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
+            if (meta == null) meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow()) }
+            return build(meta, base, finalUrl, currentUserAgent.get(), quality) to Stop.NONE
         } finally {
             mainHandler.removeCallbacks(settleRunnable)
-            withContext(Dispatchers.Main) {
-                runCatching { serviceWorkers?.setServiceWorkerClient(null) }
+            withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
+                ServiceWorkerRequests.unwatch(swWatcher)
                 runCatching {
                     webView?.apply {
                         stopLoading()
@@ -334,6 +339,75 @@ object BackgroundBrowserExtractor {
                 }
                 webView = null
             }
+        }
+    }
+
+    /** What the page's data alone settles: a carousel, the post's quality list, a photo. A single
+     * video without a quality list waits on what the player fetches. */
+    private fun PageMeta.isDecisive(): Boolean =
+        slides.size > 1 || dashManifest.isNotBlank() || (slides.size == 1 && !slides[0].isVideo)
+
+    /** The result from the page's data ([meta]) and what the player fetched ([base]). */
+    private fun build(
+        meta: PageMeta?,
+        base: ExtractedMedia?,
+        finalUrl: String,
+        userAgent: String,
+        quality: com.comfort.app.data.VideoQuality,
+    ): ExtractedMedia? {
+        if (meta != null && meta.slides.size > 1) {
+            val first = meta.slides.first()
+            return ExtractedMedia(
+                primaryUrl = first.url,
+                pairedAudioUrl = null,
+                isVideo = first.isVideo,
+                pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
+                uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
+                referer = finalUrl,
+                userAgent = userAgent,
+                carouselSlides = meta.slides,
+            )
+        }
+        // If the page's embedded JSON contains the full DASH MPD manifest, pick directly from
+        // all available rungs according to [quality] — immune to slow-connection ABR downshifts.
+        val dashPick = meta?.dashManifest?.takeIf { it.isNotBlank() }?.let { parseDashManifest(it, quality) }
+        if (dashPick != null) {
+            return ExtractedMedia(
+                primaryUrl = dashPick.videoUrl,
+                pairedAudioUrl = dashPick.audioUrl ?: base?.pairedAudioUrl,
+                isVideo = true,
+                pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
+                uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
+                referer = base?.referer ?: finalUrl,
+                userAgent = userAgent,
+                extraHeaders = base?.extraHeaders.orEmpty(),
+                qualityNote = dashPick.note,
+            )
+        }
+        val only = meta?.slides?.singleOrNull()
+        // A photo: the page data's, its largest size. What the player fetched may have been a
+        // smaller copy, for the size it was shown at.
+        if (only != null && (base == null || (!only.isVideo && !base.isVideo))) {
+            return ExtractedMedia(
+                primaryUrl = only.url,
+                pairedAudioUrl = null,
+                isVideo = only.isVideo,
+                pageTitle = meta.title.ifBlank { base?.pageTitle.orEmpty() },
+                uploader = meta.uploader.ifBlank { base?.uploader.orEmpty() },
+                referer = finalUrl,
+                userAgent = userAgent,
+                extraHeaders = base?.extraHeaders.orEmpty(),
+                carouselSlides = meta.slides,
+            )
+        }
+        if (base == null) return null
+        return if (meta != null) {
+            base.copy(
+                pageTitle = meta.title.ifBlank { base.pageTitle },
+                uploader = meta.uploader.ifBlank { base.uploader },
+            )
+        } else {
+            base
         }
     }
 

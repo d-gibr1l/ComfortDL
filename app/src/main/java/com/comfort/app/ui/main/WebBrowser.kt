@@ -404,19 +404,27 @@ internal fun BrowserTabPage(
     DisposableEffect(active, private) {
         // Requests from the page's service workers don't reach the WebView's own client. One
         // client for all pages, so it's the tab on screen that has it.
-        val serviceWorkers = if (!active) null
-        else if (private) PrivateBrowsing.serviceWorkers()
-        else runCatching { android.webkit.ServiceWorkerController.getInstance() }.getOrNull()
-        runCatching {
-            serviceWorkers?.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
-                override fun shouldInterceptRequest(request: WebResourceRequest): android.webkit.WebResourceResponse? {
-                    adGate.block(request)?.let { return it }
-                    if (mediaSnifferOn) sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
-                    return null
-                }
-            })
+        val handle: (WebResourceRequest) -> android.webkit.WebResourceResponse? = handle@{ request ->
+            adGate.block(request)?.let { return@handle it }
+            if (mediaSnifferOn) sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
+            null
         }
-        onDispose { runCatching { serviceWorkers?.setServiceWorkerClient(null) } }
+        if (!active) {
+            onDispose { }
+        } else if (private) {
+            // Its own profile: its client is the tab's alone.
+            val serviceWorkers = PrivateBrowsing.serviceWorkers()
+            runCatching {
+                serviceWorkers?.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
+                    override fun shouldInterceptRequest(request: WebResourceRequest) = handle(request)
+                })
+            }
+            onDispose { runCatching { serviceWorkers?.setServiceWorkerClient(null) } }
+        } else {
+            // Shared with the Instagram extractor's (ServiceWorkerRequests).
+            com.comfort.app.util.ServiceWorkerRequests.setHandler(handle)
+            onDispose { com.comfort.app.util.ServiceWorkerRequests.clearHandler(handle) }
+        }
     }
     // A tab behind another stops its videos and timers, and picks up again when it's back.
     LaunchedEffect(active, webView) {
