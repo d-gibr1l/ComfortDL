@@ -1,5 +1,6 @@
 package com.comfort.app.ui.main
 
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -85,6 +86,12 @@ class BackRevealState internal constructor(
     // page behind (reported live, 2026-09-24).
     private var running: Job? = null
 
+    /** A page is coming in (animateEnter): it takes no taps until it's there. Its back arrow (top
+     * left) slid in under a finger still tapping the button that opened it (the Library's Queue
+     * button, top right), and the tap sent it straight back (reported). */
+    internal var entering = false
+        private set
+
     /** The page behind is showing (a back gesture or its animation): the page in front has to
      * paint its own background over it. Read in a draw phase, it redraws as this changes. */
     val revealing: Boolean
@@ -144,6 +151,7 @@ class BackRevealState internal constructor(
      * [slide] false: a plain crossfade, no sideways movement (switching tabs). */
     fun animateEnter(behindVisible: Boolean = true, slide: Boolean = true, onFinished: () -> Unit = {}, change: () -> Unit) {
         startExclusive {
+            entering = true
             try {
                 frontX.snapTo(if (slide) 1f else 0f)
                 frontAlpha.snapTo(if (slide) 1f else 0f)
@@ -177,6 +185,7 @@ class BackRevealState internal constructor(
                     }
                 }
             } finally {
+                entering = false
                 onFinished()
             }
         }
@@ -371,6 +380,15 @@ private fun screenCornerPx(view: android.view.View): Float {
 /** The page in front: slides right and fades, with J2K's soft shadow along its left edge (drawn
  * just outside its bounds, inside its own layer so it moves and fades with it). */
 fun Modifier.predictiveBackReveal(state: BackRevealState): Modifier = this
+    // Taps on the page while it's still coming in go nowhere (BackRevealState.entering).
+    .pointerInput(state) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                if (state.entering) event.changes.forEach { it.consume() }
+            }
+        }
+    }
     .graphicsLayer {
         translationX = state.frontX.value * size.width * state.dir
         alpha = state.frontAlpha.value
