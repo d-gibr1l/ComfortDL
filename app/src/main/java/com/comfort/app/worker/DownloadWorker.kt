@@ -806,14 +806,16 @@ class DownloadWorker(
                 } else null
                 val browserExtracted = if (
                     engineOverride == null &&
-                    entity?.itemFilter == null &&
+                    (entity?.itemFilter == null || pickedSlides(entity.itemFilter) != null) &&
                     VideoSiteRouter.isInstagramPost(url) &&
                     GalleryDlPreferences.isBrowserRouteInstagram(applicationContext)
                 ) {
                     DownloadLog.line(applicationContext, downloadId, "Instagram: trying passive background browser extraction")
                     val effectiveQuality = entity?.videoQuality?.let { runCatching { com.comfort.app.data.VideoQuality.valueOf(it) }.getOrNull() }
                         ?: GalleryDlPreferences.getVideoQuality(applicationContext)
-                    com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url, effectiveQuality).also { got ->
+                    // What the preview's browser found a minute ago (GalleryDlListing), else afresh.
+                    (com.comfort.app.util.GalleryDlListing.recentBrowserExtraction(url, effectiveQuality)
+                        ?: com.comfort.app.util.BackgroundBrowserExtractor.extractInstagram(applicationContext, url, effectiveQuality)).also { got ->
                         if (got != null) {
                             // Its card's picture while it downloads, as an engine's thumbnail
                             // report gives (the first file saved replaces it). A direct file has none.
@@ -1709,7 +1711,9 @@ class DownloadWorker(
                             if (browserExtracted != null && browserExtracted.carouselSlides.size > 1) {
                                 val cb = callbackFor("browser")
                                 fun emit(obj: org.json.JSONObject) = "${EngineEventParser.MARK}${obj}"
-                                val slides = browserExtracted.carouselSlides
+                                // The ones picked in the preview's picker, if some were.
+                                val picked = pickedSlides(entity?.itemFilter)
+                                val slides = browserExtracted.carouselSlides.filterIndexed { i, _ -> picked == null || (i + 1) in picked }
                                 // The card's bar goes by bytes against the slides' sizes (sent below):
                                 // by whole pictures, on a slow network it sat empty for minutes ("0 of
                                 // 4") with a slide or two well on their way.
@@ -2316,4 +2320,11 @@ private suspend fun DownloadWorker.fetchCover(id: String, url: String): String? 
     } == true
     DownloadLog.line(applicationContext, id, "Cover ${if (got) "fetched (${out.length() / 1024} KB)" else "not fetched"} in ${android.os.SystemClock.elapsedRealtime() - started} ms")
     if (got) android.net.Uri.fromFile(out).toString() else { out.delete(); null }
+}
+
+/** The slides picked in a preview's picker, from its filter ("num in {1, 3}"); null for all of
+ * them, or a filter that isn't a plain pick. */
+private fun pickedSlides(filter: String?): Set<Int>? {
+    val inner = Regex("""^\s*num\s+in\s*\{([\d\s,]*)\}\s*$""").find(filter ?: return null)?.groupValues?.get(1) ?: return null
+    return inner.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet().ifEmpty { null }
 }
