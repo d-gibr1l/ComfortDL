@@ -573,7 +573,10 @@ private class LibraryRecyclerAdapter(
         // big selection moved to private) the list settled far down on one further on, the header
         // scrolled away without the compact bar coming (it's shown by scrolling), a blank band left
         // at the top (reported).
-        val wasAtTop = attachedRv?.canScrollVertically(-1) == false
+        // Only when cards left, not on every change: a selection is one, and drag-to-select scrolling
+        // down from the top was pulled back up with each card it took.
+        val wasAtTop = attachedRv?.canScrollVertically(-1) == false &&
+            newModels.size < oldModels.size
         val diff = DiffUtil.calculateDiff(object : DiffUtil.Callback() {
             override fun getOldListSize(): Int = oldModels.size
             override fun getNewListSize(): Int = newModels.size
