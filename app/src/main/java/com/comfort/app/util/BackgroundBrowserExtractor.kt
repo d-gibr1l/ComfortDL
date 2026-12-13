@@ -587,6 +587,27 @@ object BackgroundBrowserExtractor {
                   return (n.image_versions2 && smallCand(n.image_versions2.candidates)) ||
                     smallRes(n.thumbnail_resources) || smallRes(n.display_resources) || n.thumbnail_src || '';
                 };
+                // The page's own pictures list each in a few sizes (srcset), each its own signed
+                // link (a size can't be asked for in the link): the cover's smallest there, of 320
+                // px or more. The post's data can have only the full one (2.3 MB, recorded).
+                var smallShown = function(url){
+                  if (!url) return '';
+                  var name = (url.split('?')[0].split('/').pop() || '');
+                  if (!name) return '';
+                  var pick = '', pickW = 0;
+                  var imgs = document.querySelectorAll('img[srcset]');
+                  for (var i = 0; i < imgs.length; i++) {
+                    var parts = (imgs[i].getAttribute('srcset') || '').split(',');
+                    for (var j = 0; j < parts.length; j++) {
+                      var bits = parts[j].trim().split(/\s+/);
+                      var u = bits[0] || '';
+                      var w = parseInt((bits[1] || '').replace('w', ''), 10) || 0;
+                      if (u.indexOf(name) < 0 || w < 320) continue;
+                      if (!pick || w < pickW) { pick = u; pickW = w; }
+                    }
+                  }
+                  return pick.replace(/&amp;/g, '&');
+                };
                 var coverOf = function(n){
                   if (cover || !n) return;
                   cover = smallOf(n) || n.display_url || '';
@@ -698,7 +719,7 @@ object BackgroundBrowserExtractor {
                   jsonAuthor: jsonAuthor,
                   dashManifest: dashManifest,
                   takenAt: takenAt,
-                  cover: cover || m('meta[property="og:image"]'),
+                  cover: smallShown(cover) || cover || m('meta[property="og:image"]'),
                   slides: slides
                 });
               } catch (e) { return '{}'; }

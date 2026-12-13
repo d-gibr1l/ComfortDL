@@ -1729,28 +1729,22 @@ class DownloadWorker(
                                     setRequestProperty("Referer", browserExtracted.referer)
                                     cm.getCookie(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
                                 }
-                                // All the slides' sizes, asked for at once (a few seconds at most): the
-                                // whole download's size, if every one is known.
-                                val sizes = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
-                                    kotlinx.coroutines.coroutineScope {
-                                        slides.map { slide ->
-                                            async(kotlinx.coroutines.Dispatchers.IO) {
-                                                runCatching {
-                                                    val conn = open(slide.url).apply { requestMethod = "HEAD"; connectTimeout = 8_000; readTimeout = 8_000 }
-                                                    try { if (conn.responseCode in 200..299) conn.contentLengthLong else -1L } finally { conn.disconnect() }
-                                                }.getOrDefault(-1L)
-                                            }
-                                        }.map { it.await() }
+                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
+                                // The slides' sizes, from asking (all at once, alongside the downloads,
+                                // not holding them up: on a busy network the asking timed out) or
+                                // from each one's own download as it starts. All known: the whole
+                                // download's size, the card's bar by bytes with the count beside it
+                                // (DownloadNotes.sizedWhole); till then by pictures ("2 of 7").
+                                val sizes = java.util.concurrent.atomic.AtomicLongArray(slides.size)
+                                val sizeSent = java.util.concurrent.atomic.AtomicBoolean(false)
+                                suspend fun sizeKnown(idx: Int, bytes: Long) {
+                                    if (bytes <= 0L) return
+                                    sizes.compareAndSet(idx, 0L, bytes)
+                                    if ((0 until slides.size).all { sizes.get(it) > 0L } && sizeSent.compareAndSet(false, true)) {
+                                        com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
+                                        cb(emit(org.json.JSONObject().put("type", "size").put("bytes", (0 until slides.size).sumOf { sizes.get(it) })))
                                     }
                                 }
-                                // Sized as a whole: the card's bar goes by bytes, the count beside it
-                                // (DownloadNotes.sizedWhole); else by pictures ("2 of 7").
-                                val sized = sizes != null && sizes.all { it > 0L }
-                                if (sized) {
-                                    com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
-                                    cb(emit(org.json.JSONObject().put("type", "size").put("bytes", sizes.sum())))
-                                }
-                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
                                 // Bytes of the slides got so far (a failed try's taken back off). Reported
                                 // less what's been saved to the gallery (bytesSoFar): a slide handed
                                 // over is held until the download's end, and dropping its bytes when
@@ -1806,7 +1800,19 @@ class DownloadWorker(
                                         }
                                     }
                                 }
-                                try { kotlinx.coroutines.coroutineScope { slides.forEachIndexed { idx, slide -> launch { gate.withPermit { CAROUSEL_SLOTS.withPermit {
+                                try { kotlinx.coroutines.coroutineScope {
+                                slides.forEachIndexed { idx, slide ->
+                                    launch(kotlinx.coroutines.Dispatchers.IO) {
+                                        val bytes = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
+                                            runCatching {
+                                                val conn = open(slide.url).apply { requestMethod = "HEAD"; connectTimeout = 15_000; readTimeout = 15_000 }
+                                                try { if (conn.responseCode in 200..299) conn.contentLengthLong else -1L } finally { conn.disconnect() }
+                                            }.getOrDefault(-1L)
+                                        } ?: -1L
+                                        reportLock.withLock { sizeKnown(idx, bytes) }
+                                    }
+                                }
+                                slides.forEachIndexed { idx, slide -> launch { gate.withPermit { CAROUSEL_SLOTS.withPermit {
                                     if (isStopped) return@withPermit
                                     val ext = if (slide.isVideo) "mp4" else {
                                         val path = android.net.Uri.parse(slide.url).path.orEmpty().lowercase()
@@ -1833,6 +1839,9 @@ class DownloadWorker(
                                                     if (conn.responseCode !in 200..299) {
                                                         why = "HTTP ${conn.responseCode}"
                                                         return@withContext false
+                                                    }
+                                                    conn.contentLengthLong.takeIf { it > 0L }?.let { length ->
+                                                        kotlinx.coroutines.runBlocking { reportLock.withLock { sizeKnown(idx, length) } }
                                                     }
                                                     var got = 0L
                                                     try {
