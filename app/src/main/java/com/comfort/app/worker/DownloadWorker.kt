@@ -1706,10 +1706,9 @@ class DownloadWorker(
                                 val cb = callbackFor("browser")
                                 fun emit(obj: org.json.JSONObject) = "${EngineEventParser.MARK}${obj}"
                                 val slides = browserExtracted.carouselSlides
-                                // The count is sent at the end, not now: with it the card's bar goes by
-                                // whole pictures, and on a slow network sat empty for minutes ("0 of 4")
-                                // with a slide or two well on their way. Without it, it goes by bytes
-                                // against the slides' sizes (sent below), like a single video.
+                                // The card's bar goes by bytes against the slides' sizes (sent below):
+                                // by whole pictures, on a slow network it sat empty for minutes ("0 of
+                                // 4") with a slide or two well on their way.
                                 val uploader = browserExtracted.uploader.ifBlank { "instagram" }
                                 val rawTitle = browserExtracted.pageTitle.ifBlank { "Instagram" }
                                 if (browserExtracted.uploader.isNotBlank()) {
@@ -1744,15 +1743,28 @@ class DownloadWorker(
                                         }.map { it.await() }
                                     }
                                 }
-                                if (sizes != null && sizes.all { it > 0L }) {
+                                // Sized as a whole: the card's bar goes by bytes, the count beside it
+                                // (DownloadNotes.sizedWhole); else by pictures ("2 of 7").
+                                val sized = sizes != null && sizes.all { it > 0L }
+                                if (sized) {
+                                    com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
                                     cb(emit(org.json.JSONObject().put("type", "size").put("bytes", sizes.sum())))
                                 }
-                                // Bytes of slides downloaded and not yet reported as files.
+                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
+                                // Bytes of the slides got so far (a failed try's taken back off). Reported
+                                // less what's been saved to the gallery (bytesSoFar): a slide handed
+                                // over is held until the download's end, and dropping its bytes when
+                                // handed over sent the card's bar back until then (recorded).
                                 val inFlight = java.util.concurrent.atomic.AtomicLong(0L)
+                                val savedBefore = bytesSoFar.get()
+                                fun unsaved() = (inFlight.get() - (bytesSoFar.get() - savedBefore)).coerceAtLeast(0L)
                                 // All bytes received (never taken back), for the speed.
                                 val received = java.util.concurrent.atomic.AtomicLong(0L)
-                                // Three at a time (one after another took a while for a big carousel).
-                                val gate = kotlinx.coroutines.sync.Semaphore(3)
+                                // Two at a time, and a few in all (CAROUSEL_SLOTS): three per download,
+                                // with three downloads, was nine on a slow network, slides timing out
+                                // and retried (recorded). Two each, so every download moves on at
+                                // once rather than the first taking them all.
+                                val gate = kotlinx.coroutines.sync.Semaphore(2)
                                 // Reported in the post's order, each as soon as those before it are done:
                                 // the Library numbers a download's files as they're reported, and its
                                 // card shows the first (in parallel, slide 4 came in first and would
@@ -1762,19 +1774,12 @@ class DownloadWorker(
                                 var reported = 0
                                 val reportLock = kotlinx.coroutines.sync.Mutex()
                                 suspend fun reportReady() = reportLock.withLock {
-                                    var any = false
                                     while (reported < slides.size && finished[reported]) {
                                         saved[reported]?.let { outFile ->
-                                            if (!any) {
-                                                // What's in flight starts again from these files' end.
-                                                cb(emit(org.json.JSONObject().put("type", "progress").put("downloaded", 0)))
-                                                any = true
-                                            }
                                             val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
                                             // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
                                             browserExtracted.uploadedAt?.let { file.put("uploaded", it) }
                                             cb(emit(file))
-                                            inFlight.addAndGet(-outFile.length())
                                         }
                                         reported++
                                     }
@@ -1795,13 +1800,13 @@ class DownloadWorker(
                                         speed = if (speed == 0.0) instant else speed * 0.6 + instant * 0.4
                                         lastReceived = got
                                         lastAt = at
-                                        val now = inFlight.get().coerceAtLeast(0L)
+                                        val now = unsaved()
                                         reportLock.withLock {
                                             cb(emit(org.json.JSONObject().put("type", "progress").put("downloaded", now).put("speed", speed)))
                                         }
                                     }
                                 }
-                                try { kotlinx.coroutines.coroutineScope { slides.forEachIndexed { idx, slide -> launch { gate.withPermit {
+                                try { kotlinx.coroutines.coroutineScope { slides.forEachIndexed { idx, slide -> launch { gate.withPermit { CAROUSEL_SLOTS.withPermit {
                                     if (isStopped) return@withPermit
                                     val ext = if (slide.isVideo) "mp4" else {
                                         val path = android.net.Uri.parse(slide.url).path.orEmpty().lowercase()
@@ -1874,8 +1879,10 @@ class DownloadWorker(
                                     finished[idx] = true
                                     reportReady()
                                     DownloadLog.line(applicationContext, downloadId, "Instagram: slide ${idx + 1} of ${slides.size} ${if (ok) "saved (${outFile.length() / 1024} KB)" else "not saved"} in ${(android.os.SystemClock.elapsedRealtime() - slideStart) / 1000}s")
-                                } } } } } finally { ticker.cancel() }
-                                cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
+                                } } } } } } finally {
+                                    ticker.cancel()
+                                    com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, false)
+                                }
                                 cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {
                                 plan.execute(executor)
@@ -2255,3 +2262,6 @@ private const val MUSIC_TAGS_CAP_MS = 25_000L
  * or one of its libraries (the wrong architecture, a missing or broken file), or the kernel
  * refusing the program itself. */
 private val ENGINE_START_FAILURE = Regex("CANNOT LINK EXECUTABLE|Exec format error|cannot execute binary file|has unexpected e_machine")
+
+/** Carousel slides downloading at once, all downloads together (Instagram's, fetched directly). */
+private val CAROUSEL_SLOTS = kotlinx.coroutines.sync.Semaphore(4)

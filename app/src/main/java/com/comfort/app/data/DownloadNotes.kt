@@ -10,6 +10,14 @@ import kotlinx.coroutines.flow.update
  * otherwise looks like a frozen card. In memory only: DownloadWorker runs in the app's process,
  * sets a note when the engine reports the wait and clears it when data moves or the run ends. */
 object DownloadNotes {
+    /** Downloads whose expected size is all of their files (an Instagram carousel's slides, sized
+     * up front): their card's bar goes by bytes, with the file count beside it ("2 of 7"). Without
+     * this a count means the bar goes by files: elsewhere the size can be one file's alone (a
+     * gallery's video), and by bytes the bar went back to 0 for it. */
+    private val _sizedWhole = MutableStateFlow<Set<String>>(emptySet())
+    val sizedWhole: StateFlow<Set<String>> = _sizedWhole.asStateFlow()
+    fun setSizedWhole(downloadId: String, on: Boolean) = _sizedWhole.update { if (on) it + downloadId else it - downloadId }
+
     private val _notes = MutableStateFlow<Map<String, String>>(emptyMap())
     val notes: StateFlow<Map<String, String>> = _notes.asStateFlow()
 

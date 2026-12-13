@@ -569,12 +569,27 @@ object BackgroundBrowserExtractor {
                 var dashManifest = '';
                 var takenAt = 0;
                 var cover = '';
+                // A small version (the card is small, and on a slow network the largest,
+                // megabytes, didn't show before the download was done): from the sizes listed,
+                // else the 640 px square, only then the full picture.
+                var smallRes = function(arr){
+                  if (!Array.isArray(arr)) return '';
+                  var pick = null;
+                  for (var i = 0; i < arr.length; i++) {
+                    var w = arr[i].config_width || 0;
+                    if (!arr[i].src || w < 320) continue;
+                    if (!pick || w < pick.config_width) pick = arr[i];
+                  }
+                  return pick ? pick.src : '';
+                };
+                var smallOf = function(n){
+                  if (!n) return '';
+                  return (n.image_versions2 && smallCand(n.image_versions2.candidates)) ||
+                    smallRes(n.thumbnail_resources) || smallRes(n.display_resources) || n.thumbnail_src || '';
+                };
                 var coverOf = function(n){
                   if (cover || !n) return;
-                  // A small version (the card is small, and on a slow network the largest,
-                  // megabytes, didn't show before the download was done).
-                  var c = n.image_versions2 && smallCand(n.image_versions2.candidates);
-                  cover = c || n.thumbnail_src || n.display_url || '';
+                  cover = smallOf(n) || n.display_url || '';
                 };
                 var when = function(n){ var t = n && (n.taken_at || n.taken_at_timestamp); if (typeof t === 'number' && t > 0) takenAt = t; };
                 var smallCand = function(arr){
@@ -625,7 +640,8 @@ object BackgroundBrowserExtractor {
                   var code = node.code || node.shortcode || '';
                   var matchesCode = !targetCode || code === targetCode;
                   if (matchesCode && Array.isArray(node.carousel_media) && node.carousel_media.length > 0) {
-                    coverOf(node); coverOf(node.carousel_media[0]);
+                    if (!cover) cover = smallOf(node.carousel_media[0]) || smallOf(node);
+                    coverOf(node.carousel_media[0]);
                     for (var j = 0; j < node.carousel_media.length; j++) {
                       var s = extractItem(node.carousel_media[j]);
                       if (s) slides.push(s);
@@ -636,6 +652,8 @@ object BackgroundBrowserExtractor {
                     return;
                   }
                   if (matchesCode && node.edge_sidecar_to_children && Array.isArray(node.edge_sidecar_to_children.edges)) {
+                    var firstEdge = node.edge_sidecar_to_children.edges[0];
+                    if (!cover) cover = smallOf(firstEdge && firstEdge.node) || smallOf(node);
                     coverOf(node);
                     var edges = node.edge_sidecar_to_children.edges;
                     for (var k = 0; k < edges.length; k++) {

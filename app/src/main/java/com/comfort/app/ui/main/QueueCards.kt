@@ -617,7 +617,10 @@ fun QueueItemCard(
                 // run is. Asked for: the run's bar barely moved, 47 songs long.
                 val currentSong = currentItemName
                 val songProgress = currentSong != null && item.expectedBytes > 0
-                val itemProgress = if (item.totalItems > 1 && !songProgress) {
+                // Sized as a whole (DownloadNotes.sizedWhole): by bytes, the count beside it.
+                val sizedWhole = item.expectedBytes > 0 &&
+                    item.id in com.comfort.app.data.DownloadNotes.sizedWhole.collectAsStateWithLifecycle().value
+                val itemProgress = if (item.totalItems > 1 && !songProgress && !sizedWhole) {
                     (item.downloadedItems.toFloat() / item.totalItems).coerceIn(0f, 1f)
                 } else null
                 val byteProgress = if (itemProgress == null && item.expectedBytes > 0) {
@@ -685,6 +688,8 @@ fun QueueItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val leadingText = when {
+                        sizedWhole && item.totalItems > 1 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), formatFileSize(item.expectedBytes)) +
+                            " · " + stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
                         item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
                         item.expectedBytes > 0 ->
                             stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), formatFileSize(item.expectedBytes))
