@@ -69,6 +69,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.composed
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
@@ -866,9 +868,10 @@ fun DownloadsHistoryScreen(
                         }
                     }
                     androidx.compose.runtime.DisposableEffect(item.id) { onDispose { gridTilePlaces.remove(item.id) } }
+                    val tileHeight = (cells.getOrNull(index)?.height ?: (gridWidth / 3)).dp
                     HistoryGridItem(
                         item = item,
-                        height = (cells.getOrNull(index)?.height ?: (gridWidth / 3)).dp,
+                        height = tileHeight,
                         shape = shapes[item.id],
                         deletedFilesCount = deletedCounts[item.id] ?: 0,
                         selected = item.id in selectedIds,
@@ -898,6 +901,7 @@ fun DownloadsHistoryScreen(
                                     androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing)
                                 } else null,
                             )
+                            .smoothTileSize(tileHeight) { !reducedMotion && leavingIds.isNotEmpty() }
                             .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
                             // Its item out in the viewer: an empty place.
                             .graphicsLayer {
@@ -1380,5 +1384,61 @@ private fun Modifier.blockTouches(): Modifier = this.pointerInput(Unit) {
         while (true) {
             awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
         }
+    }
+}
+
+/** A grid tile's size changing as its row is laid out again (a tile beside it deleted): when
+ * [animate], it grows or shrinks to its new size along with the slide to its new place, its
+ * picture cropped afresh as it goes. It jumped to the new size at once before, its picture zooming
+ * in a frame (recorded). Otherwise, as scrolling or turning the phone, it takes the new size at once. */
+private class TileSize {
+    var target: androidx.compose.ui.unit.IntSize? = null
+    var from = androidx.compose.ui.unit.IntSize.Zero
+    var job: kotlinx.coroutines.Job? = null
+    val anim = androidx.compose.animation.core.Animatable(0f)
+}
+
+private fun Modifier.smoothTileSize(height: androidx.compose.ui.unit.Dp, animate: () -> Boolean): Modifier = composed {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val state = remember { TileSize() }
+    val latestAnimate = androidx.compose.runtime.rememberUpdatedState(animate).value
+    layout { measurable, constraints ->
+        if (!constraints.hasBoundedWidth) {
+            val placeable = measurable.measure(constraints)
+            return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        }
+        val target = androidx.compose.ui.unit.IntSize(constraints.maxWidth, height.roundToPx())
+        // Where it's drawn now: between where it was and its new size while it runs (the run's
+        // fraction, read here so each frame lays it out again), else its size.
+        fun shown(): androidx.compose.ui.unit.IntSize {
+            val to = state.target ?: return target
+            if (state.job?.isActive != true) return to
+            val t = state.anim.value
+            return androidx.compose.ui.unit.IntSize(
+                (state.from.width + (to.width - state.from.width) * t).let { kotlin.math.round(it).toInt() },
+                (state.from.height + (to.height - state.from.height) * t).let { kotlin.math.round(it).toInt() },
+            )
+        }
+        val old = state.target
+        if (old != null && old != target) {
+            val from = shown()
+            state.job?.cancel()
+            state.target = target
+            if (latestAnimate()) {
+                state.from = from
+                // From 0 now, so this frame draws it where it was (not a frame at the new size).
+                state.job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                    state.anim.snapTo(0f)
+                    state.anim.animateTo(1f, androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                }
+            } else {
+                state.job = null
+            }
+        } else if (old == null) {
+            state.target = target
+        }
+        val now = shown()
+        val placeable = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(now.width.coerceAtLeast(1), now.height.coerceAtLeast(1)))
+        layout(constraints.maxWidth, placeable.height) { placeable.place(0, 0) }
     }
 }
