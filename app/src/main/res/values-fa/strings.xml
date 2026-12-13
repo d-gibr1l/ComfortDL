@@ -1568,4 +1568,33 @@
         <item quantity="one">بارگیری همه (%d)</item>
         <item quantity="other">بارگیری همه (%d)</item>
     </plurals>
+    <string name="private_download">بارگیری خصوصی</string>
+    <string name="private_chip">خصوصی</string>
+    <string name="private_needs_screen_lock">برای استفاده از «خصوصی»، یک قفل صفحه (پین، الگو یا گذرواژه) روی تلفن تنظیم کنید.</string>
+    <string name="private_warning_title">بارگیری‌های خصوصی در Comfort می‌مانند</string>
+    <string name="private_warning_message">در فضای ذخیره‌سازی خود Comfort نگه داشته می‌شوند، بیرون از گالری و برنامه‌های دیگر، و با قفل تلفن باز می‌شوند. حذف Comfort یا پاک کردن فضای آن، آن‌ها را پاک می‌کند؛ پس هر چه را می‌خواهید نگه دارید اول از حالت پنهان خارج کنید.</string>
+    <string name="private_warning_ok">متوجه شدم</string>
+    <string name="private_unlock_title">باز کردن بارگیری‌های خصوصی</string>
+    <string name="no_private_downloads">بارگیری خصوصی وجود ندارد</string>
+    <string name="no_private_downloads_hint">هنگام پیکربندی بارگیری از «خصوصی» استفاده کنید، یا بارگیری‌ها را در کتابخانه انتخاب و به خصوصی منتقل کنید.</string>
+    <string name="unhide">خارج کردن از پنهان</string>
+    <string name="move_to_private">انتقال به خصوصی</string>
+    <string name="couldnt_move_to_private">انتقال به خصوصی ممکن نشد</string>
+    <string name="couldnt_unhide">خارج کردن از پنهان ممکن نشد</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d بارگیری به خصوصی منتقل شد</item>
+        <item quantity="other">%d بارگیری به خصوصی منتقل شد</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d به خصوصی منتقل شد، %2$d نشد</item>
+        <item quantity="other">%1$d به خصوصی منتقل شد، %2$d نشد</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d بارگیری از پنهان خارج شد</item>
+        <item quantity="other">%d بارگیری از پنهان خارج شد</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d از پنهان خارج شد، %2$d نشد</item>
+        <item quantity="other">%1$d از پنهان خارج شد، %2$d نشد</item>
+    </plurals>
 </resources>

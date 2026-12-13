@@ -259,6 +259,8 @@ object DownloadDispatcher {
         scheduledAt: Long? = null,
         // The preview sheet's Incognito chip; null follows "Incognito by default".
         incognito: Boolean? = null,
+        // The preview sheet's Private chip: saved into the app's own storage (PrivateVault).
+        isPrivate: Boolean = false,
         forceDuplicate: Boolean = false,
     ): EnqueueResult {
         // "Clean links": what's saved and downloaded is the link without its share tracking (the
@@ -347,7 +349,10 @@ object DownloadDispatcher {
                 // Global default only (see GalleryDlPreferences.isIncognitoDefault's own doc
                 // comment) — no per-download override UI yet, same scope YTDLnis itself exposes
                 // this as (a plain Settings switch, not a per-download picker).
-                incognito = incognito ?: GalleryDlPreferences.isIncognitoDefault(context),
+                // Not with Private: an incognito download's row goes when it finishes, and a private
+                // one's files are only reachable through it.
+                incognito = !isPrivate && (incognito ?: GalleryDlPreferences.isIncognitoDefault(context)),
+                isPrivate = isPrivate,
             )
         )
         // While globally paused, new downloads sit undispatched — resumeAll() picks up anything
@@ -839,6 +844,12 @@ object DownloadDispatcher {
                 File(context.filesDir, "archives/$id.instaloader.txt").delete()
             }
             withStagingLock(id) { deleteStagingDir(context, id) }
+            // A private download's files (PrivateVault) can't be reached once its entry is gone:
+            // removed with it, whether or not "Delete from phone" was picked.
+            if (entity?.isPrivate == true) {
+                (dao.savedFiles(id).map { it.uri } + listOfNotNull(entity.mediaUri, entity.thumbnailPath))
+                    .forEach { uri -> if (PrivateVault.isPrivateUri(context, uri)) PrivateVault.delete(context, android.net.Uri.parse(uri)) }
+            }
             dao.clearDownloadedFileRecords(id)
             dao.clearSavedFiles(id)
             dao.delete(id)

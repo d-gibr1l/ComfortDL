@@ -144,6 +144,11 @@ internal fun LibraryHeader(
     onClearDeleted: () -> Unit,
     audioOnly: Boolean,
     onToggleAudioOnly: () -> Unit,
+    // The Private filter (PrivateVault): shown once there are private downloads, opened with the
+    // phone's lock.
+    privateOnly: Boolean = false,
+    privateCount: Int = 0,
+    onTogglePrivateOnly: () -> Unit = {},
     // True while LibraryCompactBar is actively merging down into this header's title/actions
     // position: hides this header's duplicate title/subtitle/actions (leaving the chips visible)
     // so the real header's subtitle never peeks out or doubles under the compact bar.
@@ -298,7 +303,8 @@ internal fun LibraryHeader(
                 // rounded on whichever chips are there.
                 val withDeleted by com.comfort.app.data.LibrarySettings.showDeleted.collectAsState()
                 val withDuplicates by com.comfort.app.data.LibrarySettings.showDuplicates.collectAsState()
-                val chipCount = 2 + (if (withDeleted) 1 else 0) + (if (withDuplicates) 1 else 0)
+                val withPrivate = privateCount > 0 || privateOnly
+                val chipCount = 2 + (if (withDeleted) 1 else 0) + (if (withDuplicates) 1 else 0) + (if (withPrivate) 1 else 0)
                 val duplicatesIndex = if (withDeleted) 2 else 1
                 Box {
                     LibraryToolbarChip(
@@ -371,6 +377,13 @@ internal fun LibraryHeader(
                     label = stringResource(R.string.audio),
                     active = audioOnly,
                     onClick = onToggleAudioOnly,
+                    groupIndex = chipCount - 1 - (if (withPrivate) 1 else 0), groupSize = chipCount,
+                )
+                if (withPrivate) LibraryToolbarChip(
+                    icon = Icons.Outlined.Lock,
+                    label = stringResource(R.string.private_chip),
+                    active = privateOnly,
+                    onClick = onTogglePrivateOnly,
                     groupIndex = chipCount - 1, groupSize = chipCount,
                 )
             }

@@ -1568,4 +1568,33 @@
         <item quantity="one">%d Link herunterladen</item>
         <item quantity="other">Alle %d herunterladen</item>
     </plurals>
+    <string name="private_download">Privater Download</string>
+    <string name="private_chip">Privat</string>
+    <string name="private_needs_screen_lock">Richte eine Displaysperre (PIN, Muster oder Passwort) ein, um Privat zu nutzen.</string>
+    <string name="private_warning_title">Private Downloads bleiben in Comfort</string>
+    <string name="private_warning_message">Sie liegen im eigenen Speicher von Comfort, nicht in deiner Galerie oder anderen Apps, und werden mit der Sperre deines Telefons geöffnet. Wenn du Comfort deinstallierst oder seinen Speicher löschst, werden sie gelöscht. Mach also vorher sichtbar, was du behalten willst.</string>
+    <string name="private_warning_ok">Verstanden</string>
+    <string name="private_unlock_title">Private Downloads öffnen</string>
+    <string name="no_private_downloads">Keine privaten Downloads</string>
+    <string name="no_private_downloads_hint">Wähle Privat beim Konfigurieren eines Downloads oder markiere Downloads in der Mediathek und verschiebe sie nach Privat.</string>
+    <string name="unhide">Sichtbar machen</string>
+    <string name="move_to_private">Nach Privat verschieben</string>
+    <string name="couldnt_move_to_private">Konnte nicht nach Privat verschoben werden</string>
+    <string name="couldnt_unhide">Konnte nicht sichtbar gemacht werden</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d Download nach Privat verschoben</item>
+        <item quantity="other">%d Downloads nach Privat verschoben</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d nach Privat verschoben, %2$d nicht</item>
+        <item quantity="other">%1$d nach Privat verschoben, %2$d nicht</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d Download sichtbar gemacht</item>
+        <item quantity="other">%d Downloads sichtbar gemacht</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d sichtbar gemacht, %2$d nicht</item>
+        <item quantity="other">%1$d sichtbar gemacht, %2$d nicht</item>
+    </plurals>
 </resources>

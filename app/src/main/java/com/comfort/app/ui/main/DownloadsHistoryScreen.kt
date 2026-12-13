@@ -142,6 +142,10 @@ fun DownloadsHistoryScreen(
     // Null: no queue button in the header (the Queue has its own tab in the navigation bar).
     onOpenQueue: (() -> Unit)?,
     isQueueOpen: Boolean = false,
+    // The media viewer is open over the Library: Back is its, not the Library's. Without this the
+    // chips' Back could take it (seen after the phone's lock prompt): it turned Private off, which
+    // locked it, and the viewer's video went with it.
+    isViewerOpen: Boolean = false,
     // Bumped by the "Search Library" shortcut: opens the search, keyboard up.
     openSearchSignal: Int = 0,
     // False while MainScreen keeps this screen built but hidden (so opening it has nothing to
@@ -207,13 +211,55 @@ fun DownloadsHistoryScreen(
     var showDeletedOnly by remember { mutableStateOf(false) }
     var showDuplicatesOnly by remember { mutableStateOf(false) }
     var audioOnly by remember { mutableStateOf(false) }
+    // The Private filter: private downloads (PrivateVault) only, after the phone's lock. Off, they
+    // aren't in the Library at all; it locks them again as it's turned off or the Library is left.
+    var privateOnly by remember { mutableStateOf(false) }
+    val privateCount by viewModel.privateCount.collectAsStateWithLifecycle()
+    val privateUnlocked by com.comfort.app.data.PrivateVault.unlocked.collectAsStateWithLifecycle()
+    val unlockPrivate = rememberPrivateUnlock()
+    LaunchedEffect(privateUnlocked) { if (!privateUnlocked) privateOnly = false }
+    // "Move to private" waiting on the one-time warning (PrivateWarningDialog).
+    var privateMoveAfterWarning by remember { mutableStateOf<Set<String>?>(null) }
+    fun movePrivate(ids: Set<String>, private: Boolean) {
+        viewModel.setPrivate(ids, private) { outcome ->
+            val text = when {
+                outcome.moved > 0 && outcome.skipped > 0 -> context.resources.getQuantityString(
+                    if (private) R.plurals.moved_to_private_some_skipped else R.plurals.unhidden_some_skipped,
+                    outcome.moved, outcome.moved, outcome.skipped,
+                )
+                outcome.moved > 0 -> context.resources.getQuantityString(
+                    if (private) R.plurals.moved_to_private else R.plurals.unhidden, outcome.moved, outcome.moved,
+                )
+                else -> context.getString(if (private) R.string.couldnt_move_to_private else R.string.couldnt_unhide)
+            }
+            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    privateMoveAfterWarning?.let { ids ->
+        PrivateWarningDialog(
+            onConfirm = {
+                privateMoveAfterWarning = null
+                com.comfort.app.data.PrivateVault.setWarned(context)
+                movePrivate(ids, true)
+            },
+            onDismiss = { privateMoveAfterWarning = null },
+        )
+    }
+    fun setPrivateOnly(on: Boolean) {
+        if (!on) {
+            privateOnly = false
+            com.comfort.app.data.PrivateVault.lock()
+        } else {
+            unlockPrivate { privateOnly = true }
+        }
+    }
     // The fade over the content when a filter chip changes it (drawn under the header, below).
     val filterReveal = remember { androidx.compose.animation.core.Animatable(0f) }
     var headerBottomInRoot by remember { mutableFloatStateOf(0f) }
     var branchTopInRoot by remember { mutableFloatStateOf(0f) }
     var filtersSeen by remember { mutableStateOf<List<Boolean>?>(null) }
-    LaunchedEffect(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly) {
-        val now = listOf(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly)
+    LaunchedEffect(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly, privateOnly) {
+        val now = listOf(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly, privateOnly)
         val before = filtersSeen
         filtersSeen = now
         if (before == null || before == now) return@LaunchedEffect
@@ -444,11 +490,12 @@ fun DownloadsHistoryScreen(
 
     // Back turns an active filter chip off before it leaves the Library. Registered before the
     // selection handler, so with both active Back clears the selection first.
-    val chipActive = favoritesOnly || showDeletedOnly || showDuplicatesOnly || audioOnly
-    BackHandler(enabled = isVisible && chipActive && !isQueueOpen) {
+    val chipActive = favoritesOnly || showDeletedOnly || showDuplicatesOnly || audioOnly || privateOnly
+    BackHandler(enabled = isVisible && chipActive && !isQueueOpen && !isViewerOpen) {
         favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false; audioOnly = false
+        if (privateOnly) setPrivateOnly(false)
     }
-    BackHandler(enabled = isVisible && selectionMode) { selectedIds = emptySet() }
+    BackHandler(enabled = isVisible && selectionMode && !isViewerOpen) { selectedIds = emptySet() }
     // While selecting, sideways swipes stay on the cards instead of turning the page.
     val pageSwipe = LocalPageSwipe.current
     DisposableEffect(pageSwipe, selectionMode, isVisible) {
@@ -467,10 +514,11 @@ fun DownloadsHistoryScreen(
         } else {
             // Back to the top only when the list itself is about to change (a filter, search or
             // sort put back); otherwise the next visit picks up where this one was scrolled to.
-            val listChanges = favoritesOnly || showDeletedOnly || showDuplicatesOnly || audioOnly ||
+            val listChanges = favoritesOnly || showDeletedOnly || showDuplicatesOnly || audioOnly || privateOnly ||
                 searchQuery.isNotEmpty() || sortOption != LibrarySort.DATE_NEWEST
             selectedIds = emptySet()
             favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false; audioOnly = false
+            if (privateOnly) setPrivateOnly(false)
             searchQuery = ""
             searchExpanded = false
             sortOption = LibrarySort.DATE_NEWEST
@@ -495,10 +543,12 @@ fun DownloadsHistoryScreen(
         historyItems,
         favoritesOnly,
         audioOnly,
+        privateOnly,
         searchQuery,
         sortOption,
     ) {
         (if (showDeletedOnly) deletedItems else historyItems)
+            .filter { it.isPrivate == privateOnly }
             .let { if (favoritesOnly) it.filter { item -> item.isFavorite } else it }
             .let { if (audioOnly) it.filter { item -> item.isAudio } else it }
             .let { list ->
@@ -616,6 +666,9 @@ fun DownloadsHistoryScreen(
                         audioOnly = !audioOnly
                         if (audioOnly) { favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false }
                     },
+                    privateOnly = privateOnly,
+                    privateCount = privateCount,
+                    onTogglePrivateOnly = { setPrivateOnly(!privateOnly) },
                     hideTitleRow = { compactBarMounted && nearTopTransformActive },
                     // Its bottom (under the chips), for the filter switch's fade (filterReveal) to
                     // start under it: what's below, the Audio filter's Play all row included,
@@ -684,7 +737,12 @@ fun DownloadsHistoryScreen(
             val searching = searchQuery.isNotBlank()
             Column(modifier = Modifier.fillMaxSize().padding(top = topPaddingWhileSelecting)) {
                 fullHeaderContent()
-                EmptyState(
+                if (privateOnly && !searching) EmptyState(
+                    icon = Icons.Outlined.Lock,
+                    title = stringResource(R.string.no_private_downloads),
+                    subtitle = stringResource(R.string.no_private_downloads_hint),
+                    modifier = Modifier.padding(bottom = navBarClearance()),
+                ) else EmptyState(
                     icon = if (searching) Icons.Outlined.Search else if (showDeletedOnly) Icons.Outlined.Delete else if (favoritesOnly) ImageVector.vectorResource(R.drawable.ic_ms_favorite) else Icons.Outlined.Image,
                     title = if (searching) stringResource(R.string.no_matches) else if (showDeletedOnly) stringResource(R.string.nothing_deleted) else if (favoritesOnly) stringResource(R.string.no_favorites_yet) else stringResource(R.string.nothing_here_yet),
                     subtitle = if (searching) stringResource(R.string.try_a_different_search) else if (showDeletedOnly) stringResource(R.string.pictures_you_remove_from_your_device) else if (favoritesOnly) stringResource(R.string.star_a_download_to_pin_it) else stringResource(R.string.downloaded_pictures_will_show_up_in),
@@ -934,7 +992,7 @@ fun DownloadsHistoryScreen(
                     // a frame later, and the new list showed for that one frame first.
                     val seen = filtersSeen
                     val switching = seen != null &&
-                        seen != listOf(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly)
+                        seen != listOf(favoritesOnly, showDeletedOnly, showDuplicatesOnly, audioOnly, privateOnly)
                     val a = if (switching) 1f else filterReveal.value
                     if (a <= 0f) return@drawBehind
                     val top = (headerBottomInRoot - branchTopInRoot).coerceIn(0f, size.height)
@@ -1046,6 +1104,23 @@ fun DownloadsHistoryScreen(
                         selectedIds = emptySet()
                     }) {
                         Icon(ImageVector.vectorResource(R.drawable.ic_ms_favorite), contentDescription = stringResource(R.string.add_selected_to_favorites))
+                    }
+                    // Into the private folder, or (in the Private filter) back out of it.
+                    IconButton(onClick = {
+                        val ids = selectedIds
+                        when {
+                            privateOnly -> { movePrivate(ids, false); selectedIds = emptySet() }
+                            !com.comfort.app.data.PrivateVault.canLock(context) -> android.widget.Toast.makeText(
+                                context, context.getString(R.string.private_needs_screen_lock), android.widget.Toast.LENGTH_LONG,
+                            ).show()
+                            !com.comfort.app.data.PrivateVault.warned(context) -> { privateMoveAfterWarning = ids; selectedIds = emptySet() }
+                            else -> { movePrivate(ids, true); selectedIds = emptySet() }
+                        }
+                    }) {
+                        Icon(
+                            if (privateOnly) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                            contentDescription = stringResource(if (privateOnly) R.string.unhide else R.string.move_to_private),
+                        )
                     }
                     IconButton(onClick = {
                         requestDeleteAsSet(selectedIds)

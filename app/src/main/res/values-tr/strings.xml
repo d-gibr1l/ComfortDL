@@ -1568,4 +1568,33 @@
         <item quantity="one">%d bağlantıyı indir</item>
         <item quantity="other">%d bağlantının hepsini indir</item>
     </plurals>
+    <string name="private_download">Özel indirme</string>
+    <string name="private_chip">Özel</string>
+    <string name="private_needs_screen_lock">Özel\'i kullanmak için telefonunuzda bir ekran kilidi (PIN, desen veya şifre) ayarlayın.</string>
+    <string name="private_warning_title">Özel indirmeler Comfort\'ta kalır</string>
+    <string name="private_warning_message">Comfort\'un kendi depolama alanında, galerinizin ve diğer uygulamaların dışında tutulur ve telefonunuzun kilidiyle açılır. Comfort\'u kaldırmak veya depolama alanını temizlemek onları siler; saklamak istediklerinizi önce görünür yapın.</string>
+    <string name="private_warning_ok">Anladım</string>
+    <string name="private_unlock_title">Özel indirmeleri aç</string>
+    <string name="no_private_downloads">Özel indirme yok</string>
+    <string name="no_private_downloads_hint">Bir indirmeyi yapılandırırken Özel\'i kullanın veya Kitaplık\'ta indirmeleri seçip özele taşıyın.</string>
+    <string name="unhide">Görünür yap</string>
+    <string name="move_to_private">Özele taşı</string>
+    <string name="couldnt_move_to_private">Özele taşınamadı</string>
+    <string name="couldnt_unhide">Görünür yapılamadı</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d indirme özele taşındı</item>
+        <item quantity="other">%d indirme özele taşındı</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d özele taşındı, %2$d taşınamadı</item>
+        <item quantity="other">%1$d özele taşındı, %2$d taşınamadı</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d indirme görünür yapıldı</item>
+        <item quantity="other">%d indirme görünür yapıldı</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d görünür yapıldı, %2$d yapılamadı</item>
+        <item quantity="other">%1$d görünür yapıldı, %2$d yapılamadı</item>
+    </plurals>
 </resources>

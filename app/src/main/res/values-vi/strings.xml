@@ -1530,4 +1530,29 @@
     <plurals name="saved_links_download_all">
         <item quantity="other">Tải xuống tất cả (%d)</item>
     </plurals>
+    <string name="private_download">Tải xuống riêng tư</string>
+    <string name="private_chip">Riêng tư</string>
+    <string name="private_needs_screen_lock">Hãy đặt khoá màn hình (mã PIN, hình mở khoá hoặc mật khẩu) trên điện thoại để dùng Riêng tư.</string>
+    <string name="private_warning_title">Tải xuống riêng tư nằm trong Comfort</string>
+    <string name="private_warning_message">Chúng được lưu trong bộ nhớ riêng của Comfort, ngoài thư viện ảnh và các ứng dụng khác, và mở bằng khoá điện thoại. Gỡ cài đặt Comfort hoặc xoá bộ nhớ của ứng dụng sẽ xoá chúng, vì vậy hãy bỏ ẩn những gì bạn muốn giữ trước.</string>
+    <string name="private_warning_ok">Đã hiểu</string>
+    <string name="private_unlock_title">Mở tải xuống riêng tư</string>
+    <string name="no_private_downloads">Không có tải xuống riêng tư</string>
+    <string name="no_private_downloads_hint">Chọn Riêng tư khi cấu hình tải xuống, hoặc chọn các mục trong Thư viện rồi chuyển chúng vào riêng tư.</string>
+    <string name="unhide">Bỏ ẩn</string>
+    <string name="move_to_private">Chuyển vào riêng tư</string>
+    <string name="couldnt_move_to_private">Không chuyển được vào riêng tư</string>
+    <string name="couldnt_unhide">Không bỏ ẩn được</string>
+    <plurals name="moved_to_private">
+        <item quantity="other">Đã chuyển %d mục vào riêng tư</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="other">Đã chuyển %1$d mục vào riêng tư, %2$d mục không chuyển được</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="other">Đã bỏ ẩn %d mục</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="other">Đã bỏ ẩn %1$d mục, %2$d mục không bỏ ẩn được</item>
+    </plurals>
 </resources>

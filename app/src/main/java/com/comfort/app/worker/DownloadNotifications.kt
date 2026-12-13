@@ -99,6 +99,22 @@ object DownloadNotifications {
 
     fun notificationId(downloadId: String): Int = downloadId.hashCode()
 
+    // Private downloads (PrivateVault): their notifications say only "Private download" — no
+    // title, no picture, no Share — and stay off the lock screen.
+    private val privateIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun setPrivate(downloadId: String, private: Boolean) {
+        if (private) privateIds += downloadId else privateIds -= downloadId
+    }
+
+    private fun isPrivate(downloadId: String) = downloadId in privateIds
+
+    private fun shownTitle(context: Context, downloadId: String, title: String) =
+        if (isPrivate(downloadId)) context.getString(R.string.private_download) else title
+
+    private fun NotificationCompat.Builder.privateIf(downloadId: String): NotificationCompat.Builder =
+        if (isPrivate(downloadId)) setVisibility(NotificationCompat.VISIBILITY_SECRET) else this
+
     /** The *only* id ever passed to setForeground(ForegroundInfo(...)) in DownloadWorker — a
      * single id shared by every concurrently running download, never a per-download one.
      *
@@ -224,7 +240,8 @@ object DownloadNotifications {
         return NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_logo)
             .setGroup(GROUP_DOWNLOADS)
-            .setContentTitle(title)
+            .setContentTitle(shownTitle(context, downloadId, title))
+            .privateIf(downloadId)
             .setContentText(
                 when {
                     // Real byte-level detail (size + speed) already implies progress more
@@ -292,7 +309,8 @@ object DownloadNotifications {
             // still uses — so "this one finished" is visible at a glance in the shade/status bar
             // without having to read the text.
             .setSmallIcon(R.drawable.ic_notif_success)
-            .setContentTitle(title)
+            .setContentTitle(shownTitle(context, downloadId, title))
+            .privateIf(downloadId)
             .setContentText(if (notes.isEmpty()) text else "$text · ${context.getString(R.string.extra_notes_title)}")
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -324,7 +342,7 @@ object DownloadNotifications {
             )
 
         // Share action uses the real media file URI (or thumbnail as fallback)
-        val shareTargetUri = mediaUri ?: thumbnailUri
+        val shareTargetUri = (mediaUri ?: thumbnailUri)?.takeUnless { isPrivate(downloadId) }
         if (shareTargetUri != null) {
             val uri = Uri.parse(shareTargetUri)
             val mimeType = context.contentResolver.getType(uri) ?: "image/*"
@@ -359,7 +377,8 @@ object DownloadNotifications {
     fun notifyPaused(context: Context, downloadId: String, title: String) {
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_logo)
-            .setContentTitle(title)
+            .setContentTitle(shownTitle(context, downloadId, title))
+            .privateIf(downloadId)
             .setContentText(context.getString(R.string.queue_filter_paused))
             .setOngoing(false)
             .setAutoCancel(false)
@@ -377,7 +396,8 @@ object DownloadNotifications {
             // Same idea as notifyFinished's checkmark, mirrored — a distinct error glyph instead
             // of the plain app icon, so a failure reads as clearly wrong at a glance.
             .setSmallIcon(R.drawable.ic_notif_error)
-            .setContentTitle(title)
+            .setContentTitle(shownTitle(context, downloadId, title))
+            .privateIf(downloadId)
             .setContentText(errorMessage?.takeIf { it.isNotBlank() } ?: context.getString(R.string.download_failed))
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

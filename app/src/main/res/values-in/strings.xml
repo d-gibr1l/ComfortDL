@@ -1561,4 +1561,29 @@
     <plurals name="saved_links_download_all">
         <item quantity="other">Download semua (%d)</item>
     </plurals>
+    <string name="private_download">Download pribadi</string>
+    <string name="private_chip">Pribadi</string>
+    <string name="private_needs_screen_lock">Setel kunci layar (PIN, pola, atau sandi) di ponsel Anda untuk memakai Pribadi.</string>
+    <string name="private_warning_title">Download pribadi tetap di Comfort</string>
+    <string name="private_warning_message">Disimpan di penyimpanan Comfort sendiri, di luar galeri dan aplikasi lain, dan dibuka dengan kunci ponsel Anda. Meng-uninstal Comfort atau menghapus penyimpanannya akan menghapusnya, jadi tampilkan dulu yang ingin Anda simpan.</string>
+    <string name="private_warning_ok">Mengerti</string>
+    <string name="private_unlock_title">Buka download pribadi</string>
+    <string name="no_private_downloads">Tidak ada download pribadi</string>
+    <string name="no_private_downloads_hint">Pakai Pribadi saat mengonfigurasi download, atau pilih download di Galeri lalu pindahkan ke pribadi.</string>
+    <string name="unhide">Tampilkan</string>
+    <string name="move_to_private">Pindahkan ke pribadi</string>
+    <string name="couldnt_move_to_private">Tidak dapat dipindahkan ke pribadi</string>
+    <string name="couldnt_unhide">Tidak dapat ditampilkan</string>
+    <plurals name="moved_to_private">
+        <item quantity="other">%d download dipindahkan ke pribadi</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="other">%1$d dipindahkan ke pribadi, %2$d tidak bisa</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="other">%d download ditampilkan</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="other">%1$d ditampilkan, %2$d tidak bisa</item>
+    </plurals>
 </resources>

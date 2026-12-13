@@ -1646,4 +1646,41 @@
         <item quantity="many">Скачать все (%d)</item>
         <item quantity="other">Скачать все (%d)</item>
     </plurals>
+    <string name="private_download">Личная загрузка</string>
+    <string name="private_chip">Личное</string>
+    <string name="private_needs_screen_lock">Чтобы пользоваться разделом «Личное», установите блокировку экрана (PIN-код, графический ключ или пароль).</string>
+    <string name="private_warning_title">Личные загрузки остаются в Comfort</string>
+    <string name="private_warning_message">Они хранятся в собственной памяти Comfort, вне галереи и других приложений, и открываются блокировкой телефона. При удалении Comfort или очистке его данных они удаляются, поэтому заранее верните из скрытых то, что хотите сохранить.</string>
+    <string name="private_warning_ok">Понятно</string>
+    <string name="private_unlock_title">Открыть личные загрузки</string>
+    <string name="no_private_downloads">Нет личных загрузок</string>
+    <string name="no_private_downloads_hint">Включите «Личное» при настройке загрузки или выберите загрузки в Медиатеке и переместите их в личные.</string>
+    <string name="unhide">Вернуть из скрытых</string>
+    <string name="move_to_private">Переместить в личное</string>
+    <string name="couldnt_move_to_private">Не удалось переместить в личное</string>
+    <string name="couldnt_unhide">Не удалось вернуть из скрытых</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">Перемещено в личное: %d</item>
+        <item quantity="few">Перемещено в личное: %d</item>
+        <item quantity="many">Перемещено в личное: %d</item>
+        <item quantity="other">Перемещено в личное: %d</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">Перемещено в личное: %1$d, не удалось: %2$d</item>
+        <item quantity="few">Перемещено в личное: %1$d, не удалось: %2$d</item>
+        <item quantity="many">Перемещено в личное: %1$d, не удалось: %2$d</item>
+        <item quantity="other">Перемещено в личное: %1$d, не удалось: %2$d</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">Возвращено из скрытых: %d</item>
+        <item quantity="few">Возвращено из скрытых: %d</item>
+        <item quantity="many">Возвращено из скрытых: %d</item>
+        <item quantity="other">Возвращено из скрытых: %d</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
+        <item quantity="few">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
+        <item quantity="many">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
+        <item quantity="other">Возвращено из скрытых: %1$d, не удалось: %2$d</item>
+    </plurals>
 </resources>

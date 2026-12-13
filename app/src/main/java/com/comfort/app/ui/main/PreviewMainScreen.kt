@@ -97,6 +97,8 @@ internal fun MainPreviewScreen(
     onToggleSaveThumbnail: () -> Unit,
     incognito: Boolean,
     onToggleIncognito: () -> Unit,
+    privateDownload: Boolean,
+    onTogglePrivate: () -> Unit,
     engineOptions: List<com.comfort.app.data.DownloadEngine>,
     engine: com.comfort.app.data.DownloadEngine?,
     onEngineChange: (com.comfort.app.data.DownloadEngine?) -> Unit,
@@ -350,6 +352,7 @@ internal fun MainPreviewScreen(
                             onClick = onOpenCommands,
                         )
                         IncognitoChip(incognito, onToggleIncognito)
+                        PrivateChip(privateDownload, onTogglePrivate)
                         Spacer(modifier = Modifier.width(12.dp))
                     }
 
@@ -444,6 +447,7 @@ internal fun MainPreviewScreen(
                             onClick = onOpenTemplates,
                         )
                         IncognitoChip(incognito, onToggleIncognito)
+                        PrivateChip(privateDownload, onTogglePrivate)
                         Spacer(modifier = Modifier.width(12.dp))
                     }
                 }
@@ -539,6 +543,19 @@ private fun IncognitoChip(on: Boolean, onToggle: () -> Unit) {
         label = stringResource(R.string.incognito),
         selected = on,
         icon = androidx.compose.ui.graphics.vector.ImageVector.vectorResource(id = R.drawable.ic_domino_mask),
+        shape = MIDDLE_CHIP_SHAPE,
+        onClick = onToggle,
+    )
+}
+
+/** The preview sheet's Private chip: saved in Comfort's own storage, behind the phone's lock
+ * (PrivateVault), not in the gallery. */
+@Composable
+private fun PrivateChip(on: Boolean, onToggle: () -> Unit) {
+    PreviewChip(
+        label = stringResource(R.string.private_chip),
+        selected = on,
+        icon = Icons.Outlined.Lock,
         shape = LAST_CHIP_SHAPE,
         onClick = onToggle,
     )

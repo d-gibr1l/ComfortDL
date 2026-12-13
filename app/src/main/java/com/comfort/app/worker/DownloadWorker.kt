@@ -520,6 +520,9 @@ class DownloadWorker(
             liveTitle.set(title)
         }
         val incognito = entity?.incognito == true
+        // Saved into the app's private folder (PrivateVault), not the gallery.
+        val isPrivate = entity?.isPrivate == true
+        DownloadNotifications.setPrivate(downloadId, isPrivate)
         DownloadLog.setIncognito(downloadId, incognito)
         DownloadLog.line(applicationContext, downloadId, "start $url")
         // The song preview sheet's own editable title/artist (SongPreviewCard) — see
@@ -1069,7 +1072,7 @@ class DownloadWorker(
                     val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId, prep) else null
                     val subPath = saveSubPath()
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
-                        applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt, subPath = subPath,
+                        applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt, subPath = subPath, private = isPrivate,
                     )
                     if (savedUri != null && lrcFile != null) {
                         // Named after the song as it was saved: a name already taken makes it
@@ -1082,7 +1085,7 @@ class DownloadWorker(
                         }.getOrNull()
                         val lrc = savedName?.substringBeforeLast('.')?.takeIf { it != candidate.nameWithoutExtension }
                             ?.let { base -> File(lrcFile.parentFile, "$base.lrc").takeIf { lrcFile.renameTo(it) } } ?: lrcFile
-                        runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = savedAt, subPath = subPath) }
+                        runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = savedAt, subPath = subPath, private = isPrivate) }
                         lrc.delete()
                     }
                     lrcFile?.delete()
@@ -1856,7 +1859,7 @@ class DownloadWorker(
                                 .maxByOrNull { it.key.length }
                                 ?.let { (short, long) -> File(sidecarFile.parentFile, long + sidecarFile.name.substring(short.length)) }
                                 ?.takeIf { it.name.toByteArray().size <= 235 && !it.exists() && sidecarFile.renameTo(it) }
-                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile, subPath = saveSubPath()) }
+                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile, subPath = saveSubPath(), private = isPrivate) }
                         }
                 }
 
@@ -1969,7 +1972,8 @@ class DownloadWorker(
                     notes = synchronized(extraNotes) { extraNotes.toList() },
                     mediaUri = finalMediaUri,
                 )
-                if (entity?.incognito == true) {
+                // Never for a private download: its files are only reachable through its row.
+                if (entity?.incognito == true && !isPrivate) {
                     // Imported from YTDLnis's own Incognito setting (see
                     // GalleryDlPreferences.isIncognitoDefault's doc comment): the real file is
                     // already saved to the gallery/Downloads folder by this point (savedCount > 0

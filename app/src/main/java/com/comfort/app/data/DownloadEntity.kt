@@ -55,6 +55,10 @@ data class DownloadEntity(
     val logID: Long? = null,
     @ColumnInfo(defaultValue = "0")
     val incognito: Boolean = false,
+    /** Saved privately (PrivateVault): its files are in the app's own storage, not the gallery,
+     * and it shows only in the Library's Private filter once unlocked. */
+    @ColumnInfo(defaultValue = "0")
+    val isPrivate: Boolean = false,
     @ColumnInfo(defaultValue = "0")
     val queueOrder: Int = 0,
     val downloadPath: String = "",

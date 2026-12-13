@@ -354,6 +354,19 @@ interface DownloadDao {
     @Query("DELETE FROM saved_files WHERE downloadId = :downloadId AND uri = :uri")
     suspend fun deleteSavedFile(downloadId: String, uri: String)
 
+    // Moving a download in or out of the private folder (PrivateMoves): its files' new Uris.
+    @Query("UPDATE downloads SET isPrivate = :isPrivate WHERE id = :id")
+    suspend fun setPrivate(id: String, isPrivate: Boolean)
+
+    @Query("UPDATE saved_files SET uri = :newUri WHERE downloadId = :downloadId AND uri = :oldUri")
+    suspend fun replaceSavedFileUri(downloadId: String, oldUri: String, newUri: String)
+
+    @Query("UPDATE downloads SET thumbnailPath = :newUri WHERE id = :id AND thumbnailPath = :oldUri")
+    suspend fun replaceThumbnail(id: String, oldUri: String, newUri: String)
+
+    @Query("UPDATE downloads SET mediaUri = :newUri WHERE id = :id AND mediaUri = :oldUri")
+    suspend fun replaceMediaUri(id: String, oldUri: String, newUri: String)
+
     @Query("UPDATE downloads SET downloadedItems = MAX(0, downloadedItems - :count) WHERE id = :id")
     suspend fun decrementDownloadedItems(id: String, count: Int)
 

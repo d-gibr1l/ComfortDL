@@ -1607,4 +1607,37 @@
         <item quantity="many">Descargar los %d</item>
         <item quantity="other">Descargar los %d</item>
     </plurals>
+    <string name="private_download">Descarga privada</string>
+    <string name="private_chip">Privado</string>
+    <string name="private_needs_screen_lock">Configura un bloqueo de pantalla (PIN, patrón o contraseña) en tu teléfono para usar Privado.</string>
+    <string name="private_warning_title">Las descargas privadas se quedan en Comfort</string>
+    <string name="private_warning_message">Se guardan en el almacenamiento propio de Comfort, fuera de tu galería y de otras apps, y se abren con el bloqueo de tu teléfono. Si desinstalas Comfort o borras su almacenamiento, se eliminan, así que vuelve visible lo que quieras conservar antes.</string>
+    <string name="private_warning_ok">Entendido</string>
+    <string name="private_unlock_title">Abrir descargas privadas</string>
+    <string name="no_private_downloads">No hay descargas privadas</string>
+    <string name="no_private_downloads_hint">Usa Privado al configurar una descarga, o selecciona descargas en la Biblioteca y muévelas a privado.</string>
+    <string name="unhide">Mostrar</string>
+    <string name="move_to_private">Mover a privado</string>
+    <string name="couldnt_move_to_private">No se pudieron mover a privado</string>
+    <string name="couldnt_unhide">No se pudieron mostrar</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d descarga movida a privado</item>
+        <item quantity="many">%d descargas movidas a privado</item>
+        <item quantity="other">%d descargas movidas a privado</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d movida a privado, %2$d no se pudo</item>
+        <item quantity="many">%1$d movidas a privado, %2$d no se pudieron</item>
+        <item quantity="other">%1$d movidas a privado, %2$d no se pudieron</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d descarga visible de nuevo</item>
+        <item quantity="many">%d descargas visibles de nuevo</item>
+        <item quantity="other">%d descargas visibles de nuevo</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d visible de nuevo, %2$d no se pudo</item>
+        <item quantity="many">%1$d visibles de nuevo, %2$d no se pudieron</item>
+        <item quantity="other">%1$d visibles de nuevo, %2$d no se pudieron</item>
+    </plurals>
 </resources>

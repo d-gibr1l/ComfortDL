@@ -154,6 +154,9 @@ data class DownloadOptions(
     /** This download only leaves no Library entry or history (the sheet's Incognito chip); null
      * follows Settings › Downloads' "Incognito by default". */
     val incognito: Boolean? = null,
+    /** Saved privately (the sheet's Private chip): into the app's own storage, behind the phone's
+     * lock (PrivateVault). */
+    val privateDownload: Boolean = false,
 )
 
 /** The engines the Configure sheet offers for [url]: only links more than one engine can download
@@ -252,6 +255,21 @@ fun DownloadPreviewSheet(
     // "Incognito by default" is the starting point).
     val incognitoContext = androidx.compose.ui.platform.LocalContext.current
     var incognito by remember { mutableStateOf(GalleryDlPreferences.isIncognitoDefault(incognitoContext)) }
+    // Saved privately (PrivateVault). Not with Incognito: that one drops the download's record,
+    // the only way back to a private file.
+    var privateDownload by remember { mutableStateOf(false) }
+    var privateWarning by remember { mutableStateOf(false) }
+    if (privateWarning) {
+        PrivateWarningDialog(
+            onConfirm = {
+                privateWarning = false
+                com.comfort.app.data.PrivateVault.setWarned(incognitoContext)
+                privateDownload = true
+                incognito = false
+            },
+            onDismiss = { privateWarning = false },
+        )
+    }
     // Per-download engine (null = Auto) and the engines the link can use.
     var engineOverride by remember { mutableStateOf<com.comfort.app.data.DownloadEngine?>(null) }
     val engineOptions = remember(url) { sheetEngineOptions(context, url) }
@@ -628,7 +646,21 @@ fun DownloadPreviewSheet(
             saveThumbnail = saveThumbnail,
             onToggleSaveThumbnail = { saveThumbnail = !saveThumbnail },
             incognito = incognito,
-            onToggleIncognito = { incognito = !incognito },
+            onToggleIncognito = {
+                incognito = !incognito
+                if (incognito) privateDownload = false
+            },
+            privateDownload = privateDownload,
+            onTogglePrivate = {
+                when {
+                    privateDownload -> privateDownload = false
+                    // Nothing to keep them behind without a screen lock.
+                    !com.comfort.app.data.PrivateVault.canLock(context) ->
+                        Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
+                    !com.comfort.app.data.PrivateVault.warned(context) -> privateWarning = true
+                    else -> { privateDownload = true; incognito = false }
+                }
+            },
             engineOptions = engineOptions,
             engineOverride = engineOverride,
             onEngineChange = { engineOverride = it },

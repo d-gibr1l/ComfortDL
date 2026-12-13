@@ -729,6 +729,7 @@ fun MainScreen(
                         // Its header's queue button only without the Queue's own tab.
                         onOpenQueue = if (queueInNav) null else openQueue,
                         isQueueOpen = showQueueScreen || selectedTab == QUEUE_TAB,
+                        isViewerOpen = mediaViewer != null,
                         openSearchSignal = librarySearchSignal,
                         isVisible = tab == selectedTab || tab == outgoingTab,
                     )

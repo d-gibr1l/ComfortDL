@@ -1607,4 +1607,37 @@
         <item quantity="two">הורדת כל ה-%d</item>
         <item quantity="other">הורדת כל ה-%d</item>
     </plurals>
+    <string name="private_download">הורדה פרטית</string>
+    <string name="private_chip">פרטי</string>
+    <string name="private_needs_screen_lock">כדי להשתמש ב\"פרטי\" צריך להגדיר נעילת מסך (קוד, קו ביטול נעילה או סיסמה) בטלפון.</string>
+    <string name="private_warning_title">הורדות פרטיות נשארות ב-Comfort</string>
+    <string name="private_warning_message">הן נשמרות באחסון של Comfort עצמה, מחוץ לגלריה ולאפליקציות אחרות, ונפתחות עם נעילת הטלפון. הסרת Comfort או ניקוי האחסון שלה מוחקים אותן, אז כדאי קודם לבטל הסתרה של מה שרוצים לשמור.</string>
+    <string name="private_warning_ok">הבנתי</string>
+    <string name="private_unlock_title">פתיחת ההורדות הפרטיות</string>
+    <string name="no_private_downloads">אין הורדות פרטיות</string>
+    <string name="no_private_downloads_hint">אפשר לבחור \"פרטי\" כשמגדירים הורדה, או לבחור הורדות בספרייה ולהעביר אותן לפרטי.</string>
+    <string name="unhide">ביטול הסתרה</string>
+    <string name="move_to_private">העברה לפרטי</string>
+    <string name="couldnt_move_to_private">לא ניתן היה להעביר לפרטי</string>
+    <string name="couldnt_unhide">לא ניתן היה לבטל את ההסתרה</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">הורדה %d הועברה לפרטי</item>
+        <item quantity="two">%d הורדות הועברו לפרטי</item>
+        <item quantity="other">%d הורדות הועברו לפרטי</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d הועברה לפרטי, %2$d לא</item>
+        <item quantity="two">%1$d הועברו לפרטי, %2$d לא</item>
+        <item quantity="other">%1$d הועברו לפרטי, %2$d לא</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">בוטלה הסתרה של הורדה %d</item>
+        <item quantity="two">בוטלה הסתרה של %d הורדות</item>
+        <item quantity="other">בוטלה הסתרה של %d הורדות</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d הוצגה, %2$d לא</item>
+        <item quantity="two">%1$d הוצגו, %2$d לא</item>
+        <item quantity="other">%1$d הוצגו, %2$d לא</item>
+    </plurals>
 </resources>

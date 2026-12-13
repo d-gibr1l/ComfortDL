@@ -37,6 +37,8 @@
          install; the user still confirms per-app in Settings (AppUpdater.canInstall/
          requestInstallPermission), same two-step shape as the battery-optimization exemption above. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Private downloads open with the phone's fingerprint, face or screen lock (PrivateUi.kt). -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
     <application
         android:name=".ComfortApp"

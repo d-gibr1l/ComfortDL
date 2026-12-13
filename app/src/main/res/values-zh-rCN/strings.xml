@@ -1530,4 +1530,29 @@
     <plurals name="saved_links_download_all">
         <item quantity="other">全部下载 (%d)</item>
     </plurals>
+    <string name="private_download">私密下载</string>
+    <string name="private_chip">私密</string>
+    <string name="private_needs_screen_lock">请先在手机上设置屏幕锁（PIN 码、图案或密码），才能使用私密功能。</string>
+    <string name="private_warning_title">私密下载只保存在 Comfort 中</string>
+    <string name="private_warning_message">它们保存在 Comfort 自己的存储空间里，不会出现在相册和其他应用中，需用手机锁屏解锁查看。卸载 Comfort 或清除其存储会删除它们，请先取消隐藏想保留的内容。</string>
+    <string name="private_warning_ok">知道了</string>
+    <string name="private_unlock_title">打开私密下载</string>
+    <string name="no_private_downloads">没有私密下载</string>
+    <string name="no_private_downloads_hint">配置下载时选择“私密”，或在媒体库中选择下载并移至私密。</string>
+    <string name="unhide">取消隐藏</string>
+    <string name="move_to_private">移至私密</string>
+    <string name="couldnt_move_to_private">无法移至私密</string>
+    <string name="couldnt_unhide">无法取消隐藏</string>
+    <plurals name="moved_to_private">
+        <item quantity="other">已将 %d 项移至私密</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="other">已将 %1$d 项移至私密，%2$d 项无法移动</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="other">已取消隐藏 %d 项</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="other">已取消隐藏 %1$d 项，%2$d 项无法取消</item>
+    </plurals>
 </resources>

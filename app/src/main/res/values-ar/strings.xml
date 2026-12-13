@@ -1724,4 +1724,49 @@
         <item quantity="many">تنزيل الكل (%d)</item>
         <item quantity="other">تنزيل الكل (%d)</item>
     </plurals>
+    <string name="private_download">تنزيل خاص</string>
+    <string name="private_chip">خاص</string>
+    <string name="private_needs_screen_lock">اضبط قفل شاشة (رقم تعريف شخصي أو نقش أو كلمة مرور) على هاتفك لاستخدام «خاص».</string>
+    <string name="private_warning_title">التنزيلات الخاصة تبقى في Comfort</string>
+    <string name="private_warning_message">تُحفظ في مساحة التخزين الخاصة بـ Comfort، بعيدًا عن المعرض والتطبيقات الأخرى، وتُفتح بقفل هاتفك. إلغاء تثبيت Comfort أو مسح مساحة تخزينه يحذفها، لذا أظهِر أولًا ما تريد الاحتفاظ به.</string>
+    <string name="private_warning_ok">حسنًا</string>
+    <string name="private_unlock_title">فتح التنزيلات الخاصة</string>
+    <string name="no_private_downloads">لا توجد تنزيلات خاصة</string>
+    <string name="no_private_downloads_hint">استخدم «خاص» عند إعداد التنزيل، أو حدّد تنزيلات في المكتبة وانقلها إلى الخاص.</string>
+    <string name="unhide">إظهار</string>
+    <string name="move_to_private">نقل إلى الخاص</string>
+    <string name="couldnt_move_to_private">تعذّر النقل إلى الخاص</string>
+    <string name="couldnt_unhide">تعذّر الإظهار</string>
+    <plurals name="moved_to_private">
+        <item quantity="zero">نُقل %d تنزيل إلى الخاص</item>
+        <item quantity="one">نُقل %d تنزيل إلى الخاص</item>
+        <item quantity="two">نُقل %d تنزيل إلى الخاص</item>
+        <item quantity="few">نُقل %d تنزيل إلى الخاص</item>
+        <item quantity="many">نُقل %d تنزيل إلى الخاص</item>
+        <item quantity="other">نُقل %d تنزيل إلى الخاص</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="zero">نُقل %1$d إلى الخاص، وتعذّر نقل %2$d</item>
+        <item quantity="one">نُقل %1$d إلى الخاص، وتعذّر نقل %2$d</item>
+        <item quantity="two">نُقل %1$d إلى الخاص، وتعذّر نقل %2$d</item>
+        <item quantity="few">نُقل %1$d إلى الخاص، وتعذّر نقل %2$d</item>
+        <item quantity="many">نُقل %1$d إلى الخاص، وتعذّر نقل %2$d</item>
+        <item quantity="other">نُقل %1$d إلى الخاص، وتعذّر نقل %2$d</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="zero">أُظهر %d تنزيل</item>
+        <item quantity="one">أُظهر %d تنزيل</item>
+        <item quantity="two">أُظهر %d تنزيل</item>
+        <item quantity="few">أُظهر %d تنزيل</item>
+        <item quantity="many">أُظهر %d تنزيل</item>
+        <item quantity="other">أُظهر %d تنزيل</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="zero">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+        <item quantity="one">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+        <item quantity="two">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+        <item quantity="few">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+        <item quantity="many">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+        <item quantity="other">أُظهر %1$d، وتعذّر إظهار %2$d</item>
+    </plurals>
 </resources>

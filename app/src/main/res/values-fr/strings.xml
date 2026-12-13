@@ -1607,4 +1607,37 @@
         <item quantity="many">Tout télécharger (%d)</item>
         <item quantity="other">Tout télécharger (%d)</item>
     </plurals>
+    <string name="private_download">Téléchargement privé</string>
+    <string name="private_chip">Privé</string>
+    <string name="private_needs_screen_lock">Définissez un verrouillage de l\'écran (code, schéma ou mot de passe) sur votre téléphone pour utiliser Privé.</string>
+    <string name="private_warning_title">Les téléchargements privés restent dans Comfort</string>
+    <string name="private_warning_message">Ils sont gardés dans le stockage propre de Comfort, hors de votre galerie et des autres applis, et s\'ouvrent avec le verrouillage de votre téléphone. Désinstaller Comfort ou effacer son stockage les supprime : rendez d\'abord visible ce que vous voulez garder.</string>
+    <string name="private_warning_ok">Compris</string>
+    <string name="private_unlock_title">Ouvrir les téléchargements privés</string>
+    <string name="no_private_downloads">Aucun téléchargement privé</string>
+    <string name="no_private_downloads_hint">Utilisez Privé en configurant un téléchargement, ou sélectionnez des téléchargements dans la Bibliothèque et déplacez-les en privé.</string>
+    <string name="unhide">Rendre visible</string>
+    <string name="move_to_private">Déplacer en privé</string>
+    <string name="couldnt_move_to_private">Impossible de les déplacer en privé</string>
+    <string name="couldnt_unhide">Impossible de les rendre visibles</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d téléchargement déplacé en privé</item>
+        <item quantity="many">%d téléchargements déplacés en privé</item>
+        <item quantity="other">%d téléchargements déplacés en privé</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d déplacé en privé, %2$d impossible</item>
+        <item quantity="many">%1$d déplacés en privé, %2$d impossibles</item>
+        <item quantity="other">%1$d déplacés en privé, %2$d impossibles</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d téléchargement rendu visible</item>
+        <item quantity="many">%d téléchargements rendus visibles</item>
+        <item quantity="other">%d téléchargements rendus visibles</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d rendu visible, %2$d impossible</item>
+        <item quantity="many">%1$d rendus visibles, %2$d impossibles</item>
+        <item quantity="other">%1$d rendus visibles, %2$d impossibles</item>
+    </plurals>
 </resources>

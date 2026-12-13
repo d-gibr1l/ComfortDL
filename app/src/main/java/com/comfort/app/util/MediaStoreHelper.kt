@@ -270,6 +270,7 @@ object MediaStoreHelper {
 
     fun exists(context: Context, uriString: String, failOpen: Boolean = true): Boolean {
         val uri = runCatching { Uri.parse(uriString) }.getOrNull() ?: return failOpen
+        if (com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)) return com.comfort.app.data.PrivateVault.exists(context, uri)
         return runCatching {
             if (uri.authority == MediaStore.AUTHORITY) {
                 context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)
@@ -343,6 +344,8 @@ object MediaStoreHelper {
                     // 11+'s SecurityException.
                     if (rows == 0 && !reallyGone(context, uri)) needConsent += uri
                     android.util.Log.i("MediaStoreHelper", "delete $uri: $rows row(s)")
+                } else if (com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)) {
+                    com.comfort.app.data.PrivateVault.delete(context, uri)
                 } else if (android.provider.DocumentsContract.isDocumentUri(context, uri)) {
                     android.provider.DocumentsContract.deleteDocument(context.contentResolver, uri)
                 }
@@ -400,7 +403,8 @@ object MediaStoreHelper {
     /** [savedAt]: the date the file is saved with (its time in the gallery), now when null — a
      * download's file fetched again ("Download missing items") keeps the download's own. */
     /** [subPath]: folders below the usual one ([subPath] of the site and playlist), or null. */
-    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null): Uri? {
+    /** [private]: into the app's own private folder (PrivateVault) instead, out of the gallery. */
+    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null, private: Boolean = false): Uri? {
         val at = savedAt ?: System.currentTimeMillis()
         // Whatever the engine left as this file's mtime (a server's Last-Modified = upload time,
         // for Redgifs) must not become the saved file's date: copies made by some gallery/profile
@@ -473,6 +477,8 @@ object MediaStoreHelper {
         // visible user choice instead of an always-forced internal default nobody was looking at
         // closely. The file itself was never actually broken — it played fine — this was a
         // display-only symptom of the MIME lie.
+
+        if (private) return com.comfort.app.data.PrivateVault.save(context, sourceFile)
 
         // Imported from YTDLnis's own separate music/video folder settings — checked first, each
         // falling back to the shared "download location" (then the built-in default) when unset,

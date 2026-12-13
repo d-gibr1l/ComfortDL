@@ -144,7 +144,8 @@ fun HomeScreen(
     }
     val recentDownloads = remember(historyItems, cachedRecent) {
         if (historyItems.isNotEmpty()) {
-            val filtered = historyItems.filter { !it.thumbnailPath.isNullOrBlank() }.take(10)
+            // Never a private download (PrivateVault): not on Home, nor in the cache kept on disk.
+            val filtered = historyItems.filter { !it.isPrivate && !it.thumbnailPath.isNullOrBlank() }.take(10)
             com.comfort.app.data.RecentDownloadsCache.save(homeContext, filtered)
             filtered
         } else {

@@ -1568,4 +1568,33 @@
         <item quantity="one">सभी डाउनलोड करें (%d)</item>
         <item quantity="other">सभी डाउनलोड करें (%d)</item>
     </plurals>
+    <string name="private_download">निजी डाउनलोड</string>
+    <string name="private_chip">निजी</string>
+    <string name="private_needs_screen_lock">निजी का उपयोग करने के लिए अपने फ़ोन पर स्क्रीन लॉक (PIN, पैटर्न या पासवर्ड) सेट करें।</string>
+    <string name="private_warning_title">निजी डाउनलोड Comfort में ही रहते हैं</string>
+    <string name="private_warning_message">ये Comfort के अपने स्टोरेज में रखे जाते हैं, आपकी गैलरी और दूसरे ऐप से दूर, और आपके फ़ोन के लॉक से खुलते हैं। Comfort को अनइंस्टॉल करने या उसका स्टोरेज साफ़ करने पर ये डिलीट हो जाते हैं, इसलिए जो रखना है उसे पहले दिखाएं।</string>
+    <string name="private_warning_ok">ठीक है</string>
+    <string name="private_unlock_title">निजी डाउनलोड खोलें</string>
+    <string name="no_private_downloads">कोई निजी डाउनलोड नहीं</string>
+    <string name="no_private_downloads_hint">डाउनलोड कॉन्फ़िगर करते समय निजी चुनें, या लाइब्रेरी में डाउनलोड चुनकर उन्हें निजी में ले जाएं।</string>
+    <string name="unhide">दिखाएं</string>
+    <string name="move_to_private">निजी में ले जाएं</string>
+    <string name="couldnt_move_to_private">निजी में नहीं ले जा सके</string>
+    <string name="couldnt_unhide">दिखा नहीं सके</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d डाउनलोड निजी में ले जाया गया</item>
+        <item quantity="other">%d डाउनलोड निजी में ले जाए गए</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d निजी में गया, %2$d नहीं जा सका</item>
+        <item quantity="other">%1$d निजी में गए, %2$d नहीं जा सके</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d डाउनलोड दिखाया गया</item>
+        <item quantity="other">%d डाउनलोड दिखाए गए</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d दिखाया गया, %2$d नहीं</item>
+        <item quantity="other">%1$d दिखाए गए, %2$d नहीं</item>
+    </plurals>
 </resources>

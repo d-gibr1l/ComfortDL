@@ -1576,4 +1576,37 @@
         <item quantity="many">Scarica tutti (%d)</item>
         <item quantity="other">Scarica tutti (%d)</item>
     </plurals>
+    <string name="private_download">Download privato</string>
+    <string name="private_chip">Privato</string>
+    <string name="private_needs_screen_lock">Imposta un blocco schermo (PIN, sequenza o password) sul telefono per usare Privato.</string>
+    <string name="private_warning_title">I download privati restano in Comfort</string>
+    <string name="private_warning_message">Sono conservati nella memoria di Comfort, fuori dalla galleria e dalle altre app, e si aprono con il blocco del telefono. Disinstallare Comfort o cancellarne la memoria li elimina, quindi prima rendi visibile ciò che vuoi tenere.</string>
+    <string name="private_warning_ok">Ho capito</string>
+    <string name="private_unlock_title">Apri i download privati</string>
+    <string name="no_private_downloads">Nessun download privato</string>
+    <string name="no_private_downloads_hint">Usa Privato quando configuri un download, oppure seleziona dei download nella Libreria e spostali in privato.</string>
+    <string name="unhide">Rendi visibile</string>
+    <string name="move_to_private">Sposta in privato</string>
+    <string name="couldnt_move_to_private">Impossibile spostarli in privato</string>
+    <string name="couldnt_unhide">Impossibile renderli visibili</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d download spostato in privato</item>
+        <item quantity="many">%d download spostati in privato</item>
+        <item quantity="other">%d download spostati in privato</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d spostato in privato, %2$d no</item>
+        <item quantity="many">%1$d spostati in privato, %2$d no</item>
+        <item quantity="other">%1$d spostati in privato, %2$d no</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d download reso visibile</item>
+        <item quantity="many">%d download resi visibili</item>
+        <item quantity="other">%d download resi visibili</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d reso visibile, %2$d no</item>
+        <item quantity="many">%1$d resi visibili, %2$d no</item>
+        <item quantity="other">%1$d resi visibili, %2$d no</item>
+    </plurals>
 </resources>

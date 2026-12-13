@@ -66,9 +66,16 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     // no-confirmation/no-undo HIGH finding already fixed here for the Queue screen.
     private val _deletingIds = MutableStateFlow<Set<String>>(emptySet())
 
-    val historyFlow: StateFlow<List<DownloadEntity>> = combine(rawHistoryFlow, _deletingIds) { history, deleting ->
-        if (deleting.isEmpty()) history else history.filterNot { it.id in deleting }
+    // Private downloads (PrivateVault) are in it only while unlocked: then the Library's Private
+    // filter, the viewer and Share reach them; locked, nothing in the app shows them.
+    val historyFlow: StateFlow<List<DownloadEntity>> = combine(rawHistoryFlow, _deletingIds, com.comfort.app.data.PrivateVault.unlocked) { history, deleting, unlocked ->
+        history.filter { (unlocked || !it.isPrivate) && it.id !in deleting }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** How many private downloads there are (the Library shows its Private filter when there are
+     * any), known while they're locked too. */
+    val privateCount: StateFlow<Int> = rawHistoryFlow.map { history -> history.count { it.isPrivate } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     /** Each Library item's shape and length (MediaShapes), by download id — what the grid sizes
      * its tiles and duration badges from. Read from MediaStore off the main thread; an audio
@@ -649,6 +656,17 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     suspend fun filesNeedingDeleteOk(ids: Set<String>): List<Uri> = withContext(Dispatchers.IO) {
         val context = getApplication<Application>()
         MediaStoreHelper.needsDeleteConsent(context, ids.flatMap { DownloadDispatcher.savedFileUris(context, it) })
+    }
+
+    /** The Library's "Move to private" (PrivateVault) and, in its Private filter, "Unhide". */
+    fun setPrivate(ids: Set<String>, private: Boolean, onDone: (com.comfort.app.data.PrivateMoves.Outcome) -> Unit) {
+        if (ids.isEmpty()) return
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            val outcome = if (private) com.comfort.app.data.PrivateMoves.makePrivate(context, ids)
+            else com.comfort.app.data.PrivateMoves.unhide(context, ids)
+            onDone(outcome)
+        }
     }
 
     fun setFavorite(id: String, isFavorite: Boolean) {

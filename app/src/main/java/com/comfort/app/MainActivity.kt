@@ -8,6 +8,8 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.fillMaxSize
@@ -132,12 +134,31 @@ class MainActivity : ComponentActivity() {
     com.comfort.app.ui.music.markAppStarted()
   }
 
+  override fun onStop() {
+    super.onStop()
+    // Private downloads lock again once the app is out of sight — not for the phone's own lock
+    // prompt (on older Android it's an activity over this one) or a rotation.
+    if (!isChangingConfigurations && !com.comfort.app.data.PrivateVault.authenticating) {
+      com.comfort.app.data.PrivateVault.lock()
+    }
+  }
+
   override fun onCreate(savedInstanceState: Bundle?) {
     // Must be called before super.onCreate() — it reads the activity's theme (Theme.App.Starting,
     // set in the manifest) to know which splash to show, and installs the exit-animation hook
     // before the window's normal onCreate machinery runs.
     val splashScreen = installSplashScreen()
     super.onCreate(savedInstanceState)
+    // While private downloads are open: no screenshots, and a blank card in Recents. (Debug builds
+    // leave it off, so they can be checked with screenshots.)
+    if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+      lifecycleScope.launch {
+        com.comfort.app.data.PrivateVault.unlocked.collect { open ->
+          if (open) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+          else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+      }
+    }
 
     // Cold start (app wasn't running) carries the extra on this initial Intent instead of
     // reaching onNewIntent, which only fires for an already-running singleTask instance.

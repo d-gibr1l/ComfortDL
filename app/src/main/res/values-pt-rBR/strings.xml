@@ -1607,4 +1607,37 @@
         <item quantity="many">Baixar todos (%d)</item>
         <item quantity="other">Baixar todos (%d)</item>
     </plurals>
+    <string name="private_download">Download privado</string>
+    <string name="private_chip">Privado</string>
+    <string name="private_needs_screen_lock">Configure um bloqueio de tela (PIN, padrão ou senha) no celular para usar Privado.</string>
+    <string name="private_warning_title">Downloads privados ficam no Comfort</string>
+    <string name="private_warning_message">Eles ficam no armazenamento do próprio Comfort, fora da sua galeria e de outros apps, e são abertos com o bloqueio do celular. Desinstalar o Comfort ou limpar o armazenamento dele os apaga, então reexiba antes o que quiser manter.</string>
+    <string name="private_warning_ok">Entendi</string>
+    <string name="private_unlock_title">Abrir downloads privados</string>
+    <string name="no_private_downloads">Nenhum download privado</string>
+    <string name="no_private_downloads_hint">Use Privado ao configurar um download, ou selecione downloads na Biblioteca e mova-os para o privado.</string>
+    <string name="unhide">Reexibir</string>
+    <string name="move_to_private">Mover para privado</string>
+    <string name="couldnt_move_to_private">Não foi possível mover para o privado</string>
+    <string name="couldnt_unhide">Não foi possível reexibir</string>
+    <plurals name="moved_to_private">
+        <item quantity="one">%d download movido para o privado</item>
+        <item quantity="many">%d downloads movidos para o privado</item>
+        <item quantity="other">%d downloads movidos para o privado</item>
+    </plurals>
+    <plurals name="moved_to_private_some_skipped">
+        <item quantity="one">%1$d movido para o privado, %2$d não</item>
+        <item quantity="many">%1$d movidos para o privado, %2$d não</item>
+        <item quantity="other">%1$d movidos para o privado, %2$d não</item>
+    </plurals>
+    <plurals name="unhidden">
+        <item quantity="one">%d download reexibido</item>
+        <item quantity="many">%d downloads reexibidos</item>
+        <item quantity="other">%d downloads reexibidos</item>
+    </plurals>
+    <plurals name="unhidden_some_skipped">
+        <item quantity="one">%1$d reexibido, %2$d não</item>
+        <item quantity="many">%1$d reexibidos, %2$d não</item>
+        <item quantity="other">%1$d reexibidos, %2$d não</item>
+    </plurals>
 </resources>

@@ -135,6 +135,7 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
             subtitleLanguages = options.subtitleLanguages,
             scheduledAt = options.scheduledAt,
             incognito = options.incognito,
+            isPrivate = options.privateDownload,
             forceDuplicate = true,
         )
 
