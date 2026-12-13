@@ -1,5 +1,7 @@
 package com.comfort.app.ui.viewer
 
+import androidx.compose.material.icons.outlined.Lock
+import com.comfort.app.ui.icons.outlined.LockOpen
 import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.Context
@@ -163,6 +165,8 @@ fun MediaViewerHost(
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    // Into private (after the one-time note) or back out: the ⋮ menu's Move to private / Unhide.
+    val movePrivate = com.comfort.app.ui.main.rememberMovePrivate(viewModel)
     // Live, so a favourite or a delete (and its Undo) shows here at once.
     val history by viewModel.historyFlow.collectAsStateWithLifecycle()
     val live = remember(history, request.downloads) {
@@ -254,6 +258,15 @@ fun MediaViewerHost(
                             clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.post_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, download.url))))
                         }
                     })
+                    // The whole download into private (or, a private one, back out), as its Library ⋮ menu.
+                    ViewerMenuOption(
+                        if (download.isPrivate) androidx.compose.material.icons.Icons.Outlined.LockOpen else androidx.compose.material.icons.Icons.Outlined.Lock,
+                        stringResource(if (download.isPrivate) R.string.unhide else R.string.move_to_private),
+                        onClick = {
+                            close()
+                            movePrivate(setOf(download.id), !download.isPrivate)
+                        },
+                    )
                 },
                 onRedownload = onRedownload?.let { open -> { item -> live[downloadIdOf(item)]?.let { open(it.url) } } },
                 onBack = onClose,

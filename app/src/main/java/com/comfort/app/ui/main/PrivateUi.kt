@@ -16,10 +16,60 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import com.comfort.app.data.PrivateVault
+
+/**
+ * Moves downloads into private, or (private = false) back out, as the Library's selection bar, a
+ * download's ⋮ menu and the viewer's do: into private only with a screen lock, and after the
+ * one-time note (PrivateWarningDialog); then a toast of how it went.
+ */
+@Composable
+internal fun rememberMovePrivate(viewModel: com.comfort.app.viewmodel.DownloadsViewModel): (Set<String>, Boolean) -> Unit {
+    val context = LocalContext.current
+    var afterWarning by remember { mutableStateOf<Set<String>?>(null) }
+    val move: (Set<String>, Boolean) -> Unit = androidx.compose.runtime.remember(viewModel) {
+        { ids, private ->
+            viewModel.setPrivate(ids, private) { outcome ->
+                val text = when {
+                    outcome.moved > 0 && outcome.skipped > 0 -> context.resources.getQuantityString(
+                        if (private) R.plurals.moved_to_private_some_skipped else R.plurals.unhidden_some_skipped,
+                        outcome.moved, outcome.moved, outcome.skipped,
+                    )
+                    outcome.moved > 0 -> context.resources.getQuantityString(
+                        if (private) R.plurals.moved_to_private else R.plurals.unhidden, outcome.moved, outcome.moved,
+                    )
+                    else -> context.getString(if (private) R.string.couldnt_move_to_private else R.string.couldnt_unhide)
+                }
+                Toast.makeText(context, text, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+    afterWarning?.let { ids ->
+        PrivateWarningDialog(
+            onConfirm = {
+                afterWarning = null
+                PrivateVault.setWarned(context)
+                move(ids, true)
+            },
+            onDismiss = { afterWarning = null },
+        )
+    }
+    return { ids, private ->
+        when {
+            !private -> move(ids, false)
+            // Nothing to keep them behind without a screen lock.
+            !PrivateVault.canLock(context) -> Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
+            !PrivateVault.warned(context) -> afterWarning = ids
+            else -> move(ids, true)
+        }
+    }
+}
 
 /** Said once, before the first private download: where they're kept, and what removes them. */
 @Composable

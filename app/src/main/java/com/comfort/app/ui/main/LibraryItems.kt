@@ -223,6 +223,7 @@ internal fun HistoryGridItem(
     onRename: (String) -> Unit,
     onRedownload: () -> Unit,
     onDownloadMissing: () -> Unit,
+    onTogglePrivate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -359,6 +360,7 @@ internal fun HistoryGridItem(
                         onDownloadMissing = onDownloadMissing,
                         onDelete = onDelete,
                         onDeleteFromPhone = onDeleteFromPhone,
+                        onTogglePrivate = onTogglePrivate,
                     )
                 }
             }
@@ -501,6 +503,7 @@ internal fun HistoryRow(
     onRename: (String) -> Unit,
     onRedownload: () -> Unit,
     onDownloadMissing: () -> Unit,
+    onTogglePrivate: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -751,6 +754,7 @@ internal fun HistoryRow(
                     onDownloadMissing = onDownloadMissing,
                     onDelete = onDelete,
                     onDeleteFromPhone = onDeleteFromPhone,
+                    onTogglePrivate = onTogglePrivate,
                 )
             }
         }
@@ -772,6 +776,8 @@ internal fun DownloadActionsMenu(
     onDownloadMissing: () -> Unit,
     onDelete: () -> Unit,
     onDeleteFromPhone: () -> Unit,
+    // Into private, or (a private one) back out: null where it isn't offered.
+    onTogglePrivate: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -837,6 +843,13 @@ internal fun DownloadActionsMenu(
                     runCatching { context.startActivity(Intent.createChooser(intent, context.getString(R.string.share))) }
                 },
             )
+            if (onTogglePrivate != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(if (item.isPrivate) R.string.unhide else R.string.move_to_private)) },
+                    leadingIcon = { Icon(if (item.isPrivate) Icons.Outlined.LockOpen else Icons.Outlined.Lock, contentDescription = null) },
+                    onClick = { onDismiss(); onTogglePrivate() },
+                )
+            }
             if (isVideo.value) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.compress_video)) },

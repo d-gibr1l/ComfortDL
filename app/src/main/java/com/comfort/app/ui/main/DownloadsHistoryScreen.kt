@@ -218,33 +218,8 @@ fun DownloadsHistoryScreen(
     val privateUnlocked by com.comfort.app.data.PrivateVault.unlocked.collectAsStateWithLifecycle()
     val unlockPrivate = rememberPrivateUnlock()
     LaunchedEffect(privateUnlocked) { if (!privateUnlocked) privateOnly = false }
-    // "Move to private" waiting on the one-time warning (PrivateWarningDialog).
-    var privateMoveAfterWarning by remember { mutableStateOf<Set<String>?>(null) }
-    fun movePrivate(ids: Set<String>, private: Boolean) {
-        viewModel.setPrivate(ids, private) { outcome ->
-            val text = when {
-                outcome.moved > 0 && outcome.skipped > 0 -> context.resources.getQuantityString(
-                    if (private) R.plurals.moved_to_private_some_skipped else R.plurals.unhidden_some_skipped,
-                    outcome.moved, outcome.moved, outcome.skipped,
-                )
-                outcome.moved > 0 -> context.resources.getQuantityString(
-                    if (private) R.plurals.moved_to_private else R.plurals.unhidden, outcome.moved, outcome.moved,
-                )
-                else -> context.getString(if (private) R.string.couldnt_move_to_private else R.string.couldnt_unhide)
-            }
-            android.widget.Toast.makeText(context, text, android.widget.Toast.LENGTH_LONG).show()
-        }
-    }
-    privateMoveAfterWarning?.let { ids ->
-        PrivateWarningDialog(
-            onConfirm = {
-                privateMoveAfterWarning = null
-                com.comfort.app.data.PrivateVault.setWarned(context)
-                movePrivate(ids, true)
-            },
-            onDismiss = { privateMoveAfterWarning = null },
-        )
-    }
+    // Into private (after the one-time note) or back out: the selection bar and the ⋮ menu.
+    val movePrivate = rememberMovePrivate(viewModel)
     fun setPrivateOnly(on: Boolean) {
         if (!on) {
             privateOnly = false
@@ -860,6 +835,7 @@ fun DownloadsHistoryScreen(
                         },
                         onDelete = { requestDelete(setOf(item.id)) },
                         onDeleteFromPhone = { requestDeleteFromPhone(setOf(item.id)) },
+                        onTogglePrivate = { movePrivate(setOf(item.id), !item.isPrivate) },
                         onToggleFavorite = { viewModel.setFavorite(item.id, !item.isFavorite) },
                         onRename = { newTitle -> viewModel.renameDownload(item.id, newTitle) },
                         onRedownload = { viewModel.redownloadDeleted(item.id) },
@@ -973,6 +949,7 @@ fun DownloadsHistoryScreen(
                     onDownloadMissing = { viewModel.downloadMissing(item.id) },
                     onDelete = { requestDelete(setOf(item.id)) },
                     onDeleteFromPhone = { requestDeleteFromPhone(setOf(item.id)) },
+                    onTogglePrivate = { movePrivate(setOf(item.id), !item.isPrivate) },
                 )
             }
         }
@@ -1108,14 +1085,9 @@ fun DownloadsHistoryScreen(
                     // Into the private folder, or (in the Private filter) back out of it.
                     IconButton(onClick = {
                         val ids = selectedIds
-                        when {
-                            privateOnly -> { movePrivate(ids, false); selectedIds = emptySet() }
-                            !com.comfort.app.data.PrivateVault.canLock(context) -> android.widget.Toast.makeText(
-                                context, context.getString(R.string.private_needs_screen_lock), android.widget.Toast.LENGTH_LONG,
-                            ).show()
-                            !com.comfort.app.data.PrivateVault.warned(context) -> { privateMoveAfterWarning = ids; selectedIds = emptySet() }
-                            else -> { movePrivate(ids, true); selectedIds = emptySet() }
-                        }
+                        // Kept selected when it can't go (no screen lock), so nothing seems to have happened to it.
+                        if (privateOnly || com.comfort.app.data.PrivateVault.canLock(context)) selectedIds = emptySet()
+                        movePrivate(ids, !privateOnly)
                     }) {
                         Icon(
                             if (privateOnly) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
