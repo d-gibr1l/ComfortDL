@@ -194,6 +194,8 @@ fun MediaViewerHost(
 
     // Files of a several-file post deleted here, one at a time: out of the pager at once.
     var goneFiles by remember { androidx.compose.runtime.mutableStateOf(emptySet<String>()) }
+    // The one deleted just now, on its way out (the pages slide on from it first).
+    var leavingFile by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // The file is gone: its record, and the download's count and size follow; its card's
     // picture, if it was this file, becomes [next]'s.
     suspend fun forgetFile(item: GalleryItem, next: GalleryItem) = withContext(Dispatchers.IO) {
@@ -212,14 +214,14 @@ fun MediaViewerHost(
         val waiting = awaitingOk
         awaitingOk = null
         if (waiting != null && result.resultCode == android.app.Activity.RESULT_OK) {
-            goneFiles = goneFiles + waiting.first.uri.toString()
+            leavingFile = waiting.first.id
             scope.launch { forgetFile(waiting.first, waiting.second) }
         }
     }
     fun deleteFile(item: GalleryItem, next: GalleryItem, fromPhone: Boolean) {
         scope.launch {
             if (!fromPhone) {
-                goneFiles = goneFiles + item.uri.toString()
+                leavingFile = item.id
                 forgetFile(item, next)
                 return@launch
             }
@@ -227,7 +229,7 @@ fun MediaViewerHost(
                 com.comfort.app.util.MediaStoreHelper.deleteSavedFiles(context, listOf(item.uri))
             }
             if (needsOk.isEmpty()) {
-                goneFiles = goneFiles + item.uri.toString()
+                leavingFile = item.id
                 forgetFile(item, next)
                 return@launch
             }
@@ -303,9 +305,11 @@ fun MediaViewerHost(
             }
         }
         if (all != null) {
-            val items = remember(all, live, goneFiles) { all.filter { downloadIdOf(it) in live && it.uri.toString() !in goneFiles } }
+            val items = remember(all, live, goneFiles) { all.filter { downloadIdOf(it) in live && it.id !in goneFiles } }
             MediaViewerScreen(
                 galleryItems = items,
+                leavingFileId = leavingFile,
+                onFileLeft = { id -> goneFiles = goneFiles + id; if (leavingFile == id) leavingFile = null },
                 mediaId = request.startId,
                 favoriteIds = remember(items, live) { items.filter { live[downloadIdOf(it)]?.isFavorite == true }.map { it.id }.toSet() },
                 onToggleFavorite = { item -> live[downloadIdOf(item)]?.let { viewModel.setFavorite(it.id, !it.isFavorite) } },

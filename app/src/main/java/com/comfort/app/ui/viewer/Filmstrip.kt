@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -80,6 +81,9 @@ fun Filmstrip(
     onPick: (GalleryItem) -> Unit,
     modifier: Modifier = Modifier,
     onScrub: (GalleryItem) -> Unit = onPick,
+    /** A preview leaving (its file deleted): it fades and closes up as [leavingProgress] goes to 1. */
+    leavingId: String? = null,
+    leavingProgress: () -> Float = { 0f },
 ) {
     val context = LocalContext.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
@@ -153,8 +157,15 @@ fun Filmstrip(
                     val item = items.getOrNull(index) ?: continue
                     key(item.id) {
                         val shape = RoundedCornerShape(8.dp)
+                        val leaving = item.id == leavingId
                         Box(
                             modifier = Modifier
+                                .then(if (leaving) Modifier.graphicsLayer {
+                                    val t = leavingProgress()
+                                    alpha = 1f - t
+                                    scaleX = 1f - 0.5f * t
+                                    scaleY = 1f - 0.5f * t
+                                } else Modifier)
                                 .clip(shape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                                 .then(if (index == outlined) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
@@ -251,12 +262,17 @@ fun Filmstrip(
             val first = shown.first
             // How much of "the current one" each preview is (1 for it, passing on as pages move).
             fun grown(i: Int) = (1f - abs(i - p)).coerceIn(0f, 1f)
+            // The leaving one's share of the strip, closing up (the others meet over it).
+            val leavingAt = leavingId?.let { id -> items.indexOfFirst { it.id == id } } ?: -1
+            val closing = if (leavingAt >= 0) leavingProgress().coerceIn(0f, 1f) else 0f
+            fun share(i: Int) = if (i == leavingAt) 1f - closing else 1f
             val widths = FloatArray(measurables.size) { thumbW + (currentW - thumbW) * grown(first + it) }
             val centers = FloatArray(measurables.size)
             var x = 0f
             for (k in widths.indices) {
-                centers[k] = x + widths[k] / 2f
-                x += widths[k] + gap
+                val w = widths[k] * share(first + k)
+                centers[k] = x + w / 2f
+                x += w + gap * share(first + k)
             }
             fun centerOf(i: Int) = centers[(i - first).coerceIn(0, centers.lastIndex.coerceAtLeast(0))]
             val lo = floor(p).toInt().coerceIn(first, shown.last)

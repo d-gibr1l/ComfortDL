@@ -123,6 +123,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 @Composable
 fun MediaViewerScreen(
     galleryItems: List<GalleryItem>,
+    /** A file deleted on its own (one of a post's several): the pages slide on to the next of the
+     * post and its preview closes up in the strip, then [onFileLeft] takes it out of the list. */
+    leavingFileId: String? = null,
+    onFileLeft: (String) -> Unit = {},
     mediaId: String,
     favoriteIds: Set<String>,
     onToggleFavorite: (GalleryItem) -> Unit,
@@ -252,6 +256,41 @@ fun MediaViewerScreen(
         if (groupKey(item) in leavingDownloads) return@LaunchedEffect
         leavingId = null
         pageShown.animateTo(1f, androidx.compose.animation.core.tween(220))
+    }
+
+    // One file of a post deleted: slid away from (to the next of the post, or the one before if it
+    // was the last), its preview closing up in the strip, before it leaves the list; leaving it
+    // straight away snapped the next one in.
+    val fileLeaving = remember { androidx.compose.animation.core.Animatable(0f) }
+    // The file [fileLeaving] is for: the strip's preview closes up only once its own run has
+    // started (left at 1 from the one before, the next preview vanished for a frame: recorded).
+    var fileLeavingFor by remember { mutableStateOf<String?>(null) }
+    val latestOnFileLeft by androidx.compose.runtime.rememberUpdatedState(onFileLeft)
+    LaunchedEffect(leavingFileId) {
+        val id = leavingFileId ?: return@LaunchedEffect
+        fileLeaving.snapTo(0f)
+        fileLeavingFor = id
+        val items = itemsNow
+        val at = items.indexOfFirst { it.id == id }
+        if (at >= 0 && !deleteReducedMotion) {
+            val post = groupKey(items[at])
+            val to = when {
+                items.getOrNull(at + 1)?.let(groupKey) == post -> at + 1
+                items.getOrNull(at - 1)?.let(groupKey) == post -> at - 1
+                else -> -1
+            }
+            if (to >= 0 && pagerState.currentPage == at) {
+                pagerState.animateScrollToPage(to, animationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            }
+            fileLeaving.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+        }
+        val page = pagerState.currentPage
+        latestOnFileLeft(id)
+        // The pages after it move back one: the pager too, in the same frame the list changes.
+        // Left to follow by its key, for a frame it was a page on (drawn as the next one,
+        // smaller and darker: recorded).
+        val gone = itemsNow.indexOfFirst { it.id == id }
+        if (gone in 0 until page) pagerState.requestScrollToPage(page - 1, pagerState.currentPageOffsetFraction)
     }
 
     val currentItem = galleryItems.getOrNull(pagerState.currentPage)
@@ -1129,6 +1168,8 @@ fun MediaViewerScreen(
                             val index = galleryItems.indexOf(target)
                             if (index >= 0) coroutineScope.launch { pagerState.scrollToPage(index) }
                         },
+                        leavingId = fileLeavingFor,
+                        leavingProgress = { fileLeaving.value },
                     )
                     Spacer(Modifier.height(FILMSTRIP_SPACE - 56.dp))
                 }
