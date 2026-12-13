@@ -896,6 +896,10 @@ class DownloadWorker(
                     ))
                 }
                 val savedCount = AtomicInteger(entity?.downloadedItems ?: 0)
+                // Files done but not handed over yet: a carousel's slides are handed over in the
+                // post's order, and one done before an earlier one waits. Shown in the count all
+                // the same ("2 of 7" stayed with five done, waiting on the third: recorded).
+                val countAhead = AtomicInteger(0)
                 val bytesSoFar = AtomicLong(0)
                 // Local mirror of the [size] line's DB column for the notification's own percent —
                 // cheaper than a DB round-trip per progress line. Same item-count-wins-over-bytes
@@ -1488,10 +1492,10 @@ class DownloadWorker(
                                     heldFiles += Triple(candidate, isAudioFile, nextPosition())
                                     // An album's songs are looked up as they come in, not when it ends.
                                     if (isAudioFile && engine != DownloadEngine.GALLERY_DL) songArrived(downloadId, candidate)
-                                    dao.setDownloadedItems(downloadId, count)
+                                    dao.setDownloadedItems(downloadId, count + countAhead.get())
                                     com.comfort.app.data.LiveProgress.speed(liveRun, measuredSpeedMbs.get())
                                     DownloadNotifications.updateProgress(
-                                        applicationContext, downloadId, liveTitle.get(), count, computeProgressPercent(),
+                                        applicationContext, downloadId, liveTitle.get(), count + countAhead.get(), computeProgressPercent(),
                                         speedMbs = measuredSpeedMbs.get(), expectedBytes = expectedBytesRef.get(),
                                     )
                                     // A big download (a whole profile) saves in batches rather than
@@ -1770,6 +1774,7 @@ class DownloadWorker(
                                 suspend fun reportReady() = reportLock.withLock {
                                     while (reported < slides.size && finished[reported]) {
                                         saved[reported]?.let { outFile ->
+                                            countAhead.decrementAndGet()
                                             val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
                                             // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
                                             browserExtracted.uploadedAt?.let { file.put("uploaded", it) }
@@ -1875,6 +1880,7 @@ class DownloadWorker(
                                         if (attempt < 3) kotlinx.coroutines.delay(attempt * 1_000L)
                                     }
                                     if (ok) {
+                                        countAhead.incrementAndGet()
                                         saved[idx] = outFile
                                     } else {
                                         inFlight.addAndGet(-outFile.length().coerceAtLeast(0L))
@@ -1887,6 +1893,14 @@ class DownloadWorker(
                                     }
                                     finished[idx] = true
                                     reportReady()
+                                    if (ok) reportLock.withLock {
+                                        val done = savedCount.get() + countAhead.get()
+                                        dao.setDownloadedItems(downloadId, done)
+                                        DownloadNotifications.updateProgress(
+                                            applicationContext, downloadId, liveTitle.get(), done, computeProgressPercent(),
+                                            speedMbs = measuredSpeedMbs.get(), expectedBytes = expectedBytesRef.get(),
+                                        )
+                                    }
                                     DownloadLog.line(applicationContext, downloadId, "Instagram: slide ${idx + 1} of ${slides.size} ${if (ok) "saved (${outFile.length() / 1024} KB)" else "not saved"} in ${(android.os.SystemClock.elapsedRealtime() - slideStart) / 1000}s")
                                 } } } } } } finally {
                                     ticker.cancel()
