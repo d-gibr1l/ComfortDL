@@ -149,11 +149,14 @@ class MainActivity : ComponentActivity() {
     // before the window's normal onCreate machinery runs.
     val splashScreen = installSplashScreen()
     super.onCreate(savedInstanceState)
-    // While private downloads are open: no screenshots, and a blank card in Recents. (Debug builds
-    // leave it off, so they can be checked with screenshots.)
-    if (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0) {
-      lifecycleScope.launch {
-        com.comfort.app.data.PrivateVault.unlocked.collect { open ->
+    // While private downloads are open, a blank card in Recents in every build (Android 13+: no
+    // snapshot taken). Release builds also block screenshots then (FLAG_SECURE; debug builds don't,
+    // so they can be checked with screenshots).
+    val secureWhenPrivate = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE == 0
+    lifecycleScope.launch {
+      com.comfort.app.data.PrivateVault.unlocked.collect { open ->
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!open)
+        if (secureWhenPrivate) {
           if (open) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
           else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         }
