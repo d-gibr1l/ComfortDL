@@ -1186,7 +1186,13 @@ fun MainScreen(
         androidx.compose.runtime.DisposableEffect(request) {
             viewerBack.closeInto = closeInto@{
                 val into = libraryCardFor(com.comfort.app.ui.viewer.ViewerOrigin.viewingId ?: request.startId)
-                    ?: return@closeInto null
+                if (into == null) {
+                    // No card to shrink into: Back slides the viewer away as a page, and it's gone
+                    // at the end. The videos stop now, as the slide starts: still playing when
+                    // the viewer went, their release held the screen still (as the shrink's did).
+                    com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
+                    return@closeInto null
+                }
                 val shrink: suspend () -> Unit = {
                     viewerLook = into
                     viewerGrowing = true
