@@ -105,6 +105,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.runtime.produceState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.Dispatchers
@@ -210,11 +211,24 @@ fun MediaViewerScreen(
         pageCount = { galleryItems.size }
     )
 
-    LaunchedEffect(pagerState.currentPage) {
+    val itemsNow by androidx.compose.runtime.rememberUpdatedState(galleryItems)
+    // The page whose video plays: one swiped 65 % of the way in (it was half way), the one before
+    // playing on until then. Moved here, read only by the pages (see isPageUnderFinger).
+    var playingPage by remember { androidx.compose.runtime.mutableIntStateOf(pagerState.currentPage) }
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { pagerState.currentPage + pagerState.currentPageOffsetFraction }
+            .collect { at ->
+                val near = kotlin.math.round(at).toInt()
+                if (kotlin.math.abs(at - near) < 0.35f) playingPage = near
+            }
+    }
+    // Watched, not a key (a key rebuilt the viewer as the page changed mid-swipe).
+    LaunchedEffect(Unit) {
+      androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { cur ->
         val imageLoader = context.imageLoader
         for (offset in -2..2) {
             if (offset == 0) continue
-            val prefetchItem = galleryItems.getOrNull(pagerState.currentPage + offset) ?: continue
+            val prefetchItem = itemsNow.getOrNull(cur + offset) ?: continue
             if (prefetchItem.isVideo) continue
             val prefetchUri = prefetchItem.uri
             val req = coil.request.ImageRequest.Builder(context)
@@ -225,6 +239,7 @@ fun MediaViewerScreen(
                 .build()
             imageLoader.enqueue(req)
         }
+      }
     }
 
     // Delete: the page shrinks and fades away as it leaves (DeletedFiles.leaving: once the delete
@@ -232,7 +247,6 @@ fun MediaViewerScreen(
     // its place fades in. Reduced motion: at once.
     val deleteReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
     val pageShown = remember { androidx.compose.animation.core.Animatable(1f) }
-    val itemsNow by androidx.compose.runtime.rememberUpdatedState(galleryItems)
     var leavingId by remember { mutableStateOf<String?>(null) }
     // Which way the pages were last gone through (1: on, -1: back), for where a delete goes next:
     // it went on to the right one even after swiping back through them (reported). Pages the
@@ -330,7 +344,13 @@ fun MediaViewerScreen(
         if (gone in 0 until page) pagerState.requestScrollToPage(page - 1, pagerState.currentPageOffsetFraction)
     }
 
-    val currentItem = galleryItems.getOrNull(pagerState.currentPage)
+    // Swiping, the viewer is rebuilt only where it must be: each rebuild of it rebuilt the pages
+    // either side too (10-15 ms, over a 120 Hz frame), and a swipe set off about five (its start
+    // and end, the page changing half way, a picture's shape coming in: traced). What follows the
+    // page goes by [shownPage], the page settled on, changing once the swipe's over; the counter
+    // follows the page under the finger on its own.
+    val shownPage = pagerState.settledPage
+    val currentItem = galleryItems.getOrNull(shownPage)
     // What closing shrinks back into (MainScreen): the item on the screen now, not the one tapped.
     LaunchedEffect(currentItem?.id) { ViewerOrigin.viewingId = currentItem?.id }
 
@@ -450,7 +470,7 @@ fun MediaViewerScreen(
     }
 
     // Comfort: the ⋮ menu's track pickers.
-    pageTracks?.takeIf { it.first == pagerState.currentPage }?.second?.let { tracks ->
+    pageTracks?.takeIf { it.first == shownPage }?.second?.let { tracks ->
         trackPicker?.let { type ->
             TrackPickerDialog(
                 tracks = tracks,
@@ -511,15 +531,21 @@ fun MediaViewerScreen(
     // Each page's picture's shape (width / height), once loaded: the current one's is what's
     // rounded as it's pulled down.
     val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
-    val currentAspect = pageAspects[pagerState.currentPage] ?: 0f
+    // Only this page's: read straight from the map, any picture's shape coming in rebuilt the viewer.
+    val currentAspect by remember { androidx.compose.runtime.derivedStateOf { pageAspects[pagerState.settledPage] ?: 0f } }
     // (Not cleared while unknown: the host starts it from the card's own picture's shape.)
     LaunchedEffect(currentAspect) { if (currentAspect > 0f) dismissPose.contentAspect = currentAspect }
     // Not while it's pulled down either: hiding the system bars then moved the page behind it
     // (the status bar's height) under the picture, and back again once it closed.
-    LaunchedEffect(showUi, autoHide, pagerState.isScrollInProgress, pagerState.currentPage, pausedVideo, sheetOpen, pulledDown) {
+    LaunchedEffect(showUi, autoHide, pausedVideo, sheetOpen, pulledDown) {
         if (showUi && autoHide && !pausedVideo && !sheetOpen && !subtitleTiming && !pulledDown) {
-            kotlinx.coroutines.delay(6000)
-            showUi = false
+            // Counted again from each swipe and page; watched here, not as keys (read by the
+            // viewer, they rebuilt it as a swipe started and ended).
+            androidx.compose.runtime.snapshotFlow { pagerState.isScrollInProgress to pagerState.currentPage }
+                .collectLatest {
+                    kotlinx.coroutines.delay(6000)
+                    showUi = false
+                }
         }
     }
     var currentExif by remember { mutableStateOf<DetailedExifData?>(null) }
@@ -625,6 +651,9 @@ fun MediaViewerScreen(
             // A gap between items while swiping, like Samsung's Gallery, so one ends visibly
             // before the next begins.
             pageSpacing = 16.dp,
+            // The pages either side built ahead, while nothing moves: built as a swipe brought one
+            // in, it took 5-15 ms (a video's player 10 more) of the swipe's first frames (traced).
+            beyondViewportPageCount = 1,
             userScrollEnabled = currentScale <= 1.05f && dismissOffsetY.value == 0f,
             modifier = Modifier
                 .fillMaxSize()
@@ -761,20 +790,27 @@ fun MediaViewerScreen(
             val offsetY = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             val animJob = remember { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-            androidx.compose.runtime.LaunchedEffect(pagerState.currentPage) {
-                if (pagerState.currentPage != page) {
+            val isPageUnderFinger by remember(page) { androidx.compose.runtime.derivedStateOf { playingPage == page } }
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+                // Watched, not a key: a key, the page was rebuilt as the page changed mid-swipe.
+                androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { cur ->
+                if (cur != page) {
                     scale.floatValue = 1f
                     offsetX.floatValue = 0f
                     offsetY.floatValue = 0f
                 } else {
                     currentScale = scale.floatValue
                 }
+                }
             }
             
-            val pageOffset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
-            val absoluteOffset = kotlin.math.abs(pageOffset)
-            val pagerScale = 1f - (absoluteOffset.coerceIn(0f, 1f) * 0.05f)
-            val pagerAlpha = 1f - (absoluteOffset.coerceIn(0f, 1f) * 0.5f)
+            // A page a little smaller while it's swiped away, read as it's drawn: worked out here,
+            // every page was composed again each frame of a swipe (the slow frames in a recording).
+            // No fade any more: half see-through, the two pages looked smeared together mid-swipe.
+            fun pagerScale(): Float {
+                val off = kotlin.math.abs((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+                return 1f - off.coerceIn(0f, 1f) * 0.05f
+            }
 
             androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxSize().graphicsLayer {
                 if (page == pagerState.currentPage) {
@@ -792,7 +828,9 @@ fun MediaViewerScreen(
                         VideoPlayerItem(
                             uri = resolvedUri,
                             sideControls = sideControls,
-                            isCurrentPage = page == pagerState.currentPage,
+                            // 65 % through a swipe, the video coming in starts; worked out per page, so
+                            // only the two whose answer changes are rebuilt.
+                            isCurrentPage = isPageUnderFinger,
                             // Composed with the viewer, before it grows (built as the growth's fade-in
                             // passed half way, they held it up ~25 ms there), faded in with it.
                             showControls = showUi && !draggedDown,
@@ -805,8 +843,8 @@ fun MediaViewerScreen(
                             onPlayPausePressed = { autoHide = false },
                             onTracksChange = { tracks -> pageTracks = page to tracks },
                             onAspectRatio = { pageAspects[page] = it },
-                            subtitleOffsetMs = if (page == pagerState.currentPage) subtitleOffsetMs else 0L,
-                            timingControls = if (subtitleTiming && page == pagerState.currentPage) ({
+                            subtitleOffsetMs = if (page == pagerState.settledPage) subtitleOffsetMs else 0L,
+                            timingControls = if (subtitleTiming && page == pagerState.settledPage) ({
                                 androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
                                     com.comfort.app.ui.music.LyricsTimingControls(subtitleOffsetMs, setSubtitleOffset)
                                 }
@@ -882,9 +920,9 @@ fun MediaViewerScreen(
                                     },
                                 )
                                 .graphicsLayer {
-                                    scaleX = scale.floatValue * pagerScale
-                                    scaleY = scale.floatValue * pagerScale
-                                    alpha = pagerAlpha
+                                    val ps = pagerScale()
+                                    scaleX = scale.floatValue * ps
+                                    scaleY = scale.floatValue * ps
                                     translationX = offsetX.floatValue
                                     translationY = offsetY.floatValue
                                 }
@@ -896,9 +934,9 @@ fun MediaViewerScreen(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer {
-                                        scaleX = scale.floatValue * pagerScale
-                                        scaleY = scale.floatValue * pagerScale
-                                        alpha = pagerAlpha
+                                        val ps = pagerScale()
+                                        scaleX = scale.floatValue * ps
+                                        scaleY = scale.floatValue * ps
                                         translationX = offsetX.floatValue
                                         translationY = offsetY.floatValue
                                     }
@@ -1033,7 +1071,7 @@ fun MediaViewerScreen(
             // too. The toolbar is hidden while it's open (it would sit over the sheet).
             if (showInfoCard) {
                 Box(Modifier.fillMaxSize()) {
-                    val animateIn = remember { page == pagerState.currentPage }
+                    val animateIn = remember { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { page == pagerState.currentPage } }
                     if (item.isVideo) {
                         VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn)
                     } else {
@@ -1054,14 +1092,18 @@ fun MediaViewerScreen(
 
         // ── Photo counter pill (e.g. "23 / 487") ──────────────────────────────
         // Appears on page change, auto-hides after 2 seconds.
-        var showCounter by remember { mutableStateOf(true) }
-        LaunchedEffect(pagerState.currentPage) {
-            showCounter = true
-            kotlinx.coroutines.delay(2000)
-            showCounter = false
+        // Its own state, not read by the viewer: shown again as the page changes mid-swipe, it
+        // rebuilt the whole viewer there.
+        val counterShown = remember { androidx.compose.animation.core.MutableTransitionState(true) }
+        LaunchedEffect(Unit) {
+            androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collectLatest {
+                counterShown.targetState = true
+                kotlinx.coroutines.delay(2000)
+                counterShown.targetState = false
+            }
         }
-        AnimatedVisibility(
-            visible = showCounter && galleryItems.size > 1,
+        if (galleryItems.size > 1) AnimatedVisibility(
+            visibleState = counterShown,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     scaleIn(MotionTokens.bouncySpring(), initialScale = 0.8f),
             exit  = fadeOut(MotionTokens.gentleSpring()) +
@@ -1155,7 +1197,7 @@ fun MediaViewerScreen(
         }
 
         // A video's ⓘ (a page's own sheet: see the pager) and the ⋮ menu's video details.
-        val infoItem = galleryItems.getOrNull(pagerState.currentPage)
+        val infoItem = galleryItems.getOrNull(shownPage)
         if (videoDetailsOpen && infoItem != null) {
             VideoDetailsSheet(uri = infoItem.uri, onDismiss = { videoDetailsOpen = false })
         }
@@ -1184,7 +1226,7 @@ fun MediaViewerScreen(
                 modifier = Modifier.fillMaxWidth().wrapContentHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                val currentItem = galleryItems.getOrNull(pagerState.currentPage)
+                val currentItem = galleryItems.getOrNull(shownPage)
 
                 // Comfort: a carousel's files as a filmstrip over the toolbar.
                 val group = remember(galleryItems, currentItem) {

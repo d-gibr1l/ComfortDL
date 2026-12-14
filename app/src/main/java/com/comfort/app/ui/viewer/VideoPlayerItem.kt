@@ -166,7 +166,9 @@ fun VideoPlayerItemWithResolvedUri(
                 .build()
             setMediaItem(MediaItem.fromUri(uri))
             prepare()
-            playWhenReady = true
+            // Only on its own page: the viewer builds the pages either side ahead, and one built
+            // playing would be heard for a moment before it's paused.
+            playWhenReady = isCurrentPage
         }
     }
 
