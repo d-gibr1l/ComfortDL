@@ -1522,12 +1522,16 @@ private fun viewerFrame(
     val pt = pose.top(h, density)
     // At 1: the part of it showing, on the screen (pulled down, the picture alone).
     val vis = pose.visibleRect(w, h, density)
-    val s0 = maxOf(origin.width / w, origin.height / h)
+    // At 0: the picture itself (its fitted box in the viewer) covering the thumbnail, centred on
+    // it. Covering with the whole screen instead, a wide video (fitted to the screen's width) came
+    // down narrower than the tile and a third of its height, and landed in it as a flat strip.
+    val c = pose.contentRect(w, h)
+    val s0 = maxOf(origin.width / c.width, origin.height / c.height)
     val q = 1f - p
     return ViewerFrame(
         scale = s0 + (k - s0) * p,
-        left = (origin.center.x - s0 * w / 2f) * q + pl * p,
-        top = (origin.center.y - s0 * h / 2f) * q + pt * p,
+        left = (origin.center.x - s0 * c.center.x) * q + pl * p,
+        top = (origin.center.y - s0 * c.center.y) * q + pt * p,
         box = androidx.compose.ui.geometry.Rect(
             origin.left * q + (pl + k * vis.left) * p, origin.top * q + (pt + k * vis.top) * p,
             origin.right * q + (pl + k * vis.right) * p, origin.bottom * q + (pt + k * vis.bottom) * p,
