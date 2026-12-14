@@ -232,6 +232,21 @@ class DownloadWorker(
     }
     private val prefetchScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
 
+    /** The card's cover, fetched alongside the download rather than before it: waiting for it held
+     * up even a one-second picture until the cover came (reported). If the first file is saved
+     * first, its picture is the card's (it replaces a cover still on the web, see the file's save)
+     * and this stops. */
+    private var coverJob: kotlinx.coroutines.Job? = null
+    private fun coverAlongside(dao: com.comfort.app.data.DownloadDao, id: String, url: String) {
+        if (coverJob?.isActive == true) return
+        coverJob = prefetchScope.launch {
+            val local = fetchCover(id, url)
+            // Only while no file's picture is there: a cover landing after the first file stays out.
+            if (local != null) dao.setThumbnailIfAbsentOrRemote(id, local)
+            else dao.setThumbnailIfAbsent(id, url)
+        }
+    }
+
     /** One song of an album or playlist, its details and lyrics looked up as soon as its file was
      * in (prepareSong), into these caches: saving it (addMusicTags, addLyrics) waits for [job] and
      * uses them instead of looking it up then, one song after another once the album had ended. */
@@ -752,7 +767,7 @@ class DownloadWorker(
                     }
                     if (entity?.thumbnailPath.isNullOrBlank()) {
                         listed.firstOrNull { it.url.startsWith("http") && it.filename?.let(VideoSiteRouter::isVideoFilename) != true }?.url?.let { cover ->
-                            dao.setThumbnailIfAbsent(downloadId, fetchCover(downloadId, cover) ?: cover)
+                            coverAlongside(dao, downloadId, cover)
                         }
                     }
                 }
@@ -838,7 +853,7 @@ class DownloadWorker(
                         if (got != null) {
                             // Its card's picture while it downloads, as an engine's thumbnail
                             // report gives (the first file saved replaces it). A direct file has none.
-                            got.coverUrl?.let { cover -> dao.setThumbnailIfAbsent(downloadId, fetchCover(downloadId, cover) ?: cover) }
+                            got.coverUrl?.let { cover -> coverAlongside(dao, downloadId, cover) }
                             DownloadLog.line(applicationContext, downloadId, "Instagram: resolved via background browser (video=${got.isVideo}, pairedAudio=${got.pairedAudioUrl != null}, slides=${got.carouselSlides.size}, quality='${got.qualityNote}', title='${got.pageTitle.take(60)}', uploader='${got.uploader}', cover=${got.coverUrl?.substringBefore('?')?.takeLast(40) ?: "none"})")
                             runCatching {
                                 val cm = android.webkit.CookieManager.getInstance()
@@ -1193,11 +1208,13 @@ class DownloadWorker(
                         // files set the picture in turn, the thumbnail (saved last) winning, so the
                         // card showed it while a tap played the video (reported). A run fetching
                         // missing items again leaves it too, unless the first item is what came back.
+                        // A file's picture is in: the cover isn't needed any more.
+                        coverJob?.cancel()
                         if (position <= 1 && (singleItemDownload || firstOfDownload)) {
                             dao.setThumbnail(downloadId, thumbnailUri.toString())
                             if (artworkUri != null) dao.setMediaUri(downloadId, savedUri.toString())
                         } else {
-                            dao.setThumbnailIfAbsent(downloadId, thumbnailUri.toString())
+                            dao.setThumbnailIfAbsentOrRemote(downloadId, thumbnailUri.toString())
                             if (artworkUri != null) dao.setMediaUriIfAbsent(downloadId, savedUri.toString())
                         }
                         dao.addBytes(downloadId, fileSize)
@@ -2357,18 +2374,18 @@ private suspend fun DownloadWorker.fetchCover(id: String, url: String): String? 
         dir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
     }
     val out = File(dir, "$id.jpg")
-    // Five seconds in all, kept by cutting the connection: a timeout around it waited for the
-    // blocking read, and a connection trickling a byte at a time held the download up for over
-    // three minutes (recorded); the read timeout is per read, so it never came.
+    // Twenty seconds in all (nothing waits for it now: coverAlongside), kept by cutting the
+    // connection: a timeout around it waited for the blocking read, and a connection trickling a
+    // byte at a time ran over three minutes (recorded); the read timeout is per read, so it never came.
     val conn = runCatching {
         (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
             connectTimeout = 4_000; readTimeout = 4_000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
         }
     }.getOrNull() ?: return@withContext null
-    val cutAt = System.currentTimeMillis() + 5_000L
+    val cutAt = System.currentTimeMillis() + 20_000L
     val cutter = Thread {
-        try { Thread.sleep(5_000L); conn.disconnect() } catch (_: InterruptedException) {}
+        try { Thread.sleep(20_000L); conn.disconnect() } catch (_: InterruptedException) {}
     }.apply { isDaemon = true; start() }
     val got = try {
         runCatching {

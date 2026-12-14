@@ -112,7 +112,10 @@ private fun isRateLimitError(message: String?): Boolean =
 @Composable
 private fun QueueThumbnail(item: DownloadEntity, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val imageRequest = remember(item.thumbnailPath, item.url, context) {
+    // A picture on the web that didn't load is tried again (every 8 s, up to 10 times): it was
+    // tried once, so one that failed on a slow network stayed blank once the network was fine.
+    var retry by remember(item.id, item.thumbnailPath) { androidx.compose.runtime.mutableIntStateOf(0) }
+    val imageRequest = remember(item.thumbnailPath, item.url, context, retry) {
         val safeReferer = runCatching { android.net.Uri.encode(item.url, ":/?#[]@!$&'()*+,;=") }.getOrNull() ?: item.url
         ImageRequest.Builder(context)
             .data(item.thumbnailPath)
@@ -122,6 +125,8 @@ private fun QueueThumbnail(item: DownloadEntity, modifier: Modifier = Modifier) 
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
             )
             .addHeader("Referer", safeReferer)
+            // A new try goes to the network, not Coil's memory of the failure.
+            .apply { if (retry > 0) memoryCacheKey("${item.thumbnailPath}#retry$retry") }
             .build()
     }
     var loading by remember(item.id, item.thumbnailPath) { mutableStateOf(true) }
@@ -136,6 +141,12 @@ private fun QueueThumbnail(item: DownloadEntity, modifier: Modifier = Modifier) 
             onError = { loading = false; failed = true },
             modifier = Modifier.fillMaxSize(),
         )
+        if (failed && retry < 10 && item.thumbnailPath?.startsWith("http") == true) {
+            androidx.compose.runtime.LaunchedEffect(retry) {
+                kotlinx.coroutines.delay(8_000)
+                retry++
+            }
+        }
         if (loading) {
             CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
         } else if (failed) {

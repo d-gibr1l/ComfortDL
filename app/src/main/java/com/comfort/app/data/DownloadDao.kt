@@ -172,6 +172,12 @@ interface DownloadDao {
     @Query("UPDATE downloads SET thumbnailPath = :thumbnailUri WHERE id = :id AND thumbnailPath IS NULL")
     suspend fun setThumbnailIfAbsent(id: String, thumbnailUri: String)
 
+    /** As [setThumbnailIfAbsent], and over a picture still on the web (a cover not fetched in
+     * time, kept as its link): the card loaded that once, failed on a slow network and never tried
+     * again, and no saved file could take its place, so it stayed blank to the end (reported). */
+    @Query("UPDATE downloads SET thumbnailPath = :thumbnailUri WHERE id = :id AND (thumbnailPath IS NULL OR thumbnailPath LIKE 'http%')")
+    suspend fun setThumbnailIfAbsentOrRemote(id: String, thumbnailUri: String)
+
     /** Unconditional — for a single-item download (every yt-dlp download, or a lone-item
      * gallery-dl one) there's no "which item should stay pinned as the thumbnail" ambiguity like
      * there is for a multi-item gallery (see setThumbnailIfAbsent), so the real local file's
