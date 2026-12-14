@@ -1389,7 +1389,11 @@ class DownloadWorker(
 
                     // What the line reports — see EngineEventParser for every shape it understands.
                     when (val event = EngineEventParser.parse(line)) {
-                        is EngineEvent.Size -> {
+                        // Sized as a whole already (the listing's sizes, or the carousel's): an
+                        // engine's size is one file's then, and taking it put the card at "81.7 MB
+                        // of 14.1 MB", 100%, with five files to go (recorded). The carousel sends
+                        // its whole size once it knows it, the only one then.
+                        is EngineEvent.Size -> if (!(listedWhole.get() > 0L && downloadId in com.comfort.app.data.DownloadNotes.sizedWhole.value)) {
                             // Instaloader's is the whole post's (all its files, after the picker's pick).
                             if (engine == DownloadEngine.INSTALOADER) com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
                             dao.setExpectedBytes(downloadId, event.bytes)
@@ -2353,19 +2357,39 @@ private suspend fun DownloadWorker.fetchCover(id: String, url: String): String? 
         dir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
     }
     val out = File(dir, "$id.jpg")
-    val got = kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+    // Five seconds in all, kept by cutting the connection: a timeout around it waited for the
+    // blocking read, and a connection trickling a byte at a time held the download up for over
+    // three minutes (recorded); the read timeout is per read, so it never came.
+    val conn = runCatching {
+        (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+            connectTimeout = 4_000; readTimeout = 4_000
+            setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+        }
+    }.getOrNull() ?: return@withContext null
+    val cutAt = System.currentTimeMillis() + 5_000L
+    val cutter = Thread {
+        try { Thread.sleep(5_000L); conn.disconnect() } catch (_: InterruptedException) {}
+    }.apply { isDaemon = true; start() }
+    val got = try {
         runCatching {
-            val conn = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = 4_000; readTimeout = 4_000
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+            if (conn.responseCode !in 200..299) return@runCatching false
+            conn.inputStream.use { input ->
+                out.outputStream().use { output ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        if (System.currentTimeMillis() > cutAt) return@runCatching false
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        output.write(buf, 0, n)
+                    }
+                }
             }
-            try {
-                if (conn.responseCode !in 200..299) return@runCatching false
-                conn.inputStream.use { input -> out.outputStream().use { input.copyTo(it) } }
-                out.length() > 0L
-            } finally { conn.disconnect() }
+            out.length() > 0L
         }.getOrDefault(false)
-    } == true
+    } finally {
+        cutter.interrupt()
+        conn.disconnect()
+    }
     DownloadLog.line(applicationContext, id, "Cover ${if (got) "fetched (${out.length() / 1024} KB)" else "not fetched"} in ${android.os.SystemClock.elapsedRealtime() - started} ms")
     if (got) android.net.Uri.fromFile(out).toString() else { out.delete(); null }
 }

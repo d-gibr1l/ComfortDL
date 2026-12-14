@@ -688,7 +688,10 @@ fun QueueItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val leadingText = when {
-                        sizedWhole && item.totalItems > 1 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), formatFileSize(item.expectedBytes)) +
+                        sizedWhole && item.totalItems > 1 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes),
+                            // Never less than what's come: a listing's sizes can fall short of what the
+                            // engines fetch (a video merged with its sound).
+                            formatFileSize(maxOf(item.expectedBytes, item.totalBytes + item.liveBytes))) +
                             " · " + stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
                         item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
                         item.expectedBytes > 0 ->
