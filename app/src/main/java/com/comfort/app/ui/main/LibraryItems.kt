@@ -432,7 +432,7 @@ private fun MediaBadge(
 
 /** A video's quality badge from its short side in pixels, snapped to the usual steps (a 718 px
  * encode reads "720p"); anything off the ladder shows its own number. */
-private fun qualityLabel(shortSide: Int): String {
+internal fun qualityLabel(shortSide: Int): String {
     val step = QUALITY_STEPS.lastOrNull { it <= shortSide * 1.05f }
     return when {
         step == null -> "${shortSide}p"

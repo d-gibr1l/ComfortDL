@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
 
+import androidx.compose.ui.graphics.asAndroidPath
 import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 
 import android.content.Context
@@ -151,6 +152,8 @@ internal data class LibraryRowModel(
     val dateText: String,
     val sizeText: String,
     val durationText: String?,
+    /** A video's quality ("1080p"), from its file's short side as on the grid's tiles. */
+    val qualityText: String? = null,
     val deletedCount: Int,
     val selected: Boolean,
     val selectionMode: Boolean,
@@ -245,6 +248,7 @@ internal fun LibraryRecyclerList(
                 dateText = df.format(Date(item.libraryDate)),
                 sizeText = context.getString(R.string.size_x, formatFileSize(item.totalBytes)),
                 durationText = durMs?.let { formatGridDuration(it) },
+                qualityText = shapes[item.id]?.takeIf { !item.isAudio && it.durationMs != null }?.shortSide?.let { qualityLabel(it) },
                 deletedCount = deletedCounts[item.id] ?: 0,
                 selected = item.id in selectedIds,
                 selectionMode = selectionMode,
@@ -919,6 +923,7 @@ private class CardViewHolder(
     private val thumbImage: ImageView
     private val thumbPlaceholderIcon: ImageView
     private val durationBadge: TextView
+    private val qualityText: TextView
     private val countBadge: TextView
     private val favBadge: ImageView
     private val selectedBadge: ImageView
@@ -1126,7 +1131,7 @@ private class CardViewHolder(
             ellipsize = TextUtils.TruncateAt.END
             compoundDrawablePadding = dp(5f)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(6f) }
         }
@@ -1137,7 +1142,7 @@ private class CardViewHolder(
             ellipsize = TextUtils.TruncateAt.END
             compoundDrawablePadding = dp(5f)
             layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(2f) }
         }
@@ -1155,8 +1160,39 @@ private class CardViewHolder(
         }
         textCol.addView(titleView)
         textCol.addView(subtitleView)
-        textCol.addView(dateText)
-        textCol.addView(sizeText)
+        // Date and size, with a video's quality just after them (asked for there), bold, in a light
+        // continuous capsule (the app's pills' shape).
+        qualityText = TextView(context).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            typeface = Typeface.create(headerTypeface ?: Typeface.DEFAULT, Typeface.BOLD)
+            maxLines = 1
+            // No font padding and a slim pad: taller than the date and size beside it, its bottom
+            // went past the card's text and was cut flat (reported).
+            includeFontPadding = false
+            setPadding(dp(9f), dp(3f), dp(9f), dp(3f))
+            background = ContinuousCapsuleDrawable(initialColors.secondaryContainer)
+            setTextColor(initialColors.onSecondaryContainer)
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { marginStart = dp(14f) }
+            visibility = View.GONE
+        }
+        val metaCol = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            // As wide as the date and size, so the quality sits right after them.
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(dateText)
+            addView(sizeText)
+        }
+        val metaRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            addView(metaCol)
+            addView(qualityText)
+        }
+        textCol.addView(metaRow)
         textCol.addView(warnText)
         cardRow.addView(textCol)
 
@@ -1227,6 +1263,8 @@ private class CardViewHolder(
         subtitleView.setTextColor(colors.onSurfaceVariant)
         dateText.setTextColor(colors.onSurfaceVariant)
         sizeText.setTextColor(colors.onSurfaceVariant)
+        qualityText.setTextColor(colors.onSecondaryContainer)
+        (qualityText.background as? ContinuousCapsuleDrawable)?.color = colors.secondaryContainer
         warnText.setTextColor(colors.error)
         dateText.setCompoundDrawablesRelative(icons.date, null, null, null)
         sizeText.setCompoundDrawablesRelative(icons.size, null, null, null)
@@ -1441,6 +1479,12 @@ private class CardViewHolder(
         subtitleView.text = model.subtitle
         dateText.text = model.dateText
         sizeText.text = model.sizeText
+        if (model.qualityText != null) {
+            qualityText.visibility = View.VISIBLE
+            qualityText.text = model.qualityText
+        } else {
+            qualityText.visibility = View.GONE
+        }
 
         if (missingItems > 0) {
             warnText.visibility = View.VISIBLE
@@ -1624,4 +1668,41 @@ internal object LibraryViewSwitch {
             }
         })
     }
+}
+
+/** The app's continuous capsule ([com.comfort.app.theme.ContinuousCapsuleShape]) as a View
+ * background, filled with [color]. */
+private class ContinuousCapsuleDrawable(color: Int) : android.graphics.drawable.Drawable() {
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+    private var path: android.graphics.Path? = null
+    var color: Int
+        get() = paint.color
+        set(value) { if (paint.color != value) { paint.color = value; invalidateSelf() } }
+
+    override fun onBoundsChange(bounds: android.graphics.Rect) {
+        val outline = com.comfort.app.theme.ContinuousCapsuleShape.createOutline(
+            androidx.compose.ui.geometry.Size(bounds.width().toFloat(), bounds.height().toFloat()),
+            androidx.compose.ui.unit.LayoutDirection.Ltr,
+            androidx.compose.ui.unit.Density(1f),
+        )
+        path = when (outline) {
+            is androidx.compose.ui.graphics.Outline.Generic -> android.graphics.Path(outline.path.asAndroidPath())
+            is androidx.compose.ui.graphics.Outline.Rounded -> android.graphics.Path().apply {
+                val rr = outline.roundRect
+                addRoundRect(0f, 0f, rr.width, rr.height, rr.topLeftCornerRadius.x, rr.topLeftCornerRadius.y, android.graphics.Path.Direction.CW)
+            }
+            is androidx.compose.ui.graphics.Outline.Rectangle -> android.graphics.Path().apply {
+                addRect(0f, 0f, bounds.width().toFloat(), bounds.height().toFloat(), android.graphics.Path.Direction.CW)
+            }
+        }.apply { offset(bounds.left.toFloat(), bounds.top.toFloat()) }
+    }
+
+    override fun draw(canvas: android.graphics.Canvas) {
+        path?.let { canvas.drawPath(it, paint) }
+    }
+
+    override fun setAlpha(alpha: Int) { paint.alpha = alpha }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter = colorFilter }
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = android.graphics.PixelFormat.TRANSLUCENT
 }
