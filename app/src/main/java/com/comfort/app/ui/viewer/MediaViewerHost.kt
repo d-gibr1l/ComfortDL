@@ -514,11 +514,25 @@ class ViewerDismissPose {
      */
     var hostFade by androidx.compose.runtime.mutableFloatStateOf(0f)
 
+    /**
+     * Pinched in with two fingers, as in Samsung's Gallery: the picture comes off as a card over the
+     * page behind, following the fingers (sized, moved and turned with them). [pinchScale] its size
+     * (1 the full viewer), [turn] in degrees about its centre, [panX]/[panY] where its centre went.
+     */
+    var pinchScale by androidx.compose.runtime.mutableFloatStateOf(1f)
+    var turn by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var panX by androidx.compose.runtime.mutableFloatStateOf(0f)
+    var panY by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** Shrinking back into its card from a pinch: the host turns it (its outline with it), not the viewer. */
+    var hostTurns by androidx.compose.runtime.mutableStateOf(false)
+    val pinched: Boolean get() = pinchScale < 1f || turn != 0f || panX != 0f || panY != 0f
+
     private fun down() = y.value.coerceAtLeast(0f)
-    private fun pull(density: Float) = (down() / (48f * density)).coerceIn(0f, 1f)
-    fun scale(density: Float) = 1f - 0.1f * pull(density)
+    private fun pinchPull() = ((1f - pinchScale) / 0.1f).coerceIn(0f, 1f)
+    private fun pull(density: Float) = maxOf((down() / (48f * density)).coerceIn(0f, 1f), pinchPull())
+    fun scale(density: Float) = (1f - 0.1f * (down() / (48f * density)).coerceIn(0f, 1f)) * pinchScale
     /** Pulled down: how far the background and bars are gone (the finger's part only). */
-    fun dragFade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value)
+    fun dragFade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value, ((1f - pinchScale) / 0.05f).coerceIn(0f, 1f))
     fun fade(density: Float) = maxOf(dragFade(density), hostFade)
     /** The picture's corners, on the screen: Samsung's, 25 dp, growing with the shrink. */
     fun cornerPx(density: Float) = 25f * density * pull(density)
@@ -550,6 +564,6 @@ class ViewerDismissPose {
         return androidx.compose.ui.geometry.Rect(c.left * f, c.top * f, w + (c.right - w) * f, h + (c.bottom - h) * f)
     }
     /** Where the full-screen viewer's top left is now, on the screen (scaled about its centre). */
-    fun left(width: Float, density: Float) = width / 2f * (1f - scale(density)) + x.value
-    fun top(height: Float, density: Float) = height / 2f * (1f - scale(density)) + down()
+    fun left(width: Float, density: Float) = width / 2f * (1f - scale(density)) + x.value + panX
+    fun top(height: Float, density: Float) = height / 2f * (1f - scale(density)) + down() + panY
 }

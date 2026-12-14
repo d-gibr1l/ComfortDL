@@ -2,6 +2,7 @@
 package com.comfort.app.ui.main
 
 import com.comfort.app.theme.AppBottomSheet
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -1170,8 +1171,17 @@ fun MainScreen(
             if (into == null) false else {
                 viewerLook = into
                 viewerGrowing = true
+                // Pinched and turned: it turns back upright in step with the shrink, the host
+                // turning it (its outline with it), the shorter way round.
+                val turnFrom = ((dismissPose.turn % 360f + 540f) % 360f) - 180f
                 viewerScope.launch {
                     viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                        // Handed over once the shrink has started: at its first frame (still 1)
+                        // the host's layer does nothing, and the card showed upright for a frame.
+                        if (turnFrom != 0f && value < 1f) {
+                            dismissPose.hostTurns = true
+                            dismissPose.turn = turnFrom * value
+                        }
                         dismissPose.hostFade = viewerChromeHidden(value)
                         if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
                     }
@@ -1259,6 +1269,19 @@ fun MainScreen(
                     scaleY = s
                     translationX = tx
                     translationY = ty
+                    // Pinched and turned, going back into its card: turned about the box's centre.
+                    val turn = if (dismissPose.hostTurns) dismissPose.turn else 0f
+                    rotationZ = turn
+                    if (turn != 0f) {
+                        val r = Math.toRadians(turn.toDouble())
+                        val cos = kotlin.math.cos(r).toFloat()
+                        val sin = kotlin.math.sin(r).toFloat()
+                        val c = f.box.center
+                        val dx = tx - c.x
+                        val dy = ty - c.y
+                        translationX = c.x + dx * cos - dy * sin
+                        translationY = c.y + dx * sin + dy * cos
+                    }
                     // The visible part, on the screen: the thumbnail's rect growing to the screen.
                     val box = f.box
                     // In the layer's own (unscaled) space.
@@ -1345,6 +1368,7 @@ fun MainScreen(
                 outline.reset()
                 outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
                 withoutNavPill(look, p, true, navFloor) {
+                rotate(if (dismissPose.hostTurns) dismissPose.turn else 0f, pivot = box.center) {
                 clipPath(outline) {
                     drawImage(
                         img,
@@ -1353,6 +1377,7 @@ fun MainScreen(
                         alpha = a * viewerCut.value,
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
                     )
+                }
                 }
                 }
             }

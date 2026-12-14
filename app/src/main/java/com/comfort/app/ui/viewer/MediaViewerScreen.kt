@@ -37,6 +37,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 
 import androidx.compose.foundation.layout.Arrangement
@@ -407,6 +412,8 @@ fun MediaViewerScreen(
     LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
 
     var currentScale by remember { mutableStateOf(1f) }
+    // A pinch's let-go (back to the viewer, or away): a new pinch takes over from it.
+    var pinchJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
@@ -528,8 +535,8 @@ fun MediaViewerScreen(
     // Pulled down or going back into its card by a drag: the video's controls go (not as it
     // grows or shrinks from Back: they fade with it there, composed already).
     val screenDensity = androidx.compose.ui.platform.LocalDensity.current.density
-    val draggedDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing } }
-    val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.hostFade > 0.5f } }
+    val draggedDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.pinched } }
+    val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.pinched || dismissPose.hostFade > 0.5f } }
     // Each page's picture's shape (width / height), once loaded: the current one's is what's
     // rounded as it's pulled down.
     val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
@@ -601,10 +608,82 @@ fun MediaViewerScreen(
                 }
                 false
             }
+            // Pinched in at its normal size: the picture comes off as a card, following both
+            // fingers (Samsung's Gallery). Read here, outside the card's own layer below, so the
+            // fingers are where they are on the screen; first (the Initial pass), so once it's a
+            // pinch-in the page's zoom, the pager and the pull-down don't take it too.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    var taking = false
+                    var pinchedIn = 1f
+                    var lastZoom = 1f
+                    while (true) {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val pressed = event.changes.count { it.pressed }
+                        if (pressed == 0) break
+                        if (!taking) {
+                            if (pressed < 2) continue
+                            if (currentScale > 1.05f || dismissPose.closing || sheetOpen || dismissOffsetY.value != 0f || dismissOffsetX.value != 0f) continue
+                            pinchedIn *= event.calculateZoom()
+                            // Spread first: the page's own zoom has it.
+                            if (pinchedIn > 1.08f) break
+                            if (pinchedIn > 0.94f) continue
+                            taking = true
+                            pinchJob?.cancel()
+                        }
+                        val zoom = event.calculateZoom()
+                        lastZoom = zoom
+                        val turnBy = event.calculateRotation()
+                        val pan = event.calculatePan()
+                        val c = event.calculateCentroid(useCurrent = false)
+                        val k = dismissPose.pinchScale
+                        val k2 = (k * zoom).coerceIn(0.12f, 1f)
+                        val z = k2 / k
+                        // About the fingers: the point under them stays under them.
+                        val rad = Math.toRadians(turnBy.toDouble())
+                        val cos = kotlin.math.cos(rad).toFloat()
+                        val sin = kotlin.math.sin(rad).toFloat()
+                        val ox = size.width / 2f + dismissPose.panX - c.x
+                        val oy = size.height / 2f + dismissPose.panY - c.y
+                        dismissPose.panX = c.x - size.width / 2f + z * (ox * cos - oy * sin) + pan.x
+                        dismissPose.panY = c.y - size.height / 2f + z * (ox * sin + oy * cos) + pan.y
+                        dismissPose.pinchScale = k2
+                        dismissPose.turn += turnBy
+                        event.changes.forEach { it.consume() }
+                    }
+                    if (taking) {
+                        // Let go small (or still pinching in): back into its card; near full size
+                        // (or spreading again): back to the viewer.
+                        val close = dismissPose.pinchScale < 0.8f || (dismissPose.pinchScale < 0.92f && lastZoom < 0.99f)
+                        pinchJob = coroutineScope.launch {
+                            if (close) {
+                                if (onDismissInto()) {
+                                    dismissPose.closing = true
+                                    return@launch
+                                }
+                                // No card on the screen to go into: it shrinks away where it is.
+                                ViewerOrigin.stopVideos = true
+                                dismissPose.closing = true
+                                androidx.compose.animation.core.animate(dismissPose.pinchScale, 0f, animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { v, _ -> dismissPose.pinchScale = v }
+                                onDismissed()
+                            } else {
+                                val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+                                launch { androidx.compose.animation.core.animate(dismissPose.turn, 0f, animationSpec = spec) { v, _ -> dismissPose.turn = v } }
+                                launch { androidx.compose.animation.core.animate(dismissPose.panX, 0f, animationSpec = spec) { v, _ -> dismissPose.panX = v } }
+                                launch { androidx.compose.animation.core.animate(dismissPose.panY, 0f, animationSpec = spec) { v, _ -> dismissPose.panY = v } }
+                                androidx.compose.animation.core.animate(dismissPose.pinchScale, 1f, animationSpec = spec) { v, _ -> dismissPose.pinchScale = v }
+                            }
+                        }
+                    }
+                }
+            }
             .graphicsLayer {
-                if (dismissOffsetY.value <= 0f && !dismissPose.closing) return@graphicsLayer
-                translationX = dismissOffsetX.value
-                translationY = dismissOffsetY.value.coerceAtLeast(0f)
+                if (dismissOffsetY.value <= 0f && !dismissPose.closing && !dismissPose.pinched) return@graphicsLayer
+                translationX = dismissOffsetX.value + dismissPose.panX
+                translationY = dismissOffsetY.value.coerceAtLeast(0f) + dismissPose.panY
+                // Turned by the fingers; going back into its card, the host turns it instead.
+                rotationZ = if (dismissPose.hostTurns) 0f else dismissPose.turn
                 val k = dismissPose.scale(density)
                 scaleX = k
                 scaleY = k
