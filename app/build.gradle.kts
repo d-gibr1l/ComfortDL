@@ -179,6 +179,9 @@ dependencies {
   // thumbnail (MediaStore video Uri) just renders blank instead of falling through to an error
   // state, since coil-compose alone has no decoder that understands video content at all.
   implementation("io.coil-kt:coil-video:2.6.0")
+  // Animated GIFs (Reddit's, Tumblr's...): without it Coil decoded only a GIF's first frame, so
+  // they sat still in the viewer.
+  implementation("io.coil-kt:coil-gif:2.6.0")
   implementation("br.com.devsrsouza.compose.icons:feather:1.1.0")
   // Material icons: the core set (version-less, resolved by composeBom above). The other icons the
   // app uses are copied into com.comfort.app.ui.icons rather than taking material-icons-extended,

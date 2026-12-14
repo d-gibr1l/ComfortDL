@@ -72,6 +72,14 @@ object AppImageLoader {
                     // Still the fallback below Android 10 and for anything the system thumbnail
                     // lookup can't serve.
                     add(VideoFrameDecoder.Factory())
+                    // Animated GIFs (and animated WebP/HEIF from Android 9) play: Coil's own
+                    // decoder gave only the first frame. Library tiles stay still, as before: they
+                    // come from MediaStore's thumbnails (above), not through a decoder.
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                        add(coil.decode.ImageDecoderDecoder.Factory())
+                    } else {
+                        add(coil.decode.GifDecoder.Factory())
+                    }
                 }
                 // Coil's default lets downloaded images (previews' and the queue's remote
                 // thumbnails) take 2% of the phone's storage, up to 250 MB — it had grown to 150 MB.
