@@ -946,21 +946,30 @@ private fun DialogCheckRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit,
 fun Modifier.clearFocusOnKeyboardDismiss(): Modifier = composed {
     var isFocused by remember { mutableStateOf(false) }
     var keyboardShownSinceFocus by remember { mutableStateOf(false) }
+    // Hidden at some point since it was focused: only a keyboard coming up after that is its own.
+    // A keyboard still going down as it was focused (a search closed and opened again quickly)
+    // read as its own, dismissed, and the focus was taken away again: no keyboard (recorded).
+    var sawHiddenSinceFocus by remember { mutableStateOf(false) }
     if (isFocused) {
         val imeVisible = androidx.compose.foundation.layout.WindowInsets.isImeVisible
         val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
         LaunchedEffect(imeVisible) {
             if (imeVisible) {
-                keyboardShownSinceFocus = true
+                if (sawHiddenSinceFocus) keyboardShownSinceFocus = true
             } else if (keyboardShownSinceFocus) {
                 focusManager.clearFocus()
+            } else {
+                sawHiddenSinceFocus = true
             }
         }
     }
     onFocusEvent { state ->
         if (isFocused != state.isFocused) {
             isFocused = state.isFocused
-            if (isFocused) keyboardShownSinceFocus = false
+            if (isFocused) {
+                keyboardShownSinceFocus = false
+                sawHiddenSinceFocus = false
+            }
         }
     }
 }

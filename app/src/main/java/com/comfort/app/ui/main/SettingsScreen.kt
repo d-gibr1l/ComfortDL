@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -521,13 +522,27 @@ fun PillSearchBar(
 ) {
     val focusRequester = remember { androidx.compose.ui.focus.FocusRequester() }
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var fieldFocused by remember { androidx.compose.runtime.mutableStateOf(false) }
     if (autoFocus) {
+        val view = androidx.compose.ui.platform.LocalView.current
         LaunchedEffect(Unit) {
-            // A frame first: the bar may still be entering (AnimatedContent), and focusing a node
-            // that isn't attached yet throws.
-            androidx.compose.runtime.withFrameNanos { }
-            runCatching { focusRequester.requestFocus() }
+            // Tried frame after frame until the field has it: the bar may still be entering
+            // (AnimatedContent), and focusing a node that isn't attached yet fails. Tried once, a
+            // frame in, it sometimes did, and the keyboard never came up (reported).
+            for (attempt in 0 until 30) {
+                androidx.compose.runtime.withFrameNanos { }
+                if (!fieldFocused) runCatching { focusRequester.requestFocus() }
+                if (fieldFocused && view.hasWindowFocus()) break
+            }
+            if (!fieldFocused) return@LaunchedEffect
             keyboard?.show()
+            // Asked again if it isn't up a moment later (asked while the window was still
+            // settling, it can be dropped).
+            kotlinx.coroutines.delay(250)
+            val imeUp = androidx.core.view.ViewCompat.getRootWindowInsets(view)
+                ?.isVisible(androidx.core.view.WindowInsetsCompat.Type.ime()) == true
+            if (!fieldFocused) runCatching { focusRequester.requestFocus() }
+            if (!imeUp) keyboard?.show()
         }
     }
     Surface(
@@ -554,7 +569,8 @@ fun PillSearchBar(
                 BasicTextField(
                     value = query,
                     onValueChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester).clearFocusOnKeyboardDismiss(),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focusRequester)
+                        .onFocusChanged { fieldFocused = it.isFocused }.clearFocusOnKeyboardDismiss(),
                     singleLine = true,
                     textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
                     cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
