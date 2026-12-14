@@ -232,19 +232,50 @@ fun MediaViewerScreen(
     // its place fades in. Reduced motion: at once.
     val deleteReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
     val pageShown = remember { androidx.compose.animation.core.Animatable(1f) }
-    var leavingId by remember { mutableStateOf<String?>(null) }
-    val leavingDownloads by com.comfort.app.data.DeletedFiles.leaving.collectAsState()
     val itemsNow by androidx.compose.runtime.rememberUpdatedState(galleryItems)
+    var leavingId by remember { mutableStateOf<String?>(null) }
+    // Which way the pages were last gone through (1: on, -1: back), for where a delete goes next:
+    // it went on to the right one even after swiping back through them (reported). Pages the
+    // viewer moves itself on a delete don't count.
+    var lastStep by remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    var deleteMoving by remember { mutableStateOf(false) }
+    // Where the download being deleted was (its page), for the one before it.
+    var leavingAt by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    // The page a delete moves to in one step (the collector below may only see it after the flags
+    // are down).
+    var deleteMovedTo by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+    LaunchedEffect(pagerState) {
+        var prevPage = pagerState.currentPage
+        var prevId = galleryItems.getOrNull(prevPage)?.id
+        androidx.compose.runtime.snapshotFlow { pagerState.currentPage to itemsNow.getOrNull(pagerState.currentPage)?.id }
+            .collect { (page, id) ->
+                if (page == deleteMovedTo) {
+                    deleteMovedTo = -1
+                } else if (id != prevId && page != prevPage && !deleteMoving && leavingId == null) {
+                    lastStep = if (page > prevPage) 1 else -1
+                }
+                prevPage = page
+                prevId = id
+            }
+    }
+    val leavingDownloads by com.comfort.app.data.DeletedFiles.leaving.collectAsState()
     LaunchedEffect(leavingDownloads) {
         if (deleteReducedMotion) return@LaunchedEffect
         val current = itemsNow.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (groupKey(current) !in leavingDownloads || leavingId == current.id) return@LaunchedEffect
         leavingId = current.id
+        leavingAt = pagerState.currentPage
         pageShown.animateTo(0f, androidx.compose.animation.core.tween(110, easing = androidx.compose.animation.core.FastOutLinearInEasing))
     }
     LaunchedEffect(galleryItems) {
         val gone = leavingId ?: return@LaunchedEffect
         if (galleryItems.any { it.id == gone }) return@LaunchedEffect
+        // Swiping back: the one before it, not the one that moved into its place.
+        val page = pagerState.currentPage
+        if (lastStep < 0 && leavingAt > 0 && page == leavingAt) {
+            deleteMovedTo = page - 1
+            pagerState.requestScrollToPage(page - 1)
+        }
         leavingId = null
         pageShown.snapTo(0f)
         pageShown.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.LinearOutSlowInEasing))
@@ -274,13 +305,19 @@ fun MediaViewerScreen(
         val at = items.indexOfFirst { it.id == id }
         if (at >= 0 && !deleteReducedMotion) {
             val post = groupKey(items[at])
+            // The way the pages were last gone through first, the other way if that's the post's end.
+            val ahead = at + lastStep
+            val behind = at - lastStep
             val to = when {
-                items.getOrNull(at + 1)?.let(groupKey) == post -> at + 1
-                items.getOrNull(at - 1)?.let(groupKey) == post -> at - 1
+                items.getOrNull(ahead)?.let(groupKey) == post -> ahead
+                items.getOrNull(behind)?.let(groupKey) == post -> behind
                 else -> -1
             }
             if (to >= 0 && pagerState.currentPage == at) {
-                pagerState.animateScrollToPage(to, animationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                deleteMoving = true
+                try {
+                    pagerState.animateScrollToPage(to, animationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                } finally { deleteMoving = false }
             }
             fileLeaving.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
