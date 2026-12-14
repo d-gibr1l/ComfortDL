@@ -53,7 +53,12 @@ def sub(pattern, repl, text, flags=0, name=""):
 
 def update_readme(text, apks):
     for abi, a in apks.items():
-        text = sub(rf"^(\| `{re.escape(abi)}` \|[^|\n]*\| )\d+ MB( \|)$", rf"\g<1>{mb(a['size'])}\2", text, re.M, f"README {abi} row")
+        # The APK's name links to its file (the link changes each release); its size beside it.
+        text = sub(
+            rf"^\| (?:\[`{re.escape(abi)}`\]\([^)\n]*\)|`{re.escape(abi)}`) \|([^|\n]*)\| \d+ MB \|$",
+            lambda m: f"| [`{abi}`]({a['browser_download_url']}) |{m.group(1)}| {mb(a['size'])} |",
+            text, re.M, f"README {abi} row",
+        )
     if "arm64-v8a" in apks:
         text = sub(r"In the \d+ MB arm64-v8a APK", f"In the {mb(apks['arm64-v8a']['size'])} arm64-v8a APK", text, name="README arm64 line")
     return text

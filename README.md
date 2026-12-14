@@ -88,10 +88,10 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 
 | APK | For | Size |
 | :--- | :--- | ---: |
-| `arm64-v8a` | Almost every phone from the last ten years | 26 MB |
-| `armeabi-v7a` | Older 32-bit phones | 22 MB |
-| `universal` | Any phone, if you're not sure | 52 MB |
-| `x86_64` | Emulators and Chromebooks | 23 MB |
+| [`arm64-v8a`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-arm64-v8a.apk) | Almost every phone from the last ten years | 26 MB |
+| [`armeabi-v7a`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-armeabi-v7a.apk) | Older 32-bit phones | 22 MB |
+| [`universal`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-universal.apk) | Any phone, if you're not sure | 52 MB |
+| [`x86_64`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-x86_64.apk) | Emulators and Chromebooks | 23 MB |
 
 > [!TIP]
 > Not sure which one? Almost every phone from the last ten years wants **arm64-v8a**. If it won't
