@@ -1078,6 +1078,20 @@ fun MainScreen(
         var viewerLook by remember(request) { mutableStateOf(com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId)) }
         val look = viewerLook
         val origin = look?.rect
+        // The card's whole picture on the screen (its crop and parallax as the card showed it):
+        // where the viewer's own picture starts and ends, so the card's copy fading over it lines
+        // up with it (the viewer centred on the card instead, the two showed side by side, a
+        // ghost of every pole and street light, through the fade).
+        val pictureStart = look?.let { lk ->
+            val pic = lk.picture ?: return@let null
+            val src = lk.pictureSrc ?: return@let null
+            if (src.width() <= 0f || pic.width <= 0) return@let null
+            val k0 = lk.rect.width / src.width()
+            androidx.compose.ui.geometry.Rect(
+                lk.rect.left - src.left * k0, lk.rect.top - src.top * k0,
+                lk.rect.left + (pic.width - src.left) * k0, lk.rect.top + (pic.height - src.top) * k0,
+            )
+        }
         val viewerDensity = androidx.compose.ui.platform.LocalDensity.current.density
         val viewerOpen = remember(request) { androidx.compose.animation.core.Animatable(0f) }
         // Not shown while it waits to grow: the Library's own thumbnail stays as it is meanwhile
@@ -1198,7 +1212,7 @@ fun MainScreen(
                     // to it; both eased out to the full screen (or, pulled down, to where the
                     // picture was let go: the viewer's own pull is inside this layer, so it's
                     // taken out of it here).
-                    val f = viewerFrame(origin, w, h, p, dismissPose, density)
+                    val f = viewerFrame(origin, w, h, p, dismissPose, density, pictureStart)
                     val s = f.scale / f.pullScale
                     val tx = f.left - f.scale * f.pullLeft / f.pullScale
                     val ty = f.top - f.scale * f.pullTop / f.pullScale
@@ -1249,7 +1263,7 @@ fun MainScreen(
                     val lk = look
                     val p = viewerOpen.value
                     if (o == null || lk == null || !viewerGrowing || p >= 1f) null else {
-                        val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity)
+                        val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity, pictureStart)
                         val (topR, bottomR) = viewerArchRadii(lk, o, f.box.width, p)
                         floatArrayOf((topR + f.pullCorner * p) / f.scale, (bottomR + f.pullCorner * p) / f.scale)
                     }
@@ -1278,28 +1292,15 @@ fun MainScreen(
                 if (a <= 0f) return@Canvas
                 val w = size.width
                 val h = size.height
-                val f = viewerFrame(origin, w, h, p, dismissPose, density)
+                val f = viewerFrame(origin, w, h, p, dismissPose, density, pictureStart)
                 val box = f.box
-                // The whole picture's place on the screen: at first where the thumbnail had it
-                // (its crop, its parallax), moving to where the viewer's own picture is at that
-                // moment (fitted to the screen, centred, scaled and moved as the viewer grows), so
-                // the two are one over the other by the time the thumbnail is gone (each placed on
-                // its own, the captions of both showed side by side as it faded).
-                val bw = img.width.toFloat()
-                val bh = img.height.toFloat()
-                val k0 = origin.width / thumbSrc.width()
-                val fromL = origin.left - thumbSrc.left * k0
-                val fromT = origin.top - thumbSrc.top * k0
-                val fit = minOf(w / bw, h / bh)
-                val s = f.scale
-                val vtx = f.left
-                val vty = f.top
-                val toL = vtx + (w - bw * fit) / 2f * s
-                val toT = vty + (h - bh * fit) / 2f * s
-                val e = (p / VIEWER_COPY_FADE).coerceIn(0f, 1f).let { it * it * (3f - 2f * it) }
-                val k = k0 + (fit * s - k0) * e
-                val picL = fromL + (toL - fromL) * e
-                val picT = fromT + (toT - fromT) * e
+                // Over the viewer's own picture all the way (the viewer starts where the card had
+                // its picture: viewerFrame), so the two are one over the other as it fades.
+                val pic = dismissPose.contentRect(w, h)
+                val picL = f.left + f.scale * pic.left
+                val picT = f.top + f.scale * pic.top
+                val picW = f.scale * pic.width
+                val picH = f.scale * pic.height
                 val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
                 val top = androidx.compose.ui.geometry.CornerRadius(topR + f.pullCorner * p)
                 val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR + f.pullCorner * p)
@@ -1310,7 +1311,7 @@ fun MainScreen(
                     drawImage(
                         img,
                         dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
-                        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(bw * k).toInt().coerceAtLeast(1), kotlin.math.round(bh * k).toInt().coerceAtLeast(1)),
+                        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(picW).toInt().coerceAtLeast(1), kotlin.math.round(picH).toInt().coerceAtLeast(1)),
                         alpha = a,
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
                     )
@@ -1516,6 +1517,8 @@ private fun viewerFrame(
     p: Float,
     pose: com.comfort.app.ui.viewer.ViewerDismissPose,
     density: Float,
+    /** The card's whole picture on the screen, when the card gave its picture (see pictureStart). */
+    start: androidx.compose.ui.geometry.Rect? = null,
 ): ViewerFrame {
     val k = pose.scale(density)
     val pl = pose.left(w, density)
@@ -1526,12 +1529,14 @@ private fun viewerFrame(
     // it. Covering with the whole screen instead, a wide video (fitted to the screen's width) came
     // down narrower than the tile and a third of its height, and landed in it as a flat strip.
     val c = pose.contentRect(w, h)
-    val s0 = maxOf(origin.width / c.width, origin.height / c.height)
+    // With the card's picture: the viewer's exactly over it (its crop and parallax).
+    val s0 = if (start != null) start.width / c.width else maxOf(origin.width / c.width, origin.height / c.height)
+    val at = start?.center ?: origin.center
     val q = 1f - p
     return ViewerFrame(
         scale = s0 + (k - s0) * p,
-        left = (origin.center.x - s0 * c.center.x) * q + pl * p,
-        top = (origin.center.y - s0 * c.center.y) * q + pt * p,
+        left = (at.x - s0 * c.center.x) * q + pl * p,
+        top = (at.y - s0 * c.center.y) * q + pt * p,
         box = androidx.compose.ui.geometry.Rect(
             origin.left * q + (pl + k * vis.left) * p, origin.top * q + (pt + k * vis.top) * p,
             origin.right * q + (pl + k * vis.right) * p, origin.bottom * q + (pt + k * vis.bottom) * p,

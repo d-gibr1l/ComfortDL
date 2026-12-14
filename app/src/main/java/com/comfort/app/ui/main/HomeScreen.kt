@@ -716,6 +716,7 @@ fun HomeScreen(
                 // item, and the viewer went into that one (an item far off to the left, into a
                 // thumbnail at the right end).
                 val recentSlotItem = remember { mutableMapOf<androidx.compose.ui.layout.LayoutCoordinates, String>() }
+                val recentImageLoader = coil.Coil.imageLoader(androidx.compose.ui.platform.LocalContext.current)
                 val recentLook: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = look@{ id ->
                     val c = recentPlaces[id]?.takeIf { it.isAttached && recentSlotItem[it] == id } ?: return@look null
                     val r = androidx.compose.ui.geometry.Rect(c.positionInRoot(), c.size.toSize())
@@ -723,8 +724,20 @@ fun HomeScreen(
                     if (r.width <= 0f || r.right <= 0f || r.left >= root.width || r.top < 0f || r.bottom > root.height) return@look null
                     val pill = com.comfort.app.ui.viewer.ViewerOrigin.navPill
                     if (pill != null && r.bottom > pill.top) return@look null
+                    // The tile's picture and the part of it that shows (it fills the tile,
+                    // cropped): the viewer fades in from a copy of it and back into it as it
+                    // closes, as from the Library's cards. Without it the tile's picture swapped
+                    // at once for the video's frame, and back (recorded).
+                    val bmp = recentImageLoader.memoryCache?.get(coil.memory.MemoryCache.Key(com.comfort.app.util.thumbnailCacheKey(id)))?.bitmap
+                        ?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                    val src = bmp?.let {
+                        val k = maxOf(r.width / it.width, r.height / it.height)
+                        val sw = r.width / k
+                        val sh = r.height / k
+                        android.graphics.RectF((it.width - sw) / 2f, (it.height - sh) / 2f, (it.width + sw) / 2f, (it.height + sh) / 2f)
+                    }
                     // The Arch's corners (THUMBNAIL_ARCH_SHAPE), as the Library's cards give them.
-                    com.comfort.app.ui.viewer.ViewerOrigin.Look(r, topRadius = r.width / 2f, bottomRadius = r.width * 13.7f / 76f, picture = null, pictureSrc = null)
+                    com.comfort.app.ui.viewer.ViewerOrigin.Look(r, topRadius = r.width / 2f, bottomRadius = r.width * 13.7f / 76f, picture = bmp?.takeIf { src != null }, pictureSrc = src)
                 }
                 androidx.compose.runtime.DisposableEffect(Unit) {
                     com.comfort.app.ui.viewer.ViewerOrigin.homeLocator = recentLook
