@@ -530,9 +530,12 @@ internal fun LyricsPanel(
             .nestedScroll(keepScroll)
             .fadingEdges(topFade, bottomFade),
         // Each row carries GLOW_ROOM of its own inset for the halo; the list hands it back.
+        // Never below 0 (Compose throws): squeezed to almost nothing (the view shrinking as it
+        // closes or as the timing steps come in), a third of it was less than the glow's room,
+        // and the app crashed.
         contentPadding = PaddingValues(
-            top = shownTopPadding - GLOW_ROOM,
-            bottom = with(density) { viewportHeight.toDp() } * 0.8f,
+            top = (shownTopPadding - GLOW_ROOM).coerceAtLeast(0.dp),
+            bottom = (with(density) { viewportHeight.toDp() } * 0.8f).coerceAtLeast(0.dp),
         ),
         verticalArrangement = Arrangement.spacedBy(0.dp),
     ) {
