@@ -1153,6 +1153,25 @@ fun MediaViewerScreen(
                 val group = remember(galleryItems, currentItem) {
                     currentItem?.let { cur -> galleryItems.filter { groupKey(it) == groupKey(cur) } }.orEmpty()
                 }
+                // The posts either side's previews, loaded ahead: swiped to, a post's strip is all
+                // new previews, and they took a couple of frames to load, so the whole strip
+                // blinked grey (recorded). Only those not in memory are loaded.
+                LaunchedEffect(group) {
+                    if (group.isEmpty()) return@LaunchedEffect
+                    val start = galleryItems.indexOfFirst { it.id == group.first().id }
+                    val end = start + group.size
+                    val loader = coil.Coil.imageLoader(context)
+                    for (edge in listOf(start - 1, end)) {
+                        val near = galleryItems.getOrNull(edge) ?: continue
+                        val key = groupKey(near)
+                        val nearGroup = galleryItems.filter { groupKey(it) == key }
+                        if (nearGroup.size < 2) continue
+                        for (it in nearGroup) {
+                            if (loader.memoryCache?.get(coil.memory.MemoryCache.Key(com.comfort.app.util.filmstripCacheKey(it.id))) != null) continue
+                            loader.enqueue(filmstripRequest(context, it))
+                        }
+                    }
+                }
                 if (group.size > 1) {
                     // Where the pages are in it, fractional while one's swiped: the strip slides along.
                     val groupStart = galleryItems.indexOfFirst { it.id == group.first().id }

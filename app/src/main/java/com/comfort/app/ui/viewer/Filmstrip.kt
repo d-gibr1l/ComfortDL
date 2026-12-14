@@ -40,6 +40,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -171,11 +172,23 @@ fun Filmstrip(
                                 .then(if (index == outlined) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, shape) else Modifier)
                                 .clickable { tapTo(index, item) },
                         ) {
-                            AsyncImage(
-                                // Thumbnail-sized: served from the system's own thumbnail cache.
-                                model = ImageRequest.Builder(context).data(item.uri).size(192)
-                                    .memoryCacheKey(com.comfort.app.util.filmstripCacheKey(item.id))
-                                    .build(),
+                            // One already in memory (loaded ahead, see filmstripRequest) is drawn at
+                            // once: AsyncImage shows even a memory hit a frame or two late, so a
+                            // post swiped to had its whole strip blink grey (recorded).
+                            val inMemory = remember(item.id) {
+                                coil.Coil.imageLoader(context).memoryCache
+                                    ?.get(coil.memory.MemoryCache.Key(com.comfort.app.util.filmstripCacheKey(item.id)))
+                                    ?.bitmap?.asImageBitmap()
+                            }
+                            if (inMemory != null) {
+                                androidx.compose.foundation.Image(
+                                    bitmap = inMemory,
+                                    contentDescription = stringResource(R.string.item_x_2, index + 1),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else AsyncImage(
+                                model = filmstripRequest(context, item),
                                 contentDescription = stringResource(R.string.item_x_2, index + 1),
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
@@ -293,3 +306,11 @@ fun Filmstrip(
         }
     }
 }
+
+/** A filmstrip preview's request: thumbnail-sized, so served from the system's own thumbnail
+ * cache. The viewer loads the neighbouring posts' ahead with it (the same key), so their strip is
+ * ready when one is swiped to. */
+internal fun filmstripRequest(context: android.content.Context, item: GalleryItem): ImageRequest =
+    ImageRequest.Builder(context).data(item.uri).size(192)
+        .memoryCacheKey(com.comfort.app.util.filmstripCacheKey(item.id))
+        .build()

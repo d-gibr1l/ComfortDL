@@ -73,13 +73,13 @@ object AppImageLoader {
                     // lookup can't serve.
                     add(VideoFrameDecoder.Factory())
                     // Animated GIFs (and animated WebP/HEIF from Android 9) play: Coil's own
-                    // decoder gave only the first frame. Library tiles stay still, as before: they
-                    // come from MediaStore's thumbnails (above), not through a decoder.
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                        add(coil.decode.ImageDecoderDecoder.Factory())
-                    } else {
-                        add(coil.decode.GifDecoder.Factory())
-                    }
+                    // decoder gave only the first frame. Full size only (the viewer's page):
+                    // small pictures (the viewer's filmstrip) played too, each its own way, and
+                    // the strip flickered (recorded). Library tiles are MediaStore's thumbnails.
+                    add(FullSizeOnly(
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) coil.decode.ImageDecoderDecoder.Factory()
+                        else coil.decode.GifDecoder.Factory()
+                    ))
                 }
                 // Coil's default lets downloaded images (previews' and the queue's remote
                 // thumbnails) take 2% of the phone's storage, up to 250 MB — it had grown to 150 MB.
@@ -286,4 +286,11 @@ private class AudioCoverFetcher(
     class Keyer : coil.key.Keyer<AudioCover> {
         override fun key(data: AudioCover, options: Options): String = "audio-cover:${data.audioUri}|${data.storedArt}"
     }
+}
+
+/** [inner] for full-size requests (Size.ORIGINAL) only; anything smaller goes on to Coil's still
+ * decoder. */
+private class FullSizeOnly(private val inner: coil.decode.Decoder.Factory) : coil.decode.Decoder.Factory {
+    override fun create(result: coil.fetch.SourceResult, options: Options, imageLoader: ImageLoader): coil.decode.Decoder? =
+        if (options.size == coil.size.Size.ORIGINAL) inner.create(result, options, imageLoader) else null
 }
