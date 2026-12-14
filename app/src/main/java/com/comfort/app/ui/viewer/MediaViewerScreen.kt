@@ -687,7 +687,17 @@ fun MediaViewerScreen(
                                 launch { androidx.compose.animation.core.animate(dismissPose.turn, 0f, animationSpec = spec) { v, _ -> dismissPose.turn = v } }
                                 launch { androidx.compose.animation.core.animate(dismissPose.panX, 0f, animationSpec = spec) { v, _ -> dismissPose.panX = v } }
                                 launch { androidx.compose.animation.core.animate(dismissPose.panY, 0f, animationSpec = spec) { v, _ -> dismissPose.panY = v } }
-                                androidx.compose.animation.core.animate(dismissPose.pinchScale, 1f, animationSpec = spec) { v, _ -> dismissPose.pinchScale = v }
+                                // The background and corners come back over the whole way.
+                                val from = dismissPose.pinchScale
+                                dismissPose.pinchBack = 1f
+                                try {
+                                    androidx.compose.animation.core.animate(from, 1f, animationSpec = spec) { v, _ ->
+                                        dismissPose.pinchScale = v
+                                        dismissPose.pinchBack = if (from >= 1f) 0f else ((1f - v) / (1f - from)).coerceIn(0f, 1f)
+                                    }
+                                } finally {
+                                    dismissPose.pinchBack = -1f
+                                }
                             }
                         }
                     }

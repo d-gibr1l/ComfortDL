@@ -526,13 +526,18 @@ class ViewerDismissPose {
     /** Shrinking back into its card from a pinch: the host turns it (its outline with it), not the viewer. */
     var hostTurns by androidx.compose.runtime.mutableStateOf(false)
     val pinched: Boolean get() = pinchScale < 1f || turn != 0f || panX != 0f || panY != 0f
+    /** Springing back to the viewer after a pinch: how much of the way back it still has to go
+     * (1 at the let-go, 0 there), or -1. The background, bars and square corners come back over
+     * the whole of it; by the size alone they came back in its last few percent, nearly at once. */
+    var pinchBack by androidx.compose.runtime.mutableFloatStateOf(-1f)
 
     private fun down() = y.value.coerceAtLeast(0f)
-    private fun pinchPull() = ((1f - pinchScale) / 0.1f).coerceIn(0f, 1f)
+    private fun pinchPull() = ((1f - pinchScale) / 0.1f).coerceIn(0f, 1f).let { if (pinchBack >= 0f) minOf(it, pinchBack) else it }
+    private fun pinchFade() = ((1f - pinchScale) / 0.05f).coerceIn(0f, 1f).let { if (pinchBack >= 0f) minOf(it, pinchBack) else it }
     private fun pull(density: Float) = maxOf((down() / (48f * density)).coerceIn(0f, 1f), pinchPull())
     fun scale(density: Float) = (1f - 0.1f * (down() / (48f * density)).coerceIn(0f, 1f)) * pinchScale
     /** Pulled down: how far the background and bars are gone (the finger's part only). */
-    fun dragFade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value, ((1f - pinchScale) / 0.05f).coerceIn(0f, 1f))
+    fun dragFade(density: Float) = maxOf((down() / (30f * density)).coerceIn(0f, 1f), release.value, pinchFade())
     fun fade(density: Float) = maxOf(dragFade(density), hostFade)
     /** The picture's corners, on the screen: Samsung's, 25 dp, growing with the shrink. */
     fun cornerPx(density: Float) = 25f * density * pull(density)
