@@ -312,10 +312,10 @@
         <h1>Save anything you can <em>share.</em></h1>
         <p class="lead"><b>ComfortDL</b> is a free, open-source Android downloader for videos, photo carousels, music and whole playlists from thousands of sites. Paste a link or share it in from any app, pick what you want, and it lands in your gallery.</p>
         <div class="cta">
-          <a class="btn btn-primary" id="hero-download" href="https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-arm64-v8a.apk"><svg><use href="#i-download"/></svg>Download for Android<span class="hero-size" id="hero-size"> · 26 MB</span></a>
+          <a class="btn btn-primary" id="hero-download" href="https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-universal.apk"><svg><use href="#i-download"/></svg>Download for Android<span class="hero-size" id="hero-size"> · 52 MB</span></a>
           <a class="btn btn-tonal" href="https://github.com/d-gibr1l/ComfortDL"><svg><use href="#i-github"/></svg>Source code</a>
         </div>
-        <p class="hero-note" id="hero-note">For most phones (arm64-v8a). <a href="#download">Other versions</a></p>
+        <p class="hero-note" id="hero-note">Works on any phone. <a href="#download">Smaller versions</a></p>
         <div class="meta">
           <span class="chip" id="version-chip">Latest release</span>
           <span class="chip"><b>Android 7.0+</b></span>
@@ -622,12 +622,8 @@
       document.getElementById("release-line").innerHTML =
         `Version ${version}, released ${date}. <a href="changelog.html">What's new</a> · <a href="https://github.com/d-gibr1l/ComfortDL/releases">All releases</a>`;
       const mb = n => (n / 1048576).toFixed(0) + " MB";
-      // The big Download button: arm64-v8a, half the universal APK's size, for almost every phone.
-      // A browser saying it runs 32-bit ARM (armv7l, or armv8l: a 32-bit Android on a 64-bit
-      // chip) gets armeabi-v7a, which installs there.
-      const hero32 = /armv7l|armv8l/i.test(navigator.userAgent);
-      const heroAbi = hero32 ? "armeabi-v7a" : "arm64-v8a";
-      if (hero32) document.getElementById("hero-note").innerHTML = `For your phone (armeabi-v7a). <a href="#download">Other versions</a>`;
+      // The big Download button: the universal APK, which installs on any phone.
+      const heroAbi = "universal";
       document.querySelectorAll(".apk").forEach(a => {
         const asset = rel.assets.find(x => x.name.endsWith(`-${a.dataset.abi}.apk`));
         if (!asset) return;
