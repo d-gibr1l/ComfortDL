@@ -1,0 +1,425 @@
+# Changelog
+
+What's changed in each version of Comfort, newest first. **Unreleased** is what's done since the last release and will be in the next one; at a release it becomes that version's notes (the GitHub release and the app's "What's new").
+
+## Unreleased
+
+### New
+- **Pinch to close** in the photo and video viewer, as in Samsung's Gallery: pinch in and the picture comes off as a card that follows your fingers (moved, sized and turned with them). Let go small and it goes back into its card; let go near full size and it springs back.
+- **Private downloads**, kept inside Comfort instead of the gallery and shown only behind your phone's lock (fingerprint, face or PIN), in the Library's Private filter. Move downloads in or out from a download's ⋮ menu, the viewer or a selection. Settings › Library › Private downloads.
+- **Saved links:** keep a link to download later, from the preview (even when it can't load), Home's link field or the browser. Home shows a Saved links card to download them from, one or all at once.
+- **Browser tabs**, a private tab, bookmarks, history, start-page shortcuts and address suggestions. Extract cookies is in the browser's ⋮ menu.
+- **Animated GIFs** play in the viewer.
+- **A folder per site, and per playlist or album** (two switches under Download location, both off by default), such as Videos/YouTube.
+- **Edit several downloads at once** in the Queue: their quality and formats.
+- **Downloads with several items** (playlists, albums, galleries) get a card like an Instagram carousel's: how many are done, the whole size and a cover.
+- **Instagram:** posts and carousels download through the built-in browser when the engines are blocked, `/share/` links work, and a post's date and whole caption are kept.
+- **Music:** each song's album details and lyrics as soon as its file arrives, not at the end of the album.
+- The Library's list shows a video's quality beside its date and size.
+- A download's file sheet: pick several files to share or delete, and it asks before deleting one.
+
+### Photo and video viewer
+- Opens out of a thumbnail in Home's **Recently downloaded** too, and shrinks back into it in its own shape.
+- The picture and its thumbnail fade into each other exactly, without a double image.
+- No pause or black flash as it closes, by any way of closing it.
+- Swipe to another page as it shrinks back and the page turns.
+- Smoother swiping between items; a video starts as it comes into view.
+- Delete removes only the file on screen (of a post with several), sliding it away the way you last swiped.
+- The toolbar's buttons act on the item on screen.
+
+### Downloads and Queue
+- Downloads start straight away instead of waiting for the cover picture, and the card shows a spinner until it has one.
+- The download you cancelled most recently is at the top of Cancelled.
+
+### Music player
+- In landscape: smaller controls, and the cover and controls keep clear of the camera.
+- Fixed: lyrics no longer show around the cover in landscape, and the lyrics view no longer crashes when squeezed very short.
+
+### Smaller things
+- Search bars bring up the keyboard each time they open.
+- A back swipe always settles, and the page behind dims only during one.
+- Bottom sheets stand out from the page in dark mode.
+- YouTube: the JavaScript helper yt-dlp needs is bundled, matched to its version.
+
+## 1.6.0.1 (2026-12-12)
+
+A small fix-up release for 1.6.0.
+
+**Fixes**
+- Library: swiping a card to delete works again after swiping between pages. Before, the first card swipe after a page swipe turned the page instead.
+- Library: pressing Cancel on "Delete from your phone?" puts the swiped card back. It used to stay swiped off, leaving only the red delete background.
+- Spotify: a private or deleted playlist now says "This Spotify playlist is private or no longer exists" instead of failing with `'state'`.
+
+**Changes**
+- Swipe to remove is now off by default on new installs. If you already set it, your setting stays. Turn it on in Settings › Look & feel › Gestures.
+
+## 1.6.0 (2026-12-11)
+
+### New
+- **A built-in browser** (Browse the web on Home). It finds the videos, audio and pictures on any page as it plays, with a Download button you can move out of the way. A stream offered in several qualities lists each one with its size. Long-press a link, picture or video to download, open, copy or share it.
+- **Block ads in the browser**, from a block list downloaded when you turn it on (off by default), with an exception per site and a count of what was blocked on the page. Settings › Browser also has your search engine or a start page, desktop sites, popup and third-party-cookie blocking, clearing browsing data on exit, dark mode for websites and text size.
+- **Subscriptions** check from every hour to once a week, on the days and at the time you pick. They can catch up on the latest few uploads when you subscribe, and retry the ones that failed.
+- **Instagram profiles, stories and highlights.**
+- **360p and Lowest** qualities.
+- **Clean links:** share-tracking bits (`?si=`, `utm_…`) are taken off the links you download, copy and share.
+- **Up to 10 downloads at once.**
+- **Random start times** in the Schedule window, for every site or the ones you choose, against sites' rate limits.
+- **Engine pages:** each engine (yt-dlp, gallery-dl, Instaloader) has its own page with its version, updates, user agent and extra arguments, and can install a fork from GitHub or Codeberg.
+- **Impersonate a browser** is on by default on arm64 phones, for all three engines: TikTok, Reddit share links, Instagram and other sites that block scripts let them through.
+- **Date downloads by when they were posted** instead of when you downloaded them (Settings › Processing).
+- **Settings › Look & feel › Size** scales the whole app, text too, from 80% to 110%.
+- **The Queue as a tab** in the navigation bar, if you like (Look & feel › Navigation bar).
+- If Comfort ever closes unexpectedly, it shows what went wrong the next time it opens, ready to copy or share.
+
+### Music
+- **Word-by-word lyrics** from the web (lrc.red, BiniLyrics, BetterLyrics, LyricsPlus, LRCLIB), filling as each word is sung, with breathing dots in the breaks. Pick the source per song, set a default, and lyrics found online are kept on the phone.
+- **Full-screen lyrics**, and the lines under the cover move the same way.
+- **Lyrics timing:** shift a song's lyrics earlier or later from the song menu; it's remembered.
+- **Downloaded songs** get their lyrics from the same sources, and their details and cover from MusicBrainz (Apple Music when it has nothing), looked up while the song downloads.
+- **Smoother crossfades** with two players taking turns, and volume levelling.
+- Shuffle on the left and repeat on the right; Now Playing closes into the mini player as you drag it down.
+- An album or playlist in the queue comes back whole when the app reopens.
+
+### Photo and video viewer
+- **Opens out of the tapped thumbnail** and shrinks back into its card when you pull it down, as in Samsung's Gallery. Predictive back closes it too.
+- **The filmstrip** keeps the current picture in the middle and slides along as you swipe. Drag it to scrub, or tap a picture to jump there.
+- **Videos:** double-tap the left or right side to skip back or forward (5 s by default). Scrubbing follows your finger frame by frame, and the seek bar moves smoothly.
+- **Subtitle timing** from the ⋮ menu, remembered per video.
+- The picture's info sheet is laid out like the video's, and closes as soon as you tap outside it.
+
+### Library
+- **Delete from phone asks first**, with Don't delete from phone and Don't ask again. A file another app saved gets Android's own OK before its card goes, and deleted cards fade out of the Library and the viewer.
+- A smoother, faster list, a redesigned Sort card, and a download whose file was deleted outside the app fades out.
+- Fixed: a saved file whose name started with a dot was hidden from the gallery and other apps. It's renamed on the first launch.
+
+### Smaller things
+- The running download's card slides in and out on Home.
+- Engine updates wait for running downloads and install once they end.
+- A download that wouldn't fit in the free space stops with a clear message instead of a half-written file.
+- Sizes and counters in your language's own digits and units, and Arabic and Hebrew text read the right way round.
+- A smaller APK: about 3 MB less, with the Python runtime packed more tightly.
+- Security fixes: a filename format that would save outside the download folder or run code is refused, and a backup can't install an engine fork.
+
+### Android 9 and older
+- .mkv and .webm videos are saved as videos, not songs; songs' lyrics are saved beside them; Delete from phone removes songs' files too.
+- YouTube works again on Android 9, and VP9 or H.264 is picked over AV1 on phones that can't play AV1.
+
+Thanks to **@Vmratef** for the Android 7–9 media scanning fixes.
+
+## 1.5.0 (2026-11-26)
+
+### New
+- **A welcome screen** on first launch: what Comfort does, your default quality and sharing mode, and the permissions it needs.
+- **Comics and manga.** Chapters from manga sites are saved as one `.cbz`, and a **built-in reader** opens them: right to left, left to right or a vertical webtoon strip, with zoom and a settings sheet (page scale, tap zones, margins, background, orientation, volume keys and more). Cancelling a chapter keeps the pages so far as a `.cbz`.
+- **A multi-item download's items** in their own sheet, from the stack button on a card: open, play or delete any one of them, in a grid or a list.
+- **Settings › Library & folders:** choose whether Delete removes a download from your phone or only from the Library, show or hide the Deleted and Duplicates sections, clear Deleted after 7 or 30 days, plus swipe to remove, the players and your folders.
+- **Open videos and music in your phone's own player**, if you prefer.
+- **View log** for a single download, from its menu in the Library.
+- **Block a site** so nothing is downloaded from it.
+- **A new time wheel** for scheduling, and an info sheet in the Queue explaining its controls and common errors.
+
+### Music
+- **Playlists download much faster:** the next songs are prepared while one downloads (about half the time on a test phone). Settings › Downloads › Look ahead in playlists turns it off.
+- New songs are saved to **Music/Comfort**, where music players find them.
+- Lyrics are looked up as soon as a song starts downloading.
+- Lyrics rise in on the line being sung when you open the player, and the progress bar glides into place.
+- The player lays out side by side in landscape, with the queue beside the cover.
+- Fixed: with battery saver on, the next song could stay silent after a crossfade.
+- Fixed: a short flash when dragging songs in the queue.
+
+### Library
+- Two cards a row in landscape; Settings in two columns.
+- Delete now keeps a download under **Deleted** (its files gone), like files deleted outside the app.
+- A download with files left isn't marked deleted; restored backups find moved files again by name.
+- Favorites are shown with a heart.
+
+### Trimming
+- The trim screen opens in a sheet of its own, sized to the video: tall videos get nearly the whole screen, and the video keeps its own shape.
+- A loading indicator while the video loads, and videos from X and other gallery sites now play there.
+- Back from the trim screen (and the other option screens) returns to the download sheet cleanly, with the predictive back animation.
+
+### Smaller things
+- A smoother splash screen, Google Sans on the navigation bar, and many small animation touches.
+- Engine updates wait for running downloads instead of failing, and check all engines at once.
+- Faster previews for galleries that mix photos and videos.
+
+### Android 9 and older
+- Fixed: downloads stuck on "Starting…" (#2).
+- Faster Library thumbnails, and each song shows its own cover in playlists and the widget.
+
+Thanks to **@Vmratef** for the Android 9 fixes, faster previews and saving music to the Music folder.
+
+## 1.4.0 (2026-11-19)
+
+### Music player
+- **A song menu.** The ⋮ next to the song opens a sheet with the song at its top: Settings, Sleep timer, Speed and pitch, Song properties and Share.
+- **Music settings:** skip silence, crossfade between songs, resume after a video or call, pause when headphones disconnect, the equalizer, volume levelling, lyric lines and their text size, what Previous does, playing only the song you tap, and keeping the queue for next time.
+- **Crossfade.** The next song fades in while the one ending fades out, over up to 12 seconds.
+- **Sleep timer** (15 to 90 minutes, or at the end of the song) and **speed and pitch** (0.5× to 2×).
+- The lyrics button turns the two lyric lines under the cover on and off, and the lines roll up as the song goes on.
+- The queue has a darker look. Swipe the song at its top to change it, pull the list down to close it, and Clear is easier to find.
+- Swiping to change song keeps up with very fast flicks and quick swipes in a row.
+- Smoother on slower phones: opening the player and its sheets, and sitting paused, cost much less.
+
+### Navigation
+- A redesigned bar with new icons. Its highlight slides between tabs, and you can hold and drag it to switch.
+
+### Library
+- Cards rise in as you scroll and thumbnails slide gently inside their arch shape.
+- Thumbnails no longer blink out when you scroll up and down fast.
+- Songs are marked on their thumbnails, and an item's count is shown on its thumbnail.
+- Long-press and drag to select several items, in the Library and the Queue.
+- Coming back from the Queue keeps your place in the list.
+
+### Downloads and more
+- **Subscriptions:** add a channel or playlist by pasting its link.
+- **Queue:** Pause all / Resume all, and quick swipes between its tabs.
+- **A smaller app:** aria2's libraries download only when you turn it on.
+- Spotify songs keep Spotify's cover in the Library.
+- The media viewer: videos zoom like photos, and you can drag along the filmstrip to move through a carousel.
+- A Master update channel for yt-dlp.
+- Settings open faster.
+
+## 1.3.1.1 (2026-11-16)
+
+### Fixed
+- **Downloads stuck on "Waiting to start…".** A download you started with Start now while Pause all was on could stay in the Queue forever if your phone stopped Comfort's background work. It now starts again by itself (#1).
+- Engine updates cope with network drops, rate limits and half-finished installs.
+- Notifications open the download inside Comfort.
+
+### Faster and smoother
+- Comfort opens faster, with a new splash animation and no layout jump on the first frame.
+- Scrolling the Library is smoother, and tapping to go back to the top glides there.
+
+## 1.3.1 (2026-11-03)
+
+### New
+- **Queue selection, reworked.** The actions for the selected downloads are a split button at the bottom right, in the navigation bar's colours, with Delete as its red end. On the Scheduled tab, Start now sits apart on the left and works on every selected download.
+- **Smoother selecting.** Starting, ending and changing a selection in a long Queue no longer rebuilds every card.
+
+### Fixed
+- Opening Library or Settings from the navigation bar no longer flashes a blank screen.
+- With Pause all on, resuming one download starts only that one: Pause all stays on, and links you share afterwards wait.
+- Start now on a card at the bottom of a long Scheduled list no longer slides it to the top before it leaves.
+- A delete's Undo is no longer lost when you close the Queue or switch pages while it shows.
+- A failed download's card shows the real error again, not a line of yt-dlp's internals.
+- In the viewer, controls you tap back into view stay until you tap them away.
+
+## 1.3.0 (2026-11-02)
+
+### New
+- **16 languages.** Spanish, Portuguese (Brazil), German, French, Italian, Russian, Turkish, Indonesian, Hindi, Vietnamese, Japanese, Chinese (Simplified), Arabic, Hebrew and Persian join English, with right-to-left layouts. Pick one in Settings › Appearance › Language. Dates, sizes and speeds follow it, and common download errors are explained in it.
+- **Subscriptions.** Subscribe to a YouTube channel or playlist from the download sheet, and its new uploads download on their own (Settings › Subscriptions). A channel link now opens on its newest 50 videos, with more on request.
+- **Subtitles and dubs.** Download subtitles in your language and the original, auto-generated captions included, and pick the audio language of a dubbed video. The viewer lets you choose the subtitles and the audio track while watching.
+- **Start at…** Give any download its own start time, from the preview sheet or any card in the Queue. "Start now" starts a waiting download right away.
+- **Delete from phone.** Remove a download's files from the phone, not just from the Library, with Undo.
+- **Current command.** See everything a download runs with, and extra commands are checked, sent to the right engine, and reported.
+- **Exact trims.** Trimmed clips cut exactly where you set them, subtitles included.
+- **Lyrics.** Synced .lrc lyrics show on Now Playing.
+- **Music widget.** Play, pause and skip from the home screen.
+- **The download log.** View and export every download's log from Settings › Advanced.
+- A video shared from inside a YouTube playlist downloads just that video ("Single video only" is now on by default).
+- Sharing a link tells you when its download will actually start: "Scheduled · starts at 1:00 AM", or that downloads are paused.
+- Finished and failed downloads notify on their own channel, and notifications show the download's real title.
+- A snackbar tells you when an engine update has finished.
+- A cleaner, more consistent look: cards, chips and buttons share one set of colours, and every theme is checked for readable text.
+- The newest engines: yt-dlp 2026.10.26, gallery-dl 1.32.19 and Instaloader 4.16.
+- A smaller app, faster to open and to scroll.
+
+### Fixed
+- Android 7, 8 and 9 now ask for the storage permission; without it, downloads saved nothing there.
+- Signing in through the built-in browser saves the login for the whole site, so YouTube age-restricted videos work after signing in on m.youtube.com.
+- Spotify songs match the YouTube Music version of the same length, not a live or extended cut.
+- Sharing a Reddit link no longer dims the screen for seconds while duplicates are checked.
+- Restoring a backup on another phone no longer links to that phone's unrelated files; settings that don't fit are skipped, and logins are merged instead of replaced.
+- App updates check the downloaded APK, and never offer one built for another processor.
+- A brief network drop no longer stops running downloads; running cards say "No internet connection" while it's gone.
+- A download stopped while converting isn't downloaded again, and files cut off by a pause are still saved.
+- A delete's Undo is no longer cut short by another message or by closing the viewer.
+- No dark tint over a video while its controls show.
+- Many smaller fixes from two full code reviews.
+
+## 1.2.0 (2026-10-24)
+
+### New
+- **A music player.** Play your downloaded songs inside Comfort, with a queue, shuffle and a Now Playing page, built on Auxio's playback engine. Synced lyrics scroll along on Now Playing, and a video with sound pauses the music, which picks up again after.
+- **A viewer for everything.** Tap a picture or video in the Library to open it full screen, swipe through the rest, see a photo's details, share it, or open it in another app.
+- **Search YouTube from Home.** No link? Type what you're after into Home's field, pick a result and download it.
+- **SponsorBlock.** For YouTube, mark sponsored segments as chapters you can skip, or cut them out of the file.
+- **Split by chapters.** Save a video that has chapters as one file per chapter.
+- **Backup & restore.** Save your settings, command templates, Library history and logins to one file, and bring them back on your next phone.
+- **Select many downloads at once.** Long-press a card in the Queue to select it, then retry, resume, pause, cancel or delete them all together. Retry All and other bulk actions now move every card at once, even a hundred of them.
+- **SOCKS proxies.** HTTP and SOCKS proxies now work for every engine, and every request a download makes goes through them.
+- **Swipe between pages.** Swipe sideways between Home, Library and Settings, and between the Queue's tabs.
+- **Partly saved downloads say so.** A download that saved some items but not others is marked, and "Download the missing items" fetches just the rest.
+- The Queue's tab counts show the full number instead of stopping at 99+.
+- New-look snackbars: one at a time, swipe to dismiss, and finished and failed downloads look different.
+
+### Fixed
+- Scrolling fast through the Library or the Queue no longer stutters or goes blank.
+- A post with a long caption in Japanese, Arabic or emoji no longer fails with "File name too long"; its name is shortened to what Android allows.
+- Scheduled downloads start right when the schedule window opens, all together, and never get stuck in "In Queue".
+- SponsorBlock and split chapters work on the phone (they needed a tool the app doesn't ship; they now use ffmpeg).
+- Instaloader and gallery-dl follow the download settings the other engines do: speed limit, retries, sleep interval, IPv4 and certificate options, restricted filenames.
+- Reddit share links and any share link that redirects get the right engine.
+- A plain file link is named after the file, not "directlink".
+- A light flick no longer deletes a Library card, and the swipe's red background only shows while you swipe.
+- YouTube's JS challenges are solved again, for more formats and faster extraction.
+- A playlist download plays every one of its songs.
+- Many smaller fixes to sheets, the share sheet's buttons, tablets and accessibility.
+
+## 1.1.9 (2026-10-12)
+
+### New
+- **Choose the audio format.** Save songs and audio as MP3, M4A, Opus or FLAC, or keep the site's original audio untouched. Set a default in Settings > Processing, or pick it for one download from the chip in the download sheet. Spotify songs follow it too.
+- **Even out volume.** An option to level every song to the same loudness, so a quiet track isn't followed by a blaring one.
+- **Exact trims.** Trimmed videos and songs now cut exactly where you set them, instead of at the nearest keyframe a few seconds off.
+- **MP4 that plays everywhere.** With MP4 chosen, videos that only come as VP9 or AV1 (most Instagram Reels, YouTube above 1080p) are converted to H.264 on your phone's video encoder instead of being saved as MKV.
+- **Compress video.** Library ⋮ > Compress video makes a smaller 1080p, 720p or 480p copy next to the original.
+- **Save WebP pictures as JPG.** An option for pictures that some apps can't open or share; animated ones stay as they are.
+
+These come from a new, much more capable FFmpeg build inside the app (it used to only be able to repackage files). The arm64 download is about 2.5 MB bigger; the 32-bit (armeabi-v7a) one is much smaller, as it no longer carries a separate 30 MB FFmpeg library bundle.
+
+### Fixed
+- Undo after deleting several downloads in the Queue no longer leaves running ones cancelled.
+- A slow first preview no longer leaves a single video in a "1 of 1 selected" picker without Trim; Retry opens the normal sheet.
+- Downloads Android stops in the background are put back in the queue instead of looking stuck on "Downloading".
+- Choosing a new download folder keeps access to the files already saved in the old one.
+- Pasting cookies whose tabs became spaces works again.
+- Cookies are kept out of cloud backups and device transfers.
+- Tapping anywhere on a Settings toggle row flips it, and the options a toggle reveals slide open instead of popping in.
+- Many smaller reliability and accessibility fixes across the app.
+
+## 1.1.8 (2026-10-10)
+
+### New
+- **Download from any website.** "Browse the web" on Home opens Comfort's own browser. Go to a page with a video or pictures, and the media button in the bottom bar counts what the page loads; tap it to see the list, best match first, and download any of it. It works on sites the download engines don't support, including streamed (HLS) video.
+- **A better built-in browser** (also used to sign in to sites): back, forward, find in page, desktop site, share, copy link, full-screen video, pinch zoom, and a proper page when something can't load.
+- **Launcher shortcuts:** long-press Comfort's icon for Paste & download, Library, Download queue and Search Library.
+- **Queue cards say more:** when a scheduled download starts ("Starts at 1:00 AM · in 3 h 20 min"), how far a paused one got, the link on every card (tap to open, long-press to copy), and a clear notice on Home and in the Queue when downloads are waiting for a network connection.
+
+### Faster and smaller
+- **The app is about 10 MB smaller**, by leaving out parts of the bundled Python the downloaders never use.
+- **Spotify downloads start in about half the time.** A song's details and its YouTube match are remembered, and looked up while the preview is open.
+- **yt-dlp runs first by default**, so videos start sooner. Sites that only gallery-dl knows skip it entirely.
+
+### Fixed
+- Reddit galleries saved only 2 of their pictures: every item now gets its own name.
+- Direct image links (like i.redd.it) no longer fail with a "filename format" error.
+- Redgifs videos shared on Reddit are named after the Reddit post instead of just "redgifs".
+- The app icon is the current one everywhere, including the launcher icon in this APK.
+- Grid tiles in the Library have the ⋮ menu, deleted downloads get "Download again" and "Remove from Library", and Share sends the real file.
+- Undoing a swipe-delete in the Library or Queue no longer leaves a broken row.
+- Only one notification while downloading.
+- Error messages: a real error from one engine is no longer hidden by another's "no video here".
+
+## 1.1.7 (2026-10-08)
+
+### Fixed
+- **Status bar icons are readable on every theme.** If Comfort's theme didn't match your phone's (a light theme with the phone in dark mode, or the other way round), the clock and battery icons could turn white on a white page, or dark on a dark one. They now always follow Comfort's own theme, including the startup screen, the share sheet and when you switch themes in Appearance.
+
+## 1.1.6 (2026-10-07)
+
+### Smaller storage footprint
+- **The app's cache stays small.** It could grow past 250 MB; it now stays at a few MB.
+  - Downloaded preview pictures are capped at 50 MB.
+  - Saved preview data is deleted after an hour.
+  - Updates you've already installed are deleted.
+  - The sign-in browser's saved pages are cleared each time the app starts. **You stay signed in**: logins are kept separately.
+
+## 1.1.5 (2026-10-07)
+
+### New
+- **Choose your engines.** Settings › Updates and engines lets you turn yt-dlp, gallery-dl and Instaloader on or off, and set the order they try a link.
+- **Pick the engine for one download** from the Configure sheet.
+- **Sites editor.** See every site each engine supports (gallery-dl only, yt-dlp only, or both), search the lists, and move a site to another list or add your own.
+- **Lyrics for songs.** Downloaded songs get their lyrics from LRCLIB, saved inside the file. Synced (time-stamped) lyrics are the default; choose plain or off in Settings › Processing. Synced lyrics can also be saved as a .lrc file next to the song.
+- **Carousels save all at once.** A multi-picture post lands in your gallery together when it finishes, with the first picture first, instead of one picture at a time.
+
+### Where your downloads go
+- **Everything now saves to Download/Comfort**, sorted into **Pictures**, **Videos**, **Music** and **Other** (info files). Subtitles sit beside their videos and .lrc lyrics beside their songs.
+- **Your existing downloads are moved there automatically** the first time you open the app. The Library keeps working with them.
+
+### Better file names
+- **X (Twitter) posts** are named after the poster and their text, not "twitter - twitter", and no longer repeat the poster's name or include t.co links. A post that's only a link is named after the poster.
+- **Reddit and other gallery-dl sites** use the poster's name instead of the site's.
+- **Shorter IDs.** Long post IDs at the end of names become a 6-character code: `Shitpost_2048 [1eglnp].mkv` instead of a 19-digit number. YouTube IDs are unchanged.
+- **Existing files and Library titles are tidied** to the new style once, automatically.
+- **"Restrict filenames" is now off by default**, so names keep their spaces.
+
+### Library
+- **Back turns off an active filter chip** (Deleted, Favourites, Duplicates, Audio) before leaving the page.
+- **Deleted view: "Clear all".**
+- Songs deleted outside the app now move to Deleted, and a download whose file comes back returns to the Library.
+- The list view's duration badge is back in the thumbnail's corner.
+
+## 1.1.4 (2026-10-07)
+
+### New
+- **Gallery-style Library grid.** Edge-to-edge rows where every thumbnail keeps its real shape, like your phone's gallery. Pinch to switch between three tile sizes.
+- **Badges on the grid:** ▶ on videos, ♪ on audio, the video's quality (720p, 1080p, 4K…), the file size, your ★ favourites, and the item count on multi-item downloads. The list view shows each video's length on its thumbnail.
+- **Tablet and landscape support:** a side navigation rail and centred content on wide screens.
+- **File sizes before you download**, for gallery-dl and Instagram items, and per quality in the preview.
+- **Preview shows the uploader**, and share links get a real listing.
+
+### Faster and more reliable
+- **Reddit videos download faster.** No more wasted gallery-dl pass on video posts, single-file formats preferred over segmented ones, and 4 parallel fragments by default.
+- **No more 6-minute hangs when Reddit rate-limits.** Listings give up after 20–30 s; the preview falls back to yt-dlp, the download goes straight to yt-dlp, and the queue card says "Rate-limited by Reddit — waiting until 21:19" if a wait does happen.
+- **Spotify downloads work again.**
+- **Engines auto-update reliably.** They stay updated across app updates and install one at a time, safely.
+- **Subtitles never fail a download** any more.
+- Fixed queue hangs when pausing or scheduling, aria2 breaking TLS impersonation, and network errors that were being hidden.
+- **Instagram downloads show progress** instead of jumping straight to done.
+
+### Smaller fixes
+- Videos are saved with the download date, not the upload date.
+- Titles no longer repeat the uploader ("Rick Astley - Rick Astley - …").
+- Picking items: posts whose items share a number now select correctly.
+- Closing the keyboard ends editing in a text field, and the Library and Settings search icons open the keyboard straight away.
+- Status bar icons are readable on the light theme.
+- The App Version card in About opens the GitHub page.
+
+### Known limits
+- Reddit videos don't show a size before downloading (Reddit serves them in segments).
+
+## 1.1.3 (2026-09-24)
+
+Fix App Updater background downloads and add progress indicator
+
+## 1.1.2 (2026-09-24)
+
+* **Fixed YouTube Music Instant Downloads**: Using the "Instant" share action on a music link (like `music.youtube.com` or Spotify) now correctly defaults to audio-only mode, bypassing the video downloader. Previously, Instant mode would download these as full MKV video files.
+* **Fixed Pillarboxed Thumbnails on MP3s**: The high-res square iTunes cover-art override (which removes YouTube's 16:9 black bars) now fully supports MP3 downloads. Previously, this only applied when your output format was set to M4A/MP4.
+
+## 1.1.1 (2026-09-24)
+
+Welcome to the first public release! This app is a native, beautifully animated Android frontend powered by `gallery-dl`, `yt-dlp`, and `Instaloader` under the hood. 
+
+Here is everything included in the initial launch:
+
+### 🚀 Core Features
+* **Multi-Engine Support:** Seamlessly downloads media using `gallery-dl` and `yt-dlp`. Uses `Instaloader` natively for lightning-fast Instagram posts and reels.
+* **Smart Previews:** Features an interactive multi-item preview sheet that distinguishes between pictures and videos, complete with a dedicated audio previewer and custom song cards.
+* **Native Share Integration:** Download directly from other apps using the native Android share sheet, which passes through your item selections and custom title/artist edits.
+* **In-App Updater:** Built-in update checker that automatically detects new GitHub releases, matches your specific device architecture (ABI), and seamlessly installs updates.
+
+### 🎨 Beautiful Material UI
+* **Fluid Animations:** Built with J2K-style swipe-back transitions. Page transitions smoothly ease back on abandoned swipes, and enter animations slide perfectly into place.
+* **Dynamic Theming:** Fully supports wallpaper-based theming. Queue pills, buttons, and text colors dynamically adapt to your system colors.
+* **Polished Details:** Features a wavy progress bar for active downloads, an Arch-shaped scroll-to-top FAB with a smooth glide in the Library, and a dynamic splash screen that perfectly times its exit to the logo animation.
+* **Compact Headers:** Scroll-linked headers collapse gracefully into the status bar as you scroll, with a subtle scrim that fades in to keep text readable.
+
+### ⚙️ Advanced Capabilities
+* **Full Download Control:** Supports fetching high-resolution 1440p/4K media and allows passing per-engine custom arguments directly from the app.
+* **In-App Cookie Browser:** Built-in browser to safely extract and use cookies for downloading private or age-restricted media.
+* **Robust Queue System:** Powered by Android's `WorkManager` for guaranteed execution. You can pause, resume, cancel, or hit "Start Now" to instantly jump the line. 
+* **Live Speeds & Smart Retries:** Tracks live download speeds across all engines. Downloads automatically pause on stalls and retry on fresh connections (including YouTube gracefully retrying without cookies if a stream is refused).
+
+### 🛠 Under the Hood
+* **Lightning Fast Startup:** Ships with Baseline Profiles and background Python engine unpacking, ensuring the app cold-starts instantly.
+* **Battery & Resource Friendly:** Strictly uses one unified background job per download, ensuring safe queue repairs and zero zombie processes. Stale cookies and temporary files are automatically swept up in the background.
+
+
+---
+
+**Full Changelog**: https://github.com/d-gibr1l/comfort/commits/v1.1.1
