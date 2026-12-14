@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What's new in ComfortDL</title>
+<meta name="description" content="Every version of ComfortDL (the Comfort app), newest first: new features, changes and fixes, and what's coming in the next release.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
+<script>
+  // The theme picked on the main page, if one was.
+  try { const t = localStorage.getItem("theme"); if (t) document.documentElement.dataset.theme = t; } catch {}
+</script>
+<style>
+  :root {
+    --bg: #f3f3f7; --surface: #ffffff; --text: #15161a; --muted: #5d6070; --line: #dcdde6; --primary: #2f6bff; --chip: #e6ecff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d0e12; --surface: #17181e; --text: #f1f2f6; --muted: #a2a6b6; --line: #2a2c36; --primary: #6f97ff; --chip: #1c2440;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d0e12; --surface: #17181e; --text: #f1f2f6; --muted: #a2a6b6; --line: #2a2c36; --primary: #6f97ff; --chip: #1c2440;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.7 "Plus Jakarta Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { width: min(760px, 100% - 32px); margin: 0 auto; padding: 48px 0 72px; }
+  .back { display: inline-flex; align-items: center; gap: 10px; color: var(--text); text-decoration: none; font-weight: 700; }
+  .back img { width: 32px; height: 32px; border-radius: 8px; }
+  h1 { font: 900 clamp(28px, 5vw, 40px)/1.1 "Unbounded", sans-serif; letter-spacing: -.02em; margin: 32px 0 8px; }
+  .intro { color: var(--muted); margin: 0 0 28px; }
+  .release { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px 28px 16px; margin: 0 0 16px; }
+  .release > h2 { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; font-size: 22px; margin: 0 0 4px; }
+  .release > h2 .date { font-size: 14px; font-weight: 500; color: var(--muted); }
+  .release.next { border-color: var(--primary); }
+  .tag { font-size: 12px; font-weight: 700; color: var(--primary); background: var(--chip); border-radius: 999px; padding: 2px 10px; }
+  h3 { font-size: 16px; margin: 18px 0 4px; }
+  h4 { font-size: 15px; margin: 14px 0 2px; color: var(--muted); }
+  p, li { color: var(--text); }
+  ul { padding-left: 22px; margin: 4px 0 8px; }
+  li { margin: 5px 0; }
+  a { color: var(--primary); }
+  code { font: 14px ui-monospace, SFMono-Regular, Consolas, monospace; background: var(--chip); border-radius: 6px; padding: 1px 5px; }
+  .older summary { cursor: pointer; font-weight: 700; padding: 12px 0; }
+  .muted { color: var(--muted); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <a class="back" href="./"><img src="icon.svg" alt="">Comfort</a>
+  <h1>What's new</h1>
+  <p class="intro">Every version of Comfort, newest first. The app updates itself, so you get each of these as it comes out. <a href="./#download">Download the latest</a></p>
+  <div id="log"><p class="muted">Loading…</p></div>
+</main>
+
+<script>
+  // The changelog itself is CHANGELOG.md in the repository, read here, so this page is never out
+  // of date. A small renderer for what it uses: headings, lists, paragraphs, bold, italics, code
+  // and links.
+  const SRC = "https://raw.githubusercontent.com/d-gibr1l/ComfortDL/main/CHANGELOG.md";
+  const FILE = "https://github.com/d-gibr1l/ComfortDL/blob/main/CHANGELOG.md";
+
+  const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  function inline(s) {
+    const codes = [];
+    s = esc(s).replace(/`([^`]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>')
+         .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+         .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
+         .replace(/(^|\s)@([A-Za-z0-9-]+)/g, '$1<a href="https://github.com/$2">@$2</a>');
+    return s.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[i]}</code>`);
+  }
+  function blocks(lines) {
+    let html = "", list = false, para = [];
+    const flushPara = () => { if (para.length) { html += `<p>${inline(para.join(" "))}</p>`; para = []; } };
+    const closeList = () => { if (list) { html += "</ul>"; list = false; } };
+    for (const line of lines) {
+      const h = line.match(/^(#{3,6})\s+(.*)$/);
+      const li = line.match(/^\s*[-*]\s+(.*)$/);
+      if (h) { flushPara(); closeList(); const n = Math.min(h[1].length, 4); html += `<h${n}>${inline(h[2])}</h${n}>`; }
+      else if (li) { flushPara(); if (!list) { html += "<ul>"; list = true; } html += `<li>${inline(li[1])}</li>`; }
+      else if (!line.trim()) { flushPara(); closeList(); }
+      else if (list && /^\s+\S/.test(line)) { html = html.replace(/<\/li>$/, " " + inline(line.trim()) + "</li>"); }
+      else { closeList(); para.push(line.trim()); }
+    }
+    flushPara(); closeList();
+    return html;
+  }
+  function render(md) {
+    // Split into the releases (## headings); what's before the first is the file's own intro.
+    const parts = md.replace(/\r\n/g, "\n").split(/^## /m).slice(1);
+    let html = "", older = "";
+    parts.forEach((part, i) => {
+      const [head, ...rest] = part.split("\n");
+      const m = head.match(/^(.*?)\s*\((\d{4}-\d{2}-\d{2})\)\s*$/);
+      const next = /^unreleased$/i.test(head.trim());
+      const body = blocks(rest);
+      if (next && !body.replace(/<[^>]+>/g, "").trim()) return;
+      const title = next ? `Coming next <span class="tag">Not released yet</span>`
+        : m ? `${esc(m[1])} <span class="date">${new Date(m[2] + "T12:00:00").toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</span>`
+        : esc(head);
+      const card = `<section class="release${next ? " next" : ""}"><h2>${title}</h2>${body}</section>`;
+      // The latest few open; the rest folded away.
+      if (i < 4) html += card; else older += card;
+    });
+    if (older) html += `<details class="older"><summary>Older versions</summary>${older}</details>`;
+    return html;
+  }
+  fetch(SRC)
+    .then(r => r.ok ? r.text() : Promise.reject())
+    .then(md => { document.getElementById("log").innerHTML = render(md); })
+    .catch(() => {
+      document.getElementById("log").innerHTML =
+        `<p class="muted">Couldn't load the changelog. <a href="${FILE}">Read it on GitHub</a>.</p>`;
+    });
+</script>
+</body>
+</html>

@@ -34,6 +34,7 @@ Everything is in the APK; nothing has to be downloaded before the first download
 
 - [Website](https://d-gibr1l.github.io/ComfortDL/)
 - [Source code and README](https://github.com/d-gibr1l/ComfortDL)
+- [What's new](https://d-gibr1l.github.io/ComfortDL/changelog.html): every version's changes, and what's coming in the next ([CHANGELOG.md](https://github.com/d-gibr1l/ComfortDL/blob/main/CHANGELOG.md))
 - [Privacy policy](https://d-gibr1l.github.io/ComfortDL/privacy.html): no personal data collected
 - [Report a problem](https://github.com/d-gibr1l/ComfortDL/issues)
 - [License: GPL-3.0](https://github.com/d-gibr1l/ComfortDL/blob/main/LICENSE)

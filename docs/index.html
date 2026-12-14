@@ -133,6 +133,8 @@
   .hero .lead { margin: 0 0 30px; }
   .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
   .meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .hero-note { margin: 10px 0 0 4px; font-size: 14px; color: var(--muted); }
+  .hero-note a { color: inherit; font-weight: 600; }
   .chip { font-size: 13px; font-weight: 600; color: var(--muted); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; }
   .chip b { color: var(--text); }
 
@@ -294,6 +296,7 @@
       <a href="#features">Features</a>
       <a href="#screens">Screenshots</a>
       <a href="#faq">FAQ</a>
+      <a href="changelog.html">What's new</a>
       <a href="https://github.com/d-gibr1l/ComfortDL">GitHub</a>
     </nav>
     <button class="theme-toggle" id="theme" aria-label="Switch light or dark theme"><svg><use href="#i-moon"/></svg></button>
@@ -309,9 +312,10 @@
         <h1>Save anything you can <em>share.</em></h1>
         <p class="lead"><b>ComfortDL</b> is a free, open-source Android downloader for videos, photo carousels, music and whole playlists from thousands of sites. Paste a link or share it in from any app, pick what you want, and it lands in your gallery.</p>
         <div class="cta">
-          <a class="btn btn-primary" id="hero-download" href="https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-universal.apk"><svg><use href="#i-download"/></svg>Download for Android<span class="hero-size" id="hero-size"> · 52 MB</span></a>
+          <a class="btn btn-primary" id="hero-download" href="https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-arm64-v8a.apk"><svg><use href="#i-download"/></svg>Download for Android<span class="hero-size" id="hero-size"> · 26 MB</span></a>
           <a class="btn btn-tonal" href="https://github.com/d-gibr1l/ComfortDL"><svg><use href="#i-github"/></svg>Source code</a>
         </div>
+        <p class="hero-note" id="hero-note">For most phones (arm64-v8a). <a href="#download">Other versions</a></p>
         <div class="meta">
           <span class="chip" id="version-chip">Latest release</span>
           <span class="chip"><b>Android 7.0+</b></span>
@@ -509,7 +513,7 @@
           <h2>Get Comfort.</h2>
           <p class="lead">Install the APK, and Comfort keeps itself up to date from then on. Not sure which one? Almost every phone from the last ten years wants <b>arm64-v8a</b>.</p>
           <p class="release-line">Everything is in the APK: its own Python runtime, ffmpeg, yt-dlp, gallery-dl and Instaloader. Nothing is downloaded on first launch; Comfort unpacks them on your phone, offline.</p>
-          <p class="release-line" id="release-line">Every version, with release notes, is on <a href="https://github.com/d-gibr1l/ComfortDL/releases">GitHub Releases</a>.</p>
+          <p class="release-line" id="release-line"><a href="changelog.html">What's new</a> in each version · every APK on <a href="https://github.com/d-gibr1l/ComfortDL/releases">GitHub Releases</a>.</p>
           <a class="obtainium" href="https://apps.obtainium.imranr.dev/redirect?r=obtainium://add/https://github.com/d-gibr1l/ComfortDL" aria-label="Get it on Obtainium"><img src="badge_obtainium.png" alt="Get it on Obtainium" width="161" height="62"></a>
         </div>
         <div class="apks" id="apks">
@@ -545,9 +549,13 @@
       <div class="faq">
         <details class="reveal"><summary>Is it really free?</summary><p>Yes. No ads, no subscriptions, no account and no tracking. Comfort is open source under the GPLv3, so anyone can read, build and change the code.</p></details>
         <details class="reveal"><summary>Why isn't it on the Play Store?</summary><p>Google Play doesn't allow apps that download from YouTube and similar sites, so Comfort is installed from its APK instead. Your phone will ask you to allow installs from your browser or file manager the first time.</p></details>
+        <details class="reveal"><summary>How do I install the APK?</summary><p>Tap <b>Download for Android</b> on your phone, then open the file when it's done (from the notification, or your browser's Downloads). The first time, Android says your browser isn't allowed to install apps: tap <b>Settings</b>, turn on <b>Allow from this source</b>, go back and tap <b>Install</b>. If Play Protect says it doesn't recognise the app, tap <b>More details</b> and <b>Install anyway</b>; it says that about any app from outside the Play Store. You only do this once: after that, Comfort updates itself.</p></details>
         <details class="reveal"><summary>Which sites does it work with?</summary><p>Thousands. Comfort uses yt-dlp, gallery-dl and Instaloader, which between them support X, Instagram, Reddit, YouTube, TikTok, Pinterest, Tumblr, SoundCloud and over 3,000 other sites. You can see the full lists, and choose which engine handles a site, in Settings.</p></details>
         <details class="reveal"><summary>Why is the APK that size, and does it download more?</summary><p>The APK carries everything Comfort needs: its own Python runtime and libraries (about 11 MB of the 26 MB arm64-v8a APK), ffmpeg (4 MB), the yt-dlp, gallery-dl and Instaloader engines (4 MB) and aria2c and QuickJS (2 MB); the rest is the app. On first launch it unpacks them into its own storage, offline. After that it only downloads newer versions of the engines when they come out, and aria2's libraries (about 9 MB) if you turn on multi-connection downloads.</p></details>
         <details class="reveal"><summary>How does it stay up to date?</summary><p>The app checks GitHub for new versions and installs them for you. The download engines update separately, so a fix for a site can arrive the same day it's released.</p></details>
+        <details class="reveal"><summary>Do I keep my downloads and settings when it updates?</summary><p>Yes. An update installs over the app you have, so your library, settings, logins and queue stay as they are, and your downloaded files are never touched. Moving to a new phone? Settings › Backup &amp; restore saves everything but the files to one file you can restore there.</p></details>
+        <details class="reveal"><summary>What permissions does it ask for?</summary><p>Only what downloading needs. <b>Notifications</b>, to show a download's progress. <b>Photos, videos and music</b> (on older Android, storage), so the Library can show your downloads and notice ones you deleted. <b>Install unknown apps</b>, only when you install a Comfort update. It may also ask to run without battery restrictions, so long downloads aren't stopped in the background. It never asks for your contacts, location, camera or microphone.</p></details>
+        <details class="reveal"><summary>Does it work on tablets and Chromebooks?</summary><p>Yes. Comfort runs on any Android 7.0 or newer phone or tablet, in portrait or landscape. On a Chromebook that runs Android apps, use <b>x86_64</b> if it has an Intel or AMD processor and <b>arm64-v8a</b> if it has an ARM one (MediaTek, Snapdragon); <b>Universal</b> works on either.</p></details>
         <details class="reveal"><summary>Where do my downloads go?</summary><p>Pictures and videos go to Download/Comfort on your phone, sorted into Pictures and Videos, and songs to Music/Comfort. They show up in your gallery and music player like anything else. You can pick a different folder in Settings › Library &amp; folders.</p></details>
         <details class="reveal"><summary>Can it download private posts?</summary><p>Only ones your own account can see. Sign in to the site once through Comfort's built-in browser and it uses that login for downloads. Your login stays on your phone.</p></details>
       </div>
@@ -563,6 +571,7 @@
     </div>
     <div class="foot-links">
       <a href="https://github.com/d-gibr1l/ComfortDL">GitHub</a>
+      <a href="changelog.html">What's new</a>
       <a href="https://github.com/d-gibr1l/ComfortDL/releases">Releases</a>
       <a href="https://github.com/d-gibr1l/ComfortDL/issues">Report a problem</a>
       <a href="https://github.com/d-gibr1l/ComfortDL/blob/main/LICENSE">License</a>
@@ -611,15 +620,20 @@
       const date = new Date(rel.published_at).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
       document.getElementById("version-chip").innerHTML = `Version <b>${version}</b> · ${date}`;
       document.getElementById("release-line").innerHTML =
-        `Version ${version}, released ${date}. <a href="${rel.html_url}">What's new</a> · <a href="https://github.com/d-gibr1l/ComfortDL/releases">All releases</a>`;
+        `Version ${version}, released ${date}. <a href="changelog.html">What's new</a> · <a href="https://github.com/d-gibr1l/ComfortDL/releases">All releases</a>`;
       const mb = n => (n / 1048576).toFixed(0) + " MB";
+      // The big Download button: arm64-v8a, half the universal APK's size, for almost every phone.
+      // A browser saying it runs 32-bit ARM (armv7l, or armv8l: a 32-bit Android on a 64-bit
+      // chip) gets armeabi-v7a, which installs there.
+      const hero32 = /armv7l|armv8l/i.test(navigator.userAgent);
+      const heroAbi = hero32 ? "armeabi-v7a" : "arm64-v8a";
+      if (hero32) document.getElementById("hero-note").innerHTML = `For your phone (armeabi-v7a). <a href="#download">Other versions</a>`;
       document.querySelectorAll(".apk").forEach(a => {
         const asset = rel.assets.find(x => x.name.endsWith(`-${a.dataset.abi}.apk`));
         if (!asset) return;
         a.href = asset.browser_download_url;
         a.querySelector(".size").textContent = mb(asset.size);
-        // The big Download button: the universal APK, which installs on any phone.
-        if (a.dataset.abi === "universal") {
+        if (a.dataset.abi === heroAbi) {
           document.getElementById("hero-download").href = asset.browser_download_url;
           document.getElementById("hero-size").textContent = " · " + mb(asset.size);
         }

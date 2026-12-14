@@ -80,8 +80,10 @@ def update_site(text, apks):
             lambda m: m.group(1) + a["browser_download_url"] + m.group(2) + mb(a["size"]) + m.group(3),
             text, re.S, f"site {abi} link",
         )
-    if "universal" in apks:
-        u = apks["universal"]
+    # The big Download button: arm64-v8a (most phones; the page's script swaps in armeabi-v7a on
+    # a 32-bit phone).
+    if "arm64-v8a" in apks:
+        u = apks["arm64-v8a"]
         text = sub(r'(id="hero-download" href=")[^"]*(")', lambda m: m.group(1) + u["browser_download_url"] + m.group(2), text, name="site hero link")
         text = sub(r'(<span class="hero-size" id="hero-size">)[^<]*(</span>)', lambda m: m.group(1) + " · " + mb(u["size"]) + m.group(2), text, name="site hero size")
     return text
