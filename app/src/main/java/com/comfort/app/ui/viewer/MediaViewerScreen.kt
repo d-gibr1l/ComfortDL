@@ -410,6 +410,8 @@ fun MediaViewerScreen(
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showMoreMenu by remember { mutableStateOf(false) }
+    // The item the ⋮ menu was opened for (see tappedItem).
+    var menuFor by remember { mutableStateOf<GalleryItem?>(null) }
     // The ⋮ sheet's Settings and Details (videos).
     var videoSettingsOpen by remember { mutableStateOf(false) }
     var videoDetailsOpen by remember { mutableStateOf(false) }
@@ -1227,6 +1229,10 @@ fun MediaViewerScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 val currentItem = galleryItems.getOrNull(shownPage)
+                // What a button acts on: the item on the screen as it's tapped. [currentItem] (the
+                // page settled on, for how the bar looks) lags behind while a swipe or a delete's
+                // move is finishing, and a delete tapped then deleted the item just left (reported).
+                fun tappedItem() = itemsNow.getOrNull(pagerState.currentPage)
 
                 // Comfort: a carousel's files as a filmstrip over the toolbar.
                 val group = remember(galleryItems, currentItem) {
@@ -1296,7 +1302,7 @@ fun MediaViewerScreen(
                         // caller (with Undo), and the ⋮ menu lives here instead of the top bar.
                         IconButton(
                             onClick = {
-                                val item = currentItem
+                                val item = tappedItem()
                                 if (item != null) {
                                     coroutineScope.launch {
                                         ShareUtils.shareMedia(context, listOf(item.uri), false)
@@ -1322,10 +1328,11 @@ fun MediaViewerScreen(
                             val heartView = androidx.compose.ui.platform.LocalView.current
                             IconButton(
                                 onClick = {
-                                    if (currentItem != null) {
+                                    val item = tappedItem()
+                                    if (item != null) {
                                         heartBounce = true
                                         heartView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
-                                        onToggleFavorite(currentItem)
+                                        onToggleFavorite(item)
                                     }
                                 }
                             ) {
@@ -1342,10 +1349,11 @@ fun MediaViewerScreen(
                             IconButton(
                                 enabled = currentItem?.localExists == true,
                                 onClick = {
-                                    if (currentItem != null) {
-                                        val uri = resolvedCurrentUri ?: currentItem.uri
+                                    val item = tappedItem()
+                                    if (item != null) {
+                                        val uri = (if (item.id == currentItem?.id) resolvedCurrentUri else null) ?: item.uri
                                         val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                            setDataAndType(uri, context.contentResolver.getType(uri) ?: if (currentItem.isVideo) "video/*" else "image/*")
+                                            setDataAndType(uri, context.contentResolver.getType(uri) ?: if (item.isVideo) "video/*" else "image/*")
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                                         }
                                         try {
@@ -1359,18 +1367,18 @@ fun MediaViewerScreen(
                                 Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = stringResource(R.string.edit))
                             }
                             IconButton(
-                                onClick = { currentItem?.let(onDelete) }
+                                onClick = { tappedItem()?.let(onDelete) }
                             ) {
                                 Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = stringResource(R.string.delete))
                             }
                             Box {
                                 // On the toolbar's secondaryContainer: the primary colour.
-                                IconButton(onClick = { showMoreMenu = true }, colors = com.comfort.app.ui.main.menuButtonColors(showMoreMenu, MaterialTheme.colorScheme.primary)) {
+                                IconButton(onClick = { menuFor = tappedItem(); showMoreMenu = true }, colors = com.comfort.app.ui.main.menuButtonColors(showMoreMenu, MaterialTheme.colorScheme.primary)) {
                                     Icon(ImageVector.vectorResource(R.drawable.ic_ms_more_vert), contentDescription = stringResource(R.string.more_options))
                                 }
                                 // A sheet, as the music player's song menu (it was a dropdown).
-                                if (showMoreMenu && currentItem != null) {
-                                    val menuItem = currentItem
+                                val menuItem = menuFor ?: currentItem
+                                if (showMoreMenu && menuItem != null) {
                                     fun close() { showMoreMenu = false }
                                     ViewerMenuSheet(item = menuItem, title = renameText(menuItem).ifBlank { menuItem.name }, onDismiss = { close() }) {
                                         if (menuItem.isVideo) {
