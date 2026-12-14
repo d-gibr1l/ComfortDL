@@ -34,13 +34,14 @@ interface DownloadDao {
     // before erroredAt existed). Within the non-errored rank: queueOrder first so "Start now"
     // (which jumps a waiting download to a very negative order) still moves it to the top of that
     // group regardless of when it was added; dateAdded as the tiebreaker keeps everything else in
-    // plain oldest-added-first order.
+    // plain oldest-added-first order. Cancelled ones last, the one cancelled most recently first
+    // (erroredAt is when it stopped, set by the cancel too): they sat in the order they were added.
     @Query("""
         SELECT * FROM downloads
         WHERE status NOT IN ('FINISHED', 'SAVED', 'DELETED')
         ORDER BY
-            CASE WHEN status = 'ERRORED' THEN 0 ELSE 1 END ASC,
-            CASE WHEN status = 'ERRORED' THEN -COALESCE(erroredAt, dateAdded) ELSE queueOrder END ASC,
+            CASE WHEN status = 'ERRORED' THEN 0 WHEN status = 'CANCELLED' THEN 2 ELSE 1 END ASC,
+            CASE WHEN status IN ('ERRORED', 'CANCELLED') THEN -COALESCE(erroredAt, dateAdded) ELSE queueOrder END ASC,
             dateAdded ASC
     """)
     fun getQueueFlow(): Flow<List<DownloadEntity>>
@@ -140,6 +141,11 @@ interface DownloadDao {
      * fresh progress actually comes in — otherwise the last-known number just sits there stale. */
     @Query("UPDATE downloads SET speedMbs = 0 WHERE id = :id")
     suspend fun resetSpeed(id: String)
+
+    /** When a download was cancelled, for the Cancelled list's newest-first order (in erroredAt,
+     * which is when a download last stopped: failed, finished or cancelled). */
+    @Query("UPDATE downloads SET erroredAt = :at WHERE id = :id")
+    suspend fun setStoppedAt(id: String, at: Long = System.currentTimeMillis())
 
     /** yt-dlp reports a file's total size before any bytes move — set once per item as soon as
      * it's known, so the UI can show a real size and a byte-accurate progress fraction instead of

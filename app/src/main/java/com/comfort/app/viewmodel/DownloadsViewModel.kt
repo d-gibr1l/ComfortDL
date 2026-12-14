@@ -360,7 +360,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     fun cancelDownloads(ids: Collection<String>) {
         val rows = queuedRows(ids)
         val moves = rows.filter { it.status in PAUSABLE || it.status == DownloadStatus.PAUSED }
-            .associate { entity -> entity.id to PendingMove(entity.status) { it.copy(status = DownloadStatus.CANCELLED, speedMbs = 0f) } }
+            .associate { entity -> entity.id to PendingMove(entity.status) { it.copy(status = DownloadStatus.CANCELLED, speedMbs = 0f, erroredAt = System.currentTimeMillis()) } }
         showPendingMoves(moves)
         viewModelScope.launch {
             settlePendingMoves(moves) { DownloadDispatcher.cancelDownloads(getApplication(), rows.map { it.id }) }
@@ -825,10 +825,11 @@ internal fun queueRows(
 }
 
 /** DownloadDao.getQueueFlow's ORDER BY, for the Queue while pending moves change rows the database
- * hasn't yet: failed downloads first, newest failure first; then queue order, then oldest added. */
+ * hasn't yet: failed downloads first, newest failure first; then queue order, then oldest added;
+ * cancelled ones last, newest first. */
 private val QUEUE_ORDER = compareBy<DownloadEntity>(
-    { if (it.status == DownloadStatus.ERRORED) 0 else 1 },
-    { if (it.status == DownloadStatus.ERRORED) -(it.erroredAt ?: it.dateAdded) else it.queueOrder.toLong() },
+    { when (it.status) { DownloadStatus.ERRORED -> 0; DownloadStatus.CANCELLED -> 2; else -> 1 } },
+    { if (it.status == DownloadStatus.ERRORED || it.status == DownloadStatus.CANCELLED) -(it.erroredAt ?: it.dateAdded) else it.queueOrder.toLong() },
     { it.dateAdded },
 )
 

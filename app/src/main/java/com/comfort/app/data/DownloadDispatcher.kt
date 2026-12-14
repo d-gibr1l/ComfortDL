@@ -714,7 +714,7 @@ object DownloadDispatcher {
             // or failed (and don't wipe its staging dir either).
             val stopped = db.withTransaction {
                 rows.filter { dao.updateStatusIfIn(it.id, DownloadStatus.CANCELLED, CANCELLABLE_STATUSES) > 0 }
-                    .onEach { dao.resetSpeed(it.id) }
+                    .onEach { dao.resetSpeed(it.id); dao.setStoppedAt(it.id) }
             }
             // A playlist or gallery cancelled part-way, some of its items already saved: those go to
             // the Library (a finished download, saying it was cancelled) instead of the whole lot
