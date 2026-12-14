@@ -1068,6 +1068,15 @@ fun MainScreen(
     LaunchedEffect(mediaViewer == null) {
         if (mediaViewer == null) com.comfort.app.ui.viewer.PlayerViewPool.prepare(poolContext, poolOwner, 2000L)
     }
+    // Shrinking back into a card: a swipe sideways turns the page then (the viewer's own touches
+    // took it, and it was lost). The catcher over the viewer (below) takes the swipe, kept until
+    // that swipe settles, past the viewer's going; the viewer fades out as the page moves.
+    var viewerClosingNow by remember { mutableStateOf(false) }
+    var viewerSwipeCatcher by remember { mutableStateOf(false) }
+    LaunchedEffect(viewerClosingNow, pageSwipe.neighbor) {
+        if (viewerClosingNow) viewerSwipeCatcher = true
+        else if (pageSwipe.neighbor == null) viewerSwipeCatcher = false
+    }
     // The media viewer over everything, the nav rail included (on a tablet it opened beside it).
     mediaViewer?.let { request ->
         // Opening: out of the tapped thumbnail (ViewerOrigin) — clipped to it and scaled down to
@@ -1130,6 +1139,21 @@ fun MainScreen(
             viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
         }
         val viewerScope = androidx.compose.runtime.rememberCoroutineScope()
+        // Gone at once (a page swiped to as it shrank back): faded out, not into a card that's
+        // sliding away with its page.
+        val viewerCut = remember(request) { androidx.compose.animation.core.Animatable(1f) }
+        LaunchedEffect(request) {
+            androidx.compose.runtime.snapshotFlow { viewerGrowing && viewerOpen.targetValue == 0f }
+                .collect { viewerClosingNow = it }
+        }
+        androidx.compose.runtime.DisposableEffect(request) { onDispose { viewerClosingNow = false } }
+        LaunchedEffect(request) {
+            androidx.compose.runtime.snapshotFlow { viewerClosingNow && pageSwipe.neighbor != null }.first { it }
+            // The card shows its own picture again as its page moves; the videos stop.
+            com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = false
+            com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
+            viewerCut.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_CUT_MS))
+        }
         // The thumbnail to shrink back into: the tab on the screen's (the Library's card, Home's
         // Recently downloaded). The Library stays composed behind the other tabs, so asking it from
         // Home took the viewer into its card, wherever that sat under Home (over Supported sources).
@@ -1186,13 +1210,14 @@ fun MainScreen(
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
                 val p = viewerOpen.value
                 if (!viewerGrowing || p >= 1f) return@Canvas
-                val a = p * (1f - dismissPose.dragFade(density))
+                val a = p * (1f - dismissPose.dragFade(density)) * viewerCut.value
                 if (a > 0f) drawRect(scrimColor, alpha = a)
             }
         }
         Box(
             Modifier
                 .fillMaxSize()
+                .graphicsLayer { alpha = viewerCut.value }
                 // A card partly behind the nav pill: grown out from behind it, gone back in behind
                 // it (the pill's shape cut out, sliding down off the screen as it grows).
                 .drawWithContent {
@@ -1319,13 +1344,18 @@ fun MainScreen(
                         img,
                         dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
                         dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(picW).toInt().coerceAtLeast(1), kotlin.math.round(picH).toInt().coerceAtLeast(1)),
-                        alpha = a,
+                        alpha = a * viewerCut.value,
                         filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
                     )
                 }
                 }
             }
         }
+    }
+    // Over the viewer while it shrinks back, and after it until a swipe begun on it settles: a
+    // sideways swipe turns the page (viewerSwipeCatcher); a tap does nothing.
+    if (viewerSwipeCatcher) {
+        Box(Modifier.fillMaxSize().pageSwipeArea(pageSwipe).pageSwipeEdges(pageSwipe, zone = 10_000.dp))
     }
     // The music player's full screen, over everything. Pre-composed once a song is loaded (after
     // a short idle delay so cold startup on Home stays fast) and kept warm while hidden — opening
@@ -1495,6 +1525,8 @@ internal class NavFloor(val height: Float, val color: Color)
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
 private const val VIEWER_GROW_MS = 450
 private const val VIEWER_SHRINK_MS = 420
+/** A page swiped to as the viewer shrank back: how quickly it fades out. */
+private const val VIEWER_CUT_MS = 120
 /** Shrinking back, how far from the card the videos stop (ViewerOrigin.stopVideos): their last
  * frame held while it fades into the card's picture. */
 private const val VIEWER_STOP_VIDEOS_AT = 0.3f
