@@ -15,7 +15,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **A folder per site, and per playlist or album** (two switches under Download location, both off by default), such as Videos/YouTube.
 - **Edit several downloads at once** in the Queue: their quality and formats.
 - **Downloads with several items** (playlists, albums, galleries) get a card like an Instagram carousel's: how many are done, the whole size and a cover.
-- **Instagram:** posts and carousels download through the built-in browser when the engines are blocked, `/share/` links work, and a post's date and whole caption are kept.
+- **Instagram:** `/share/` links work.
 - **Music:** each song's album details and lyrics as soon as its file arrives, not at the end of the album.
 - The Library's list shows a video's quality beside its date and size.
 - A download's file sheet: pick several files to share or delete, and it asks before deleting one.
