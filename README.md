@@ -88,10 +88,10 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 
 | APK | For | Size |
 | :--- | :--- | ---: |
-| [`arm64-v8a`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-arm64-v8a.apk) | Almost every phone from the last ten years | 26 MB |
-| [`armeabi-v7a`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-armeabi-v7a.apk) | Older 32-bit phones | 22 MB |
-| [`universal`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-universal.apk) | Any phone, if you're not sure | 52 MB |
-| [`x86_64`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.1/Comfort-1.6.0.1-x86_64.apk) | Emulators and Chromebooks | 23 MB |
+| [`arm64-v8a`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.2/Comfort-1.6.0.2-arm64-v8a.apk) | Almost every phone from the last ten years | 27 MB |
+| [`armeabi-v7a`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.2/Comfort-1.6.0.2-armeabi-v7a.apk) | Older 32-bit phones | 23 MB |
+| [`universal`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.2/Comfort-1.6.0.2-universal.apk) | Any phone, if you're not sure | 53 MB |
+| [`x86_64`](https://github.com/d-gibr1l/ComfortDL/releases/download/v1.6.0.2/Comfort-1.6.0.2-x86_64.apk) | Emulators and Chromebooks | 24 MB |
 
 > [!TIP]
 > Not sure which one? Almost every phone from the last ten years wants **arm64-v8a**. If it won't
@@ -99,7 +99,7 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 
 **Everything is in the APK.** Nothing has to be downloaded before the first download: the APK
 carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
-In the 26 MB arm64-v8a APK that's about 11 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
+In the 27 MB arm64-v8a APK that's about 11 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
 for the three engines and Comfort's scripts, and 2 MB for aria2c and QuickJS; the rest is the app.
 On first launch Comfort unpacks them into its own storage (offline, no download). The only things it downloads later are newer versions of the engines
 when they're released, and aria2's libraries (about 9 MB) if you turn on multi-connection
