@@ -1,0 +1,45 @@
+# Writes the latest release's APK sizes into README.md, docs/index.html and docs/llms.txt when a
+# release is published (scripts/apk_sizes.py), and commits them: GitHub loads a release page's
+# files after the page, and the site filled its sizes in with JavaScript, so whatever reads a page
+# as it's sent (AI tools, search engines) never saw them. The site is served from docs/, so it
+# updates with the commit.
+name: APK sizes
+
+on:
+  release:
+    types: [published, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-sizes
+  cancel-in-progress: false
+
+jobs:
+  sizes:
+    # Releases are made on ComfortDL only; the same main is pushed to another repository too.
+    if: github.repository == 'd-gibr1l/ComfortDL'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Write the sizes
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 scripts/apk_sizes.py
+
+      - name: Commit them
+        run: |
+          if git diff --quiet; then
+            echo "Sizes already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Docs: APK sizes for the latest release"
+          git push origin HEAD:main
