@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
@@ -86,6 +87,16 @@ class BackRevealState internal constructor(
     // page behind (reported live, 2026-09-24).
     private var running: Job? = null
 
+    /** A back swipe, or its finish or cancel, is on. Only then does it darken the app behind its
+     * page (BackBackdrop): a swipe whose finish was cut short (another transition taking over) left
+     * its page behind shrunk and dimmed, and the whole app's background stayed grey (reported). */
+    internal var inBack by androidx.compose.runtime.mutableStateOf(false)
+        private set
+    // Which back swipe [inBack] is for: a finish cut short by a new swipe must not end the new one.
+    private var backRun = 0
+
+    private fun settleBack(block: suspend CoroutineScope.() -> Unit) = startExclusive(block)
+
     /** A page is coming in (animateEnter): it takes no taps until it's there. Its back arrow (top
      * left) slid in under a finger still tapping the button that opened it (the Library's Queue
      * button, top right), and the tap sent it straight back (reported). */
@@ -105,7 +116,25 @@ class BackRevealState internal constructor(
 
     private fun startExclusive(block: suspend CoroutineScope.() -> Unit) {
         running?.cancel()
-        running = scope.launch(block = block)
+        val run = backRun
+        // Atomic: one cancelled before it began still runs its end below.
+        running = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) {
+            try {
+                coroutineScope { block() }
+            } finally {
+                // However it ended (done, or cut short by the next), a back swipe it followed is
+                // over: the values a swipe moves are put back if they weren't. Not when a newer
+                // swipe has begun since.
+                if (inBack && run == backRun) {
+                    withContext(kotlinx.coroutines.NonCancellable) {
+                        if (behindScale.value < 1f || frontScale.value < 1f) {
+                            frontScale.snapTo(1f); behindScale.snapTo(1f); behindDim.snapTo(0f); corner.snapTo(0f)
+                        }
+                    }
+                    inBack = false
+                }
+            }
+        }
     }
 
     /** An on-screen back button: the same transition as releasing a back swipe, from the start.
@@ -195,6 +224,7 @@ class BackRevealState internal constructor(
         // A gesture takes over from whatever was animating (an opening still in progress, say).
         running?.cancel()
         running = null
+        if (!inBack) { backRun++; inBack = true }
         // Android's own back between screens (cross-screen, picked on the phone over the parallax
         // slide, Material's shared axis, its full-screen shrink and a cross-fade, 2026-11-29): both
         // pages small with round corners, the one in front following the finger, the one behind
@@ -217,7 +247,7 @@ class BackRevealState internal constructor(
     /** The gesture was completed: always go back, from wherever the pages are now. Runs in this
      * state's own scope, not the gesture handler's — see [cancelGesture]. */
     internal fun finishFromGesture() {
-        startExclusive { if (!closeInstead()) commit() }
+        settleBack { if (!closeInstead()) commit() }
     }
 
     /** The gesture was abandoned: always ease back to rest. This is called from the handler's
@@ -226,7 +256,7 @@ class BackRevealState internal constructor(
      * stuck half-transparent over Library after a swipe that wasn't completed, reported live
      * twice). So it animates in this state's own scope instead. */
     internal fun cancelGesture() {
-        startExclusive {
+        settleBack {
             val spec = tween<Float>(CANCEL_MS, easing = DECELERATE)
             launch { frontX.animateTo(0f, spec) }
             launch { frontAlpha.animateTo(1f, spec) }
@@ -336,7 +366,7 @@ object BackBackdrop {
 
     /** The active shrinking back-swipe state, if any (read in a draw phase). */
     internal val activeState: BackRevealState?
-        get() = states.firstOrNull { it.behindScale.value < 1f }
+        get() = states.firstOrNull { it.inBack && it.behindScale.value < 1f }
 
     /** How dark the page behind a back swipe is while it's shrunk, 0 when none is (read in a
      * draw phase, it redraws as that changes): the root around it is darkened as much, so it's the
