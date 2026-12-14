@@ -87,7 +87,7 @@ object AppUpdater {
         }
         val root = JSONObject(json)
         val version = root.getString("tag_name").removePrefix("v")
-        val notes = root.optString("body").takeIf { it.isNotBlank() }
+        val notes = withoutPageOnly(root.optString("body")).takeIf { it.isNotBlank() }
         val assets: JSONArray = root.getJSONArray("assets")
         val apks = (0 until assets.length()).map { assets.getJSONObject(it) }
             .filter { it.getString("name").endsWith(".apk") }
@@ -248,3 +248,11 @@ object AppUpdater {
         context.startActivity(intent)
     }
 }
+
+/** A release's notes for the update sheet: without what's between `<!-- sizes -->` and
+ * `<!-- /sizes -->` (the APKs' sizes, there for the release page: GitHub loads its list of files
+ * only after the page, so whatever reads the page alone, AI tools included, never saw them). */
+internal fun withoutPageOnly(notes: String): String =
+    notes.replace(Regex("""<!--\s*sizes\s*-->.*?<!--\s*/sizes\s*-->""", setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)), "")
+        .replace(Regex("""\n{3,}"""), "\n\n")
+        .trim()
