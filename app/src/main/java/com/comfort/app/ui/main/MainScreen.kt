@@ -1122,6 +1122,7 @@ fun MainScreen(
             // Material's standard curve: an even start (a steep one put most of the growth into
             // the first frames, where a slow one shows most).
             viewerGrowing = true
+            com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = false
             // The card's own thumbnail emptied (it's out in the viewer, as in Samsung's Gallery),
             // in the same frame its copy is first drawn over it.
             if (com.comfort.app.ui.viewer.ViewerOrigin.viewingId == null) com.comfort.app.ui.viewer.ViewerOrigin.viewingId = request.startId
@@ -1146,7 +1147,10 @@ fun MainScreen(
                 viewerLook = into
                 viewerGrowing = true
                 viewerScope.launch {
-                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
+                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                        dismissPose.hostFade = viewerChromeHidden(value)
+                        if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
+                    }
                     if (mediaViewer == request) {
                         mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
                         com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
@@ -1162,7 +1166,10 @@ fun MainScreen(
                 val shrink: suspend () -> Unit = {
                     viewerLook = into
                     viewerGrowing = true
-                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
+                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                        dismissPose.hostFade = viewerChromeHidden(value)
+                        if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
+                    }
                 }
                 shrink
             }
@@ -1488,6 +1495,9 @@ internal class NavFloor(val height: Float, val color: Color)
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
 private const val VIEWER_GROW_MS = 450
 private const val VIEWER_SHRINK_MS = 420
+/** Shrinking back, how far from the card the videos stop (ViewerOrigin.stopVideos): their last
+ * frame held while it fades into the card's picture. */
+private const val VIEWER_STOP_VIDEOS_AT = 0.3f
 /** Pulled down and let go: quicker, as in Samsung's Gallery (it's partly there already). */
 private const val VIEWER_DRAG_SHRINK_MS = 300
 

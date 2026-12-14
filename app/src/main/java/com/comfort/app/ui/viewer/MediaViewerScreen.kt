@@ -706,6 +706,8 @@ fun MediaViewerScreen(
                                     }
                                     // On down and off the screen from where it was let go, a quick
                                     // fling faster, then gone.
+                                    // Gone in a moment: the videos stop now (ViewerOrigin.stopVideos).
+                                    ViewerOrigin.stopVideos = true
                                     val remaining = (size.height - current).coerceAtLeast(0f)
                                     val ms = (remaining / maxOf(velocity, 2500f) * 1000f).toInt().coerceIn(140, 280)
                                     dismissOffsetY.animateTo(

@@ -271,6 +271,11 @@ fun VideoPlayerItemWithResolvedUri(
             exoPlayer.release()
         }
     }
+    // Closing: stopped ahead of the release (see ViewerOrigin.stopVideos).
+    LaunchedEffect(exoPlayer) {
+        androidx.compose.runtime.snapshotFlow { ViewerOrigin.stopVideos }.first { it }
+        exoPlayer.stop()
+    }
 
     // The viewer's ⋮ › Settings: loop and speed, followed at once.
     val loop by VideoSettings.loop.collectAsState()
@@ -722,6 +727,10 @@ private fun rememberShiftedCues(context: android.content.Context, main: ExoPlaye
             shadow.removeListener(listener)
             shadow.release()
         }
+    }
+    LaunchedEffect(shadow) {
+        androidx.compose.runtime.snapshotFlow { ViewerOrigin.stopVideos }.first { it }
+        shadow.stop()
     }
     LaunchedEffect(shadow, offsetMs) {
         while (true) {

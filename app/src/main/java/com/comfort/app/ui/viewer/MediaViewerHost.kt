@@ -105,7 +105,16 @@ object ViewerOrigin {
     fun closed() {
         cardHidden = false
         viewingId = null
+        stopVideos = false
     }
+
+    /**
+     * Closing, most of the way: the viewer's players stop (VideoPlayerItem), their decoders
+     * released on the players' own threads while the close finishes. Released as the viewer went
+     * away instead, each player's release held the main thread ~30 ms waiting for its decoder, a
+     * 100 ms freeze just after the close (traced).
+     */
+    var stopVideos by androidx.compose.runtime.mutableStateOf(false)
 
     /** Finds an item's thumbnail on the screen (the Library's list or grid registers it), for the
      * viewer to shrink back into; null when it isn't on the screen. */
