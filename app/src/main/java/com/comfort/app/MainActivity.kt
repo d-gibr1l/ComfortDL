@@ -333,6 +333,8 @@ class MainActivity : ComponentActivity() {
             // frame, all of it under this Surface, which covers the whole window. Dropped once the
             // content is up: one full-screen fill less per frame on every screen.
             androidx.compose.runtime.LaunchedEffect(Unit) { window.setBackgroundDrawable(null) }
+            // Where the volume keys go for the viewer and the comic reader (KeySink).
+            com.comfort.app.ui.main.KeySink.Host()
             MainNavigation(openQueueSignal = openQueueSignal.intValue, shortcut = shortcut.value, openDownload = openDownloadRequest.value)
             if (showWelcome) com.comfort.app.ui.main.WelcomeScreen(onDone = { showWelcome = false })
             // The last crash's report, once (CrashReport).

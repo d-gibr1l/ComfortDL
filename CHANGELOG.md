@@ -26,6 +26,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - Smoother swiping between items; a video starts as it comes into view.
 - Delete removes only the file on screen (of a post with several), sliding it away the way you last swiped.
 - The toolbar's buttons act on the item on screen.
+- Fixed: closing a picture into a card half behind the navigation bar: the picture in the card no longer jumps as it lands, and the Library no longer scrolls up a moment later (the comic reader did the same).
 
 ### Downloads and Queue
 - Downloads start straight away instead of waiting for the cover picture, and the card shows a spinner until it has one.

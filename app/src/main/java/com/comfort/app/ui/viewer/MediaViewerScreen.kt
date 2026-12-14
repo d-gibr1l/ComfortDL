@@ -10,14 +10,11 @@ import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.foundation.focusable
 import com.comfort.app.ui.icons.outlined.AvTimer
 import com.comfort.app.ui.icons.outlined.Language
 import com.comfort.app.ui.icons.outlined.Subtitles
 import com.comfort.app.ui.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.ui.focus.focusRequester
 
 import android.net.Uri
 import android.widget.Toast
@@ -407,9 +404,16 @@ fun MediaViewerScreen(
     val pausedVideo = currentItem?.isVideo == true && !currentVideoPlaying
 
     // Comfort: volume up unmutes, as in most galleries; the key isn't consumed, so it still turns
-    // the volume up. The viewer takes focus so the key reaches it.
-    val keyFocus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { keyFocus.requestFocus() } }
+    // the volume up. Through KeySink: the viewer taking focus itself scrolled the Library when it
+    // went.
+    com.comfort.app.ui.main.KeySink.Keys { event ->
+        if (event.key == androidx.compose.ui.input.key.Key.VolumeUp &&
+            event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
+        ) {
+            videosMuted = false
+        }
+        false
+    }
 
     var currentScale by remember { mutableStateOf(1f) }
     // A pinch's let-go (back to the viewer, or away): a new pinch takes over from it.
@@ -598,16 +602,6 @@ fun MediaViewerScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .focusRequester(keyFocus)
-            .focusable()
-            .onPreviewKeyEvent { event ->
-                if (event.key == androidx.compose.ui.input.key.Key.VolumeUp &&
-                    event.type == androidx.compose.ui.input.key.KeyEventType.KeyDown
-                ) {
-                    videosMuted = false
-                }
-                false
-            }
             // Pinched in at its normal size: the picture comes off as a card, following both
             // fingers (Samsung's Gallery). Read here, outside the card's own layer below, so the
             // fingers are where they are on the screen; first (the Initial pass), so once it's a

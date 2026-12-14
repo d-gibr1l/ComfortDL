@@ -16,9 +16,6 @@ import android.content.Context
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.input.key.onPreviewKeyEvent
-import androidx.compose.foundation.focusable
-import androidx.compose.ui.focus.focusRequester
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -176,21 +173,19 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
 
     // Volume keys turn pages (when on): handled by whichever mode is showing.
     var volumeStep by remember { mutableStateOf<((Int) -> Unit)?>(null) }
-    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    // Through KeySink: the reader taking focus itself scrolled the Library when it closed.
+    com.comfort.app.ui.main.KeySink.Keys { e ->
+        if (!settings.volumeKeys) return@Keys false
+        val step = when (e.nativeKeyEvent.keyCode) {
+            android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> 1
+            android.view.KeyEvent.KEYCODE_VOLUME_UP -> -1
+            else -> return@Keys false
+        }
+        if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) volumeStep?.invoke(step)
+        true
+    }
     Box(
-        Modifier.fillMaxSize().background(settings.background.color)
-            .focusRequester(focus).focusable()
-            .onPreviewKeyEvent { e ->
-                if (!settings.volumeKeys) return@onPreviewKeyEvent false
-                val step = when (e.nativeKeyEvent.keyCode) {
-                    android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> 1
-                    android.view.KeyEvent.KEYCODE_VOLUME_UP -> -1
-                    else -> return@onPreviewKeyEvent false
-                }
-                if (e.type == androidx.compose.ui.input.key.KeyEventType.KeyDown) volumeStep?.invoke(step)
-                true
-            },
+        Modifier.fillMaxSize().background(settings.background.color),
     ) {
         val loaded = comic
         when {

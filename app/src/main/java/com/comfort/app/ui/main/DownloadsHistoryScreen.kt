@@ -68,6 +68,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.composed
 import androidx.compose.animation.core.VectorConverter
@@ -771,7 +772,13 @@ fun DownloadsHistoryScreen(
                 )
             }
             // Where each tile is, for the viewer to shrink back into on close (ViewerOrigin): only
-            // a tile wholly inside the grid's own area.
+            // a tile whose top is inside the grid's own area. Its whole rectangle, not the part
+            // that shows (boundsInRoot): a tile running off the bottom, behind the nav bar, was
+            // shrunk into as a shorter one, its picture cropped otherwise, and the picture jumped
+            // as the tile took over (recorded). The pill's cut (visibleBottom) hides the rest.
+            val wholeInRoot: (androidx.compose.ui.layout.LayoutCoordinates) -> androidx.compose.ui.geometry.Rect = {
+                androidx.compose.ui.geometry.Rect(it.positionInRoot(), androidx.compose.ui.geometry.Size(it.size.width.toFloat(), it.size.height.toFloat()))
+            }
             val gridTilePlaces = remember { mutableMapOf<String, androidx.compose.ui.layout.LayoutCoordinates>() }
             var gridBounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
             // The nav pill's top, as the list finds it (its bottom padding reaches 24 dp above it):
@@ -802,9 +809,9 @@ fun DownloadsHistoryScreen(
             androidx.compose.runtime.DisposableEffect(Unit) {
                 val locate: (String) -> com.comfort.app.ui.viewer.ViewerOrigin.Look? = locate@{ id ->
                     val c = gridTilePlaces[id]?.takeIf { it.isAttached } ?: return@locate null
-                    val r = c.boundsInRoot()
+                    val r = wholeInRoot(c)
                     val area = gridBounds ?: return@locate null
-                    if (r.width <= 0f || r.top < area.top || r.bottom > area.bottom) return@locate null
+                    if (r.width <= 0f || r.top < area.top || r.top >= area.bottom) return@locate null
                     currentTileLook(id, r).takeIf { r.top < it.visibleBottom - 8f }
                 }
                 com.comfort.app.ui.viewer.ViewerOrigin.locator = locate
@@ -883,7 +890,7 @@ fun DownloadsHistoryScreen(
                         },
                         onLongPress = { selectedIds = dragSelect.start(item.id, selectedIds) },
                         onOpen = {
-                            tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, tileLook(item.id, it.boundsInRoot())) }
+                            tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, tileLook(item.id, wholeInRoot(it))) }
                             openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id))
                         },
                         onDelete = { requestDelete(setOf(item.id)) },
