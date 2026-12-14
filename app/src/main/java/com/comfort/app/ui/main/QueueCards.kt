@@ -516,7 +516,15 @@ fun QueueItemCard(
                                 else -> Icons.Outlined.CloudDownload
                             }
                             val tint = if (isErrored) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
-                            Icon(icon, contentDescription = null, tint = tint)
+                            // Running with no picture yet: the cover is still being fetched (the
+                            // download no longer waits for it), and a still cloud looked like
+                            // nothing was happening. A spinner until the cover or the first file
+                            // gives it one.
+                            if (item.status == DownloadStatus.RUNNING) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = tint)
+                            } else {
+                                Icon(icon, contentDescription = null, tint = tint)
+                            }
                         }
                     }
                 }
