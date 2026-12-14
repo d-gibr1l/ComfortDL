@@ -4,6 +4,8 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 
 ## Unreleased
 
+## 1.6.0.2 (2026-12-14)
+
 ### New
 - **Pinch to close** in the photo and video viewer, as in Samsung's Gallery: pinch in and the picture comes off as a card that follows your fingers (moved, sized and turned with them). Let go small and it goes back into its card; let go near full size and it springs back.
 - **Private downloads**, kept inside Comfort instead of the gallery and shown only behind your phone's lock (fingerprint, face or PIN), in the Library's Private filter. Move downloads in or out from a download's ⋮ menu, the viewer or a selection. Settings › Library › Private downloads.
