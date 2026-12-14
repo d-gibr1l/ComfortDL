@@ -31,6 +31,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 ### Downloads and Queue
 - Downloads start straight away instead of waiting for the cover picture, and the card shows a spinner until it has one.
 - The download you cancelled most recently is at the top of Cancelled.
+- Fixed: a gallery's progress no longer drops back near the end ("12.4 MB, 91%" to "2.5 MB, 18%") while its pictures are saved to the gallery.
 
 ### Music player
 - In landscape: smaller controls, and the cover and controls keep clear of the camera.

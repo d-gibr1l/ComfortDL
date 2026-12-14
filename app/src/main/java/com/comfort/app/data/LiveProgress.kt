@@ -53,16 +53,18 @@ object LiveProgress {
 
     private fun Run.current() = runs[id] === this
 
-    /** The current file's [bytes] so far and the [speedMbs]. 0 bytes (a file just saved, its
-     * bytes now counted in totalBytes) goes to the database at once, so it never adds them twice. */
+    /** The current file's [bytes] so far and the [speedMbs]. Fewer bytes than before (a file just
+     * saved, its bytes now counted in totalBytes; the rest still waiting to be saved) go to the
+     * database at once, so it never adds them twice. */
     suspend fun bytes(dao: DownloadDao, run: Run, bytes: Long, speedMbs: Float) {
         if (!run.current()) return
+        val before = _live.value[run.id]?.bytes
         _live.update { it + (run.id to Live(bytes, speedMbs)) }
         // Decided atomically: the engine's lines and the watchdog can report at the same moment.
         val now = clock()
         var due = false
         persistedAt.compute(run.id) { _, last ->
-            if (bytes == 0L || last == null || now - last >= PERSIST_EVERY_MS) { due = true; now } else last
+            if (bytes == 0L || (before != null && bytes < before) || last == null || now - last >= PERSIST_EVERY_MS) { due = true; now } else last
         }
         if (due) dao.setLiveBytes(run.id, bytes)
     }

@@ -1185,9 +1185,14 @@ class DownloadWorker(
                         // this, the next file's progress would double-count them.
                         currentFileBytesRef.set(0)
                         // A held file's, no longer held.
-                        if (heldBytes.get() > 0L) {
-                            heldBytes.updateAndGet { (it - fileSize).coerceAtLeast(0L) }
-                            if (lastProgressLineAt.get() > 0L) com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get(), measuredSpeedMbs.get())
+                        if (heldBytes.get() > 0L) heldBytes.updateAndGet { (it - fileSize).coerceAtLeast(0L) }
+                        // What's still to save stays counted. An engine that doesn't report its
+                        // progress is measured by what's in staging, the held files waiting
+                        // there included: counted as nothing once the first was saved, a post of
+                        // 9 went back from "12.4 MB of 13.5 MB, 91%" to "2.5 MB, 18%" and climbed
+                        // again as the rest were saved (recorded).
+                        if (lastProgressLineAt.get() <= 0L) {
+                            currentFileBytesRef.set(runCatching { stagingDir.walkTopDown().filter { it.isFile }.sumOf { it.length() } }.getOrDefault(0L))
                         }
                         val elapsedSeconds = ((System.currentTimeMillis() - startTime) / 1000f).coerceAtLeast(0.5f)
                         val speedMbs = if (netCounted) measuredSpeedMbs.get() else measuredSpeedMbs.get().takeIf { it > 0f }
@@ -1218,8 +1223,9 @@ class DownloadWorker(
                             if (artworkUri != null) dao.setMediaUriIfAbsent(downloadId, savedUri.toString())
                         }
                         dao.addBytes(downloadId, fileSize)
-                        // Its bytes are in totalBytes now; the card adds liveBytes on top.
-                        com.comfort.app.data.LiveProgress.bytes(dao, liveRun, 0, speedMbs)
+                        // Its bytes are in totalBytes now; the card adds liveBytes on top: the
+                        // files still to save (held, or waiting in staging), not nothing.
+                        com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get() + currentFileBytesRef.get(), speedMbs)
                         if (hasPlaceholderTitle && !engineNamedTitle.get()) {
                             derivePosterCaptionTitle(candidate.name)?.let { updateTitle(it) }
                         }
