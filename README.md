@@ -95,7 +95,7 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 
 > [!TIP]
 > Not sure which one? Almost every phone from the last ten years wants **arm64-v8a**. If it won't
-> install, take **universal**.
+> install, try **universal**.
 
 **Everything is in the APK.** Nothing has to be downloaded before the first download: the APK
 carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
