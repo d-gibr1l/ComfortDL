@@ -624,13 +624,28 @@ fun MediaViewerScreen(
                         if (pressed == 0) break
                         if (!taking) {
                             if (pressed < 2) continue
-                            if (currentScale > 1.05f || dismissPose.closing || sheetOpen || dismissOffsetY.value != 0f || dismissOffsetX.value != 0f) continue
+                            // Not with a pull-down under way: the fingers' midpoint moves as
+                            // they close, and the pull-down caught that first (one finger is
+                            // enough for it), so the pinch was refused, or taken late and only a
+                            // little of it shown (let go at 87 %, it sprang back). It takes over
+                            // from the pull-down, which eases back.
+                            if (currentScale > 1.05f || dismissPose.closing || sheetOpen) continue
                             pinchedIn *= event.calculateZoom()
                             // Spread first: the page's own zoom has it.
                             if (pinchedIn > 1.08f) break
                             if (pinchedIn > 0.94f) continue
                             taking = true
                             pinchJob?.cancel()
+                            // From where the fingers are now, not where it was taken.
+                            dismissPose.pinchScale = pinchedIn.coerceIn(0.12f, 1f)
+                            event.changes.forEach { it.consume() }
+                            continue
+                        }
+                        // A finger put down or lifted: the midpoint jumps (to the one finger
+                        // left), and the card jumped half the fingers' distance with it.
+                        if (event.changes.any { it.pressed != it.previousPressed }) {
+                            event.changes.forEach { it.consume() }
+                            continue
                         }
                         val zoom = event.calculateZoom()
                         lastZoom = zoom
