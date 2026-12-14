@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import com.comfort.app.ui.icons.outlined.MusicNote
@@ -79,6 +81,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
@@ -425,8 +428,9 @@ private fun NowPlayingContent(
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top))
                         // Its sides too: 3-button navigation sits on the side in landscape, and the
-                        // lyrics button went under it.
-                        .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
+                        // lyrics button went under it. And the camera's cutout, on a side in
+                        // landscape: the cover sat under the camera.
+                        .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.union(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)).only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     // Auxio's top bar: close, "Now playing" over where in the queue, and the queue.
@@ -621,7 +625,16 @@ private fun NowPlayingContent(
                             val side = (maxHeight - LANDSCAPE_LYRICS_SPACE).coerceAtLeast(120.dp)
                             Column(Modifier.width(side)) {
                                 Box(Modifier.size(side).zIndex(1f).swipeToSkip(coverSkip), contentAlignment = Alignment.Center) { coverContent() }
-                                Box(Modifier.fillMaxWidth().height(LANDSCAPE_LYRICS_SPACE), contentAlignment = Alignment.TopCenter) { lyricLines() }
+                                // Cut off along the cover's full-size bottom edge: lines leaving the top
+                                // reach up behind the cover, and showed past its rounded corners, and
+                                // more as the cover eased back while paused. Only the top: the lines'
+                                // glow reaches out past the sides.
+                                Box(
+                                    Modifier.fillMaxWidth().height(LANDSCAPE_LYRICS_SPACE).drawWithContent {
+                                        clipRect(left = -size.width, top = 0f, right = size.width * 2f, bottom = size.height * 3f) { this@drawWithContent.drawContent() }
+                                    },
+                                    contentAlignment = Alignment.TopCenter,
+                                ) { lyricLines() }
                             }
                         }
                     }
@@ -689,6 +702,7 @@ private fun NowPlayingContent(
                                 }
                                 dragPosition = null
                             },
+                            compact = landscape,
                         )
 
                         Spacer(Modifier.height(16.dp))
@@ -704,7 +718,7 @@ private fun NowPlayingContent(
                             if (timing && current != null) LyricsTimingControls(
                                 offsetMs = lyricsOffset,
                                 onChange = { com.comfort.app.music.lyrics.LyricsOffsets.set(context, current.id, it) },
-                            ) else PlaybackButtons(state)
+                            ) else PlaybackButtons(state, compact = landscape)
                         }
                         Spacer(Modifier.height(12.dp))
                     }

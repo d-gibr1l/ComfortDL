@@ -54,12 +54,14 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 
 @Composable
-internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDrag: (Float) -> Unit, onDragEnd: () -> Unit) {
+internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDrag: (Float) -> Unit, onDragEnd: () -> Unit, compact: Boolean = false) {
+    // Landscape (compact): a shorter handle, for the shorter screen.
+    val thumbHeight = if (compact) SEEK_THUMB_HEIGHT * 0.75f else SEEK_THUMB_HEIGHT
     val total = duration.coerceAtLeast(1L)
     val fraction = (position.toFloat() / total).coerceIn(0f, 1f)
     val amplitude by animateFloatAsState(if (playing) 1f else 0f, label = "waveAmplitude")
     com.comfort.app.ui.MediaLtr {
-    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(40.dp)) {
+    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 40.dp)) {
         // The wave drifts while it shows (playing, or flattening out after a pause) and stands still
         // once flat, so a paused player draws nothing. The indicator takes its speed once, as it's
         // first drawn (opened paused, the wave never drifted, and showed only as the position
@@ -117,7 +119,7 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
                 val width by androidx.compose.animation.core.animateDpAsState(if (held || pressed) SEEK_THUMB_WIDTH - 2.dp else SEEK_THUMB_WIDTH, label = "thumbWidth")
                 Box(
                     Modifier
-                        .size(width, SEEK_THUMB_HEIGHT)
+                        .size(width, thumbHeight)
                         .background(Ink, com.comfort.app.theme.VerticalContinuousCapsuleShape),
                 )
             },
@@ -135,11 +137,15 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
  * left, repeat on the right, as YouTube Music and Spotify have them), tonal previous and next, and
  * a wide pill play/pause in the middle. A pressed button grows a little. */
 @Composable
-internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
+internal fun PlaybackButtons(state: com.comfort.app.music.MusicState, compact: Boolean = false) {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // Landscape (compact): the whole row about a fifth smaller, narrower as well as shorter (only
+    // shorter, the buttons stretched into long flat pills), centred.
+    val k = if (compact) 0.78f else 1f
     com.comfort.app.ui.MediaLtr {
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
     Row(
-        modifier = Modifier.fillMaxWidth().height(72.dp),
+        modifier = Modifier.fillMaxWidth(if (compact) 0.8f else 1f).height(72.dp * k),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -155,8 +161,9 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
                 MusicPlayer.toggleShuffle()
             },
             modifier = Modifier.weight(1f),
+            scale = k,
         )
-        ControlButton(Icons.Rounded.SkipPrevious, stringResource(R.string.widget_music_previous), { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.previous() }, Ink.copy(alpha = 0.16f), Ink, Modifier.weight(1.2f))
+        ControlButton(Icons.Rounded.SkipPrevious, stringResource(R.string.widget_music_previous), { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.previous() }, Ink.copy(alpha = 0.16f), Ink, Modifier.weight(1.2f), iconSize = 28.dp * k)
         ControlButton(
             if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             if (state.isPlaying) stringResource(R.string.widget_music_pause) else stringResource(R.string.widget_music_play),
@@ -164,9 +171,9 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
             Ink,
             Paper,
             Modifier.weight(2f),
-            iconSize = 36.dp,
+            iconSize = 36.dp * k,
         )
-        ControlButton(Icons.Rounded.SkipNext, stringResource(R.string.widget_music_next), { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.next() }, Ink.copy(alpha = 0.16f), Ink, Modifier.weight(1.2f))
+        ControlButton(Icons.Rounded.SkipNext, stringResource(R.string.widget_music_next), { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); MusicPlayer.next() }, Ink.copy(alpha = 0.16f), Ink, Modifier.weight(1.2f), iconSize = 28.dp * k)
         ToggleButton(
             icon = if (state.repeatMode == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
             description = when (state.repeatMode) {
@@ -180,7 +187,9 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState) {
                 MusicPlayer.cycleRepeat()
             },
             modifier = Modifier.weight(1f),
+            scale = k,
         )
+    }
     }
     }
 }
@@ -218,6 +227,7 @@ private fun ToggleButton(
     checked: Boolean,
     onClick: () -> Unit,
     modifier: Modifier,
+    scale: Float = 1f,
 ) {
     val toggleState = stringResource(if (checked) R.string.on else R.string.sponsorblock_off)
     androidx.compose.material3.Surface(
@@ -225,12 +235,12 @@ private fun ToggleButton(
         color = if (checked) Ink.copy(alpha = 0.9f) else Color.Transparent,
         contentColor = if (checked) Paper else Ink,
         border = if (checked) null else androidx.compose.foundation.BorderStroke(1.dp, Ink.copy(alpha = 0.4f)),
-        modifier = modifier.height(56.dp).semantics {
+        modifier = modifier.height(56.dp * scale).semantics {
             contentDescription = description
             stateDescription = toggleState
         }.clip(RoundedCornerShape(36.dp)).tapOnly(remember { MutableInteractionSource() }, onClick, androidx.compose.ui.semantics.Role.Switch),
     ) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp)) }
+        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp * scale)) }
     }
 }
 
