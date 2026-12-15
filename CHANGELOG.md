@@ -12,6 +12,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Running downloads keep their order:** when one finishes, the ones below it move up and the next download to start joins at the bottom, instead of taking the finished one's place.
 - **Start at… for a selection:** select downloads in the Queue (running, waiting, scheduled or paused) and give them all one start time with the clock button, or take their times off.
 - **Downloads selected in In Queue wait** until you're done with them: none of them starts while selected, and the next unselected one starts instead. Leaving the app lets them start again.
+- **A list's size in the Queue:** while a playlist or post whose total size isn't known downloads, its card shows how much has come so far beside the item count, such as "1 of 2 · 12.4 MB".
 
 ### Fixed
 - **Private downloads** stay hidden while locked: one in the Queue shows only as "Private download", without the song or video it's fetching, and none show under Deleted. A paused one's notification no longer shows its title.

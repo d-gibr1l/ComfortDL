@@ -353,7 +353,8 @@ internal fun StoppedRow(
                 Spacer(Modifier.height(6.dp))
             }
             val progressText = when {
-                item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
+                item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems)) +
+                    savedBytes.takeIf { it > 0 }?.let { " · " + formatFileSize(it) }.orEmpty()
                 item.expectedBytes > 0 && savedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(savedBytes), formatFileSize(item.expectedBytes))
                 item.downloadedItems > 0 -> stringResource(R.string.x_saved, item.downloadedItems)
                 else -> stringResource(R.string.nothing_saved_yet)
@@ -715,7 +716,9 @@ fun QueueItemCard(
                             // engines fetch (a video merged with its sound).
                             formatFileSize(maxOf(item.expectedBytes, item.totalBytes + item.liveBytes))) +
                             " · " + stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
-                        item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
+                        // The whole's size unknown (a YouTube list gives none): what's come so far.
+                        item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems)) +
+                            (item.totalBytes + item.liveBytes).takeIf { it > 0 }?.let { " · " + formatFileSize(it) }.orEmpty()
                         item.expectedBytes > 0 ->
                             stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), formatFileSize(item.expectedBytes))
                         // A single item with no known size — an item count of "0 of 1"/"1 of 1"
