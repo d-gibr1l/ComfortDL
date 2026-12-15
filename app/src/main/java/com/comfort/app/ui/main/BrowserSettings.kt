@@ -39,6 +39,8 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
     var fabMode by remember { mutableStateOf(GalleryDlPreferences.getBrowserFabMode(context)) }
     var mediaSniffer by remember { mutableStateOf(GalleryDlPreferences.isBrowserMediaSniffer(context)) }
     var routeInstagram by remember { mutableStateOf(GalleryDlPreferences.isBrowserRouteInstagram(context)) }
+    var igConfig by remember { mutableStateOf(com.comfort.app.util.InstagramExtractorConfig.current(context)) }
+    var igUpdating by remember { mutableStateOf(false) }
 
     var blockAds by remember { mutableStateOf(GalleryDlPreferences.isBrowserAdblock(context)) }
     var allowed by remember { mutableStateOf(GalleryDlPreferences.adblockAllowedSites(context).sorted()) }
@@ -213,6 +215,53 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                             GalleryDlPreferences.setBrowserRouteInstagram(context, it)
                         },
                     )
+
+                    if (routeInstagram) {
+                        Spacer(Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 36.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = if (igConfig.isRemote) "Config: Remote v${igConfig.version}" else "Config: Built-in v${igConfig.version}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (igConfig.isRemote) {
+                                TextButton(
+                                    onClick = {
+                                        com.comfort.app.util.InstagramExtractorConfig.resetToBuiltIn(context)
+                                        igConfig = com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                        Toast.makeText(context, "Reset to built-in config", Toast.LENGTH_SHORT).show()
+                                    },
+                                    enabled = !igUpdating,
+                                ) {
+                                    Text("Reset")
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    igUpdating = true
+                                    scope.launch {
+                                        val res = com.comfort.app.util.InstagramExtractorConfig.ensureFresh(context, force = true)
+                                        igConfig = com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                        igUpdating = false
+                                        val msg = when (res) {
+                                            is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.Updated -> "Updated to v${res.version}"
+                                            is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.UpToDate -> "Already up to date (v${res.version})"
+                                            is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.Failed -> "Update failed: ${res.message}"
+                                        }
+                                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                                enabled = !igUpdating,
+                            ) {
+                                Text(if (igUpdating) "Updating…" else "Update")
+                            }
+                        }
+                    }
                 }
             }
             Spacer(Modifier.height(24.dp))

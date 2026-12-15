@@ -121,12 +121,14 @@ object BackgroundBrowserExtractor {
     }
 
     private suspend fun attempts(context: Context, pageUrl: String, quality: com.comfort.app.data.VideoQuality): ExtractedMedia? {
-        for (attempt in 1..MAX_ATTEMPTS) {
-            val (media, stop) = extractInstagramOnce(context, pageUrl, quality)
+        withTimeoutOrNull(2_000L) { InstagramExtractorConfig.ensureFresh(context) }
+        val cfg = InstagramExtractorConfig.current(context)
+        for (attempt in 1..cfg.maxAttempts) {
+            val (media, stop) = extractInstagramOnce(context, pageUrl, quality, cfg)
             if (stop == Stop.UNAVAILABLE) throw PostUnavailable()
             if (media != null || stop != Stop.NONE) return media
-            if (attempt < MAX_ATTEMPTS) {
-                kotlinx.coroutines.delay(RETRY_DELAY_MS)
+            if (attempt < cfg.maxAttempts) {
+                kotlinx.coroutines.delay(cfg.retryDelayMs)
             }
         }
         return null
@@ -149,6 +151,7 @@ object BackgroundBrowserExtractor {
         context: Context,
         pageUrl: String,
         quality: com.comfort.app.data.VideoQuality,
+        cfg: InstagramExtractorConfig.Config,
     ): Pair<ExtractedMedia?, Stop> {
         val mainHandler = Handler(Looper.getMainLooper())
         val done = CompletableDeferred<ExtractedMedia?>()
@@ -178,7 +181,7 @@ object BackgroundBrowserExtractor {
 
         fun inspectRequest(rawUrl: String, headers: Map<String, String>) {
             val host = runCatching { Uri.parse(rawUrl).host?.lowercase() }.getOrNull() ?: return
-            if (MEDIA_HOST_SUFFIXES.none { host == it || host.endsWith(".$it") }) return
+            if (cfg.mediaHostSuffixes.none { host == it || host.endsWith(".$it") }) return
             // Instagram's own interface (icons, its pictures for "Post isn't available"), never a
             // post's media: one was saved as the post of a missing one.
             if (host.startsWith("static.") || "/rsrc.php/" in rawUrl) return
@@ -190,7 +193,7 @@ object BackgroundBrowserExtractor {
             val efgBitrate = efg?.second ?: 0
 
             if (IMAGE_EXT.containsMatchIn(cleanUrl)) {
-                if (!SMALL_AVATAR_HINT.containsMatchIn(cleanUrl) &&
+                if (!cfg.smallAvatarRegex.containsMatchIn(cleanUrl) &&
                     efgTag?.contains("thumbnail", ignoreCase = true) != true
                 ) {
                     candidates.putIfAbsent(
@@ -233,9 +236,9 @@ object BackgroundBrowserExtractor {
                 if (hasVideo && hasAudio) {
                     val highTier = bestVideoRank >= 1_000_000 || (bestVideoRank in 80_000..999_999)
                     mainHandler.removeCallbacks(settleRunnable)
-                    mainHandler.postDelayed(settleRunnable, if (highTier) 900L else 2_200L)
+                    mainHandler.postDelayed(settleRunnable, if (highTier) cfg.settleHighTierMs else cfg.settleLowTierMs)
                 } else if (hasVideo) {
-                    scheduleSettle(SETTLE_AFTER_VIDEO_MS)
+                    scheduleSettle(cfg.settleAfterVideoMs)
                 }
                 return
             }
@@ -259,7 +262,9 @@ object BackgroundBrowserExtractor {
                     settings.loadWithOverviewMode = true
                     // Instagram's mobile site gates reels behind an app-install splash; desktop
                     // Chrome (at the phone's own Chrome version) loads the real web video player.
-                    val desktopUa = com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(context)
+                    val desktopUa = cfg.desktopUaOverride.ifBlank {
+                        com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(context)
+                    }
                     settings.userAgentString = desktopUa
                     currentUserAgent.set(desktopUa)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -294,7 +299,7 @@ object BackgroundBrowserExtractor {
                                 // Prevent intent:// redirects to the Instagram app from blanking WebView.
                                 return true
                             }
-                            if (isAuthOrChallenge(u.path)) {
+                            if (isAuthOrChallenge(u.path, cfg)) {
                                 stopWith(Stop.AUTH_WALL)
                                 return true
                             }
@@ -314,17 +319,17 @@ object BackgroundBrowserExtractor {
                         // The page is showing (well before it has finished loading: 3-5 s later on
                         // Instagram, logged): its data can be looked at from here.
                         override fun onPageCommitVisible(view: WebView, url: String?) {
-                            if (!isAuthOrChallenge(url?.let { runCatching { Uri.parse(it).path }.getOrNull() })) pageLoaded.set(true)
+                            if (!isAuthOrChallenge(url?.let { runCatching { Uri.parse(it).path }.getOrNull() }, cfg)) pageLoaded.set(true)
                         }
 
                         override fun onPageFinished(view: WebView, url: String?) {
                             val path = url?.let { runCatching { Uri.parse(it).path }.getOrNull() }
-                            if (isAuthOrChallenge(path)) {
+                            if (isAuthOrChallenge(path, cfg)) {
                                 stopWith(Stop.AUTH_WALL)
                                 return
                             }
                             pageLoaded.set(true)
-                            scheduleSettle(SETTLE_AFTER_LOAD_MS)
+                            scheduleSettle(cfg.settleAfterLoadMs)
                         }
                     }
 
@@ -343,12 +348,12 @@ object BackgroundBrowserExtractor {
             // full size) and is usually there as soon as the page has loaded: looked at as it
             // loads, not only after the player has fetched its streams and things have settled,
             // which took 5-20 s a post (logged). Done as soon as it says enough.
-            val deadline = System.currentTimeMillis() + MAX_WAIT_MS
+            val deadline = System.currentTimeMillis() + cfg.maxWaitMs
             var meta: PageMeta? = null
             while (!done.isCompleted && System.currentTimeMillis() < deadline) {
                 kotlinx.coroutines.delay(META_POLL_MS)
                 if (done.isCompleted || !pageLoaded.get()) continue
-                val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality) }
+                val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
                 if (m != null && m.isDecisive()) {
                     meta = m
                     break
@@ -358,7 +363,7 @@ object BackgroundBrowserExtractor {
             val base = if (done.isCompleted) done.await()
             else pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
             val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
-            if (meta == null) meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality) }
+            if (meta == null) meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
             return build(meta, base, finalUrl, currentUserAgent.get(), quality) to Stop.NONE
         } finally {
             mainHandler.removeCallbacks(settleRunnable)
@@ -464,9 +469,9 @@ object BackgroundBrowserExtractor {
         }
     }
 
-    private fun isAuthOrChallenge(path: String?): Boolean {
+    private fun isAuthOrChallenge(path: String?, cfg: InstagramExtractorConfig.Config): Boolean {
         val p = path?.lowercase() ?: return false
-        return p.startsWith("/accounts/login") || p.startsWith("/challenge") || p.startsWith("/consent")
+        return cfg.authPathPrefixes.any { p.startsWith(it.lowercase()) }
     }
 
     private data class PageMeta(
@@ -582,10 +587,18 @@ object BackgroundBrowserExtractor {
      * destroyed. Creates no window globals, touches no prototypes, makes no network requests, and
      * mutates nothing in the DOM.
      */
-    private suspend fun readPageMetadata(view: WebView, fallbackTitle: String, shortcode: String, quality: com.comfort.app.data.VideoQuality): PageMeta? {
+    private suspend fun readPageMetadata(
+        view: WebView,
+        fallbackTitle: String,
+        shortcode: String,
+        quality: com.comfort.app.data.VideoQuality,
+        cfg: InstagramExtractorConfig.Config,
+    ): PageMeta? {
         val deferred = CompletableDeferred<String?>()
         val safeCode = shortcode.replace("\\", "").replace("'", "")
-        val js = """
+        val js = if (cfg.metadataJsOverride.isNotBlank()) {
+            cfg.metadataJsOverride.replace("__SHORTCODE__", safeCode)
+        } else """
             (function(){
               try {
                 var targetCode = '$safeCode';

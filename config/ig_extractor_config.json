@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "maxWaitMs": 20000,
+  "settleAfterVideoMs": 2500,
+  "settleAfterLoadMs": 3000,
+  "settleHighTierMs": 900,
+  "settleLowTierMs": 2200,
+  "maxAttempts": 2,
+  "retryDelayMs": 1200,
+  "mediaHostSuffixes": [
+    "cdninstagram.com",
+    "fbcdn.net"
+  ],
+  "authPathPrefixes": [
+    "/accounts/login",
+    "/challenge",
+    "/consent"
+  ],
+  "smallAvatarPattern": "(?:[/._]s(?:150|240|320)x\\d+[/._]|t51\\.2885-19|profile_pic|thumbnail)",
+  "desktopUaOverride": "",
+  "metadataJs": ""
+}
