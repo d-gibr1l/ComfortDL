@@ -136,13 +136,18 @@ internal object DownloadConcurrencyGate {
     /** [lane]: one at a time with the other downloads of that lane (null: none). A download whose
      * lane is busy waits, and the next in line not in it takes a free slot meanwhile. Released
      * with [release] and the same lane. */
-    suspend fun acquire(context: Context, downloadId: String, queueOrder: Int, dateAdded: Long, lane: String? = null) {
+    suspend fun acquire(context: Context, downloadId: String, queueOrder: Int, dateAdded: Long, lane: String? = null) =
+        acquire(downloadId, queueOrder, dateAdded, lane) { GalleryDlPreferences.getEffectiveConcurrentDownloads(context) }
+
+    /** [acquire] with the concurrency limit read from [limit] each time it's checked (Settings',
+     * for the app; the tests' own). */
+    internal suspend fun acquire(downloadId: String, queueOrder: Int, dateAdded: Long, lane: String?, limit: () -> Int) {
         val place = Place(queueOrder, dateAdded)
         if (lane != null) laneOf[downloadId] = lane
         waiting[downloadId] = place
         try {
             while (true) {
-                val limit = GalleryDlPreferences.getEffectiveConcurrentDownloads(context).coerceAtLeast(1)
+                val limit = limit().coerceAtLeast(1)
                 val onHold = held
                 fun blocked(id: String) = id in onHold || laneOf[id]?.let { (busyLanes[it] ?: 0) > 0 } == true
                 val myTurn = !blocked(downloadId) &&
@@ -187,6 +192,18 @@ internal object DownloadConcurrencyGate {
     /** Whether [downloadId]'s worker is in line here for a slot — Start now waits for this before
      * freeing one (see DownloadDispatcher.startNow). */
     fun isWaiting(downloadId: String): Boolean = waiting.containsKey(downloadId)
+
+    /** How many slots are taken now (tests). */
+    internal val running: Int get() = active.get()
+
+    /** Back to nothing running, waiting, held or in a lane (tests: the gate is one for the app). */
+    internal fun resetForTests() {
+        active.set(0)
+        waiting.clear()
+        held = emptySet()
+        laneOf.clear()
+        busyLanes.clear()
+    }
 }
 
 /** [DownloadConcurrencyGate.INSTAGRAM_ACCOUNT_LANE] for an Instagram post that goes through the
