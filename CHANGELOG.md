@@ -13,6 +13,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Start at… for a selection:** select downloads in the Queue (running, waiting, scheduled or paused) and give them all one start time with the clock button, or take their times off.
 - **Downloads selected in In Queue wait** until you're done with them: none of them starts while selected, and the next unselected one starts instead. Leaving the app lets them start again.
 - **A list's size in the Queue:** a YouTube playlist or channel's videos now show "10 MB of 30 MB" while they download, as Instagram posts do. Configure looks up the size of each ticked video (up to 20) at the quality you picked. When the total can't be known, the card shows how much has come so far, such as "1 of 2 · 12.4 MB".
+- **Swiping back in the viewer** looks like pinching to close: the background and controls fade, and the photo or video shrinks in the middle of the screen, then goes into its thumbnail when you let go.
 - **Shorter waits between a playlist's videos:** Shorts skip the SponsorBlock check, since they never have sponsor segments, and once YouTube refuses subtitles with "too many requests", the rest of the download stops asking. Meanwhile the card says "Preparing next video…" instead of sitting on the last video's full bar. In a test, the gap went from about 5.5 seconds to 2.
 
 ### Fixed

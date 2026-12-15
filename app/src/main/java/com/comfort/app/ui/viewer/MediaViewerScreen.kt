@@ -535,6 +535,54 @@ fun MediaViewerScreen(
     // Not while one of the controls' sheets is open: the ⋮ menu is part of the toolbar, and went
     // away with it when the controls hid by themselves.
     val sheetOpen = showMoreMenu || videoSettingsOpen || videoDetailsOpen || showInfoCard
+
+    // A card let go of (by a pinch, or a back swipe): away into its thumbnail on the
+    // page behind, or shrinking away where it is when that's not on the screen.
+    suspend fun cardAway() {
+        if (onDismissInto()) {
+            dismissPose.closing = true
+            return
+        }
+        ViewerOrigin.stopVideos = true
+        dismissPose.closing = true
+        androidx.compose.animation.core.animate(dismissPose.pinchScale, 0f, animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { v, _ -> dismissPose.pinchScale = v }
+        onDismissed()
+    }
+    // Or back to the viewer, the background and corners coming back over the whole way.
+    suspend fun cardBack() = kotlinx.coroutines.coroutineScope {
+        val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
+        launch { androidx.compose.animation.core.animate(dismissPose.turn, 0f, animationSpec = spec) { v, _ -> dismissPose.turn = v } }
+        launch { androidx.compose.animation.core.animate(dismissPose.panX, 0f, animationSpec = spec) { v, _ -> dismissPose.panX = v } }
+        launch { androidx.compose.animation.core.animate(dismissPose.panY, 0f, animationSpec = spec) { v, _ -> dismissPose.panY = v } }
+        val from = dismissPose.pinchScale
+        dismissPose.pinchBack = 1f
+        try {
+            androidx.compose.animation.core.animate(from, 1f, animationSpec = spec) { v, _ ->
+                dismissPose.pinchScale = v
+                dismissPose.pinchBack = if (from >= 1f) 0f else ((1f - v) / (1f - from)).coerceIn(0f, 1f)
+            }
+        } finally {
+            dismissPose.pinchBack = -1f
+        }
+    }
+    // A back swipe looks as a pinch does (videos asked for first, then every kind) (asked for, from a recording of one): the
+    // background and controls go, and the video comes off as a card that shrinks in the middle as the
+    // swipe goes (not following the finger: asked for); let go, it goes into its thumbnail, or back if the swipe is called
+    // off. Before, the whole page (black background and controls) slid and shrank as a page does.
+    // Registered after MainScreen's own back for the viewer, so it's asked first. Not zoomed in, or
+    // with a sheet or the subtitle timing open: those keep their own back.
+    androidx.activity.compose.PredictiveBackHandler(
+        enabled = currentItem != null && !sheetOpen && !subtitleTiming && trackPicker == null &&
+            currentScale <= 1.05f && !dismissPose.closing,
+    ) { progress ->
+        pinchJob?.cancel()
+        try {
+            progress.collect { e -> dismissPose.pinchScale = 1f - BACK_CARD_SHRINK * e.progress }
+            pinchJob = coroutineScope.launch { cardAway() }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            pinchJob = coroutineScope.launch { cardBack() }
+        }
+    }
     // Pulled down (or going back into its card): the picture alone, the controls hidden for it.
     // Pulled down or going back into its card by a drag: the video's controls go (not as it
     // grows or shrinks from Back: they fade with it there, composed already).
@@ -665,35 +713,7 @@ fun MediaViewerScreen(
                         // Let go small (or still pinching in): back into its card; near full size
                         // (or spreading again): back to the viewer.
                         val close = dismissPose.pinchScale < 0.8f || (dismissPose.pinchScale < 0.92f && lastZoom < 0.99f)
-                        pinchJob = coroutineScope.launch {
-                            if (close) {
-                                if (onDismissInto()) {
-                                    dismissPose.closing = true
-                                    return@launch
-                                }
-                                // No card on the screen to go into: it shrinks away where it is.
-                                ViewerOrigin.stopVideos = true
-                                dismissPose.closing = true
-                                androidx.compose.animation.core.animate(dismissPose.pinchScale, 0f, animationSpec = androidx.compose.animation.core.tween(180, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { v, _ -> dismissPose.pinchScale = v }
-                                onDismissed()
-                            } else {
-                                val spec = spring<Float>(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
-                                launch { androidx.compose.animation.core.animate(dismissPose.turn, 0f, animationSpec = spec) { v, _ -> dismissPose.turn = v } }
-                                launch { androidx.compose.animation.core.animate(dismissPose.panX, 0f, animationSpec = spec) { v, _ -> dismissPose.panX = v } }
-                                launch { androidx.compose.animation.core.animate(dismissPose.panY, 0f, animationSpec = spec) { v, _ -> dismissPose.panY = v } }
-                                // The background and corners come back over the whole way.
-                                val from = dismissPose.pinchScale
-                                dismissPose.pinchBack = 1f
-                                try {
-                                    androidx.compose.animation.core.animate(from, 1f, animationSpec = spec) { v, _ ->
-                                        dismissPose.pinchScale = v
-                                        dismissPose.pinchBack = if (from >= 1f) 0f else ((1f - v) / (1f - from)).coerceIn(0f, 1f)
-                                    }
-                                } finally {
-                                    dismissPose.pinchBack = -1f
-                                }
-                            }
-                        }
+                        pinchJob = coroutineScope.launch { if (close) cardAway() else cardBack() }
                     }
                 }
             }
@@ -1577,3 +1597,6 @@ fun MediaViewerScreen(
 
 // How far up (px) a page is dragged to open the info sheet (after the 0.35 resistance).
 private const val INFO_SWIPE_PX = 60f
+
+/** How much smaller the card gets over a whole back swipe (in place, in the middle). */
+private const val BACK_CARD_SHRINK = 0.35f
