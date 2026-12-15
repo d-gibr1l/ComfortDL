@@ -29,7 +29,7 @@
   <img src="docs/screenshots/framed/queue.png" width="200" alt="Download queue">
 </p>
 
-**ComfortDL** is a free and open-source video, photo gallery and music downloader for Android 7.0 and
+**ComfortDL** (Comfort DL) is a free and open-source video, photo gallery and music downloader for Android 7.0 and
 above (the app is called **Comfort** on your phone), built on top of [gallery-dl](https://github.com/mikf/gallery-dl),
 [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [Instaloader](https://github.com/instaloader/instaloader),
 with added Spotify link support. Paste a link, or share one in from any app, and download the
