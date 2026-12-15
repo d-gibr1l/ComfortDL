@@ -193,7 +193,7 @@
   .feature.wide { grid-column: span 2; background: linear-gradient(135deg, var(--primary), #5b4dff); color: #fff; border: 0; }
   .feature.wide p { color: rgba(255,255,255,.85); }
   .feature.wide .icon { background: rgba(255,255,255,.18); color: #fff; }
-  .feature.wide.tonal { background: var(--tint); color: var(--text); border: 1px solid var(--line); }
+  .feature.wide.tonal { grid-column: auto; background: var(--tint); color: var(--text); border: 1px solid var(--line); }
   .feature.wide.tonal p { color: var(--muted); }
   .feature.wide.tonal .icon { background: var(--primary-soft); color: var(--primary); }
   /* Two columns: the closing card takes one, beside the last odd card, instead of leaving a gap. */
@@ -280,6 +280,7 @@
   <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="m11 12 8.5-8.5M16 7l2.5 2.5M18.5 4.5 21 7"/></symbol>
   <symbol id="i-folder" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
   <symbol id="i-palette" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" d="M12 3a9 9 0 1 0 0 18c1.1 0 1.5-.8 1.2-1.7-.4-1 .2-2.3 1.5-2.3H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10Z"/><circle cx="7.5" cy="11" r="1.3" fill="currentColor"/><circle cx="10" cy="7" r="1.3" fill="currentColor"/><circle cx="15" cy="7.5" r="1.3" fill="currentColor"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><circle cx="12" cy="15.5" r="1.4" fill="currentColor"/></symbol>
   <symbol id="i-heart" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M12 20s-7.5-4.6-9.2-9.4C1.7 7.3 4 4 7.3 4c2 0 3.5 1.1 4.7 2.7C13.2 5.1 14.7 4 16.7 4 20 4 22.3 7.3 21.2 10.6 19.5 15.4 12 20 12 20Z"/></symbol>
   <symbol id="i-left" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m14.5 5-7 7 7 7"/></symbol>
   <symbol id="i-right" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" d="m9.5 5 7 7-7 7"/></symbol>
@@ -410,7 +411,7 @@
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-play"/></svg></div>
           <h3>Watch, listen and read inside</h3>
-          <p>A built-in viewer for your pictures and videos, a full music player with a queue, shuffle and synced lyrics, and a comic reader for manga and webtoon chapters, saved as one .cbz each.</p>
+          <p>A built-in viewer for your pictures and videos (GIFs play, and a pinch closes one back into its card), a full music player with a queue, shuffle and synced lyrics, and a comic reader for manga and webtoon chapters, saved as one .cbz each.</p>
         </div>
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-search"/></svg></div>
@@ -420,7 +421,7 @@
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-globe"/></svg></div>
           <h3>A browser that finds the media</h3>
-          <p>Browse any site inside Comfort and it spots the videos, audio and pictures as the page plays, each quality with its size. Long-press a link or picture to grab it, and block ads if you like.</p>
+          <p>Browse any site inside Comfort and it spots the videos, audio and pictures as the page plays, each quality with its size. Long-press a link or picture to grab it, and block ads if you like. Tabs, bookmarks, history and a private tab that forgets everything when it closes.</p>
         </div>
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-route"/></svg></div>
@@ -435,12 +436,17 @@
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-queue"/></svg></div>
           <h3>A queue that keeps going</h3>
-          <p>Pause, resume, reorder and schedule downloads for the night, or give one its own start time. Select a hundred and retry them in one tap. Downloads survive the app being closed and retry on flaky Wi-Fi.</p>
+          <p>Pause, resume, reorder and schedule downloads for the night, or give one its own start time. Select a hundred and retry them in one tap, or change their quality together. Save a link to download later. Downloads survive the app being closed and retry on flaky Wi-Fi.</p>
         </div>
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-download"/></svg></div>
           <h3>Follow channels and playlists</h3>
           <p>Subscribe to a YouTube channel or playlist from the download sheet, and its new uploads download on their own: every hour or once a week, on the days and at the time you choose.</p>
+        </div>
+        <div class="feature reveal">
+          <div class="icon"><svg><use href="#i-lock"/></svg></div>
+          <h3>Private downloads</h3>
+          <p>Keep a download out of your gallery, inside Comfort, behind your fingerprint, face or PIN. Download straight into it, or move downloads in and out with their lyrics and subtitles.</p>
         </div>
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-key"/></svg></div>
@@ -450,7 +456,7 @@
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-folder"/></svg></div>
           <h3>Tidy by default</h3>
-          <p>Pictures and videos save to Download/Comfort, songs to Music/Comfort where music players look, all with clean names like "Poster - caption".</p>
+          <p>Pictures and videos save to Download/Comfort, songs to Music/Comfort where music players look, all with clean names like "Poster - caption". Or a folder per site, playlist and album, if you prefer.</p>
         </div>
         <div class="feature reveal">
           <div class="icon"><svg><use href="#i-backup"/></svg></div>
@@ -556,8 +562,8 @@
         <details class="reveal"><summary>Do I keep my downloads and settings when it updates?</summary><p>Yes. An update installs over the app you have, so your library, settings, logins and queue stay as they are, and your downloaded files are never touched. Moving to a new phone? Settings › Backup &amp; restore saves everything but the files to one file you can restore there.</p></details>
         <details class="reveal"><summary>What permissions does it ask for?</summary><p>Only what downloading needs. <b>Notifications</b>, to show a download's progress. <b>Photos, videos and music</b> (on older Android, storage), so the Library can show your downloads and notice ones you deleted. <b>Install unknown apps</b>, only when you install a Comfort update. It may also ask to run without battery restrictions, so long downloads aren't stopped in the background. It never asks for your contacts, location, camera or microphone.</p></details>
         <details class="reveal"><summary>Does it work on tablets and Chromebooks?</summary><p>Yes. Comfort runs on any Android 7.0 or newer phone or tablet, in portrait or landscape. On a Chromebook that runs Android apps, use <b>x86_64</b> if it has an Intel or AMD processor and <b>arm64-v8a</b> if it has an ARM one (MediaTek, Snapdragon); <b>Universal</b> works on either.</p></details>
-        <details class="reveal"><summary>Where do my downloads go?</summary><p>Pictures and videos go to Download/Comfort on your phone, sorted into Pictures and Videos, and songs to Music/Comfort. They show up in your gallery and music player like anything else. You can pick a different folder in Settings › Library &amp; folders.</p></details>
-        <details class="reveal"><summary>Can it download private posts?</summary><p>Only ones your own account can see. Sign in to the site once through Comfort's built-in browser and it uses that login for downloads. Your login stays on your phone.</p></details>
+        <details class="reveal"><summary>Where do my downloads go?</summary><p>Pictures and videos go to Download/Comfort on your phone, sorted into Pictures and Videos, and songs to Music/Comfort. They show up in your gallery and music player like anything else. You can pick a different folder in Settings › Library &amp; folders, and have each site, playlist or album get its own. Private downloads stay inside Comfort instead.</p></details>
+        <details class="reveal"><summary>Can it download private posts?</summary><p>Only ones your own account can see. Sign in to the site once through Comfort's built-in browser and it uses that login for downloads. Your login stays on your phone. And to keep a download private on your phone, out of the gallery, choose Private when you configure it or move it there later.</p></details>
       </div>
     </div>
   </section>

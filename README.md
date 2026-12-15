@@ -114,6 +114,8 @@ downloads.
   **Instant** starts downloading right away, and the Sharing mode setting picks one for you or
   asks each time
 - Search YouTube right from Home's link field, and download from the results
+- **Saved links**: keep a link to download later, from the preview (even one that can't load),
+  Home's link field or the browser
 - Automatic engine routing per URL — gallery-dl for image/gallery sites, yt-dlp for video hosts,
   Instaloader for Instagram — with a same-item fallback/supplement pass between them whenever one
   comes back empty (an Instagram carousel's embedded video that gallery-dl's own listing missed,
@@ -128,7 +130,8 @@ downloads.
 - **Start at…**: give any download its own start time — from the preview sheet, a queued or paused
   card, or a running one (which pauses until then)
 - Select many downloads at once to retry, resume, pause, cancel or delete them together, or Retry
-  All on the Errored tab — a hundred cards move in one go
+  All on the Errored tab — a hundred cards move in one go. Change the quality and formats of
+  several waiting downloads in one go
 - A download that saved some of its items and not others says so, and can fetch just the rest
 - Live speed and progress, a stall watchdog, and automatic retries on flaky connections; a dropped
   connection is ridden out for a few minutes, then the download waits for the network and carries
@@ -158,6 +161,8 @@ downloads.
   as it plays, with a Download button you can move out of the way. A stream offered in several
   qualities lists each one with its size
 - Long-press a link, picture or video to download, open, copy or share it
+- Tabs, a **private tab** (its own sign-ins and history, wiped when it closes), bookmarks, history,
+  start-page shortcuts and address suggestions
 - **Block ads**, from a block list downloaded on first use (off by default), with a per-site
   exception and a count of what was blocked on the page
 - Your search engine (Google, DuckDuckGo, Brave, Bing or Startpage) or a start page, desktop sites
@@ -196,7 +201,8 @@ downloads.
 <summary><b>▶️ Viewing and playing</b></summary>
 
 - A built-in viewer for pictures and videos: swipe through the Library, see a photo's details,
-  share, or open in another app
+  share, or open in another app. Animated GIFs play, and a pinch in closes a picture back into
+  its card
 - A full music player, with Auxio's playback engine and look: a queue, shuffle, Now Playing with
   synced lyrics, and a video with sound pauses the music, which plays on after. Controls on the lock
   screen, from headphones and Bluetooth, and a home-screen widget
@@ -249,9 +255,13 @@ downloads.
 
 - Library with search, filters, favorites, duplicates, and a grid/list view toggle; swipe a card
   to remove it
+- **Private downloads**: keep a download inside Comfort instead of the gallery, seen only after your
+  fingerprint, face or PIN (the Library's Private filter). Download straight into it, or move a
+  download in and out (Move to private, Unhide) with its lyrics and subtitles
 - Settings › Library & folders: whether Delete removes a download from your phone or only from the
   Library (it asks first, with Don't ask again), showing the Deleted and Duplicates sections, clearing Deleted after 7 or 30 days, and
-  where downloads are saved
+  where downloads are saved, optionally in a folder per site and per playlist or album
+  (Videos/YouTube, say)
 - A welcome screen on first launch, and layouts for landscape (the Library in two columns, the
   music player side by side)
 - Swipe sideways between Home, Library and Settings, and between the Queue's tabs
