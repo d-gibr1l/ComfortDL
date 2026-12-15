@@ -110,13 +110,28 @@ internal object DownloadConcurrencyGate {
     private val waiting = java.util.concurrent.ConcurrentHashMap<String, Place>()
     private val lineOrder = compareBy<Map.Entry<String, Place>>({ it.value.queueOrder }, { it.value.dateAdded }, { it.key })
 
+    // Downloads on hold: selected in the Queue's In Queue tab, so they don't start while being
+    // moved, edited or deleted. They keep their place in line; the next one not on hold takes a
+    // free slot meanwhile. In memory: a hold ends with the selection, or the app.
+    @Volatile private var held: Set<String> = emptySet()
+
+    /** Puts [ids] on hold, and only those (empty: none). See [held]. */
+    fun hold(ids: Set<String>) {
+        if (ids == held) return
+        held = ids
+        // Released ones may take a free slot now.
+        slotFreed.tryEmit(Unit)
+    }
+
     suspend fun acquire(context: Context, downloadId: String, queueOrder: Int, dateAdded: Long) {
         val place = Place(queueOrder, dateAdded)
         waiting[downloadId] = place
         try {
             while (true) {
                 val limit = GalleryDlPreferences.getEffectiveConcurrentDownloads(context).coerceAtLeast(1)
-                val myTurn = waiting.entries.minWithOrNull(lineOrder)?.key == downloadId
+                val onHold = held
+                val myTurn = downloadId !in onHold &&
+                    waiting.entries.filter { it.key !in onHold }.minWithOrNull(lineOrder)?.key == downloadId
 
                 // Perfectly atomic lock-free compare-and-set loop. Eliminates the previous
                 // race condition where multiple waiters could read a stale "under limit" value
@@ -1098,6 +1113,12 @@ class DownloadWorker(
                 // extension -> the longer name to save the file under (EngineEvent.File.fullName):
                 // renamed in the staging folder just before it's copied into the gallery.
                 val savedNames = java.util.concurrent.ConcurrentHashMap<String, String>()
+                // A file's name without extension as saved -> as the gallery (or the private
+                // folder) named it, when that differs: "clip (1)" for a name already taken. Its
+                // info, description and subtitles are saved after it under the same name
+                // ("clip (1).info.json"), not their own "(1)" ("clip.info (1).json"), which no
+                // longer went with it (Move to private couldn't find them, reported).
+                val galleryStems = java.util.concurrent.ConcurrentHashMap<String, String>()
                 // Staging path -> when it was published (ms), for "Use upload date as file date".
                 val uploadDates = java.util.concurrent.ConcurrentHashMap<String, Long>()
                 val useUploadDate = GalleryDlPreferences.isUploadDateAsFileDate(applicationContext)
@@ -1137,15 +1158,17 @@ class DownloadWorker(
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
                         applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt, subPath = subPath, private = isPrivate,
                     )
+                    val savedName = if (savedUri == null) null else runCatching {
+                        applicationContext.contentResolver.query(
+                            savedUri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null,
+                        )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+                    }.getOrNull()
+                    savedName?.substringBeforeLast('.')?.takeIf { it != candidate.nameWithoutExtension && candidate.nameWithoutExtension.isNotEmpty() }
+                        ?.let { galleryStems[candidate.nameWithoutExtension] = it }
                     if (savedUri != null && lrcFile != null) {
                         // Named after the song as it was saved: a name already taken makes it
                         // "Song (1).opus", and the .lrc must follow for players (and Now Playing) to
                         // pair them.
-                        val savedName = runCatching {
-                            applicationContext.contentResolver.query(
-                                savedUri, arrayOf(android.provider.MediaStore.MediaColumns.DISPLAY_NAME), null, null, null,
-                            )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
-                        }.getOrNull()
                         val lrc = savedName?.substringBeforeLast('.')?.takeIf { it != candidate.nameWithoutExtension }
                             ?.let { base -> File(lrcFile.parentFile, "$base.lrc").takeIf { lrcFile.renameTo(it) } } ?: lrcFile
                         runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, lrc, savedAt = savedAt, subPath = subPath, private = isPrivate) }
@@ -2092,7 +2115,15 @@ class DownloadWorker(
                                 .maxByOrNull { it.key.length }
                                 ?.let { (short, long) -> File(sidecarFile.parentFile, long + sidecarFile.name.substring(short.length)) }
                                 ?.takeIf { it.name.toByteArray().size <= 235 && !it.exists() && sidecarFile.renameTo(it) }
-                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, renamed ?: sidecarFile, subPath = saveSubPath(), private = isPrivate) }
+                                ?: sidecarFile
+                            // And after the name its file was saved under, when the gallery changed it.
+                            val following = galleryStems.entries
+                                .filter { renamed.name.startsWith(it.key + ".") }
+                                .maxByOrNull { it.key.length }
+                                ?.let { (stem, saved) -> File(renamed.parentFile, saved + renamed.name.substring(stem.length)) }
+                                ?.takeIf { it.name.toByteArray().size <= 235 && !it.exists() && renamed.renameTo(it) }
+                                ?: renamed
+                            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, following, subPath = saveSubPath(), private = isPrivate) }
                         }
                 }
 

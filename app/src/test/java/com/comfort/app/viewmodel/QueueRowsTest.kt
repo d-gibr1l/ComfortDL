@@ -89,4 +89,18 @@ class QueueRowsTest {
         assertEquals(item.id, shown.id)
         assertEquals(item.status, shown.status)
     }
+
+    @Test fun aFinishedRunningDownloadsPlaceGoesToTheOnesBelowIt() {
+        // a, b, c running; a finishes and d starts, sorting above the rest by queue order.
+        val (_, before) = runningInStartOrder(listOf(row("a", DownloadStatus.RUNNING, 1), row("b", DownloadStatus.RUNNING, 2), row("c", DownloadStatus.RUNNING, 3)), emptyList())
+        val now = listOf(row("d", DownloadStatus.RUNNING, -5), row("b", DownloadStatus.RUNNING, 2), row("c", DownloadStatus.RUNNING, 3), row("q", order = 4))
+        val (shown, order) = runningInStartOrder(now, before)
+        assertEquals(listOf("b", "c", "d", "q"), ids(shown))
+        assertEquals(listOf("b", "c", "d"), order)
+    }
+
+    @Test fun runningInQueueOrderIsTheSameList() {
+        val queue = listOf(row("a", DownloadStatus.RUNNING, 1), row("b", DownloadStatus.RUNNING, 2))
+        assertSame(queue, runningInStartOrder(queue, listOf("a")).first)
+    }
 }

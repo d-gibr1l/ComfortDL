@@ -138,7 +138,11 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * the Queue (a running download that vanished would look lost), and its buttons work: they act
      * by id. The actions here use [queueFlow], which keeps what they need (Retry All re-queues each
      * link). Before, a private download's title and cover showed in the Queue with them locked. */
-    val queueShownFlow: StateFlow<List<DownloadEntity>> = combine(queueFlow, com.comfort.app.data.PrivateVault.unlocked) { queue, unlocked ->
+    // The running downloads' ids in the order they started (runningInStartOrder).
+    private var runningOrder: List<String> = emptyList()
+
+    val queueShownFlow: StateFlow<List<DownloadEntity>> = combine(queueFlow, com.comfort.app.data.PrivateVault.unlocked) { rows, unlocked ->
+        val queue = runningInStartOrder(rows, runningOrder).also { runningOrder = it.second }.first
         if (unlocked || queue.none { it.isPrivate }) queue
         else {
             val label = getApplication<Application>().getString(com.comfort.app.R.string.private_download)
@@ -159,6 +163,10 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 }
         }
     }
+
+    /** Puts [ids] on hold, and only those: selected in the In Queue tab, they don't start until
+     * they're no longer selected (DownloadConcurrencyGate.hold). */
+    fun holdQueued(ids: Set<String>) = com.comfort.app.worker.DownloadConcurrencyGate.hold(ids)
 
     /** Shows [moves] on the Queue from now on, until they end (see [_pendingMoves]). */
     private fun showPendingMoves(moves: Map<String, PendingMove>) {
@@ -515,6 +523,15 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** [scheduleAt] for several at once (a selection in the Queue), in the order they're listed:
+     * all at [at], or none timed (null). */
+    fun scheduleAt(ids: Collection<String>, at: Long?) {
+        val order = queueFlow.value.map { it.id }.filter { it in ids }
+        viewModelScope.launch {
+            for (id in order + (ids - order.toSet())) DownloadDispatcher.scheduleAt(getApplication(), id, at)
+        }
+    }
+
     /** The "Retry All" FAB on the Queue screen's Errored/Cancelled filter tabs. */
     fun retryAll(status: DownloadStatus) {
         dispatchRetries(queueFlow.value.filter { it.status == status }, userInitiated = false)
@@ -837,6 +854,24 @@ internal fun queueRows(
     else shown.map { item -> pending[item.id]?.takeIf { it.from == item.status }?.apply?.invoke(item) ?: item }
         .sortedWith(QUEUE_ORDER)
     return com.comfort.app.data.LiveProgress.overlay(moved, live)
+}
+
+/** [queue] with its running downloads in the order they started, in the places running ones
+ * have: one that finishes leaves the others to move up, and the next to start joins at the end.
+ * By queue order, a download started next could sort above the ones still running ("Start now",
+ * a retry) and took the finished one's place at the top. [before]: the running ids as last shown;
+ * returns the list and the running ids now, in that order (new ones in queue order). */
+internal fun runningInStartOrder(queue: List<DownloadEntity>, before: List<String>): Pair<List<DownloadEntity>, List<String>> {
+    val running = queue.filter { it.status == DownloadStatus.RUNNING }
+    if (running.isEmpty()) return queue to emptyList()
+    val ids = running.mapTo(HashSet()) { it.id }
+    val kept = before.filter { it in ids }
+    val keptSet = kept.toHashSet()
+    val order = kept + running.map { it.id }.filter { it !in keptSet }
+    if (running.size < 2 || order == running.map { it.id }) return queue to order
+    val byId = running.associateBy { it.id }
+    val inOrder = order.map { byId.getValue(it) }.iterator()
+    return queue.map { if (it.status == DownloadStatus.RUNNING) inOrder.next() else it } to order
 }
 
 /** A private download's row as the Queue shows it while private downloads are locked: [label] for

@@ -140,6 +140,8 @@ fun QueueScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     // The selection's bulk edit sheet (QueueBulkEditSheet), for these downloads.
     var bulkEditIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    // The selection's Start at… dialog, for these downloads (see startAtRows).
+    var startAtIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     if (bulkEditIds.isNotEmpty()) {
         QueueBulkEditSheet(
             count = bulkEditIds.size,
@@ -152,6 +154,11 @@ fun QueueScreen(
         )
     }
     val selectionMode = selectedIds.isNotEmpty()
+    // Selected in In Queue (or being edited in the sheet): on hold, so none starts while you
+    // decide what to do with them. Released when they're no longer selected, or the Queue closes.
+    val holding = if (!isVisible) emptySet() else (if (selectedFilter == "In Queue") selectedIds else emptySet()) + bulkEditIds + startAtIds
+    LaunchedEffect(holding) { viewModel.holdQueued(holding) }
+    DisposableEffect(Unit) { onDispose { viewModel.holdQueued(emptySet()) } }
     // Long-press a card and drag: every one to the finger gets picked (DragSelect.kt).
     val dragSelect = rememberDragSelectState()
     fun toggleSelected(id: String) {
@@ -197,6 +204,24 @@ fun QueueScreen(
         ErrorDetailsSheet(
             item = item,
             onDismiss = { errorSheetItemId = null }
+        )
+    }
+
+    // "Start at…" for a selection: every selected download at one time. Those that have left the
+    // statuses a time applies to meanwhile are left out; with none left, it closes.
+    val startAtRows = if (startAtIds.isEmpty()) emptyList() else queueItems.filter {
+        it.id in startAtIds && it.status in setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.PAUSED, DownloadStatus.RUNNING)
+    }
+    if (startAtRows.isNotEmpty()) {
+        val anyRunning = startAtRows.any { it.status == DownloadStatus.RUNNING }
+        val timed = startAtRows.filter { it.scheduledAt != null && it.status != DownloadStatus.RUNNING }
+        StartAtDialog(
+            // Their time when they all have the same one.
+            initial = startAtRows.map { it.scheduledAt }.distinct().singleOrNull().takeIf { !anyRunning },
+            onDismiss = { startAtIds = emptySet() },
+            onPicked = { at -> viewModel.scheduleAt(startAtRows.map { it.id }, at); startAtIds = emptySet(); selectedIds = emptySet() },
+            onRemove = if (timed.isEmpty()) null else ({ viewModel.scheduleAt(timed.map { it.id }, null); startAtIds = emptySet(); selectedIds = emptySet() }),
+            note = if (anyRunning) stringResource(R.string.start_at_running_note) else null,
         )
     }
 
@@ -305,6 +330,7 @@ fun QueueScreen(
                     onResume = { viewModel.retryDownloads(selection); selectedIds = emptySet() },
                     onRetry = { viewModel.retryDownloads(selection); selectedIds = emptySet() },
                     onStartNow = { viewModel.startNow(selection); selectedIds = emptySet() },
+                    onStartAt = { startAtIds = selection },
                     // Not cancelled first: the delete that runs once the Undo snackbar passes
                     // (DownloadDispatcher.deleteDownload) stops each one's job itself. Cancelling
                     // up front meant Undo brought running downloads back cancelled.
@@ -851,6 +877,7 @@ private fun SelectionActionBar(
     onResume: () -> Unit,
     onRetry: () -> Unit,
     onStartNow: () -> Unit,
+    onStartAt: () -> Unit,
     onDelete: () -> Unit,
 ) {
     class Action(val icon: androidx.compose.ui.graphics.vector.ImageVector, val label: String, val onClick: () -> Unit)
@@ -887,6 +914,22 @@ private fun SelectionActionBar(
                 Icon(Icons.Outlined.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(stringResource(R.string.up_next), maxLines = 1)
+            }
+        }
+        // Start at…, for all of them at once: its icon only, beside Up next (the bar is full).
+        if (filter in setOf("Running", "In Queue", "Scheduled", "Paused")) {
+            Button(
+                onClick = onStartAt,
+                modifier = Modifier.fillMaxHeight(),
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                ),
+                elevation = elevation,
+                contentPadding = PaddingValues(horizontal = 16.dp),
+            ) {
+                Icon(Icons.Outlined.Schedule, contentDescription = stringResource(R.string.start_at), modifier = Modifier.size(22.dp))
             }
         }
         Spacer(Modifier.weight(1f))
