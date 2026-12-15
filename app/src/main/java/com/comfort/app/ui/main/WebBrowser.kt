@@ -307,8 +307,12 @@ internal fun BrowserTabPage(
     var fullScreenView by remember { mutableStateOf<View?>(null) }
     var fullScreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     // The media this page loads (MediaSniffer), listed from the ⋮ menu.
+    val privateNow by androidx.compose.runtime.rememberUpdatedState(private)
     val sniffer = remember {
-        com.comfort.app.util.MediaSniffer(com.comfort.app.util.MseRecorder(java.io.File(context.cacheDir, "browser-recording")))
+        com.comfort.app.util.MediaSniffer(
+            com.comfort.app.util.MseRecorder(java.io.File(context.cacheDir, "browser-recording")),
+            cookieStore = { PrivateBrowsing.cookies(privateNow) },
+        )
     }
     val caughtMedia by sniffer.items.collectAsState()
     val pieceBuilt by sniffer.pieceBuilt.collectAsState()

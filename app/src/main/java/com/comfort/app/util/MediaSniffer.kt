@@ -35,7 +35,13 @@ import java.net.URL
  * [ranked] turns all of it into the list worth showing. Thread-safe: requests arrive on WebView's
  * IO threads, page reports on its JavaBridge thread.
  */
-class MediaSniffer(val recorder: MseRecorder) {
+class MediaSniffer(
+    val recorder: MseRecorder,
+    // Its tab's cookies as they are now: a private tab's own (it can turn private from its start
+    // page), so checking what a private tab's page plays didn't send the normal tabs' sign-ins.
+    // Null: none to send.
+    private val cookieStore: () -> CookieManager? = { CookieManager.getInstance() },
+) {
     enum class Kind { VIDEO, STREAM, AUDIO, IMAGE, SEGMENT }
 
     data class Caught(
@@ -364,7 +370,7 @@ class MediaSniffer(val recorder: MseRecorder) {
     }
 
     private fun cookiesFor(url: String): Map<String, String> =
-        runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+        runCatching { cookieStore()?.getCookie(url) }.getOrNull()
             ?.takeIf { it.isNotBlank() }?.let { mapOf("Cookie" to it) }.orEmpty()
 
     /** [url] with [headers] and the browser's cookies for it. Redirects are followed here, not by
