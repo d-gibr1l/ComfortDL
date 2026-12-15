@@ -1785,7 +1785,10 @@ class DownloadWorker(
                                 }
                             }
                             val engineReporting = lastProgressLineAt.get() > 0L
-                            val staged = if (engineReporting) currentFileBytesRef.get() else runCatching {
+                            // With the held files (as LiveProgress.bytes has them): left out, each one
+                            // saved (moved into bytesSoFar) counted as received in a moment, its
+                            // size the download's speed share with nothing coming in.
+                            val staged = if (engineReporting) heldBytes.get() + currentFileBytesRef.get() else runCatching {
                                 stagingDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                             }.getOrDefault(0L)
                             val total = bytesSoFar.get() + staged

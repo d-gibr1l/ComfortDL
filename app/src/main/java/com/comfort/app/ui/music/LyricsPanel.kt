@@ -295,6 +295,43 @@ private fun activeLyricRows(lines: List<LyricLine>, positionMs: Long): List<Int>
     }
 }
 
+/**
+ * How far past the top of the uppermost line being sung the panel scrolls, so the others being
+ * sung with it ([rows], activeLyricRows, in order) are in view in [roomPx], by the rows'
+ * [heights]: 0 when they fit. A long line whose last words run into the next line's time kept
+ * the panel on its top, and in the lines under the cover (about three rows) the next line was
+ * sung out of sight below. Scrolled just so far, the long line's last rows (being sung) stay in
+ * view above it; never past the last line's top. 0 when a row isn't laid out yet.
+ */
+internal fun anchorShift(rows: List<Int>, heights: Map<Int, Int>, roomPx: Int): Int {
+    if (rows.size < 2) return 0
+    var total = 0
+    for (i in rows.first()..rows.last()) total += heights[i] ?: return 0
+    val lastHeight = heights[rows.last()] ?: return 0
+    return (total - roomPx).coerceIn(0, total - lastHeight)
+}
+
+/** Where in [line]'s text the singing is at [positionMs]: the end of the word being sung (by
+ * time through the line, without word timings). Null before it starts or without an end. */
+internal fun sungCharOffset(line: LyricLine, positionMs: Long): Int? {
+    if (line.text.isEmpty()) return null
+    return if (line.isWordSynced) {
+        val word = line.words.indexOfLast { it.startMs <= positionMs }
+        if (word < 0) null else line.wordSpans[word].last
+    } else if (line.hasKnownEnd && line.endMs > line.timeMs && positionMs >= line.timeMs) {
+        (((positionMs - line.timeMs).toFloat() / (line.endMs - line.timeMs)).coerceIn(0f, 1f) * (line.text.length - 1)).toInt()
+    } else null
+}
+
+/** How far to scroll past a line's top: [needed] (anchorShift) taken up to the top of one of its
+ * rows after the first ([rowTops], in order), the first at or past it, but never past the row
+ * being sung ([sungRow], 0 for the first): whole rows go up, and none still being sung. */
+internal fun shiftToRow(needed: Int, rowTops: List<Int>, sungRow: Int): Int {
+    if (needed <= 0 || sungRow <= 0 || rowTops.isEmpty()) return 0
+    val allowed = rowTops.take(sungRow)
+    return allowed.firstOrNull { it >= needed } ?: allowed.last()
+}
+
 /** [Lyrics] as Mixify's lines: the source's own where it has them (word timings, background
  * vocals, duet sides, breaks), else the LRC lines, a blank one or the intro being a break. */
 internal fun Lyrics.panelLines(): List<LyricLine> {
@@ -441,13 +478,39 @@ internal fun LyricsPanel(
     // BiniLyrics and BetterLyrics share Apple's), and kept on [lines] alone these went on reading
     // the clock of the lyrics before, stopped: the lit line stayed put while the words moved on.
     val activeRows by remember(lines, clock) { derivedStateOf { activeLyricRows(lines, clock.longValue) } }
+    // Each row's height as last laid out, and the room below the anchor for the lines being sung:
+    // for telling whether they all fit (anchorRow).
+    val rowHeights = remember(lines) { androidx.compose.runtime.mutableStateMapOf<Int, Int>() }
+    val roomPx = remember { mutableIntStateOf(Int.MAX_VALUE) }
     // The uppermost unfinished vocal owns the scroll anchor until its end.
     val scrollLine = activeRows.firstOrNull() ?: -1
-    // Where the panel is heading, a beat ahead of the singing, so the words land under the eye.
-    val leadLine by remember(lines, clock) {
+    // Where the panel is heading, a beat ahead of the singing, so the words land under the eye;
+    // and how far past that line's top, so every line being sung then is in view (anchorShift).
+    val leadRows by remember(lines, clock) {
         derivedStateOf {
             val now = clock.longValue
-            activeLyricRows(lines, now + scrollLead(lines, now)).firstOrNull() ?: -1
+            activeLyricRows(lines, now + scrollLead(lines, now))
+        }
+    }
+    val leadLine = leadRows.firstOrNull() ?: -1
+    // Each row's lead voice as laid out (its rows, not its answering voice's), and where in the row
+    // it starts: for the row of it being sung. Not state: read with the clock, every frame.
+    val leadLayouts = remember(lines) { HashMap<Int, TextLayoutResult>() }
+    val leadTopPx = with(LocalDensity.current) { GLOW_ROOM.toPx() }
+    // Only to the top of one of that line's rows, and never past the one being sung now: scrolled
+    // to fit the whole line above the next, its row still being sung went up behind the cover.
+    // Row by row as it's sung instead. Keyed on the clock: another provider's equal lines come
+    // with a new one (see activeRows).
+    val leadShift by remember(lines, clock) {
+        derivedStateOf {
+            val rows = leadRows
+            val first = rows.firstOrNull() ?: return@derivedStateOf 0
+            val needed = anchorShift(rows, rowHeights, roomPx.intValue)
+            if (needed <= 0) return@derivedStateOf 0
+            val layout = leadLayouts[first] ?: return@derivedStateOf 0
+            val sungRow = sungCharOffset(lines[first], clock.longValue)
+                ?.let { layout.getLineForOffset(it.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))) } ?: 0
+            shiftToRow(needed, (1 until layout.lineCount).map { (leadTopPx + layout.getLineTop(it)).toInt() }, sungRow)
         }
     }
     val focusLine = if (leadLine >= 0) leadLine else scrollLine
@@ -459,6 +522,11 @@ internal fun LyricsPanel(
     var browsing by remember { mutableStateOf(false) }
     LaunchedEffect(listState) {
         listState.interactionSource.interactions.collect { if (it is DragInteraction.Start) browsing = true }
+    }
+    LaunchedEffect(listState, lines) {
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.map { it.index to it.size } }.collect { rows ->
+            for ((index, height) in rows) if (rowHeights[index] != height) rowHeights[index] = height
+        }
     }
     val currentLine by rememberUpdatedState(focusLine)
     val activeOnScreen by remember(listState) {
@@ -486,25 +554,39 @@ internal fun LyricsPanel(
         animate(0f, run.spanMs, animationSpec = tween(run.spanMs.toInt(), easing = LinearEasing)) { value, _ -> since.floatValue = value }
     }
     var placed by remember(trackKey) { mutableStateOf(false) }
+    val focusShift = if (leadLine >= 0) leadShift else 0
+    val currentShift by rememberUpdatedState(focusShift)
+    // The line whose handover has finished: until then, a change of shift is left to it.
+    var settledLine by remember(lines) { mutableIntStateOf(-1) }
+    // A shift within the line (a row further on): a small scroll of its own, not a new handover.
+    // As a key of the handover, every change (a row's height while its answering voice opens, one
+    // a frame) started the whole run over, rows fanning out again each time.
+    LaunchedEffect(focusShift, settledLine, browsing) {
+        if (browsing || settledLine != focusLine || focusLine !in lines.indices) return@LaunchedEffect
+        val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusLine } ?: return@LaunchedEffect
+        val distance = (visible.offset + focusShift).toFloat()
+        if (abs(distance) >= 1f) listState.animateScrollBy(distance, tween(durationMillis = LYRIC_SETTLE_MS, easing = LYRIC_EASING))
+    }
     LaunchedEffect(focusLine, browsing) {
         if (!browsing && focusLine >= 0 && focusLine in lines.indices) {
             snapshotFlow { listState.layoutInfo }.first { it.viewportSize.height > 0 }
             val visible = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == focusLine }
             when {
                 !placed -> {
-                    listState.scrollToItem(focusLine)
+                    listState.scrollToItem(focusLine, currentShift)
                     placed = true
                 }
                 // On screen, the ordinary handover: the run-up's own duration and curve.
                 visible != null -> {
                     val span = scrollLead(lines, clock.longValue).toInt()
-                    val distance = visible.offset.toFloat()
+                    val distance = (visible.offset + currentShift).toFloat()
                     run = ScrollRun(run.id + 1, distance, span)
                     listState.animateScrollBy(distance, tween(durationMillis = span, easing = LYRIC_EASING))
                 }
                 // Off screen (a seek, a long break scrolled past): the list's own staged scroll.
-                else -> listState.animateScrollToItem(focusLine)
+                else -> listState.animateScrollToItem(focusLine, currentShift)
             }
+            settledLine = focusLine
         }
     }
 
@@ -521,6 +603,10 @@ internal fun LyricsPanel(
     if (viewportHeight > anchorHeight || (anchorFollowsHeight && viewportHeight > 0)) anchorHeight = viewportHeight
     val shownTopPadding = if (anchorThird && anchorHeight > 0) with(density) { (anchorHeight / 3).toDp() } else topPadding
     val topFade = if (anchorThird) shownTopPadding * 0.8f else 28.dp
+    // What the lines being sung have below the anchor (see anchorRow): the view less the room
+    // above the anchor and the fade at the bottom.
+    val room = with(density) { viewportHeight - shownTopPadding.roundToPx() - bottomFade.roundToPx() }
+    androidx.compose.runtime.SideEffect { if (viewportHeight > 0 && roomPx.intValue != room) roomPx.intValue = room }
     LazyColumn(
         state = listState,
         userScrollEnabled = onTap == null,
@@ -732,6 +818,7 @@ internal fun LyricsPanel(
                         PanelVoice(
                             line = line,
                             clock = clock,
+                            onLayout = { leadLayouts[index] = it },
                             style = voiceStyle(style, line.text, alignEnd, duet),
                             isActive = isActive,
                             sung = sung,
@@ -789,6 +876,8 @@ internal fun LyricsPanel(
 private fun PanelVoice(
     line: LyricLine,
     clock: MutableLongState,
+    /** Its text as laid out, each time it is. */
+    onLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle,
     isActive: Boolean,
     sung: Boolean,
@@ -823,6 +912,7 @@ private fun PanelVoice(
             alignEnd = alignEnd,
             laneLocked = laneLocked,
             color = color,
+            onLayout = onLayout,
         )
     } else {
         // No word timings: the line lights whole, the moment it starts.
@@ -831,6 +921,7 @@ private fun PanelVoice(
             text = line.text,
             style = style,
             color = color.copy(alpha = color.alpha * lit),
+            onTextLayout = { onLayout?.invoke(it) },
             modifier = modifier.padding(room),
         )
     }
@@ -904,6 +995,7 @@ private fun PanelSweptLine(
     laneLocked: Boolean = false,
     /** What the words are set in — see [PanelVoice] for which lines differ. */
     color: Color = Color.White,
+    onLayout: ((TextLayoutResult) -> Unit)? = null,
 ) {
     var layout by remember(line) { mutableStateOf<TextLayoutResult?>(null) }
 
@@ -1016,7 +1108,7 @@ private fun PanelSweptLine(
             color = color.copy(alpha = dimAlpha),
             maxLines = maxLines,
             overflow = overflow,
-            onTextLayout = { layout = it },
+            onTextLayout = { layout = it; onLayout?.invoke(it) },
             modifier = riseAgainst(room),
         )
         if (glowAlpha > 0.01f) {

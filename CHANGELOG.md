@@ -7,14 +7,16 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 ### Changed
 - **Running downloads keep their order:** when one finishes, the ones below it move up and the next download to start joins at the bottom, instead of taking the finished one's place.
 - **Start at… for a selection:** select downloads in the Queue (running, waiting, scheduled or paused) and give them all one start time with the clock button, or take their times off.
-- **Downloads selected in In Queue wait** until you're done with them: none of them starts while selected, and the next unselected one starts instead.
+- **Downloads selected in In Queue wait** until you're done with them: none of them starts while selected, and the next unselected one starts instead. Leaving the app lets them start again.
 
 ### Fixed
-- **Private downloads** stay hidden while locked: one in the Queue shows only as "Private download", and none show under Deleted. A paused one's notification no longer shows its title.
-- **Private downloads' lyrics and subtitles** are kept. They were deleted the next time the app started. **Move to private** and **Unhide** now take a download's lyrics, subtitles and info files with it, instead of leaving them in the gallery or deleting a song's lyrics.
+- **Private downloads** stay hidden while locked: one in the Queue shows only as "Private download", without the song or video it's fetching, and none show under Deleted. A paused one's notification no longer shows its title.
+- **Private downloads' lyrics and subtitles** are kept. They were deleted the next time the app started. **Move to private** and **Unhide** now take a download's lyrics, subtitles and info files with it, instead of leaving them in the gallery or deleting a song's lyrics. Only its own: not those of another download with a longer name ("clip.v2.en.vtt" stays with "clip.v2.mp4"), and a subtitle file deleted outside the app no longer stops the move.
 - **Two private files with the same name** saved at once no longer overwrite each other.
 - **Unhide** skips a private download whose files are missing, instead of moving it to the Library with nothing to open. A move that fails partway no longer closes the app.
 - **A download's info, description and subtitle files** keep its name when it's downloaded again ("clip (1).info.json" beside "clip (1).mp4", not "clip.info (1).json"), so they stay with it.
+- **Lyrics under the cover** no longer hide a line that's being sung when the line before it is long and still running: they move on with the long line row by row, and the next line comes into view under it. Lines with backing vocals scroll smoothly too.
+- **Download speed** no longer jumps while a download saves its files at the end, giving it the whole speed and another download none.
 - **Saved links** no longer come back after being downloaded or removed.
 - **Private browser tabs** use their own sign-ins when downloading and when checking the videos a page plays, not the normal tabs'.
 - **Instagram `/share/` links** resolve more often, and no longer turn into the login page when signed out.

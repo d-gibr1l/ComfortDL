@@ -178,10 +178,17 @@ object PrivateVault {
     /** Files beside [file] named after it: its lyrics, subtitles, info (.json, .description), tags
      * or saved thumbnail ("clip.en.vtt", "clip.info.json" beside "clip.mp4"). A download keeps
      * them without recording them, as in the gallery; they go where it goes. */
-    fun companionsOf(file: File): List<File> {
+    fun companionsOf(file: File, bases: Set<String> = emptySet()): List<File> {
         val base = file.nameWithoutExtension.takeIf { it.isNotBlank() } ?: return emptyList()
-        return file.parentFile?.listFiles()?.filter { it.isFile && it.name != file.name && it.name.startsWith("$base.") }.orEmpty()
+        return file.parentFile?.listFiles()
+            ?.filter { it.isFile && it.name != file.name && ownerBase(it.name, bases + base) == base }.orEmpty()
     }
+
+    /** Which of [bases] (files' names without extension) a file named [name] goes with: the
+     * longest it starts with and a dot ("clip.v2" for "clip.v2.en.vtt", not "clip": that one is
+     * clip.v2.mp4's subtitles, not clip.mp4's). Null for none. */
+    fun ownerBase(name: String, bases: Set<String>): String? =
+        bases.filter { it.isNotEmpty() && name.startsWith("$it.") }.maxByOrNull { it.length }
 
     /** Whether a file named [name] goes with one of the files whose names without extension are
      * [bases] (see [companionsOf]). */

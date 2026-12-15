@@ -104,6 +104,9 @@ fun QueueScreen(
     val isGloballyPaused by viewModel.isGloballyPaused.collectAsStateWithLifecycle()
     val downloadItemNames by com.comfort.app.data.DownloadNotes.items.collectAsStateWithLifecycle()
     val downloadNotes by com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle()
+    // A locked private download's card says nothing of what it's fetching (queueShownFlow): not
+    // the song or video it's on, nor an engine's note, which can name it.
+    val privateUnlocked by com.comfort.app.data.PrivateVault.unlocked.collectAsStateWithLifecycle()
     // Only watched here for the finished-download toast below — the Queue's own list is
     // everything NOT finished/saved/deleted (see DownloadDao.getQueueFlow), so a finished item is
     // only ever visible via historyFlow, never queueItems itself.
@@ -156,7 +159,12 @@ fun QueueScreen(
     val selectionMode = selectedIds.isNotEmpty()
     // Selected in In Queue (or being edited in the sheet): on hold, so none starts while you
     // decide what to do with them. Released when they're no longer selected, or the Queue closes.
-    val holding = if (!isVisible) emptySet() else (if (selectedFilter == "In Queue") selectedIds else emptySet()) + bulkEditIds + startAtIds
+    // Only while the app's in front: left with some selected (Home, another app), they stayed
+    // held till it was opened again, the downloads after them starting instead.
+    val resumed by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow
+        .collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
+    val inFront = resumed.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    val holding = if (!isVisible || !inFront) emptySet() else (if (selectedFilter == "In Queue") selectedIds else emptySet()) + bulkEditIds + startAtIds
     LaunchedEffect(holding) { viewModel.holdQueued(holding) }
     DisposableEffect(Unit) { onDispose { viewModel.holdQueued(emptySet()) } }
     // Long-press a card and drag: every one to the finger gets picked (DragSelect.kt).
@@ -834,8 +842,8 @@ fun QueueScreen(
                                         item = item,
                                         isNetworkAvailable = isNetworkAvailable,
                                         reducedMotion = reducedMotion,
-                                        currentItemName = downloadItemNames[item.id],
-                                        downloadNote = downloadNotes[item.id],
+                                        currentItemName = downloadItemNames[item.id]?.takeIf { privateUnlocked || !item.isPrivate },
+                                        downloadNote = downloadNotes[item.id]?.takeIf { privateUnlocked || !item.isPrivate },
                                         onCancel = { viewModel.cancelDownload(item.id) },
                                         onDelete = { requestDelete(setOf(item.id)) },
                                         onPauseResume = { viewModel.pauseDownload(item.id) },

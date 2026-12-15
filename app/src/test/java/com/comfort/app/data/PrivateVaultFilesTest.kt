@@ -45,4 +45,17 @@ class PrivateVaultFilesTest {
         listOf("clip.en.vtt", "clip.info.json", "clip (1).mp4", "other.lrc").forEach { java.io.File(dir, it).writeText("x") }
         assertEquals(setOf("clip.en.vtt", "clip.info.json"), PrivateVault.companionsOf(clip).map { it.name }.toSet())
     }
+
+    @Test fun anotherFilesCompanionStaysWithIt() {
+        val dir = tmp.newFolder()
+        val clip = java.io.File(dir, "clip.mp4").apply { writeText("v") }
+        listOf("clip.v2.mp4", "clip.v2.en.vtt", "clip.en.vtt").forEach { java.io.File(dir, it).writeText("x") }
+        assertEquals(setOf("clip.en.vtt"), PrivateVault.companionsOf(clip, setOf("clip", "clip.v2")).map { it.name }.toSet())
+    }
+
+    @Test fun ownerIsTheLongestName() {
+        assertEquals("clip.v2", PrivateVault.ownerBase("clip.v2.en.vtt", setOf("clip", "clip.v2")))
+        assertEquals("clip", PrivateVault.ownerBase("clip.en.vtt", setOf("clip", "clip.v2")))
+        assertEquals(null, PrivateVault.ownerBase("clipper.lrc", setOf("clip")))
+    }
 }

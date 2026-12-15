@@ -307,11 +307,16 @@ internal fun BrowserTabPage(
     var fullScreenView by remember { mutableStateOf<View?>(null) }
     var fullScreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
     // The media this page loads (MediaSniffer), listed from the ⋮ menu.
-    val privateNow by androidx.compose.runtime.rememberUpdatedState(private)
+    // The tab's cookies for the sniffer, which asks on WebView's own threads: fetched here, on the
+    // main thread (WebView's profiles are only to be asked there: asked on another, it quietly
+    // gave none), each time the browser recomposes (a page loading does), so it follows the tab
+    // turning private and its profile coming.
+    val tabCookies = remember { java.util.concurrent.atomic.AtomicReference<CookieManager?>(null) }
+    androidx.compose.runtime.SideEffect { tabCookies.set(PrivateBrowsing.cookies(private)) }
     val sniffer = remember {
         com.comfort.app.util.MediaSniffer(
             com.comfort.app.util.MseRecorder(java.io.File(context.cacheDir, "browser-recording")),
-            cookieStore = { PrivateBrowsing.cookies(privateNow) },
+            cookieStore = { tabCookies.get() },
         )
     }
     val caughtMedia by sniffer.items.collectAsState()
@@ -1009,7 +1014,7 @@ internal fun BrowserTabPage(
                             val page = currentUrl
                             val title = pageTitle
                             scope.launch {
-                                queueCaught(context, item, page, title, userAgent, private, quality)
+                                queueCaught(context, item, page, title, userAgent, PrivateBrowsing.cookies(private), quality)
                                 android.widget.Toast.makeText(context, context.getString(R.string.added_to_queue), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -1081,7 +1086,7 @@ internal fun BrowserTabPage(
                 val kind = if (isVideo) com.comfort.app.util.MediaSniffer.Kind.VIDEO else com.comfort.app.util.MediaSniffer.Kind.IMAGE
                 val caught = com.comfort.app.util.MediaSniffer.Caught(url = mediaUrl, kind = kind)
                 scope.launch {
-                    queueCaught(context, caught, page, title, userAgent, private)
+                    queueCaught(context, caught, page, title, userAgent, PrivateBrowsing.cookies(private))
                     Toast.makeText(context, context.getString(R.string.added_to_queue), Toast.LENGTH_SHORT).show()
                 }
             },
@@ -1505,9 +1510,9 @@ private suspend fun queueCaught(
     pageUrl: String,
     pageTitle: String,
     userAgent: String,
-    // From a private tab: its own cookies, not the normal tabs' (another account's, or none for a
-    // site signed into only there).
-    private: Boolean,
+    // Its tab's cookies (PrivateBrowsing.cookies, fetched on the main thread): a private tab's own,
+    // not the normal tabs' (another account's, or none for a site signed into only there).
+    cookieManager: CookieManager?,
     // An HLS stream's quality picked in the sheet; null leaves it to Settings' video quality.
     quality: com.comfort.app.util.MediaSniffer.HlsVariant? = null,
 ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1515,7 +1520,6 @@ private suspend fun queueCaught(
     // (BrowserCookies): merged into the cookie list in Settings before, they showed up there
     // without being added and went with every later download from those sites.
     runCatching {
-        val cookieManager = PrivateBrowsing.cookies(private)
         val cookies = linkedMapOf<String, String>()
         for (link in listOf(pageUrl, item.url)) {
             if (link.isBlank()) continue

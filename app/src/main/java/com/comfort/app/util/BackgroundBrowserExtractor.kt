@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -36,6 +37,9 @@ object BackgroundBrowserExtractor {
         val isVideo: Boolean,
         /** A small picture of it (a video's cover), for the preview's picker; null if none. */
         val thumb: String? = null,
+        /** A video's url is one of its versions, picked by the quality setting (a whole file with
+         * its sound), rather than whatever the page gave. */
+        val picked: Boolean = false,
     )
 
     data class ExtractedMedia(
@@ -104,7 +108,7 @@ object BackgroundBrowserExtractor {
         context: Context,
         pageUrl: String,
         quality: com.comfort.app.data.VideoQuality = com.comfort.app.data.VideoQuality.BEST,
-    ): ExtractedMedia? {
+    ): ExtractedMedia? = oneAtATime.withLock {
         for (attempt in 1..MAX_ATTEMPTS) {
             val (media, stop) = extractInstagramOnce(context, pageUrl, quality)
             if (stop == Stop.UNAVAILABLE) throw PostUnavailable()
@@ -113,8 +117,13 @@ object BackgroundBrowserExtractor {
                 kotlinx.coroutines.delay(RETRY_DELAY_MS)
             }
         }
-        return null
+        null
     }
+
+    // One page at a time: its service workers' requests come through the app's one client
+    // (ServiceWorkerRequests) with nothing to tell which page they're for, so two at once (two
+    // signed-out downloads, or the preview and a download) took each other's videos.
+    private val oneAtATime = kotlinx.coroutines.sync.Mutex()
 
     // How often the page's own data is looked at while it loads, and how long one look may take.
     private const val META_POLL_MS = 700L
@@ -222,7 +231,10 @@ object BackgroundBrowserExtractor {
 
         // Service workers' requests too, through the app's one client (shared with the in-app
         // browser's tab: taking it over broke the browser's, see ServiceWorkerRequests).
-        val swWatcher: (WebResourceRequest) -> Unit = { request -> inspectRequest(request.url.toString(), request.requestHeaders.orEmpty()) }
+        // Not while the browser's tab is on screen: they may be its page's (a reel playing there).
+        val swWatcher: (WebResourceRequest) -> Unit = { request ->
+            if (!ServiceWorkerRequests.browserOnScreen) inspectRequest(request.url.toString(), request.requestHeaders.orEmpty())
+        }
         try {
             withContext(Dispatchers.Main) {
                 ServiceWorkerRequests.watch(swWatcher)
@@ -410,8 +422,10 @@ object BackgroundBrowserExtractor {
         }
         val only = meta?.slides?.singleOrNull()
         // A photo: the page data's, its largest size. What the player fetched may have been a
-        // smaller copy, for the size it was shown at.
-        if (only != null && (base == null || (!only.isVideo && !base.isVideo))) {
+        // smaller copy, for the size it was shown at; and a video it fetched is another post's
+        // (a suggested reel), not this photo. A video: the version picked by the quality setting,
+        // not the rung the player happened to start on (360p on a slow network, set to Best).
+        if (only != null && (base == null || !only.isVideo || only.picked)) {
             return ExtractedMedia(
                 primaryUrl = only.url,
                 pairedAudioUrl = null,
@@ -792,10 +806,10 @@ object BackgroundBrowserExtractor {
                     val isVideo = item.optBoolean("isVideo", false)
                     // A video: the version the quality setting asks for, of those the post has
                     // (they're whole files with their sound), not always the largest.
-                    val u = (if (isVideo) pickVersion(item.optJSONArray("versions"), quality) else null)
-                        ?: item.optString("url").trim()
+                    val version = if (isVideo) pickVersion(item.optJSONArray("versions"), quality) else null
+                    val u = version ?: item.optString("url").trim()
                     if (u.startsWith("http")) {
-                        add(Slide(url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { it.startsWith("http") }))
+                        add(Slide(url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { it.startsWith("http") }, picked = version != null))
                     }
                 }
             }

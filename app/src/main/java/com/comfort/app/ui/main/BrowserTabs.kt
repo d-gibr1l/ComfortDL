@@ -111,10 +111,15 @@ internal object PrivateBrowsing {
     }
 
     /** The cookies of a tab that's [private] or not: the private tabs' own, or the normal tabs'.
-     * Null for a private tab without its profile (there are none then). */
+     * Null for a private tab without its profile (none open, or not attached yet). On the main
+     * thread only (WebView's profiles are); the CookieManager it gives can be used from any.
+     * Never creates the profile: called late, after the last private tab closed, it brought back
+     * the one just wiped. */
+    @androidx.annotation.MainThread
     fun cookies(private: Boolean): android.webkit.CookieManager? =
         if (!private) android.webkit.CookieManager.getInstance()
-        else runCatching { profile()?.cookieManager }.getOrNull()
+        else if (!available()) null
+        else runCatching { androidx.webkit.ProfileStore.getInstance().getProfile(PROFILE)?.cookieManager }.getOrNull()
 
     fun serviceWorkers(): android.webkit.ServiceWorkerController? = runCatching { profile()?.serviceWorkerController }.getOrNull()
 

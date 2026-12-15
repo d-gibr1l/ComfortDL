@@ -85,6 +85,8 @@ object PrivateMoves {
         var skipped = 0
         // Every download's files: a companion is never one of them (another download's item).
         val recorded = (dao.allSavedFileUris() + dao.allFileUris()).mapNotNullTo(HashSet()) { mediaId(it) }
+        // Companions taken by a download before in this move: once, not copied for each.
+        val claimed = HashSet<String>()
         for (id in ids) {
             val entity = dao.getById(id) ?: continue
             if (entity.isPrivate) continue
@@ -96,8 +98,9 @@ object PrivateMoves {
             }
             // Its lyrics, subtitles and info files too (not recorded): left in the gallery, their
             // names gave the private item away, and a song's lyrics were deleted.
-            val companions = galleryCompanions(context, uris, recorded)
+            val companions = galleryCompanions(context, uris, recorded).filterKeys { it !in claimed }
             val copies = linkedMapOf<String, String>()
+            var lost = 0
             // Each file's name without extension, as it was and as it's saved: a companion follows
             // its file's ("clip (1).en.vtt" beside "clip (1).mp4", for players to pair them).
             val renamed = hashMapOf<String, String>()
@@ -108,15 +111,22 @@ object PrivateMoves {
                     ?: "${entity.id}-${copies.size + 1}"
                 val copy = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
                     ?.let { PrivateVault.saveStream(context, it, name) }
-                if (copy == null) break
+                if (copy == null) {
+                    // A companion that's gone (deleted in a file manager, the gallery not told)
+                    // or unreadable is left: failing the move for it, the download could never be
+                    // made private.
+                    if (old in companions) { lost++; continue }
+                    break
+                }
                 copies[old] = copy.toString()
                 if (shown != null) PrivateVault.fileFor(context, copy)?.let { renamed[old] = it.nameWithoutExtension }
             }
-            if (copies.size != uris.size + companions.size) {
+            if (copies.size != uris.size + companions.size - lost) {
                 copies.values.forEach { PrivateVault.delete(context, Uri.parse(it)) }
                 skipped++
                 continue
             }
+            claimed += copies.keys
             done[id] = copies
         }
         // All of them at once (finish): the gallery's copies deleted only after.
@@ -138,6 +148,10 @@ object PrivateMoves {
         var skipped = 0
         // Every download's private files: a companion is never one of them.
         val usedPrivate = (dao.allSavedFileUris() + dao.allFileUris()).filterTo(HashSet()) { PrivateVault.isPrivateUri(context, it) }
+        // Their names without extension: a companion goes with the file whose name it starts
+        // with the most of (PrivateVault.ownerBase), and only once in a move.
+        val usedBases = usedPrivate.mapNotNullTo(HashSet()) { PrivateVault.fileFor(context, Uri.parse(it))?.nameWithoutExtension }
+        val claimed = HashSet<String>()
         for (id in ids) {
             val entity = dao.getById(id) ?: continue
             if (!entity.isPrivate) continue
@@ -153,9 +167,9 @@ object PrivateMoves {
             // with the name of its file without extension, as it was.
             val companions = linkedMapOf<String, Pair<String, String>>()
             for ((old, file) in files) {
-                for (c in PrivateVault.companionsOf(file)) {
+                for (c in PrivateVault.companionsOf(file, usedBases)) {
                     val uri = PrivateVault.uriFor(context, c).toString()
-                    if (uri !in usedPrivate && uri !in companions) {
+                    if (uri !in usedPrivate && uri !in companions && uri !in claimed) {
                         companions[uri] = file.nameWithoutExtension to old
                     }
                 }
@@ -190,6 +204,7 @@ object PrivateMoves {
                 skipped++
                 continue
             }
+            claimed += companions.keys
             done[id] = saved
         }
         finish(db, done, private = false, beforeRecording = {
@@ -295,11 +310,14 @@ object PrivateMoves {
                     (folders + like + context.packageName).toTypedArray(),
                     null,
                 )?.use { c ->
-                    while (c.moveToNext()) {
-                        val id = c.getLong(0)
-                        val n = c.getString(1) ?: continue
+                    val rows = buildList { while (c.moveToNext()) add(c.getLong(0) to (c.getString(1) ?: continue)) }
+                    // The downloads' own files here, named after this one ("clip.v2.mp4" beside
+                    // "clip.mp4"): what starts with their names is theirs ("clip.v2.en.vtt").
+                    val bases = rows.filter { (id, _) -> id in own || id in recorded }
+                        .mapNotNullTo(hashSetOf(base)) { (_, n) -> n.substringBeforeLast('.').takeIf { it != n } }
+                    for ((id, n) in rows) {
                         // LIKE ignores case; the name must start with the file's exactly.
-                        if (!n.startsWith("$base.") || id in own || id in recorded) continue
+                        if (id in own || id in recorded || PrivateVault.ownerBase(n, bases) != base) continue
                         val companion = android.content.ContentUris.withAppendedId(filesUri, id).toString()
                         if (companion !in found) found[companion] = base to of
                     }

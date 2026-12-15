@@ -944,7 +944,9 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                     } else {
                         Spacer(Modifier.width(1.dp))
                     }
-                    val note = com.comfort.app.data.DownloadNotes.notes.collectAsState().value[item.id]
+                    // None for a locked private download (see QueueScreen).
+                    val privateUnlocked = com.comfort.app.data.PrivateVault.unlocked.collectAsState().value
+                    val note = com.comfort.app.data.DownloadNotes.notes.collectAsState().value[item.id]?.takeIf { privateUnlocked || !item.isPrivate }
                     if (note != null) {
                         Text(
                             note,
