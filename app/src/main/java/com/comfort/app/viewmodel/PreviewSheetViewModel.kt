@@ -167,7 +167,8 @@ class PreviewSheetViewModel(
     fun setEditedTitle(title: String) { _editedTitle.value = title }
     fun setEditedArtist(artist: String) { _editedArtist.value = artist }
 
-    /** [url]'s video length from its header (a few KB fetched), or null in 8 seconds or on failure. */
+    /** [url]'s video length from its header, or null in 8 seconds or on failure. Android's reader
+     * first; for a file it returns nothing for (X's GIFs), the MP4 header read directly. */
     private suspend fun streamDurationMs(url: String): Long? = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
         kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
             val retriever = android.media.MediaMetadataRetriever()
@@ -178,7 +179,7 @@ class PreviewSheetViewModel(
                 null
             } finally {
                 runCatching { retriever.release() }
-            }
+            } ?: com.comfort.app.util.Mp4Duration.fromUrl(url)
         }
     }
 }
