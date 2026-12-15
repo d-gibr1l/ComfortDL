@@ -559,6 +559,11 @@ fun QueueItemCard(
                                 val note = downloadNote
                                 if (note != null) {
                                     note
+                                } else if (current != null && item.downloadingAudioTrack && !item.isAudio && item.videoQuality != "AUDIO_ONLY") {
+                                    // A list's video, its picture done, now fetching its sound: said
+                                    // as a single video's card says it, or the bar starting again
+                                    // looked like the video downloading over.
+                                    stringResource(R.string.extracting_audio) + " · " + current
                                 } else if (current != null) {
                                     stringResource(R.string.downloading_x, current)
                                 } else if (item.downloadingAudioTrack) {

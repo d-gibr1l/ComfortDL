@@ -15,6 +15,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **A list's size in the Queue:** a YouTube playlist or channel's videos now show "10 MB of 30 MB" while they download, as Instagram posts do. Configure looks up the size of each ticked video (up to 20) at the quality you picked. When the total can't be known, the card shows how much has come so far, such as "1 of 2 · 12.4 MB".
 
 ### Fixed
+- **A playlist's video getting its sound** says "Extracting audio" on its Queue card, as a single video does, instead of looking like the video was downloading over again.
 - **Private downloads** stay hidden while locked: one in the Queue shows only as "Private download", without the song or video it's fetching, and none show under Deleted. A paused one's notification no longer shows its title.
 - **Private downloads' lyrics and subtitles** are kept. They were deleted the next time the app started. **Move to private** and **Unhide** now take a download's lyrics, subtitles and info files with it, instead of leaving them in the gallery or deleting a song's lyrics. Only its own: not those of another download with a longer name ("clip.v2.en.vtt" stays with "clip.v2.mp4"), and a subtitle file deleted outside the app no longer stops the move.
 - **Two private files with the same name** saved at once no longer overwrite each other.
