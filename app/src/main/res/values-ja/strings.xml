@@ -79,6 +79,8 @@
     <string name="save_video_as">動画の保存形式</string>
     <string name="video_format_mkv_hint">サイトから送られたまま、変換なし</string>
     <string name="video_format_mp4_hint">どこでも再生可能。一部の動画は先に変換されます</string>
+    <string name="video_format_gif_hint">音声なしでループする画像。短いクリップ向け</string>
+    <string name="making_gif">GIF を作成中…</string>
     <string name="track_n">トラック %1$d</string>
     <string name="subtitles_off_short">オフ</string>
     <string name="finding_lyrics">歌詞を検索中…</string>

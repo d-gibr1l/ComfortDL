@@ -234,6 +234,8 @@ private val AUDIO_EXTENSIONS = setOf("mp3", "m4a", "aac", "opus", "ogg", "flac",
 
 // Containers that hold video or only audio: which one a file is takes a look inside it.
 private val AUDIO_OR_VIDEO_EXTENSIONS = setOf("webm", "mkv")
+/** The videos a GIF download (OutputFormat.GIF) makes into a GIF. */
+private val GIF_SOURCE_EXTENSIONS = setOf("mkv", "mp4", "webm", "mov", "m4v")
 
 /** Whether [file] (a .webm or .mkv) holds audio and no video: a song saved in a video container
  * (a site's own audio-only .webm, one caught in the browser). Read with the platform's
@@ -601,6 +603,8 @@ class DownloadWorker(
         // winding down from before stops counting from here.
         val liveRun = com.comfort.app.data.LiveProgress.begin(downloadId)
         val entity = dao.getById(downloadId)
+        // The Configure sheet's GIF: each video that arrives is made into a GIF (GifMaker).
+        val makesGif = entity?.outputFormat == com.comfort.app.data.OutputFormat.GIF.name
         val displayTitle = entity?.title?.ifBlank { url } ?: url
         // The title the notifications show, kept to the download's own: it starts as the
         // "Downloading from X" placeholder, which the engine's name for it (or its first file's)
@@ -1600,7 +1604,7 @@ class DownloadWorker(
                         is EngineEvent.File -> {
                             DownloadNotes.clear(downloadId)
                             try {
-                                val candidate = File(event.path)
+                                var candidate = File(event.path)
                                 if (candidate.isAbsolute && candidate.isFile &&
                                     candidate.canonicalPath.startsWith(stagingDir.canonicalPath)
                                 ) {
@@ -1615,6 +1619,19 @@ class DownloadWorker(
                                     if (!isNewFile) {
                                         candidate.delete()
                                         return@actualCallback
+                                    }
+                                    if (makesGif && candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS && !isAudioOnlyContainer(candidate)) {
+                                        DownloadNotes.set(downloadId, applicationContext.getString(R.string.making_gif))
+                                        val gif = File(candidate.parentFile, "${candidate.nameWithoutExtension}.gif")
+                                        val made = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                                            com.comfort.app.util.GifMaker.convert(applicationContext, candidate, gif)
+                                        }
+                                        DownloadNotes.clear(downloadId)
+                                        // Couldn't: the video is kept, rather than nothing.
+                                        if (made) {
+                                            candidate.delete()
+                                            candidate = gif
+                                        }
                                     }
                                     event.uploadedAt?.let { uploadDates[candidate.absolutePath] = it * 1000 }
                                     event.fullName?.let { full ->

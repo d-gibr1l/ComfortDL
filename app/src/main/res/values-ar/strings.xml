@@ -79,6 +79,8 @@
     <string name="save_video_as">حفظ الفيديو بصيغة</string>
     <string name="video_format_mkv_hint">كما يرسله الموقع تمامًا، دون أي تحويل</string>
     <string name="video_format_mp4_hint">يعمل في كل مكان؛ بعض الفيديوهات تُحوَّل أولًا</string>
+    <string name="video_format_gif_hint">صورة متحركة تتكرر بلا صوت. للمقاطع القصيرة</string>
+    <string name="making_gif">جارٍ إنشاء GIF…</string>
     <string name="track_n">المسار %1$d</string>
     <string name="subtitles_off_short">إيقاف</string>
     <string name="finding_lyrics">جارٍ البحث عن الكلمات…</string>

@@ -174,7 +174,7 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                         .selectableGroup(),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    val formats = OutputFormat.entries
+                    val formats = OutputFormat.VIDEO
                     formats.forEachIndexed { index, format ->
                         val selected = outputFormat == format
                         val interactionSource = remember { MutableInteractionSource() }

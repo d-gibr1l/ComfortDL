@@ -173,6 +173,7 @@ internal fun AudioFormatChip(
 @Composable
 internal fun VideoFormatChip(
     format: OutputFormat,
+    gifOffered: Boolean,
     shape: androidx.compose.ui.graphics.Shape,
     onChange: (OutputFormat) -> Unit,
 ) {
@@ -194,7 +195,7 @@ internal fun VideoFormatChip(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
             )
-            OutputFormat.entries.forEach { option ->
+            (if (gifOffered) OutputFormat.entries else OutputFormat.VIDEO).forEach { option ->
                 val selected = option == format
                 Row(
                     modifier = Modifier
@@ -217,7 +218,13 @@ internal fun VideoFormatChip(
                             color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
                         )
                         Text(
-                            stringResource(if (option == OutputFormat.MKV) R.string.video_format_mkv_hint else R.string.video_format_mp4_hint),
+                            stringResource(
+                                when (option) {
+                                    OutputFormat.MKV -> R.string.video_format_mkv_hint
+                                    OutputFormat.MP4 -> R.string.video_format_mp4_hint
+                                    OutputFormat.GIF -> R.string.video_format_gif_hint
+                                },
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                         )

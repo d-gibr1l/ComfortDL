@@ -1112,8 +1112,21 @@ def _list_json(_loader, post, items):
             "description": caption,
             "username": post.owner_username,
             **({"filesize": sizes[media_url]} if media_url in sizes else {}),
+            # A single video's length (a carousel's videos don't have theirs listed): the
+            # Configure sheet offers a GIF for a short one.
+            **({"duration": duration} if len(items) == 1 and is_video and (duration := _video_duration(post)) else {}),
         }])
     return json.dumps(out, ensure_ascii=False)
+
+
+def _video_duration(post):
+    """The post's video length in seconds, or None (Instaloader's video_duration: from the post
+    already fetched for its video_url)."""
+    try:
+        value = post.video_duration
+        return float(value) if value and float(value) > 0 else None
+    except Exception:
+        return None
 
 
 if __name__ == "__main__":

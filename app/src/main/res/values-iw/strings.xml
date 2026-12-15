@@ -79,6 +79,8 @@
     <string name="save_video_as">שמירת הסרטון בתור</string>
     <string name="video_format_mkv_hint">בדיוק כפי שהאתר שולח, בלי שום המרה</string>
     <string name="video_format_mp4_hint">מתנגן בכל מקום; חלק מהסרטונים מומרים קודם</string>
+    <string name="video_format_gif_hint">תמונה בלולאה, בלי קול. לקטעים קצרים</string>
+    <string name="making_gif">יוצר GIF…</string>
     <string name="track_n">רצועה %1$d</string>
     <string name="subtitles_off_short">כבוי</string>
     <string name="finding_lyrics">מחפש מילים…</string>

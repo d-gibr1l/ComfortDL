@@ -79,6 +79,8 @@
     <string name="save_video_as">视频保存格式</string>
     <string name="video_format_mkv_hint">与网站发送的完全一致，不做任何转换</string>
     <string name="video_format_mp4_hint">到处都能播放；部分视频会先转换</string>
+    <string name="video_format_gif_hint">循环播放的无声图片，适合短片</string>
+    <string name="making_gif">正在制作 GIF…</string>
     <string name="track_n">音轨 %1$d</string>
     <string name="subtitles_off_short">关闭</string>
     <string name="finding_lyrics">正在查找歌词…</string>

@@ -42,6 +42,17 @@ enum class VideoQuality(val label: String) {
 enum class OutputFormat(val label: String, val extension: String) {
     MKV("MKV", "mkv"),
     MP4("MP4", "mp4"),
+    /** Only in the Configure sheet, for a video up to GifMaker.MAX_LENGTH_MS long (or trimmed to
+     * that): downloaded as [container], then made into a GIF and the video dropped. */
+    GIF("GIF", "gif");
+
+    /** The format the engine downloads into. */
+    val container: OutputFormat get() = if (this == GIF) MKV else this
+
+    companion object {
+        /** The formats Settings, the welcome screen, bulk edit and subscriptions offer. */
+        val VIDEO = listOf(MKV, MP4)
+    }
 }
 
 /** The format audio downloads (and Spotify songs) are saved in. ORIGINAL keeps the site's own

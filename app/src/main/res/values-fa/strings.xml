@@ -79,6 +79,8 @@
     <string name="save_video_as">ذخیره ویدیو به‌صورت</string>
     <string name="video_format_mkv_hint">دقیقاً همان‌طور که سایت می‌فرستد، بدون هیچ تبدیلی</string>
     <string name="video_format_mp4_hint">همه‌جا پخش می‌شود؛ برخی ویدیوها ابتدا تبدیل می‌شوند</string>
+    <string name="video_format_gif_hint">تصویری که تکرار می‌شود، بدون صدا. برای کلیپ‌های کوتاه</string>
+    <string name="making_gif">در حال ساخت GIF…</string>
     <string name="track_n">تراک %1$d</string>
     <string name="subtitles_off_short">خاموش</string>
     <string name="finding_lyrics">در حال یافتن متن ترانه…</string>

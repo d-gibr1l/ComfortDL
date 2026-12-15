@@ -85,6 +85,7 @@ internal fun MainPreviewScreen(
     quality: VideoQuality,
     onQualityChange: (VideoQuality) -> Unit,
     outputFormat: OutputFormat,
+    gifOffered: Boolean,
     onFormatChange: (OutputFormat) -> Unit,
     audioFormat: AudioFormat,
     onAudioFormatChange: (AudioFormat) -> Unit,
@@ -388,6 +389,7 @@ internal fun MainPreviewScreen(
                         } else {
                             VideoFormatChip(
                                 format = outputFormat,
+                                gifOffered = gifOffered,
                                 shape = if (showTrim) MIDDLE_CHIP_SHAPE else FIRST_CHIP_SHAPE,
                                 onChange = onFormatChange,
                             )

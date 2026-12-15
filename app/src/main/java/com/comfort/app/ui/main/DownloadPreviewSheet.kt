@@ -405,6 +405,18 @@ fun DownloadPreviewSheet(
             segments = segments.map { it.copy(endMs = it.endMs.coerceAtMost(d)) }
         }
     }
+    // GIF is offered for one video up to GifMaker.MAX_LENGTH_MS long, or trimmed to that.
+    val gifLengthMs = when {
+        knownDurationMs == null -> null
+        segmentsEdited -> segments.sumOf { (it.endMs.coerceAtMost(knownDurationMs) - it.startMs).coerceAtLeast(0L) }
+        else -> knownDurationMs
+    }
+    val gifOffered = !VideoSiteRouter.isSongSource(url) && quality != VideoQuality.AUDIO_ONLY && preview?.tracks.isNullOrEmpty() &&
+        gifLengthMs != null && gifLengthMs in 1..com.comfort.app.util.GifMaker.MAX_LENGTH_MS
+    // Trimmed longer again (or a playlist after all): back to the usual format.
+    LaunchedEffect(gifOffered) {
+        if (!gifOffered && outputFormat == OutputFormat.GIF) outputFormat = GalleryDlPreferences.getOutputFormat(context)
+    }
     val previewLoading by sheet.loading.collectAsState()
     val previewStatus by sheet.status.collectAsState()
     val isDuplicate by sheet.isDuplicate.collectAsState()
@@ -579,7 +591,7 @@ fun DownloadPreviewSheet(
                             ?: p.sizesByQuality["AUDIO_ONLY|mp4"]
                             ?: p.filesizeBytes
                     } else {
-                        p.sizesByQuality["${effectiveQuality.name}|${outputFormat.extension}"]
+                        p.sizesByQuality["${effectiveQuality.name}|${outputFormat.container.extension}"]
                             ?: p.filesizeBytes
                     }
                 }
@@ -619,6 +631,7 @@ fun DownloadPreviewSheet(
                 }
             },
             outputFormat = outputFormat,
+            gifOffered = gifOffered,
             onFormatChange = { outputFormat = it },
             audioFormat = audioFormat,
             onAudioFormatChange = { audioFormat = it },

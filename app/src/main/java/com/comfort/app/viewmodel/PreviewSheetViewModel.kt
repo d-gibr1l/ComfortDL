@@ -85,6 +85,15 @@ class PreviewSheetViewModel(
                     limit = if (isChannel) CHANNEL_PAGE else null,
                 )
                 _preview.value = result
+                // One video whose length the listing didn't give (an Instagram post from the app's
+                // browser): read from the file's own header, so the sheet can offer a GIF.
+                result?.takeIf { it.durationMs == null && it.tracks.isEmpty() }?.streamUrls?.singleOrNull()
+                    ?.takeIf { it.startsWith("http") && !it.contains(".m3u8") && !it.contains(".mpd") }
+                    ?.let { stream ->
+                        launch {
+                            streamDurationMs(stream)?.let { d -> _preview.update { it?.copy(durationMs = it.durationMs ?: d) } }
+                        }
+                    }
                 if (!isChannel) {
                     result?.tracks?.takeIf { it.isNotEmpty() }?.let { tracks -> _selectedNums.value = tracks.map { it.num }.toSet() }
                 }
@@ -157,4 +166,19 @@ class PreviewSheetViewModel(
 
     fun setEditedTitle(title: String) { _editedTitle.value = title }
     fun setEditedArtist(artist: String) { _editedArtist.value = artist }
+
+    /** [url]'s video length from its header (a few KB fetched), or null in 8 seconds or on failure. */
+    private suspend fun streamDurationMs(url: String): Long? = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
+        kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+            val retriever = android.media.MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(url, emptyMap())
+                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0L }
+            } catch (e: Exception) {
+                null
+            } finally {
+                runCatching { retriever.release() }
+            }
+        }
+    }
 }

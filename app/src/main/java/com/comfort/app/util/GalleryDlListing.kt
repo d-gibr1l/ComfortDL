@@ -359,7 +359,7 @@ object GalleryDlListing {
     /** [media] as the picker's items: each slide (a single post: itself), shown by a small
      * picture of it (the full one's fetched once, by the download). */
     private fun browserListing(media: BackgroundBrowserExtractor.ExtractedMedia): ListingResult {
-        val slides = media.carouselSlides.ifEmpty { listOf(BackgroundBrowserExtractor.Slide(media.primaryUrl, media.isVideo)) }
+        val slides = media.carouselSlides.ifEmpty { listOf(BackgroundBrowserExtractor.Slide(media.primaryUrl, media.isVideo, durationMs = media.durationMs)) }
         val title = media.pageTitle.ifBlank { null }
         return ListingResult(slides.mapIndexed { i, slide ->
             GalleryItem(
@@ -368,6 +368,7 @@ object GalleryDlListing {
                     ?: media.coverUrl?.takeIf { media.carouselSlides.isEmpty() || (slide.isVideo && i == 0) }
                     ?: slide.url,
                 filename = "${i + 1}.${if (slide.isVideo) "mp4" else "jpg"}",
+                durationMs = slide.durationMs,
                 title = title,
                 listIndex = i,
                 uploader = media.uploader.ifBlank { null },
@@ -580,7 +581,9 @@ object GalleryDlListing {
                     .firstNotNullOfOrNull { key -> keywords?.optString(key)?.trim()?.takeIf { it.isNotBlank() } }
                     ?.let { if (it.length > 120) it.take(120).trimEnd() + "…" else it }
                 val sizeBytes = keywords?.optLong("filesize", 0L)?.takeIf { it > 0L }
-                items.add(GalleryItem(num, fileUrl, filename, title, listIndex = items.size, sizeBytes = sizeBytes, uploader = keywords?.let(::uploaderOf)))
+                // Instaloader's listing gives a single video's length (instaloader_wrapper.py).
+                val durationMs = keywords?.optDouble("duration", 0.0)?.takeIf { it > 0.0 }?.let { (it * 1000).toLong() }
+                items.add(GalleryItem(num, fileUrl, filename, title, listIndex = items.size, sizeBytes = sizeBytes, uploader = keywords?.let(::uploaderOf), durationMs = durationMs))
             }
             // Real items found despite an error entry also being present (a partial failure) still
             // count as a usable listing — only surface the error when there's nothing else to show.
@@ -812,7 +815,7 @@ object GalleryDlListing {
                     uploader = media.uploader.ifBlank { null },
                     thumbnail = media.coverUrl,
                     filesizeBytes = null,
-                    durationMs = null,
+                    durationMs = (media.carouselSlides.singleOrNull()?.durationMs ?: media.durationMs).takeIf { media.isVideo },
                     streamUrls = listOfNotNull(media.primaryUrl.takeIf { media.isVideo }),
                 )
             }

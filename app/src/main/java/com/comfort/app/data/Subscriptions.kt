@@ -75,7 +75,7 @@ object Subscriptions {
             thumbnail = thumbnail,
             intervalHours = SubscriptionChecks.DEFAULT_INTERVAL_HOURS,
             videoQuality = options.videoQuality?.name,
-            outputFormat = options.outputFormat?.name,
+            outputFormat = options.outputFormat?.takeIf { it != OutputFormat.GIF }?.name,
             audioFormat = options.audioFormat?.name,
             saveThumbnail = options.saveThumbnail,
             extraCommands = options.extraCommands,

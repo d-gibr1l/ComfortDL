@@ -79,6 +79,8 @@
     <string name="save_video_as">Videoyu şu biçimde kaydet</string>
     <string name="video_format_mkv_hint">Sitenin gönderdiği gibi, hiçbir şey dönüştürülmeden</string>
     <string name="video_format_mp4_hint">Her yerde oynar; bazı videolar önce dönüştürülür</string>
+    <string name="video_format_gif_hint">Sessiz, döngüyle oynayan bir resim. Kısa klipler için</string>
+    <string name="making_gif">GIF oluşturuluyor…</string>
     <string name="track_n">Parça %1$d</string>
     <string name="subtitles_off_short">Kapalı</string>
     <string name="finding_lyrics">Şarkı sözleri aranıyor…</string>

@@ -114,6 +114,8 @@ internal class EngineCommands(
     private val liveFromStart = GalleryDlPreferences.isLiveFromStart(context)
     private val outputFormat = entity?.outputFormat?.let { stored -> runCatching { OutputFormat.valueOf(stored) }.getOrNull() }
         ?: GalleryDlPreferences.getOutputFormat(context)
+    /** A GIF downloads as its container; DownloadWorker makes the GIF from it. */
+    val makesGif = outputFormat == OutputFormat.GIF
 
     // The picker's gallery-dl --filter ("num in {1,3,4}") as the bare "1,3,4" yt-dlp's
     // playlist_items and spotify_wrapper.py's own playlist_items take — the numbers are the same
@@ -197,7 +199,7 @@ internal class EngineCommands(
         audioOnly = audioOnly, downloadSubtitles = downloadSubtitles, subtitleLangs = subtitleLangs,
         embedThumbnail = embedThumbnail, embedMetadata = embedMetadata, noPlaylist = noPlaylist,
         resolutionCap = videoQuality.resolutionCap()?.toString().orEmpty(),
-        outputFormat = outputFormat.extension, retries = networkRetries, playlistItems = ytDlpPlaylistItems,
+        outputFormat = outputFormat.container.extension, retries = networkRetries, playlistItems = ytDlpPlaylistItems,
         maxFilesize = maxFilesize, writeInfoFiles = writeInfoFiles, clipRange = clipRange, proxy = proxyUrl,
         liveFromStart = liveFromStart, extractorArgs = extractorArgs, saveThumbnail = saveThumbnail,
         forceIpv4 = forceIpv4,

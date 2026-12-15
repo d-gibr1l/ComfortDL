@@ -81,6 +81,8 @@
     <string name="save_video_as">Salvar vídeo como</string>
     <string name="video_format_mkv_hint">Exatamente como o site envia, sem converter</string>
     <string name="video_format_mp4_hint">Toca em qualquer lugar; alguns vídeos são convertidos antes</string>
+    <string name="video_format_gif_hint">Uma imagem em loop, sem som. Para clipes curtos</string>
+    <string name="making_gif">Criando o GIF…</string>
     <string name="track_n">Faixa %1$d</string>
     <string name="subtitles_off_short">Desativadas</string>
     <string name="finding_lyrics">Procurando a letra…</string>

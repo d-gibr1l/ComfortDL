@@ -73,6 +73,7 @@ internal fun PreviewSheetOverlayHost(
     quality: VideoQuality,
     onQualityChange: (VideoQuality) -> Unit,
     outputFormat: OutputFormat,
+    gifOffered: Boolean,
     onFormatChange: (OutputFormat) -> Unit,
     audioFormat: AudioFormat,
     onAudioFormatChange: (AudioFormat) -> Unit,
@@ -225,6 +226,7 @@ internal fun PreviewSheetOverlayHost(
             quality = quality,
             onQualityChange = onQualityChange,
             outputFormat = outputFormat,
+            gifOffered = gifOffered,
             onFormatChange = onFormatChange,
             audioFormat = audioFormat,
             onAudioFormatChange = onAudioFormatChange,
@@ -280,7 +282,8 @@ internal fun PreviewSheetOverlayHost(
                         com.comfort.app.data.SubscriptionOptions(
                             // Same forcing as the download above for a known song host.
                             videoQuality = if (!song.showQualityRow) VideoQuality.AUDIO_ONLY else quality,
-                            outputFormat = outputFormat,
+                            // A GIF is for this one short video; a channel's follow Settings.
+                            outputFormat = outputFormat.takeIf { it != OutputFormat.GIF },
                             audioFormat = audioFormat,
                             saveThumbnail = saveThumbnail,
                             extraCommands = commands.joinToString(" ").takeIf { it.isNotBlank() },

@@ -297,7 +297,7 @@ private fun DefaultsPage(
         Text(stringResource(R.string.welcome_defaults_subtitle), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(20.dp))
         ChoiceGroup(stringResource(R.string.welcome_video_quality), listOf(VideoQuality.BEST, VideoQuality.P2160, VideoQuality.P1440, VideoQuality.P1080, VideoQuality.P720, VideoQuality.P480), quality, { qualityLabel(it) }, onQuality)
-        ChoiceGroup(stringResource(R.string.welcome_video_format), OutputFormat.entries, format, { it.label }, onFormat)
+        ChoiceGroup(stringResource(R.string.welcome_video_format), OutputFormat.VIDEO, format, { it.label }, onFormat)
         ChoiceGroup(stringResource(R.string.welcome_audio_format), AudioFormat.entries, audio, { if (it == AudioFormat.ORIGINAL) stringResource(R.string.audio_track_original) else it.label }, onAudio)
         ChoiceGroup(stringResource(R.string.sharing_mode), ShareMode.entries, share, { shareLabel(it) }, onShare)
         Text(stringResource(R.string.welcome_change_later), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

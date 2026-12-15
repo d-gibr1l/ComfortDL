@@ -40,6 +40,8 @@ object BackgroundBrowserExtractor {
         /** A video's url is one of its versions, picked by the quality setting (a whole file with
          * its sound), rather than whatever the page gave. */
         val picked: Boolean = false,
+        /** A video's length, when the page's data has it (the Configure sheet's GIF needs it). */
+        val durationMs: Long? = null,
     )
 
     data class ExtractedMedia(
@@ -55,6 +57,8 @@ object BackgroundBrowserExtractor {
         val qualityNote: String = "",
         /** When the post was published (epoch seconds), from the page's data; null if unknown. */
         val uploadedAt: Long? = null,
+        /** A single video's length, when the page's data has it (see [Slide.durationMs]). */
+        val durationMs: Long? = null,
         /** The post's whole caption (the title is its first 120 characters). */
         val description: String = "",
         /** A picture of the post (a video's cover frame, a carousel's first), for its card while
@@ -417,6 +421,7 @@ object BackgroundBrowserExtractor {
         val dashPick = meta?.dashManifest?.takeIf { it.isNotBlank() }?.let { parseDashManifest(it, quality) }
         if (dashPick != null) {
             return ExtractedMedia(
+                durationMs = meta.slides.singleOrNull()?.durationMs,
                 primaryUrl = dashPick.videoUrl,
                 pairedAudioUrl = dashPick.audioUrl ?: base?.pairedAudioUrl,
                 isVideo = true,
@@ -450,6 +455,7 @@ object BackgroundBrowserExtractor {
         if (base == null) return null
         return if (meta != null) {
             base.copy(
+                durationMs = meta.slides.singleOrNull()?.takeIf { base.isVideo }?.durationMs,
                 pageTitle = meta.title.ifBlank { base.pageTitle },
                 uploader = meta.uploader.ifBlank { base.uploader },
             )
@@ -692,9 +698,9 @@ object BackgroundBrowserExtractor {
                       var v = item.video_versions[vi];
                       if (v && v.url) vs.push({ url: v.url, w: v.width || 0, h: v.height || 0 });
                     }
-                    if (vu) return { url: vu, isVideo: true, versions: vs };
+                    if (vu) return { url: vu, isVideo: true, versions: vs, dur: item.video_duration || 0 };
                   }
-                  if (item.video_url) return { url: item.video_url, isVideo: true };
+                  if (item.video_url) return { url: item.video_url, isVideo: true, dur: item.video_duration || 0 };
                   if (item.image_versions2 && Array.isArray(item.image_versions2.candidates)) {
                     var iu = bestCand(item.image_versions2.candidates);
                     if (iu) return { url: iu, isVideo: false };
@@ -818,7 +824,12 @@ object BackgroundBrowserExtractor {
                     val version = if (isVideo) pickVersion(item.optJSONArray("versions"), quality) else null
                     val u = version ?: item.optString("url").trim()
                     if (u.startsWith("http")) {
-                        add(Slide(url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { it.startsWith("http") }, picked = version != null))
+                        add(
+                            Slide(
+                                url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { it.startsWith("http") }, picked = version != null,
+                                durationMs = item.optDouble("dur", 0.0).takeIf { isVideo && it > 0.0 }?.let { (it * 1000).toLong() },
+                            ),
+                        )
                     }
                 }
             }

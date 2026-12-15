@@ -79,6 +79,8 @@
     <string name="save_video_as">Guardar vídeo como</string>
     <string name="video_format_mkv_hint">Tal como lo envía el sitio, sin convertir</string>
     <string name="video_format_mp4_hint">Se reproduce en todas partes; algunos vídeos se convierten antes</string>
+    <string name="video_format_gif_hint">Una imagen en bucle, sin sonido. Para clips cortos</string>
+    <string name="making_gif">Creando el GIF…</string>
     <string name="track_n">Pista %1$d</string>
     <string name="subtitles_off_short">Desactivados</string>
     <string name="finding_lyrics">Buscando la letra…</string>

@@ -74,7 +74,7 @@ internal fun QueueBulkEditSheet(
             ) { quality = it }
             ChangeChoices(
                 stringResource(R.string.output_format),
-                OutputFormat.entries.map { it.name to it.label },
+                OutputFormat.VIDEO.map { it.name to it.label },
                 outputFormat,
             ) { outputFormat = it }
             ChangeChoices(

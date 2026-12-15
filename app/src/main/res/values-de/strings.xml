@@ -79,6 +79,8 @@
     <string name="save_video_as">Video speichern als</string>
     <string name="video_format_mkv_hint">Genau so, wie die Website es sendet, nichts umgewandelt</string>
     <string name="video_format_mp4_hint">Läuft überall; manche Videos werden vorher umgewandelt</string>
+    <string name="video_format_gif_hint">Ein Bild in Endlosschleife, ohne Ton. Für kurze Clips</string>
+    <string name="making_gif">GIF wird erstellt…</string>
     <string name="track_n">Spur %1$d</string>
     <string name="subtitles_off_short">Aus</string>
     <string name="finding_lyrics">Songtext wird gesucht…</string>
