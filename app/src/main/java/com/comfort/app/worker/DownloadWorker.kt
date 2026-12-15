@@ -123,15 +123,30 @@ internal object DownloadConcurrencyGate {
         slotFreed.tryEmit(Unit)
     }
 
-    suspend fun acquire(context: Context, downloadId: String, queueOrder: Int, dateAdded: Long) {
+    // Lanes: downloads that run one at a time among themselves (INSTAGRAM_ACCOUNT_LANE), however
+    // many slots there are. Lane -> 1 while one of its downloads holds a slot.
+    private val laneOf = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val busyLanes = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    /** Signed-in Instagram downloads through the background browser: one at a time, so the
+     * account isn't seen fetching several posts at once (a ban risk). Dev builds only (that route
+     * is: GalleryDlPreferences.isBrowserRouteInstagram). */
+    const val INSTAGRAM_ACCOUNT_LANE = "instagram-account"
+
+    /** [lane]: one at a time with the other downloads of that lane (null: none). A download whose
+     * lane is busy waits, and the next in line not in it takes a free slot meanwhile. Released
+     * with [release] and the same lane. */
+    suspend fun acquire(context: Context, downloadId: String, queueOrder: Int, dateAdded: Long, lane: String? = null) {
         val place = Place(queueOrder, dateAdded)
+        if (lane != null) laneOf[downloadId] = lane
         waiting[downloadId] = place
         try {
             while (true) {
                 val limit = GalleryDlPreferences.getEffectiveConcurrentDownloads(context).coerceAtLeast(1)
                 val onHold = held
-                val myTurn = downloadId !in onHold &&
-                    waiting.entries.filter { it.key !in onHold }.minWithOrNull(lineOrder)?.key == downloadId
+                fun blocked(id: String) = id in onHold || laneOf[id]?.let { (busyLanes[it] ?: 0) > 0 } == true
+                val myTurn = !blocked(downloadId) &&
+                    waiting.entries.filter { !blocked(it.key) }.minWithOrNull(lineOrder)?.key == downloadId
 
                 // Perfectly atomic lock-free compare-and-set loop. Eliminates the previous
                 // race condition where multiple waiters could read a stale "under limit" value
@@ -139,23 +154,32 @@ internal object DownloadConcurrencyGate {
                 while (myTurn) {
                     val current = active.get()
                     if (current >= limit) break
+                    // Its lane taken first, atomically: two of a lane both passing blocked() above
+                    // can't both get in.
+                    if (lane != null && busyLanes.putIfAbsent(lane, 1) != null) break
                     if (active.compareAndSet(current, current + 1)) {
                         waiting.remove(downloadId, place)
                         // The next in line may also fit (concurrency limit above 1).
                         slotFreed.tryEmit(Unit)
                         return
                     }
+                    // The count moved under it: the lane goes back, and it tries again.
+                    if (lane != null) busyLanes.remove(lane, 1)
                 }
 
                 withTimeoutOrNull(POLL_FALLBACK_MS) { slotFreed.first() }
             }
         } finally {
             // Cancelled while waiting (paused/cancelled): leave the line so it can't block others.
-            waiting.remove(downloadId, place)
+            if (waiting.remove(downloadId, place) && lane != null) laneOf.remove(downloadId, lane)
         }
     }
 
-    fun release() {
+    fun release(downloadId: String? = null, lane: String? = null) {
+        if (lane != null) {
+            busyLanes.remove(lane)
+            if (downloadId != null) laneOf.remove(downloadId, lane)
+        }
         active.updateAndGet { (it - 1).coerceAtLeast(0) }
         slotFreed.tryEmit(Unit)
     }
@@ -164,6 +188,25 @@ internal object DownloadConcurrencyGate {
      * freeing one (see DownloadDispatcher.startNow). */
     fun isWaiting(downloadId: String): Boolean = waiting.containsKey(downloadId)
 }
+
+/** [DownloadConcurrencyGate.INSTAGRAM_ACCOUNT_LANE] for an Instagram post that goes through the
+ * background browser (dev builds, the route on, no engine picked for it) while an account is
+ * signed in: in the app's browser (its cookies are the background browser's) or in the cookies
+ * saved in Settings (the engines' when it falls back to them). Null otherwise. */
+private fun instagramAccountLane(context: Context, url: String, engineOverride: String?): String? {
+    if (engineOverride != null || !VideoSiteRouter.isInstagramPost(url)) return null
+    if (!GalleryDlPreferences.isBrowserRouteInstagram(context)) return null
+    val browser = runCatching { android.webkit.CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull().orEmpty()
+    return if (isInstagramSignedIn(browser, runCatching { CookieStore.file(context).takeIf { it.isFile }?.readText() }.getOrNull())) {
+        DownloadConcurrencyGate.INSTAGRAM_ACCOUNT_LANE
+    } else null
+}
+
+/** Whether an Instagram account is signed in: a sessionid in the browser's [browserCookies]
+ * ("a=b; sessionid=..."), or for instagram.com in [savedCookies] (Netscape cookies.txt). */
+internal fun isInstagramSignedIn(browserCookies: String, savedCookies: String?): Boolean =
+    Regex("""(?:^|;\s*)sessionid=[^;\s]""").containsMatchIn(browserCookies) ||
+        (savedCookies != null && Regex("""(?m)^[^\t\n]*instagram\.com\t(?:[^\t\n]*\t){4}sessionid\t[^\s]""").containsMatchIn(savedCookies))
 
 /** Extensions this app's own yt-dlp wrapper can actually produce for an audio-only download (see
  * yt_dlp_wrapper.py's own ACODECS-driven preferredcodec="best" comment) plus the handful of other
@@ -611,6 +654,7 @@ class DownloadWorker(
             dao.updateStatusIfIn(downloadId, DownloadStatus.QUEUED, listOf(DownloadStatus.SCHEDULED))
         }
         val gateAcquired = AtomicBoolean(false)
+        val gateLane = instagramAccountLane(applicationContext, url, entity?.engineOverride)
         // Random start times (Settings › Downloads › Schedule, see PacingGate): downloads given a
         // random time in the window run one at a time; one whose time comes while another is still
         // running waits for it here, before the network and a download slot, so it takes no slot
@@ -643,10 +687,12 @@ class DownloadWorker(
             while (com.comfort.app.util.downloadNetwork(applicationContext) != com.comfort.app.util.DownloadNetwork.OK) {
                 kotlinx.coroutines.delay(NETWORK_POLL_MS)
             }
+            if (gateLane != null) DownloadLog.line(applicationContext, downloadId, "Instagram: signed in, one at a time with other Instagram downloads")
             DownloadConcurrencyGate.acquire(
                 applicationContext, downloadId,
                 queueOrder = entity?.queueOrder ?: 0,
                 dateAdded = entity?.dateAdded ?: System.currentTimeMillis(),
+                lane = gateLane,
             )
             gateAcquired.set(true)
             // The real, per-download notification the user actually reads - posted as a plain
@@ -2311,7 +2357,7 @@ class DownloadWorker(
         }
         } finally {
             if (gateAcquired.compareAndSet(true, false)) {
-                DownloadConcurrencyGate.release()
+                DownloadConcurrencyGate.release(downloadId, gateLane)
             }
         }
         } finally {
