@@ -763,6 +763,7 @@
     <string name="download_link">Link herunterladen</string>
     <string name="link_copied">Link kopiert</string>
     <string name="extracting_audio">Audio wird extrahiert</string>
+    <string name="preparing_next_video">Nächstes Video wird vorbereitet…</string>
     <string name="downloading">Wird geladen</string>
     <string name="downloading_x">Wird geladen · %1$s</string>
     <string name="cancelled_x_of_y_saved">Abgebrochen: %1$d von %2$d gespeichert</string>

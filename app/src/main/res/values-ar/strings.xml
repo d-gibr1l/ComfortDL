@@ -722,6 +722,7 @@
     <string name="download_link">رابط التنزيل</string>
     <string name="link_copied">تم نسخ الرابط</string>
     <string name="extracting_audio">جارٍ استخراج الصوت</string>
+    <string name="preparing_next_video">جارٍ تجهيز الفيديو التالي…</string>
     <string name="downloading">جارٍ التنزيل</string>
     <string name="downloading_x">جارٍ التنزيل · %1$s</string>
     <string name="cancelled_x_of_y_saved">أُلغي: حُفظ %1$d من أصل %2$d</string>

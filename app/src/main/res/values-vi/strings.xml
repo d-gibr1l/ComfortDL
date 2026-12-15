@@ -722,6 +722,7 @@
     <string name="download_link">Liên kết tải xuống</string>
     <string name="link_copied">Đã sao chép liên kết</string>
     <string name="extracting_audio">Đang tách âm thanh</string>
+    <string name="preparing_next_video">Đang chuẩn bị video tiếp theo…</string>
     <string name="downloading">Đang tải xuống</string>
     <string name="downloading_x">Đang tải xuống · %1$s</string>
     <string name="cancelled_x_of_y_saved">Đã hủy: đã lưu %1$d/%2$d</string>

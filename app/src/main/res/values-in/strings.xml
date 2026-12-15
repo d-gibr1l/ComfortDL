@@ -760,6 +760,7 @@
     <string name="download_link">Tautan unduhan</string>
     <string name="link_copied">Tautan disalin</string>
     <string name="extracting_audio">Mengekstrak audio</string>
+    <string name="preparing_next_video">Menyiapkan video berikutnya…</string>
     <string name="downloading">Mengunduh</string>
     <string name="downloading_x">Mengunduh · %1$s</string>
     <string name="cancelled_x_of_y_saved">Dibatalkan: %1$d dari %2$d tersimpan</string>

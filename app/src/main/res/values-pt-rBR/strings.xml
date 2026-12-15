@@ -777,6 +777,7 @@
     <string name="download_link">Baixar link</string>
     <string name="link_copied">Link copiado</string>
     <string name="extracting_audio">Extraindo áudio</string>
+    <string name="preparing_next_video">Preparando o próximo vídeo…</string>
     <string name="downloading">Baixando</string>
     <string name="downloading_x">Baixando · %1$s</string>
     <string name="cancelled_x_of_y_saved">Cancelado: %1$d de %2$d salvos</string>

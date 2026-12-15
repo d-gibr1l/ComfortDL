@@ -722,6 +722,7 @@
     <string name="download_link">İndirme bağlantısı</string>
     <string name="link_copied">Bağlantı kopyalandı</string>
     <string name="extracting_audio">Ses çıkarılıyor</string>
+    <string name="preparing_next_video">Sonraki video hazırlanıyor…</string>
     <string name="downloading">İndiriliyor</string>
     <string name="downloading_x">İndiriliyor · %1$s</string>
     <string name="cancelled_x_of_y_saved">İptal edildi: %2$d öğeden %1$d tanesi kaydedildi</string>

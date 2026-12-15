@@ -722,6 +722,7 @@
     <string name="download_link">下载链接</string>
     <string name="link_copied">链接已复制</string>
     <string name="extracting_audio">正在提取音频</string>
+    <string name="preparing_next_video">正在准备下一个视频…</string>
     <string name="downloading">正在下载</string>
     <string name="downloading_x">正在下载 · %1$s</string>
     <string name="cancelled_x_of_y_saved">已取消：已保存 %1$d 个（共 %2$d 个）</string>

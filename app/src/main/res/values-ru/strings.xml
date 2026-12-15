@@ -789,6 +789,7 @@
     <string name="download_link">Ссылка на загрузку</string>
     <string name="link_copied">Ссылка скопирована</string>
     <string name="extracting_audio">Извлечение аудио</string>
+    <string name="preparing_next_video">Подготовка следующего видео…</string>
     <string name="downloading">Загрузка</string>
     <string name="downloading_x">Загрузка · %1$s</string>
     <string name="cancelled_x_of_y_saved">Отменено: сохранено %1$d из %2$d</string>

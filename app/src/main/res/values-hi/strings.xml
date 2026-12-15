@@ -722,6 +722,7 @@
     <string name="download_link">डाउनलोड लिंक</string>
     <string name="link_copied">लिंक कॉपी किया गया</string>
     <string name="extracting_audio">ऑडियो निकाला जा रहा है</string>
+    <string name="preparing_next_video">अगला वीडियो तैयार हो रहा है…</string>
     <string name="downloading">डाउनलोड हो रहा है</string>
     <string name="downloading_x">डाउनलोड हो रहा है · %1$s</string>
     <string name="cancelled_x_of_y_saved">रद्द किया गया: %2$d में से %1$d सेव हुए</string>

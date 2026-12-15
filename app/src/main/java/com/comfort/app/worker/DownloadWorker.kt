@@ -1696,6 +1696,12 @@ class DownloadWorker(
                                     // An album's songs are looked up as they come in, not when it ends.
                                     if (isAudioFile && engine != DownloadEngine.GALLERY_DL) songArrived(downloadId, candidate)
                                     dao.setDownloadedItems(downloadId, count + countAhead.get())
+                                    // A list's video saved, more to come: the engine reads the next
+                                    // one's page and waits on its server, seconds the card sat on
+                                    // the last one's full bar in. Cleared by its first bytes.
+                                    if (!isAudioFile && totalItemsRef.get() > count + countAhead.get()) {
+                                        DownloadNotes.set(downloadId, applicationContext.getString(R.string.preparing_next_video))
+                                    }
                                     com.comfort.app.data.LiveProgress.speed(liveRun, measuredSpeedMbs.get())
                                     DownloadNotifications.updateProgress(
                                         applicationContext, downloadId, liveTitle.get(), count + countAhead.get(), computeProgressPercent(),

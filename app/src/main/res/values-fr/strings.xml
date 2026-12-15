@@ -776,6 +776,7 @@
     <string name="download_link">Télécharger le lien</string>
     <string name="link_copied">Lien copié</string>
     <string name="extracting_audio">Extraction de l\'audio</string>
+    <string name="preparing_next_video">Préparation de la vidéo suivante…</string>
     <string name="downloading">Téléchargement</string>
     <string name="downloading_x">Téléchargement · %1$s</string>
     <string name="cancelled_x_of_y_saved">Annulé : %1$d sur %2$d enregistrés</string>

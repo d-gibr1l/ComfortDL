@@ -13,6 +13,7 @@ from yt_dlp.postprocessor.ffmpeg import FFmpegEmbedSubtitlePP, FFmpegExtractAudi
 from yt_dlp.utils import ISO639Utils, PostProcessingError, prepend_extension
 from yt_dlp.postprocessor.metadataparser import MetadataParserPP
 from yt_dlp.postprocessor.modify_chapters import ModifyChaptersPP
+from yt_dlp.postprocessor.sponsorblock import SponsorBlockPP
 import net_resilience
 import custom_names
 from comfort_events import event, parse, uploaded_field
@@ -735,16 +736,34 @@ def _subtitle_failures_as_warnings(ydl):
     """A subtitle track that fails to download is a warning, not the download's failure (seen:
     YouTube answering a translated track with HTTP 429). yt-dlp only lets one through with
     ignoreerrors fully on, so it's on just while the tracks are written; the failed one has no
-    file and _SafeEmbedSubtitlePP leaves it out."""
+    file and _SafeEmbedSubtitlePP leaves it out.
+
+    Once YouTube refuses one with "Too Many Requests", the rest of the download's videos don't
+    ask again: each would be refused as well, a second and a half apiece between the videos of a
+    playlist (seen on a list of Shorts)."""
     write_subtitles = ydl._write_subtitles
+    refused = [False]
 
     def _write_subtitles(info_dict, filename):
+        if refused[0]:
+            return []
         ignoreerrors = ydl.params.get("ignoreerrors")
+        report_warning = ydl.report_warning
+
+        def _report_warning(message, *args, **kwargs):
+            if "HTTP Error 429" in str(message):
+                refused[0] = True
+            return report_warning(message, *args, **kwargs)
+
         ydl.params["ignoreerrors"] = True
+        ydl.report_warning = _report_warning
         try:
             return write_subtitles(info_dict, filename)
         finally:
             ydl.params["ignoreerrors"] = ignoreerrors
+            ydl.report_warning = report_warning
+            if refused[0]:
+                ydl.to_screen("[info] YouTube refused the subtitles (too many requests): not asking again for this download's other videos")
 
     ydl._write_subtitles = _write_subtitles
 
@@ -864,6 +883,29 @@ class _SafeEmbedSubtitlePP(FFmpegEmbedSubtitlePP):
                 except OSError:
                     pass
         return files, {**info, "requested_subtitles": subtitles}
+
+
+def _is_short(info):
+    """A YouTube Short: by its link, or yt-dlp's own media_type."""
+    if info.get("media_type") == "short":
+        return True
+    return any("/shorts/" in (info.get(k) or "") for k in ("original_url", "webpage_url", "url"))
+
+
+class _SponsorBlockSkippingShortsPP(SponsorBlockPP):
+    """SponsorBlock, except for a Short: they have no sponsor segments, and the lookup was a
+    second between each video of a list of Shorts. Swapped in for the stock instance in
+    download()."""
+
+    @classmethod
+    def pp_key(cls):
+        return "SponsorBlock"
+
+    def run(self, info):
+        if _is_short(info):
+            self.to_screen("Skipping SponsorBlock: a Short has no sponsor segments")
+            return [], info
+        return super().run(info)
 
 
 class _SafeModifyChaptersPP(ModifyChaptersPP):
@@ -3368,6 +3410,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 # dicts yt-dlp resolves to its stock classes). Everything at the "post_process"
                 # stage runs in list order; ydl_opts' own (ExtractAudio, Metadata, EmbedThumbnail)
                 # are already in it, and add_post_processor appends after them.
+                for pp in ydl._pps.get("after_filter", []):
+                    if type(pp) is SponsorBlockPP:
+                        pp.__class__ = _SponsorBlockSkippingShortsPP
                 post = ydl._pps["post_process"]
                 for pp in post:
                     if type(pp) is ModifyChaptersPP:

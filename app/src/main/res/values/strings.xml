@@ -763,6 +763,7 @@
     <string name="download_link">Download link</string>
     <string name="link_copied">Link copied</string>
     <string name="extracting_audio">Extracting audio</string>
+    <string name="preparing_next_video">Preparing next video…</string>
     <string name="downloading">Downloading</string>
     <string name="downloading_x">Downloading · %1$s</string>
     <string name="cancelled_x_of_y_saved">Cancelled: %1$d of %2$d saved</string>

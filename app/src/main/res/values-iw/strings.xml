@@ -722,6 +722,7 @@
     <string name="download_link">קישור הורדה</string>
     <string name="link_copied">הקישור הועתק</string>
     <string name="extracting_audio">מחלץ שמע</string>
+    <string name="preparing_next_video">מכין את הסרטון הבא…</string>
     <string name="downloading">מוריד</string>
     <string name="downloading_x">מוריד · %1$s</string>
     <string name="cancelled_x_of_y_saved">בוטל: נשמרו %1$d מתוך %2$d</string>
