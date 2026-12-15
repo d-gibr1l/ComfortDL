@@ -309,10 +309,10 @@ internal fun BrowserTabPage(
     // The media this page loads (MediaSniffer), listed from the ⋮ menu.
     // The tab's cookies for the sniffer, which asks on WebView's own threads: fetched here, on the
     // main thread (WebView's profiles are only to be asked there: asked on another, it quietly
-    // gave none), each time the browser recomposes (a page loading does), so it follows the tab
-    // turning private and its profile coming.
+    // gave none), again as the tab turns private and as the private profile is attached or wiped.
     val tabCookies = remember { java.util.concurrent.atomic.AtomicReference<CookieManager?>(null) }
-    androidx.compose.runtime.SideEffect { tabCookies.set(PrivateBrowsing.cookies(private)) }
+    val profileChanges by PrivateBrowsing.changes.collectAsState()
+    LaunchedEffect(private, profileChanges) { tabCookies.set(PrivateBrowsing.cookies(private)) }
     val sniffer = remember {
         com.comfort.app.util.MediaSniffer(
             com.comfort.app.util.MseRecorder(java.io.File(context.cacheDir, "browser-recording")),
@@ -410,7 +410,11 @@ internal fun BrowserTabPage(
         webView?.reload()
     }
 
-    DisposableEffect(active, private) {
+    // Only with the app in front: kept with it in the background, the background downloads'
+    // pages had theirs ignored (ServiceWorkerRequests.browserOnScreen) with no tab being shown.
+    val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val activeInFront = active && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+    DisposableEffect(activeInFront, private) {
         // Requests from the page's service workers don't reach the WebView's own client. One
         // client for all pages, so it's the tab on screen that has it.
         val handle: (WebResourceRequest) -> android.webkit.WebResourceResponse? = handle@{ request ->

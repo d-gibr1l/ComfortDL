@@ -43,8 +43,9 @@ object ServiceWorkerRequests {
         if (handler === h) handler = null
     }
 
-    /** Whether the browser's tab is on screen: its service workers' requests come through here
-     * too, with nothing to tell them from a background page's. */
+    /** Whether the browser's tab is on screen (the app in front; WebBrowser lets the handler go
+     * otherwise): its service workers' requests come through here too, with nothing to tell them
+     * from a background page's. */
     val browserOnScreen: Boolean get() = handler != null
 
     fun watch(w: (WebResourceRequest) -> Unit) {

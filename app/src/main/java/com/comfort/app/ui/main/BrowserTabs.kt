@@ -97,6 +97,10 @@ internal class BrowserTabsControl(
 internal object PrivateBrowsing {
     private const val PROFILE = "comfort_private"
 
+    /** Counts the private profile being attached to a tab or deleted: for what holds its cookies
+     * (WebBrowser's) to fetch them again. */
+    val changes = kotlinx.coroutines.flow.MutableStateFlow(0)
+
     fun available(): Boolean =
         runCatching { androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.MULTI_PROFILE) }.getOrDefault(false)
 
@@ -107,6 +111,7 @@ internal object PrivateBrowsing {
     fun attach(view: WebView) {
         if (profile() == null) return
         runCatching { androidx.webkit.WebViewCompat.setProfile(view, PROFILE) }
+            .onSuccess { changes.value++ }
             .onFailure { android.util.Log.w("PrivateBrowsing", "couldn't give the tab its own profile", it) }
     }
 
@@ -133,7 +138,7 @@ internal object PrivateBrowsing {
             val store = runCatching { androidx.webkit.ProfileStore.getInstance() }.getOrNull() ?: return
             if (store.getProfile(PROFILE) == null) return
             val deleted = runCatching { store.deleteProfile(PROFILE) }.getOrDefault(false)
-            if (deleted) return
+            if (deleted) { changes.value++; return }
             runCatching {
                 store.getProfile(PROFILE)?.let { p ->
                     p.cookieManager.removeAllCookies(null)

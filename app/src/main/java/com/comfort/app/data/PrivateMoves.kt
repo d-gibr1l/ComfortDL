@@ -109,15 +109,13 @@ object PrivateMoves {
                 val shown = displayName(context, uri)
                 val name = companions[old]?.let { (base, of) -> renamed[of]?.let { shown?.replaceFirst(base, it) } } ?: shown
                     ?: "${entity.id}-${copies.size + 1}"
-                val copy = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
-                    ?.let { PrivateVault.saveStream(context, it, name) }
-                if (copy == null) {
-                    // A companion that's gone (deleted in a file manager, the gallery not told)
-                    // or unreadable is left: failing the move for it, the download could never be
-                    // made private.
-                    if (old in companions) { lost++; continue }
-                    break
-                }
+                val source = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
+                // A companion that's gone (deleted in a file manager, the gallery not told) is
+                // left: failing the move for it, the download could never be made private. One
+                // that couldn't be written (a full phone) fails it, as left in the gallery its
+                // name would give the private item away.
+                if (source == null && old in companions) { lost++; continue }
+                val copy = source?.let { PrivateVault.saveStream(context, it, name) } ?: break
                 copies[old] = copy.toString()
                 if (shown != null) PrivateVault.fileFor(context, copy)?.let { renamed[old] = it.nameWithoutExtension }
             }

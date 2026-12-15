@@ -164,7 +164,10 @@ fun QueueScreen(
     val resumed by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow
         .collectAsStateWithLifecycle(minActiveState = androidx.lifecycle.Lifecycle.State.CREATED)
     val inFront = resumed.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-    val holding = if (!isVisible || !inFront) emptySet() else (if (selectedFilter == "In Queue") selectedIds else emptySet()) + bulkEditIds + startAtIds
+    // The bulk edit's and Start at…'s stay held while their sheet is open, in front or not: let go,
+    // some started and the edit chosen after left them out.
+    val holding = (if (isVisible && inFront && selectedFilter == "In Queue") selectedIds else emptySet()) +
+        (if (isVisible) bulkEditIds + startAtIds else emptySet())
     LaunchedEffect(holding) { viewModel.holdQueued(holding) }
     DisposableEffect(Unit) { onDispose { viewModel.holdQueued(emptySet()) } }
     // Long-press a card and drag: every one to the finger gets picked (DragSelect.kt).

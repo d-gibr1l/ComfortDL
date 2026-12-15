@@ -108,7 +108,15 @@ object BackgroundBrowserExtractor {
         context: Context,
         pageUrl: String,
         quality: com.comfort.app.data.VideoQuality = com.comfort.app.data.VideoQuality.BEST,
+        // At most this long once its turn comes (the preview's cap): waiting for another page
+        // to finish took up all of it, the preview giving up without trying.
+        capMs: Long? = null,
     ): ExtractedMedia? = oneAtATime.withLock {
+        if (capMs == null) attempts(context, pageUrl, quality)
+        else withTimeoutOrNull(capMs) { attempts(context, pageUrl, quality) }
+    }
+
+    private suspend fun attempts(context: Context, pageUrl: String, quality: com.comfort.app.data.VideoQuality): ExtractedMedia? {
         for (attempt in 1..MAX_ATTEMPTS) {
             val (media, stop) = extractInstagramOnce(context, pageUrl, quality)
             if (stop == Stop.UNAVAILABLE) throw PostUnavailable()
@@ -117,7 +125,7 @@ object BackgroundBrowserExtractor {
                 kotlinx.coroutines.delay(RETRY_DELAY_MS)
             }
         }
-        null
+        return null
     }
 
     // One page at a time: its service workers' requests come through the app's one client
@@ -422,10 +430,11 @@ object BackgroundBrowserExtractor {
         }
         val only = meta?.slides?.singleOrNull()
         // A photo: the page data's, its largest size. What the player fetched may have been a
-        // smaller copy, for the size it was shown at; and a video it fetched is another post's
-        // (a suggested reel), not this photo. A video: the version picked by the quality setting,
-        // not the rung the player happened to start on (360p on a slow network, set to Best).
-        if (only != null && (base == null || !only.isVideo || only.picked)) {
+        // smaller copy, for the size it was shown at. A video: the version picked by the quality
+        // setting, not the rung the player happened to start on (360p on a slow network, set to
+        // Best). Not a "photo" over a video the player fetched: the page's data says photo for a
+        // reel it has only the cover of.
+        if (only != null && (base == null || (!only.isVideo && !base.isVideo) || (only.isVideo && only.picked))) {
             return ExtractedMedia(
                 primaryUrl = only.url,
                 pairedAudioUrl = null,

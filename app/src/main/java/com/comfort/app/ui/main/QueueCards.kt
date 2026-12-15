@@ -737,7 +737,9 @@ fun QueueItemCard(
                     }
                     // A live note (an engine waiting out a site's rate limit) replaces the speed,
                     // which would otherwise sit at 0 KB/s with no explanation — see DownloadNotes.
-                    val note = com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle().value[item.id]
+                    // The one passed in: none for a locked private download (QueueScreen), as an
+                    // engine's note can name what it's fetching.
+                    val note = downloadNote
                     val speedStr = when {
                         !isNetworkAvailable -> com.comfort.app.util.LocalFormat.speed(0f, 2)
                         else -> com.comfort.app.util.LocalFormat.speed(item.speedMbs, 2)

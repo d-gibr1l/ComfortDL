@@ -557,7 +557,9 @@ internal fun LyricsPanel(
     val focusShift = if (leadLine >= 0) leadShift else 0
     val currentShift by rememberUpdatedState(focusShift)
     // The line whose handover has finished: until then, a change of shift is left to it.
-    var settledLine by remember(lines) { mutableIntStateOf(-1) }
+    // Per song, not per lyrics: another provider's lines at the same index need no new handover,
+    // and reset with them the shift stayed off till the next line.
+    var settledLine by remember(trackKey) { mutableIntStateOf(-1) }
     // A shift within the line (a row further on): a small scroll of its own, not a new handover.
     // As a key of the handover, every change (a row's height while its answering voice opens, one
     // a frame) started the whole run over, rows fanning out again each time.

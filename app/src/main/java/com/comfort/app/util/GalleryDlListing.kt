@@ -349,7 +349,7 @@ object GalleryDlListing {
         val quality = GalleryDlPreferences.getVideoQuality(context)
         recentBrowserExtraction(url, quality)?.let { return it }
         val got = runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(BROWSER_LISTING_CAP_MS) { BackgroundBrowserExtractor.extractInstagram(context, url, quality) }
+            BackgroundBrowserExtractor.extractInstagram(context, url, quality, capMs = BROWSER_LISTING_CAP_MS)
         }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
         browserCache[url] = CachedBrowser(got, quality, System.currentTimeMillis())
         return got
