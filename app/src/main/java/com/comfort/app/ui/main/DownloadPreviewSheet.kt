@@ -204,6 +204,8 @@ data class DownloadOptions(
     val privateDownload: Boolean = false,
     /** Items with settings of their own — see DownloadEntity.itemSettings. */
     val itemSettings: String? = null,
+    /** The selected items' whole size, at each one's quality, when the sheet knows every one's. */
+    val listedBytes: Long = 0,
 )
 
 /** The engines the Configure sheet offers for [url]: only links more than one engine can download
@@ -521,6 +523,19 @@ fun DownloadPreviewSheet(
     val ownForDownload: String? = if (editing != null) null else com.comfort.app.data.ItemOverrides.encode(
         itemOwn.filterKeys { it in selectedNums }.mapValues { (n, s) -> s.toItemSettings(tracks.firstOrNull { it.num == n }?.durationMs) },
     )
+    // A short list's selected items' sizes, looked up one by one when its listing gave none (a
+    // YouTube list), and their sum at each one's quality and format: the Queue card's total.
+    LaunchedEffect(selectedNums, tracks.size) { sheet.lookUpSizes(selectedNums) }
+    val listedBytes: Long = if (tracks.size < 2 || selectedNums.size < 2) 0L else {
+        val base = if (editing != null) baseSettings ?: currentSettings() else currentSettings()
+        tracks.filter { it.num in selectedNums }.sumOf { track ->
+            val s = itemOwn[track.num] ?: base
+            val q = if (VideoSiteRouter.isSongSource(url)) VideoQuality.AUDIO_ONLY else s.quality
+            val size = if (q == VideoQuality.AUDIO_ONLY) track.sizesByQuality["AUDIO_ONLY|mkv"] ?: track.sizesByQuality["AUDIO_ONLY|mp4"]
+                else track.sizesByQuality["${q.name}|${s.outputFormat.container.extension}"]
+            size ?: return@sumOf Long.MIN_VALUE / 4
+        }.coerceAtLeast(0L)
+    }
     val downloadItemFilter = if (ownForDownload != null) com.comfort.app.data.ItemOverrides.filterOf(selectedNums) else itemFilter
 
     // GIF is offered for videos up to GifMaker.MAX_LENGTH_MS long (or trimmed to that): one video,
@@ -808,6 +823,7 @@ fun DownloadPreviewSheet(
             onFilenameTemplateChange = { filenameTemplate = it },
             itemFilter = downloadItemFilter,
             itemSettings = ownForDownload,
+            listedBytes = listedBytes,
             selectedTrackCount = selectedNums.size,
             onDismiss = onDismiss,
             onDownload = { options ->

@@ -164,6 +164,34 @@ class PreviewSheetViewModel(
         }
     }
 
+    /** Each of [nums]' sizes per quality (and its length, when the list gave none), looked up from
+     * its own page when the list didn't give them (a YouTube list), a few at a time, each once:
+     * for the Queue card's "10 MB of 30 MB". Only for a short selection: a whole channel would be
+     * a lookup per video. */
+    fun lookUpSizes(nums: Set<Int>) {
+        if (nums.size !in 2..MAX_LENGTH_LOOKUPS) return
+        val tracks = _preview.value?.tracks ?: return
+        tracks.filter { it.num in nums && it.num !in sizesLookedUp && it.sizesByQuality.isEmpty() && it.key?.startsWith("http") == true }
+            .forEach { track ->
+                sizesLookedUp += track.num
+                viewModelScope.launch {
+                    val info = sizeSlots.withPermit {
+                        runCatching {
+                            kotlinx.coroutines.withTimeoutOrNull(45_000L) { GalleryDlListing.fetchPreviewInfo(context, track.key!!, ytDlpOnly = true) }
+                        }.getOrNull()
+                    } ?: return@launch
+                    if (info.sizesByQuality.isEmpty()) return@launch
+                    _preview.update { p ->
+                        p?.copy(tracks = p.tracks.map {
+                            if (it.num == track.num) it.copy(sizesByQuality = info.sizesByQuality, durationMs = it.durationMs ?: info.durationMs) else it
+                        })
+                    }
+                }
+            }
+    }
+    private val sizesLookedUp = java.util.Collections.synchronizedSet(mutableSetOf<Int>())
+    private val sizeSlots = kotlinx.coroutines.sync.Semaphore(3)
+
     fun toggleItem(num: Int) {
         if (num <= 0) return
         _selectedNums.update { current -> if (num in current) current - num else current + num }

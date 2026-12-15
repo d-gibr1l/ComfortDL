@@ -105,6 +105,9 @@ data class TrackPreview(
     /** A video's direct file, when the listing has one: its length is read from it when unknown
      * (PreviewSheetViewModel), for the sheet's GIF. */
     val streamUrl: String? = null,
+    /** Its size per quality chip ("P720|mkv", as PreviewInfo.sizesByQuality), when looked up for
+     * the selected items of a list that gave none (PreviewSheetViewModel.lookUpSizes). */
+    val sizesByQuality: Map<String, Long> = emptyMap(),
 )
 
 /** [items] is only ever non-empty when [errorMessage] is null and vice versa — a genuinely empty

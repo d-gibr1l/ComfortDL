@@ -185,6 +185,10 @@ data class DownloadEntity(
      * changed), as ItemOverrides JSON: item number to ItemSettings. The other items of
      * [itemFilter] follow this download's own settings. Null for none. */
     val itemSettings: String? = null,
+    /** The selected items' whole size, when the Configure sheet looked each one up (a YouTube list
+     * gives none): the Queue card's "10 MB of 30 MB". 0 when unknown. Unlike [expectedBytes], which
+     * an engine's one-file size can overwrite, it stays as the sheet set it. */
+    val listedBytes: Long = 0,
     /** Each engine's own error when this download failed, as a JSON array of
      * {"engine": ..., "message": ...} in the order the engines ran — shown by the errored card's
      * info sheet. [errorMessage] stays the one-line summary. Null for failures from before this

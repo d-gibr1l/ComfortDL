@@ -847,6 +847,13 @@ class DownloadWorker(
                 // when every file's is known (its bar by bytes, the count beside it, as an Instagram
                 // carousel's), and its first picture as its cover.
                 val listedWhole = AtomicLong(0)
+                // The sheet looked the selected items' sizes up (a YouTube list gives none): the
+                // whole download's size, as a listing's would be.
+                entity?.listedBytes?.takeIf { it > 0L }?.let { whole ->
+                    com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
+                    dao.setExpectedBytes(downloadId, whole)
+                    listedWhole.set(whole)
+                }
                 suspend fun fromListing(listed: List<com.comfort.app.util.GalleryItem>) {
                     if (listed.size in 2 until GalleryDlListing.MAX_ITEMS && listed.all { (it.sizeBytes ?: 0L) > 0L }) {
                         val whole = listed.sumOf { it.sizeBytes ?: 0L }

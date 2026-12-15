@@ -102,6 +102,8 @@ internal fun PreviewSheetOverlayHost(
     itemFilter: String?,
     // Items with settings of their own — see DownloadOptions.itemSettings.
     itemSettings: String? = null,
+    // The selected items' whole size, when looked up — see DownloadOptions.listedBytes.
+    listedBytes: Long = 0,
     selectedTrackCount: Int,
     onDismiss: () -> Unit,
     onDownload: (DownloadOptions) -> Unit,
@@ -213,6 +215,7 @@ internal fun PreviewSheetOverlayHost(
         // A time that has passed while the sheet was open just starts it as usual.
         scheduledAt = startAt?.takeIf { it > System.currentTimeMillis() },
         itemSettings = itemSettings,
+        listedBytes = listedBytes,
     )
 
     Box(modifier = Modifier.fillMaxWidth()) {

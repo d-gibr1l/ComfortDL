@@ -134,6 +134,7 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
             audioLanguage = options.audioLanguage,
             subtitleLanguages = options.subtitleLanguages,
             itemSettings = options.itemSettings,
+            listedBytes = options.listedBytes,
             scheduledAt = options.scheduledAt,
             incognito = options.incognito,
             isPrivate = options.privateDownload,
