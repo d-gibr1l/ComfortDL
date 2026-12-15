@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withPermit
 
 /** The download preview sheet's data for one link: the listing pass's [preview], its live
  * [status] text, which items are selected, the editable song title/artist, and whether the
@@ -94,6 +95,20 @@ class PreviewSheetViewModel(
                             streamDurationMs(stream)?.let { d -> _preview.update { it?.copy(durationMs = it.durationMs ?: d) } }
                         }
                     }
+                // The same for a short list's videos (an Instagram carousel's give none): a few at a time.
+                result?.tracks?.takeIf { it.size in 2..MAX_LENGTH_LOOKUPS }
+                    ?.filter { it.durationMs == null && it.isVideo == true && it.streamUrl?.startsWith("http") == true }
+                    ?.let { unknown ->
+                        val slots = kotlinx.coroutines.sync.Semaphore(3)
+                        unknown.forEach { track ->
+                            launch {
+                                val d = slots.withPermit { streamDurationMs(track.streamUrl!!) } ?: return@launch
+                                _preview.update { p ->
+                                    p?.copy(tracks = p.tracks.map { if (it.num == track.num && it.durationMs == null) it.copy(durationMs = d) else it })
+                                }
+                            }
+                        }
+                    }
                 if (!isChannel) {
                     result?.tracks?.takeIf { it.isNotEmpty() }?.let { tracks -> _selectedNums.value = tracks.map { it.num }.toSet() }
                 }
@@ -162,6 +177,8 @@ class PreviewSheetViewModel(
     private companion object {
         /** How many of a channel's videos a page lists. */
         const val CHANNEL_PAGE = 50
+        /** The longest list whose videos' lengths are looked up from their files. */
+        private const val MAX_LENGTH_LOOKUPS = 20
     }
 
     fun setEditedTitle(title: String) { _editedTitle.value = title }

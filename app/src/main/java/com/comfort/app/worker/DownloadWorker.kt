@@ -605,6 +605,13 @@ class DownloadWorker(
         val entity = dao.getById(downloadId)
         // The Configure sheet's GIF: each video that arrives is made into a GIF (GifMaker).
         val makesGif = entity?.outputFormat == com.comfort.app.data.OutputFormat.GIF.name
+        // Items with settings of their own (DownloadEntity.itemSettings), by item number: run on
+        // their own (ItemOverrides.passes), or on the browser route applied to their slide's file.
+        val itemOwnSettings = com.comfort.app.data.ItemOverrides.decode(entity?.itemSettings)
+        // Whether the run going on makes GIFs: the download's own setting, or one item's.
+        val passGif = AtomicBoolean(makesGif)
+        // The browser route fetches a carousel's slides itself: each file's slide number.
+        val slideOfFile = java.util.concurrent.ConcurrentHashMap<String, Int>()
         val displayTitle = entity?.title?.ifBlank { url } ?: url
         // The title the notifications show, kept to the download's own: it starts as the
         // "Downloading from X" placeholder, which the engine's name for it (or its first file's)
@@ -1620,7 +1627,22 @@ class DownloadWorker(
                                         candidate.delete()
                                         return@actualCallback
                                     }
-                                    if (makesGif && candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS && !isAudioOnlyContainer(candidate)) {
+                                    // A browser-route slide with settings of its own: its trim (no
+                                    // engine cut it) and its format.
+                                    val slideSettings = slideOfFile[candidate.absolutePath]?.let { itemOwnSettings[it] }
+                                    slideSettings?.clipRange?.takeIf { it.isNotBlank() && candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS }?.let { range ->
+                                        DownloadNotes.set(downloadId, applicationContext.getString(R.string.trimming_video))
+                                        val cut = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                                            com.comfort.app.util.VideoClipper.cut(applicationContext, candidate, range)
+                                        }
+                                        DownloadNotes.clear(downloadId)
+                                        if (cut != null) {
+                                            candidate.delete()
+                                            candidate = cut
+                                        }
+                                    }
+                                    val fileGif = slideSettings?.let { it.outputFormat == com.comfort.app.data.OutputFormat.GIF.name } ?: passGif.get()
+                                    if (fileGif && candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS && !isAudioOnlyContainer(candidate)) {
                                         DownloadNotes.set(downloadId, applicationContext.getString(R.string.making_gif))
                                         val gif = File(candidate.parentFile, "${candidate.nameWithoutExtension}.gif")
                                         val made = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
@@ -1693,11 +1715,15 @@ class DownloadWorker(
 
                 val cookiesArg = normalizedCookiesPath?.absolutePath ?: ""
                 // Each engine's command line, from this download's own choices and the Settings.
-                val commands = EngineCommands(
-                    applicationContext, effectiveEntity, effectiveUrl, downloadId,
+                fun commandsFor(forEntity: com.comfort.app.data.DownloadEntity?) = EngineCommands(
+                    applicationContext, forEntity, effectiveUrl, downloadId,
                     if (browserExtracted != null) DownloadEngine.YT_DLP else engine,
                     stagingDir, cookiesArg, overrideTitle, overrideArtist,
                 )
+                // Replaced for each run when items have settings of their own (see the runs below).
+                var commands = commandsFor(effectiveEntity)
+                // Files saved before the run going on: a run's engines fall back by what they saved.
+                var savedBeforeRun = 0
 
                 // Each download is its own OS subprocess (see PythonRuntime), so downloads run
                 // genuinely concurrently up to the "Concurrent downloads" setting.
@@ -1734,7 +1760,7 @@ class DownloadWorker(
                     // A live, no-network check against the bundled engines (EngineProbe) — only a
                     // gallery-dl-routed plan asks, to skip a gallery-dl attempt that can't work.
                     override suspend fun probe() = EngineProbe.probeBoth(applicationContext, url)
-                    override val savedCount: Int get() = savedSoFar.get()
+                    override val savedCount: Int get() = savedSoFar.get() - savedBeforeRun
                     // A comic asked to finish early runs no further engine either.
                     override val isStopped: Boolean get() = this@DownloadWorker.isStopped || com.comfort.app.data.ComicFinish.isRequested(downloadId)
                     override fun fail(message: Int) {
@@ -1891,6 +1917,8 @@ class DownloadWorker(
                                 // The ones picked in the preview's picker, if some were.
                                 val picked = pickedSlides(entity?.itemFilter)
                                 val slides = browserExtracted.carouselSlides.filterIndexed { i, _ -> picked == null || (i + 1) in picked }
+                                // Each one's number in the post, for its own settings (itemOwnSettings).
+                                val slideNums = browserExtracted.carouselSlides.indices.filter { picked == null || (it + 1) in picked }.map { it + 1 }
                                 // The card's bar goes by bytes against the slides' sizes (sent below):
                                 // by whole pictures, on a slow network it sat empty for minutes ("0 of
                                 // 4") with a slide or two well on their way.
@@ -1954,6 +1982,7 @@ class DownloadWorker(
                                 suspend fun reportReady() = reportLock.withLock {
                                     while (reported < slides.size && finished[reported]) {
                                         saved[reported]?.let { outFile ->
+                                            slideNums.getOrNull(reported)?.let { slideOfFile[outFile.absolutePath] = it }
                                             countAhead.decrementAndGet()
                                             val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
                                             // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
@@ -2093,7 +2122,21 @@ class DownloadWorker(
                                 }
                                 cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {
-                                plan.execute(executor)
+                                // Items with settings of their own each run alone, after the rest
+                                // (ItemOverrides.passes); otherwise one run, as always.
+                                val runs = effectiveEntity?.let { com.comfort.app.data.ItemOverrides.passes(it) }
+                                if (runs == null) {
+                                    plan.execute(executor)
+                                } else {
+                                    for ((i, run) in runs.withIndex()) {
+                                        if (isStopped) break
+                                        DownloadLog.line(applicationContext, downloadId, "run ${i + 1} of ${runs.size}: ${run.itemFilter} (${run.videoQuality ?: "quality from Settings"}, ${run.outputFormat ?: "format from Settings"})")
+                                        commands = commandsFor(run)
+                                        passGif.set(run.outputFormat == com.comfort.app.data.OutputFormat.GIF.name)
+                                        savedBeforeRun = savedSoFar.get()
+                                        plan.execute(executor)
+                                    }
+                                }
                             }
                         } finally {
                             DownloadNotes.clear(downloadId)

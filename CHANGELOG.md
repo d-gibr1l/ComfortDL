@@ -6,6 +6,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 
 ### Added
 - **Save a short video as a GIF:** in Configure, the format button offers GIF for a video up to 30 seconds long, or trimmed to that. You get a silent, looping GIF, 480 pixels wide, in Pictures, instead of the video. A post with several short videos gives a GIF of each.
+- **Settings for one item of a post or playlist:** in Configure, select just that item and change its format, quality, trim or anything else. It keeps them when you select the others again, and a label on its row shows what's different (tap × to undo). It all still downloads as one. Changes made with several items selected leave it alone.
 
 ### Changed
 - **Running downloads keep their order:** when one finishes, the ones below it move up and the next download to start joins at the bottom, instead of taking the finished one's place.

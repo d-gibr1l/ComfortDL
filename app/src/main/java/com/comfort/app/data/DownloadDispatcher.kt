@@ -252,6 +252,8 @@ object DownloadDispatcher {
         audioLanguage: String? = null,
         // The preview sheet's subtitle languages — see DownloadEntity.subtitleLanguages.
         subtitleLanguages: String? = null,
+        // Items with settings of their own — see DownloadEntity.itemSettings.
+        itemSettings: String? = null,
         // Set true for the explicit "Redownload anyway" action on a duplicate's own Snackbar/
         // Library entry — skips the check below for just this one deliberate retry, same shape as
         // startNow()'s own "the user explicitly asked to skip past the usual rule" precedent.
@@ -346,6 +348,7 @@ object DownloadDispatcher {
                 audioFormat = audioFormat?.name,
                 audioLanguage = audioLanguage,
                 subtitleLanguages = subtitleLanguages,
+                itemSettings = itemSettings,
                 // enqueueWork below waits for it (enqueueWorkMany's own start-time delay).
                 scheduledAt = scheduledAt?.takeIf { it > System.currentTimeMillis() },
                 // Global default only (see GalleryDlPreferences.isIncognitoDefault's own doc

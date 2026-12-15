@@ -87,6 +87,10 @@
     <string name="video_format_mp4_hint">Plays everywhere; some videos are converted first</string>
     <string name="video_format_gif_hint">A looping picture, no sound. For short clips</string>
     <string name="making_gif">Making the GIF…</string>
+    <string name="trimming_video">Trimming the video…</string>
+    <string name="item_trimmed">Trimmed</string>
+    <string name="item_own_settings">Own settings</string>
+    <string name="item_reset_settings">Use the download\'s settings</string>
     <string name="track_n">Track %1$d</string>
     <string name="subtitles_off_short">Off</string>
     <string name="finding_lyrics">Finding lyrics…</string>

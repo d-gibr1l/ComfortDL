@@ -273,6 +273,8 @@ internal fun MainPreviewScreen(
                         selected = track.num in song.selectedNums,
                         onToggle = { song.onToggleNum(track.num) },
                         squareArt = !song.showQualityRow,
+                        note = song.itemNotes[track.num],
+                        onResetNote = { song.onResetItem(track.num) },
                     )
                 }
                 if (song.hasMore) {
@@ -362,7 +364,8 @@ internal fun MainPreviewScreen(
                     // starts straight at Format, same shape-relabeling SharePickerScreen's own
                     // segmented chip rows already do when a middle chip becomes the first.
                     // A blocked Instagram post goes to Instaloader alone, which can't trim.
-                    val showTrim = song.mode == PreviewMode.VIDEO && !instaloaderOnly
+                    // One video of a list selected alone has its own Trim too.
+                    val showTrim = (song.mode == PreviewMode.VIDEO || song.editingVideo) && !instaloaderOnly
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),

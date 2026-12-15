@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">Si riproduce ovunque; alcuni video vengono prima convertiti</string>
     <string name="video_format_gif_hint">Un\'immagine in loop, senza audio. Per clip brevi</string>
     <string name="making_gif">Creazione della GIF…</string>
+    <string name="trimming_video">Taglio del video…</string>
+    <string name="item_trimmed">Tagliato</string>
+    <string name="item_own_settings">Impostazioni proprie</string>
+    <string name="item_reset_settings">Usa le impostazioni del download</string>
     <string name="track_n">Traccia %1$d</string>
     <string name="subtitles_off_short">Disattivati</string>
     <string name="finding_lyrics">Ricerca del testo…</string>

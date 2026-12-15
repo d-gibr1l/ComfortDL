@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">Läuft überall; manche Videos werden vorher umgewandelt</string>
     <string name="video_format_gif_hint">Ein Bild in Endlosschleife, ohne Ton. Für kurze Clips</string>
     <string name="making_gif">GIF wird erstellt…</string>
+    <string name="trimming_video">Video wird gekürzt…</string>
+    <string name="item_trimmed">Gekürzt</string>
+    <string name="item_own_settings">Eigene Einstellungen</string>
+    <string name="item_reset_settings">Einstellungen des Downloads verwenden</string>
     <string name="track_n">Spur %1$d</string>
     <string name="subtitles_off_short">Aus</string>
     <string name="finding_lyrics">Songtext wird gesucht…</string>

@@ -273,12 +273,19 @@ private val MIGRATION_32_33 = object : Migration(32, 33) {
     }
 }
 
+// Per-item settings in a download of several (DownloadEntity.itemSettings).
+private val MIGRATION_33_34 = object : Migration(33, 34) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN itemSettings TEXT")
+    }
+}
+
 @Database(
     entities = [
         DownloadEntity::class, DownloadedFileRecord::class, DuplicateAttempt::class, SavedFile::class,
         Subscription::class, SubscriptionSeenEntry::class,
     ],
-    version = 33,
+    version = 34,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -299,7 +306,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
                         MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                         MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                        MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33,
+                        MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34,
                     )
                     // Only a safety net for a schema bump nobody wrote an explicit migration
                     // for — every version change from here on should get a real Migration

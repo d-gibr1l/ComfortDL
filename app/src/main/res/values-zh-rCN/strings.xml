@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">到处都能播放；部分视频会先转换</string>
     <string name="video_format_gif_hint">循环播放的无声图片，适合短片</string>
     <string name="making_gif">正在制作 GIF…</string>
+    <string name="trimming_video">正在剪辑视频…</string>
+    <string name="item_trimmed">已剪辑</string>
+    <string name="item_own_settings">单独设置</string>
+    <string name="item_reset_settings">使用此下载的设置</string>
     <string name="track_n">音轨 %1$d</string>
     <string name="subtitles_off_short">关闭</string>
     <string name="finding_lyrics">正在查找歌词…</string>

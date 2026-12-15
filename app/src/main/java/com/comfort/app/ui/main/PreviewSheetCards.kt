@@ -421,7 +421,16 @@ internal fun AlbumHeader(
  * way there's always something to show, never a bare placeholder box next to real art elsewhere in
  * the same list. */
 @Composable
-internal fun TrackRow(track: TrackPreview, url: String, selected: Boolean, onToggle: () -> Unit, squareArt: Boolean = false) {
+internal fun TrackRow(
+    track: TrackPreview,
+    url: String,
+    selected: Boolean,
+    onToggle: () -> Unit,
+    squareArt: Boolean = false,
+    // This item's own settings, in short ("GIF · Trimmed"), and going back to the download's.
+    note: String? = null,
+    onResetNote: () -> Unit = {},
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -494,6 +503,39 @@ internal fun TrackRow(track: TrackPreview, url: String, selected: Boolean, onTog
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            if (note != null) {
+                Row(
+                    modifier = Modifier
+                        .padding(top = 4.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.secondaryContainer)
+                        .padding(start = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        note,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClickLabel = stringResource(R.string.item_reset_settings), onClick = onResetNote),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.item_reset_settings),
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         }
         val trailing = listOfNotNull(track.durationMs?.let(::formatDurationShort), track.sizeBytes?.let(::formatFilesize))

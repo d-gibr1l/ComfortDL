@@ -181,6 +181,10 @@ data class DownloadEntity(
     /** The subtitle languages asked for (SubtitleLanguage: codes and "orig"; "" none), picked in
      * the preview sheet; null follows Settings > Processing > Subtitles. */
     val subtitleLanguages: String? = null,
+    /** Items with settings of their own (the Configure sheet: one item selected alone and
+     * changed), as ItemOverrides JSON: item number to ItemSettings. The other items of
+     * [itemFilter] follow this download's own settings. Null for none. */
+    val itemSettings: String? = null,
     /** Each engine's own error when this download failed, as a JSON array of
      * {"engine": ..., "message": ...} in the order the engines ran — shown by the errored card's
      * info sheet. [errorMessage] stays the one-line summary. Null for failures from before this

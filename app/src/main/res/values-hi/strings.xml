@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">हर जगह चलता है; कुछ वीडियो पहले बदले जाते हैं</string>
     <string name="video_format_gif_hint">बिना आवाज़ के बार-बार चलने वाली तस्वीर। छोटे क्लिप के लिए</string>
     <string name="making_gif">GIF बनाया जा रहा है…</string>
+    <string name="trimming_video">वीडियो काटा जा रहा है…</string>
+    <string name="item_trimmed">काटा गया</string>
+    <string name="item_own_settings">अपनी सेटिंग</string>
+    <string name="item_reset_settings">डाउनलोड की सेटिंग इस्तेमाल करें</string>
     <string name="track_n">ट्रैक %1$d</string>
     <string name="subtitles_off_short">बंद</string>
     <string name="finding_lyrics">बोल ढूँढे जा रहे हैं…</string>

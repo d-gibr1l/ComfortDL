@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">Phát được ở mọi nơi; một số video được chuyển đổi trước</string>
     <string name="video_format_gif_hint">Ảnh lặp lại, không có tiếng. Dành cho clip ngắn</string>
     <string name="making_gif">Đang tạo GIF…</string>
+    <string name="trimming_video">Đang cắt video…</string>
+    <string name="item_trimmed">Đã cắt</string>
+    <string name="item_own_settings">Cài đặt riêng</string>
+    <string name="item_reset_settings">Dùng cài đặt của lượt tải</string>
     <string name="track_n">Bản %1$d</string>
     <string name="subtitles_off_short">Tắt</string>
     <string name="finding_lyrics">Đang tìm lời bài hát…</string>

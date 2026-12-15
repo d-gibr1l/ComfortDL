@@ -83,6 +83,10 @@
     <string name="video_format_mp4_hint">Воспроизводится везде; некоторые видео сначала конвертируются</string>
     <string name="video_format_gif_hint">Зацикленная картинка без звука. Для коротких клипов</string>
     <string name="making_gif">Создание GIF…</string>
+    <string name="trimming_video">Обрезка видео…</string>
+    <string name="item_trimmed">Обрезано</string>
+    <string name="item_own_settings">Свои настройки</string>
+    <string name="item_reset_settings">Использовать настройки загрузки</string>
     <string name="track_n">Дорожка %1$d</string>
     <string name="subtitles_off_short">Выкл.</string>
     <string name="finding_lyrics">Ищем текст песни…</string>

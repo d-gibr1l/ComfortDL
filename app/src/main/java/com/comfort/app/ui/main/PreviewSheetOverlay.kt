@@ -100,6 +100,8 @@ internal fun PreviewSheetOverlayHost(
     filenameTemplate: String?,
     onFilenameTemplateChange: (String?) -> Unit,
     itemFilter: String?,
+    // Items with settings of their own — see DownloadOptions.itemSettings.
+    itemSettings: String? = null,
     selectedTrackCount: Int,
     onDismiss: () -> Unit,
     onDownload: (DownloadOptions) -> Unit,
@@ -210,6 +212,7 @@ internal fun PreviewSheetOverlayHost(
         subtitleLanguages = subtitles?.selected?.joinToString(",") { it.code },
         // A time that has passed while the sheet was open just starts it as usual.
         scheduledAt = startAt?.takeIf { it > System.currentTimeMillis() },
+        itemSettings = itemSettings,
     )
 
     Box(modifier = Modifier.fillMaxWidth()) {

@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">همه‌جا پخش می‌شود؛ برخی ویدیوها ابتدا تبدیل می‌شوند</string>
     <string name="video_format_gif_hint">تصویری که تکرار می‌شود، بدون صدا. برای کلیپ‌های کوتاه</string>
     <string name="making_gif">در حال ساخت GIF…</string>
+    <string name="trimming_video">در حال برش ویدیو…</string>
+    <string name="item_trimmed">برش‌خورده</string>
+    <string name="item_own_settings">تنظیمات خودش</string>
+    <string name="item_reset_settings">استفاده از تنظیمات دانلود</string>
     <string name="track_n">تراک %1$d</string>
     <string name="subtitles_off_short">خاموش</string>
     <string name="finding_lyrics">در حال یافتن متن ترانه…</string>

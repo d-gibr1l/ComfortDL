@@ -99,7 +99,13 @@ data class PreviewInfo(
  * flat playlist entry with no extension), which shows no badge rather than a guess. [key] is the
  * entry's own link when the listing gives one: what a selection follows when the list is fetched
  * again and the numbers move (PreviewSheetViewModel.loadMore). */
-data class TrackPreview(val num: Int, val title: String?, val artist: String?, val durationMs: Long?, val thumbnail: String? = null, val isVideo: Boolean? = null, val sizeBytes: Long? = null, val key: String? = null)
+data class TrackPreview(
+    val num: Int, val title: String?, val artist: String?, val durationMs: Long?, val thumbnail: String? = null,
+    val isVideo: Boolean? = null, val sizeBytes: Long? = null, val key: String? = null,
+    /** A video's direct file, when the listing has one: its length is read from it when unknown
+     * (PreviewSheetViewModel), for the sheet's GIF. */
+    val streamUrl: String? = null,
+)
 
 /** [items] is only ever non-empty when [errorMessage] is null and vice versa — a genuinely empty
  * gallery (no error, nothing found) and a real failure (login required, network error, ...) are
@@ -950,7 +956,7 @@ object GalleryDlListing {
                 sizesByQuality = only.sizesByQuality, durationMs = only.durationMs, streamUrls = only.streamUrls,
             )
         }
-        val tracks = items.map { item -> TrackPreview(num = item.num, title = item.title, artist = null, durationMs = null, thumbnail = item.url, isVideo = item.filename?.let(VideoSiteRouter::isVideoFilename), sizeBytes = item.sizeBytes) }
+        val tracks = items.map { item -> TrackPreview(num = item.num, title = item.title, artist = null, durationMs = item.durationMs, streamUrl = item.streamUrls.singleOrNull(), thumbnail = item.url, isVideo = item.filename?.let(VideoSiteRouter::isVideoFilename), sizeBytes = item.sizeBytes) }
         val first = items.first()
         return PreviewInfo(
             title = first.title,

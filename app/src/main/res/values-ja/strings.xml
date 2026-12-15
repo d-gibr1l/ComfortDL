@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">どこでも再生可能。一部の動画は先に変換されます</string>
     <string name="video_format_gif_hint">音声なしでループする画像。短いクリップ向け</string>
     <string name="making_gif">GIF を作成中…</string>
+    <string name="trimming_video">動画をトリミング中…</string>
+    <string name="item_trimmed">トリミング済み</string>
+    <string name="item_own_settings">個別の設定</string>
+    <string name="item_reset_settings">ダウンロードの設定を使う</string>
     <string name="track_n">トラック %1$d</string>
     <string name="subtitles_off_short">オフ</string>
     <string name="finding_lyrics">歌詞を検索中…</string>

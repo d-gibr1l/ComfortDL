@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">מתנגן בכל מקום; חלק מהסרטונים מומרים קודם</string>
     <string name="video_format_gif_hint">תמונה בלולאה, בלי קול. לקטעים קצרים</string>
     <string name="making_gif">יוצר GIF…</string>
+    <string name="trimming_video">חותך את הסרטון…</string>
+    <string name="item_trimmed">חתוך</string>
+    <string name="item_own_settings">הגדרות משלו</string>
+    <string name="item_reset_settings">שימוש בהגדרות ההורדה</string>
     <string name="track_n">רצועה %1$d</string>
     <string name="subtitles_off_short">כבוי</string>
     <string name="finding_lyrics">מחפש מילים…</string>

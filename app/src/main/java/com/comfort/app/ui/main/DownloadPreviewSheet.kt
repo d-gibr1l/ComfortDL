@@ -95,7 +95,52 @@ internal data class SongPreviewState(
     val editedArtist: String?,
     val onEditedTitleChange: (String) -> Unit,
     val onEditedArtistChange: (String) -> Unit,
+    /** Items with settings of their own: a short label of them for each one's row. */
+    val itemNotes: Map<Int, String> = emptyMap(),
+    /** Back to the download's own settings for that item. */
+    val onResetItem: (Int) -> Unit = {},
+    /** One video of the list selected alone: it gets a single video's Trim. */
+    val editingVideo: Boolean = false,
 )
+
+/** What the sheet can set per item in a list (see DownloadPreviewSheet's per-item settings). */
+internal data class SheetSettings(
+    val quality: VideoQuality,
+    val outputFormat: OutputFormat,
+    val audioFormat: AudioFormat,
+    val audioLanguage: String?,
+    val subtitleLanguages: String?,
+    val saveThumbnail: Boolean,
+    val commands: List<String>,
+    val segments: List<TrimSegment>,
+    val segmentsEdited: Boolean,
+    val filenameTemplate: String?,
+) {
+    /** As stored on the download (ItemSettings), [durationMs] the item's length for its trim. */
+    fun toItemSettings(durationMs: Long?) = com.comfort.app.data.ItemSettings(
+        videoQuality = quality.name,
+        outputFormat = outputFormat.name,
+        audioFormat = audioFormat.name,
+        saveThumbnail = saveThumbnail,
+        extraCommands = commands.joinToString(" ").takeIf { it.isNotBlank() },
+        clipRange = if (segmentsEdited) segments.toClipRange(durationMs) else null,
+        filenameTemplate = filenameTemplate?.takeIf { it.isNotBlank() },
+        audioLanguage = audioLanguage,
+        subtitleLanguages = subtitleLanguages,
+    )
+}
+
+/** The row label for an item's own settings [own], against the download's [base]. */
+internal fun itemNote(own: SheetSettings, base: SheetSettings, trimmed: String, other: String): String? {
+    val parts = buildList {
+        if (own.outputFormat != base.outputFormat) add(own.outputFormat.label)
+        if (own.quality != base.quality) add(own.quality.label)
+        if (own.segmentsEdited) add(trimmed)
+        val rest = own.copy(outputFormat = base.outputFormat, quality = base.quality, segments = base.segments, segmentsEdited = base.segmentsEdited)
+        if (rest != base) add(other)
+    }
+    return parts.joinToString(" · ").ifEmpty { null }
+}
 
 /** Snapshot of everything an overlay sub-screen (Commands/Trim/Templates) can touch, taken the
  * moment MAIN opens one — restored verbatim by [PreviewScreen] back-out paths that aren't Done
@@ -157,6 +202,8 @@ data class DownloadOptions(
     /** Saved privately (the sheet's Private chip): into the app's own storage, behind the phone's
      * lock (PrivateVault). */
     val privateDownload: Boolean = false,
+    /** Items with settings of their own — see DownloadEntity.itemSettings. */
+    val itemSettings: String? = null,
 )
 
 /** The engines the Configure sheet offers for [url]: only links more than one engine can download
@@ -405,18 +452,6 @@ fun DownloadPreviewSheet(
             segments = segments.map { it.copy(endMs = it.endMs.coerceAtMost(d)) }
         }
     }
-    // GIF is offered for one video up to GifMaker.MAX_LENGTH_MS long, or trimmed to that.
-    val gifLengthMs = when {
-        knownDurationMs == null -> null
-        segmentsEdited -> segments.sumOf { (it.endMs.coerceAtMost(knownDurationMs) - it.startMs).coerceAtLeast(0L) }
-        else -> knownDurationMs
-    }
-    val gifOffered = !VideoSiteRouter.isSongSource(url) && quality != VideoQuality.AUDIO_ONLY && preview?.tracks.isNullOrEmpty() &&
-        gifLengthMs != null && gifLengthMs in 1..com.comfort.app.util.GifMaker.MAX_LENGTH_MS
-    // Trimmed longer again (or a playlist after all): back to the usual format.
-    LaunchedEffect(gifOffered) {
-        if (!gifOffered && outputFormat == OutputFormat.GIF) outputFormat = GalleryDlPreferences.getOutputFormat(context)
-    }
     val previewLoading by sheet.loading.collectAsState()
     val previewStatus by sheet.status.collectAsState()
     val isDuplicate by sheet.isDuplicate.collectAsState()
@@ -426,6 +461,87 @@ fun DownloadPreviewSheet(
     val editedTitle by sheet.editedTitle.collectAsState()
     val editedArtist by sheet.editedArtist.collectAsState()
     val tracks = preview?.tracks.orEmpty()
+
+    // Per-item settings, in a list: one item selected alone shows (and changes) its own settings;
+    // selecting more again keeps them for it and brings back the download's, which every change
+    // then goes to (not the items with their own). Downloaded as one, ItemOverrides running each
+    // such item on its own.
+    val editingItem = selectedNums.singleOrNull()?.takeIf { tracks.size > 1 }
+    val editingTrack = editingItem?.let { n -> tracks.firstOrNull { it.num == n } }
+    var itemOwn by remember { mutableStateOf<Map<Int, SheetSettings>>(emptyMap()) }
+    var baseSettings by remember { mutableStateOf<SheetSettings?>(null) }
+    var editing by remember { mutableStateOf<Int?>(null) }
+    fun currentSettings() = SheetSettings(
+        quality, outputFormat, audioFormat, audioLanguage, subtitleLanguages, saveThumbnail,
+        commands, segments, segmentsEdited, filenameTemplate,
+    )
+    fun applySettings(s: SheetSettings) {
+        quality = s.quality
+        outputFormat = s.outputFormat
+        audioFormat = s.audioFormat
+        audioLanguage = s.audioLanguage
+        subtitleLanguages = s.subtitleLanguages
+        saveThumbnail = s.saveThumbnail
+        commands = s.commands
+        segments = s.segments
+        segmentsEdited = s.segmentsEdited
+        filenameTemplate = s.filenameTemplate
+    }
+    LaunchedEffect(editingItem) {
+        val prev = editing
+        if (prev == editingItem) return@LaunchedEffect
+        val base = baseSettings
+        // The item left: what it was set to stays its own, unless that's the download's anyway.
+        if (prev != null && base != null) {
+            val now = currentSettings()
+            itemOwn = if (now != base) itemOwn + (prev to now) else itemOwn - prev
+        }
+        if (editingItem != null) {
+            val keep = base ?: currentSettings()
+            baseSettings = keep
+            applySettings(itemOwn[editingItem] ?: keep)
+        } else if (base != null) {
+            applySettings(base)
+            baseSettings = null
+        }
+        editing = editingItem
+    }
+    val trimmedLabel = androidx.compose.ui.res.stringResource(R.string.item_trimmed)
+    val otherLabel = androidx.compose.ui.res.stringResource(R.string.item_own_settings)
+    val itemNotes: Map<Int, String> = run {
+        val base = baseSettings ?: currentSettings()
+        val all = if (editing != null && editing == editingItem) itemOwn + (editing!! to currentSettings()) else itemOwn
+        all.mapNotNull { (n, s) -> itemNote(s, base, trimmedLabel, otherLabel)?.let { n to it } }.toMap()
+    }
+    fun resetItem(num: Int) {
+        itemOwn = itemOwn - num
+        if (editing == num) baseSettings?.let { applySettings(it) }
+    }
+    // For the download: the selected items' own settings, all selected listed by number.
+    val ownForDownload: String? = if (editing != null) null else com.comfort.app.data.ItemOverrides.encode(
+        itemOwn.filterKeys { it in selectedNums }.mapValues { (n, s) -> s.toItemSettings(tracks.firstOrNull { it.num == n }?.durationMs) },
+    )
+    val downloadItemFilter = if (ownForDownload != null) com.comfort.app.data.ItemOverrides.filterOf(selectedNums) else itemFilter
+
+    // GIF is offered for videos up to GifMaker.MAX_LENGTH_MS long (or trimmed to that): one video,
+    // one of a list selected alone, or every selected one of a list (those on its own settings).
+    fun trimmedLength(d: Long) = if (segmentsEdited) segments.sumOf { (it.endMs.coerceAtMost(d) - it.startMs).coerceAtLeast(0L) } else d
+    val gifLengthMs: Long? = when {
+        tracks.isEmpty() -> knownDurationMs?.let(::trimmedLength)
+        editingTrack != null -> editingTrack.takeIf { it.isVideo == true }?.durationMs?.let(::trimmedLength)
+        else -> tracks.filter { it.num in selectedNums && it.num !in itemOwn.keys }
+            .takeIf { list -> list.isNotEmpty() && list.all { it.isVideo == true && it.durationMs != null } }
+            ?.maxOf { it.durationMs!! }
+    }
+    val gifOffered = !VideoSiteRouter.isSongSource(url) && quality != VideoQuality.AUDIO_ONLY &&
+        gifLengthMs != null && gifLengthMs in 1..com.comfort.app.util.GifMaker.MAX_LENGTH_MS
+    // Trimmed longer again (or a playlist after all): back to the usual format. Not while the
+    // sheet is moving between an item's settings and the download's (keyed on [editing] too).
+    LaunchedEffect(gifOffered, editing) {
+        if (!gifOffered && outputFormat == OutputFormat.GIF && editing == editingItem) {
+            outputFormat = GalleryDlPreferences.getOutputFormat(context)
+        }
+    }
 
     val isSongSource = remember(url) { VideoSiteRouter.isSongSource(url) }
     // Any multi-entry listing gets the checklist — not just song sources. fetchPreviewInfo already
@@ -576,8 +692,9 @@ fun DownloadPreviewSheet(
             previewTitle = preview?.title,
             previewUploader = preview?.uploader,
             previewThumbnail = preview?.thumbnail,
-            previewStreamUrls = preview?.streamUrls ?: emptyList(),
-            previewDurationMs = preview?.durationMs,
+            // One item of a list being set: its length for Trim, not the whole post's stream.
+            previewStreamUrls = if (editingTrack != null) emptyList() else preview?.streamUrls ?: emptyList(),
+            previewDurationMs = editingTrack?.durationMs ?: preview?.durationMs,
             // The selected chip's own size when the preview reported per-quality sizes (it used to
             // always show the best format's — 718 MB with 720 selected); falls back to filesizeBytes
             // when a specific quality or audio stream's exact size is not separately recorded.
@@ -618,6 +735,9 @@ fun DownloadPreviewSheet(
                 editedArtist = editedArtist,
                 onEditedTitleChange = { sheet.setEditedTitle(it) },
                 onEditedArtistChange = { sheet.setEditedArtist(it) },
+                itemNotes = itemNotes,
+                onResetItem = ::resetItem,
+                editingVideo = editingTrack?.isVideo == true,
             ),
             quality = quality,
             onQualityChange = {
@@ -686,7 +806,8 @@ fun DownloadPreviewSheet(
             onCommandsChange = { commands = it },
             filenameTemplate = filenameTemplate,
             onFilenameTemplateChange = { filenameTemplate = it },
-            itemFilter = itemFilter,
+            itemFilter = downloadItemFilter,
+            itemSettings = ownForDownload,
             selectedTrackCount = selectedNums.size,
             onDismiss = onDismiss,
             onDownload = { options ->

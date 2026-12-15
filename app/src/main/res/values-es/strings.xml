@@ -81,6 +81,10 @@
     <string name="video_format_mp4_hint">Se reproduce en todas partes; algunos vídeos se convierten antes</string>
     <string name="video_format_gif_hint">Una imagen en bucle, sin sonido. Para clips cortos</string>
     <string name="making_gif">Creando el GIF…</string>
+    <string name="trimming_video">Recortando el vídeo…</string>
+    <string name="item_trimmed">Recortado</string>
+    <string name="item_own_settings">Ajustes propios</string>
+    <string name="item_reset_settings">Usar los ajustes de la descarga</string>
     <string name="track_n">Pista %1$d</string>
     <string name="subtitles_off_short">Desactivados</string>
     <string name="finding_lyrics">Buscando la letra…</string>
