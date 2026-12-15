@@ -16,7 +16,5 @@
     "/challenge",
     "/consent"
   ],
-  "smallAvatarPattern": "(?:[/._]s(?:150|240|320)x\\d+[/._]|t51\\.2885-19|profile_pic|thumbnail)",
-  "desktopUaOverride": "",
-  "metadataJs": ""
+  "smallAvatarPattern": "(?:[/._]s(?:150|240|320)x\\d+[/._]|t51\\.2885-19|profile_pic|thumbnail)"
 }

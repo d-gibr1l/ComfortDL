@@ -121,7 +121,8 @@ object BackgroundBrowserExtractor {
     }
 
     private suspend fun attempts(context: Context, pageUrl: String, quality: com.comfort.app.data.VideoQuality): ExtractedMedia? {
-        withTimeoutOrNull(2_000L) { InstagramExtractorConfig.ensureFresh(context) }
+        // In the background: a slow or unreachable host held the download up (see refreshInBackground).
+        InstagramExtractorConfig.refreshInBackground(context)
         val cfg = InstagramExtractorConfig.current(context)
         for (attempt in 1..cfg.maxAttempts) {
             val (media, stop) = extractInstagramOnce(context, pageUrl, quality, cfg)
@@ -262,9 +263,7 @@ object BackgroundBrowserExtractor {
                     settings.loadWithOverviewMode = true
                     // Instagram's mobile site gates reels behind an app-install splash; desktop
                     // Chrome (at the phone's own Chrome version) loads the real web video player.
-                    val desktopUa = cfg.desktopUaOverride.ifBlank {
-                        com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(context)
-                    }
+                    val desktopUa = com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(context)
                     settings.userAgentString = desktopUa
                     currentUserAgent.set(desktopUa)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
@@ -596,9 +595,7 @@ object BackgroundBrowserExtractor {
     ): PageMeta? {
         val deferred = CompletableDeferred<String?>()
         val safeCode = shortcode.replace("\\", "").replace("'", "")
-        val js = if (cfg.metadataJsOverride.isNotBlank()) {
-            cfg.metadataJsOverride.replace("__SHORTCODE__", safeCode)
-        } else """
+        val js = """
             (function(){
               try {
                 var targetCode = '$safeCode';

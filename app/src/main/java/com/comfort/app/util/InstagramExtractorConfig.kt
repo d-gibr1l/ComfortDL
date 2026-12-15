@@ -3,6 +3,7 @@ package com.comfort.app.util
 import android.content.Context
 import com.comfort.app.data.GalleryDlPreferences
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -11,11 +12,17 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Remotely updatable rule & teardown-JS config for [BackgroundBrowserExtractor].
+ * Remotely updatable rules for [BackgroundBrowserExtractor]: its timings, Instagram's CDN hosts,
+ * login paths and avatar filter.
  *
- * Hosted in the public ComfortDL repo so Instagram DOM/JSON/CDN changes can be fixed by editing a
+ * Hosted in the public ComfortDL repo so Instagram CDN and timing changes can be fixed by editing a
  * single JSON file without shipping a new APK. Strictly gated behind
- * [GalleryDlPreferences.hasDevFeatures] so public release builds never fetch or run it.
+ * [GalleryDlPreferences.hasDevFeatures] so public release builds never fetch it.
+ *
+ * Data only, never code: the page-reading JavaScript stays in the app. That script runs in the
+ * browser signed in to the user's Instagram, so a fetched one (unsigned) would have let anyone
+ * who could push to the repo read the session. Nor a user agent, for the same reason in a
+ * smaller way: it decides what Instagram serves the signed-in browser.
  */
 object InstagramExtractorConfig {
 
@@ -25,6 +32,14 @@ object InstagramExtractorConfig {
     private const val CACHE_FILE = "ig_extractor_config.json"
     private const val META_FILE = "ig_extractor_config.meta.json"
     private const val REFRESH_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    /** After a failed check (offline, GitHub down): not again for this long, or every Instagram
+     * download would try again. */
+    private const val RETRY_AFTER_FAILURE_MS = 60L * 60L * 1000L
+
+    /** Checks run here, not in a download: an unreachable host held one up to the 22 s the
+     * connection allows, as a blocking read can't be cut short by a coroutine timeout. */
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val checking = java.util.concurrent.atomic.AtomicBoolean(false)
 
     data class Config(
         val version: Int = 1,
@@ -39,9 +54,6 @@ object InstagramExtractorConfig {
         val mediaHostSuffixes: List<String> = listOf("cdninstagram.com", "fbcdn.net"),
         val authPathPrefixes: List<String> = listOf("/accounts/login", "/challenge", "/consent"),
         val smallAvatarPattern: String = """(?:[/._]s(?:150|240|320)x\d+[/._]|t51\.2885-19|profile_pic|thumbnail)""",
-        val desktopUaOverride: String = "",
-        /** Non-empty overrides BackgroundBrowserExtractor's built-in teardown JS (use `__SHORTCODE__` placeholder). */
-        val metadataJsOverride: String = "",
     ) {
         val smallAvatarRegex: Regex by lazy {
             runCatching { Regex(smallAvatarPattern, RegexOption.IGNORE_CASE) }
@@ -72,16 +84,29 @@ object InstagramExtractorConfig {
         return (loaded ?: BUILT_IN).also { cached = it }
     }
 
-    /** Clears any cached remote config and reverts immediately to [BUILT_IN]. */
+    /** Clears any cached remote config and reverts to [BUILT_IN], and keeps it so: the daily check
+     * is off until Update is pressed (it fetched the remote one again at the next download). */
     fun resetToBuiltIn(context: Context) {
         runCatching { cacheFile(context).delete() }
-        runCatching { metaFile(context).delete() }
+        writeMeta(context, Meta(pinnedBuiltIn = true))
         cached = BUILT_IN
+    }
+
+    /** The daily check, started for a download without holding it up: the download goes on with
+     * the config it has, the next one gets a newer one. One check at a time. */
+    fun refreshInBackground(context: Context) {
+        if (!GalleryDlPreferences.hasDevFeatures(context)) return
+        if (!checking.compareAndSet(false, true)) return
+        val app = context.applicationContext
+        scope.launch {
+            try { ensureFresh(app) } finally { checking.set(false) }
+        }
     }
 
     /**
      * Fetches the latest remote config from [SOURCE_URL] using ETag caching. No-op in release
-     * builds, and skipped when [force] is false and checked within [REFRESH_INTERVAL_MS].
+     * builds, and skipped when [force] is false and checked within [REFRESH_INTERVAL_MS] (failed
+     * within [RETRY_AFTER_FAILURE_MS]), or Reset kept the built-in one. [force] (Update) clears that.
      */
     suspend fun ensureFresh(context: Context, force: Boolean = false): UpdateResult = withContext(Dispatchers.IO) {
         if (!GalleryDlPreferences.hasDevFeatures(context)) {
@@ -89,8 +114,17 @@ object InstagramExtractorConfig {
         }
         val meta = readMeta(context)
         val now = System.currentTimeMillis()
-        if (!force && meta.lastCheckedMs > 0L && now - meta.lastCheckedMs < REFRESH_INTERVAL_MS) {
+        if (!force && (
+                meta.pinnedBuiltIn ||
+                    (meta.lastCheckedMs > 0L && now - meta.lastCheckedMs < REFRESH_INTERVAL_MS) ||
+                    (meta.failedAtMs > 0L && now - meta.failedAtMs < RETRY_AFTER_FAILURE_MS)
+                )
+        ) {
             return@withContext UpdateResult.UpToDate(current(context).version)
+        }
+        fun failed(message: String): UpdateResult {
+            writeMeta(context, meta.copy(failedAtMs = now))
+            return UpdateResult.Failed(message)
         }
         runCatching {
             val conn = (URL(SOURCE_URL).openConnection() as HttpURLConnection).apply {
@@ -98,22 +132,22 @@ object InstagramExtractorConfig {
                 readTimeout = 12_000
                 instanceFollowRedirects = true
                 setRequestProperty("Accept", "application/json")
-                if (!force && meta.etag.isNotBlank()) {
+                if (!force && meta.etag.isNotBlank() && cacheFile(context).isFile) {
                     setRequestProperty("If-None-Match", meta.etag)
                 }
             }
             try {
                 val code = conn.responseCode
                 if (code == HttpURLConnection.HTTP_NOT_MODIFIED) {
-                    writeMeta(context, meta.etag, now)
+                    writeMeta(context, Meta(etag = meta.etag, lastCheckedMs = now))
                     return@withContext UpdateResult.UpToDate(current(context).version)
                 }
                 if (code !in 200..299) {
-                    return@withContext UpdateResult.Failed("HTTP $code")
+                    return@withContext failed("HTTP $code")
                 }
                 val body = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
                 val parsed = parseConfig(body, isRemote = true)
-                    ?: return@withContext UpdateResult.Failed("Invalid config JSON")
+                    ?: return@withContext failed("Invalid config JSON")
                 val tmp = File(context.filesDir, "$CACHE_FILE.tmp")
                 tmp.writeText(body, Charsets.UTF_8)
                 val target = cacheFile(context)
@@ -122,14 +156,14 @@ object InstagramExtractorConfig {
                     tmp.delete()
                 }
                 val newEtag = conn.getHeaderField("ETag")?.trim().orEmpty()
-                writeMeta(context, newEtag, now)
+                writeMeta(context, Meta(etag = newEtag, lastCheckedMs = now))
                 cached = parsed
                 UpdateResult.Updated(parsed.version)
             } finally {
                 conn.disconnect()
             }
         }.getOrElse { err ->
-            UpdateResult.Failed(err.message ?: err.javaClass.simpleName)
+            failed(err.message ?: err.javaClass.simpleName)
         }
     }
 
@@ -147,8 +181,6 @@ object InstagramExtractorConfig {
         // Validate regex before accepting the remote config.
         if (runCatching { Regex(avatarPattern, RegexOption.IGNORE_CASE) }.isFailure) return null
 
-        val js = obj.optString("metadataJs").trim()
-
         return Config(
             version = version,
             isRemote = isRemote,
@@ -162,8 +194,6 @@ object InstagramExtractorConfig {
             mediaHostSuffixes = hosts,
             authPathPrefixes = authPrefixes,
             smallAvatarPattern = avatarPattern,
-            desktopUaOverride = obj.optString("desktopUaOverride").trim(),
-            metadataJsOverride = js,
         )
     }
 
@@ -177,7 +207,13 @@ object InstagramExtractorConfig {
         }
     }
 
-    private data class Meta(val etag: String = "", val lastCheckedMs: Long = 0L)
+    private data class Meta(
+        val etag: String = "",
+        val lastCheckedMs: Long = 0L,
+        val failedAtMs: Long = 0L,
+        /** Reset pressed: the built-in config until Update. */
+        val pinnedBuiltIn: Boolean = false,
+    )
 
     private fun readMeta(context: Context): Meta {
         val f = metaFile(context)
@@ -187,15 +223,19 @@ object InstagramExtractorConfig {
             Meta(
                 etag = obj.optString("etag").trim(),
                 lastCheckedMs = obj.optLong("lastCheckedMs", 0L),
+                failedAtMs = obj.optLong("failedAtMs", 0L),
+                pinnedBuiltIn = obj.optBoolean("pinnedBuiltIn", false),
             )
         }.getOrDefault(Meta())
     }
 
-    private fun writeMeta(context: Context, etag: String, checkedMs: Long) {
+    private fun writeMeta(context: Context, meta: Meta) {
         runCatching {
             val obj = JSONObject()
-                .put("etag", etag)
-                .put("lastCheckedMs", checkedMs)
+                .put("etag", meta.etag)
+                .put("lastCheckedMs", meta.lastCheckedMs)
+                .put("failedAtMs", meta.failedAtMs)
+                .put("pinnedBuiltIn", meta.pinnedBuiltIn)
             metaFile(context).writeText(obj.toString(), Charsets.UTF_8)
         }
     }
