@@ -16,6 +16,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Unhide** skips a private download whose files are missing, instead of moving it to the Library with nothing to open. A move that fails partway no longer closes the app.
 - **A download's info, description and subtitle files** keep its name when it's downloaded again ("clip (1).info.json" beside "clip (1).mp4", not "clip.info (1).json"), so they stay with it.
 - **Lyrics under the cover** no longer hide a line that's being sung when the line before it is long and still running: they move on with the long line row by row, and the next line comes into view under it. Lines with backing vocals scroll smoothly too.
+- **A playlist's progress bar** fills for each song again, instead of staying full from the second song on.
 - **Download speed** no longer jumps while a download saves its files at the end, giving it the whole speed and another download none.
 - **Saved links** no longer come back after being downloaded or removed.
 - **Private browser tabs** use their own sign-ins when downloading and when checking the videos a page plays, not the normal tabs'.

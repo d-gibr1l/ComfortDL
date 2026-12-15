@@ -639,12 +639,15 @@ fun QueueItemCard(
                 // Sized as a whole (DownloadNotes.sizedWhole): by bytes, the count beside it.
                 val sizedWhole = item.expectedBytes > 0 &&
                     item.id in com.comfort.app.data.DownloadNotes.sizedWhole.collectAsStateWithLifecycle().value
+                val heldNow = com.comfort.app.data.DownloadNotes.held.collectAsStateWithLifecycle().value[item.id] ?: 0L
                 val itemProgress = if (item.totalItems > 1 && !songProgress && !sizedWhole) {
                     (item.downloadedItems.toFloat() / item.totalItems).coerceIn(0f, 1f)
                 } else null
                 val byteProgress = if (itemProgress == null && item.expectedBytes > 0) {
-                    // The song's own bytes only: the ones saved before it are other songs'.
-                    val bytes = if (songProgress) item.liveBytes else item.totalBytes + item.liveBytes
+                    // The song's own bytes only: the ones saved before it are other songs', and so
+                    // are those done and held till the end (DownloadNotes.held), counted in the
+                    // live bytes: with them, the bar was full from the second song on.
+                    val bytes = if (songProgress) (item.liveBytes - heldNow).coerceAtLeast(0L) else item.totalBytes + item.liveBytes
                     (bytes.toFloat() / item.expectedBytes).coerceIn(0f, 1f)
                 } else null
                 val rawProgress = itemProgress ?: byteProgress

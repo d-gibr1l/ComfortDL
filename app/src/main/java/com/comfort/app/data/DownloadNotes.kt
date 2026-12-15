@@ -35,5 +35,13 @@ object DownloadNotes {
 
     fun clearItem(downloadId: String) {
         if (downloadId in _items.value) _items.update { it - downloadId }
+        if (downloadId in _held.value) _held.update { it - downloadId }
     }
+
+    /** How much of a download's live bytes are files done and held till it ends (to land in the
+     * gallery together): a playlist's song bar takes them off, to go by the song's own. */
+    private val _held = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val held: StateFlow<Map<String, Long>> = _held.asStateFlow()
+
+    fun setHeld(downloadId: String, bytes: Long) = _held.update { if (bytes > 0L) it + (downloadId to bytes) else it - downloadId }
 }

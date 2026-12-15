@@ -1271,7 +1271,7 @@ class DownloadWorker(
                         // this, the next file's progress would double-count them.
                         currentFileBytesRef.set(0)
                         // A held file's, no longer held.
-                        if (heldBytes.get() > 0L) heldBytes.updateAndGet { (it - fileSize).coerceAtLeast(0L) }
+                        if (heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.updateAndGet { (it - fileSize).coerceAtLeast(0L) })
                         // What's still to save stays counted. An engine that doesn't report its
                         // progress is measured by what's in staging, the held files waiting
                         // there included: counted as nothing once the first was saved, a post of
@@ -1643,7 +1643,7 @@ class DownloadWorker(
                                     // An engine reporting its progress (one that doesn't is measured by
                                     // what's in staging, held files included).
                                     if (lastProgressLineAt.get() > 0L) {
-                                        heldBytes.addAndGet(candidate.length())
+                                        com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.addAndGet(candidate.length()))
                                         currentFileBytesRef.set(0)
                                         com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get(), measuredSpeedMbs.get())
                                     }
