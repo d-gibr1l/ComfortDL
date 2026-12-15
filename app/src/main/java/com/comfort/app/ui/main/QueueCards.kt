@@ -1150,8 +1150,11 @@ internal fun QueueLink(
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val shortLink = remember(url) { shortQueueLink(url) }
+    // [modifier] places it in the card; the link itself, and its pressed shape, only as wide as
+    // the link (it spanned the card's width, asked to fit the link).
+    Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
     Row(
-        modifier = modifier
+        modifier = Modifier
             .clip(MaterialTheme.shapes.small)
             .then(
                 // While selecting, only this: the link's own handler, even disabled, still took the
@@ -1172,7 +1175,8 @@ internal fun QueueLink(
                     }
                 },
             ))
-            .padding(vertical = 4.dp),
+            .padding(vertical = 4.dp)
+            .padding(end = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -1189,6 +1193,7 @@ internal fun QueueLink(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
     }
 }
 
