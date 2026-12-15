@@ -818,6 +818,10 @@ object GalleryDlListing {
                     durationMs = (media.carouselSlides.singleOrNull()?.durationMs ?: media.durationMs).takeIf { media.isVideo },
                     streamUrls = listOfNotNull(media.primaryUrl.takeIf { media.isVideo }),
                 )
+                // Several: the browser's own list, as a checklist. Falling through reached yt-dlp,
+                // which takes a /reel/ link for its first video only (a 5-video post previewed as
+                // one, then downloaded as five).
+                return@withContext fetchGalleryDlPreviewInfo(context, url)
             }
         }
         // GALLERY_DL is the real download engine for a multi-item Instagram/TikTok *post* (not a
