@@ -37,11 +37,19 @@ object PrivateMoves {
         moving.incrementAndGet()
         scope.launch {
             try {
-                val outcome = if (private) makePrivate(app, ids) else unhide(app, ids)
+                val outcome = try {
+                    if (private) makePrivate(app, ids) else unhide(app, ids)
+                } catch (e: Exception) {
+                    // Storage full, the database refusing: what didn't move stays where it was
+                    // (finish records all or nothing). An exception here used to end the app, or
+                    // leave the cards hidden as leaving until it restarted.
+                    android.util.Log.e("PrivateMoves", "move failed", e)
+                    Outcome(0, ids.size)
+                }
                 withContext(Dispatchers.Main) { onDone(outcome) }
                 delay(1500)
-                DeletedFiles.leaving.value = DeletedFiles.leaving.value - ids
             } finally {
+                DeletedFiles.leaving.value = DeletedFiles.leaving.value - ids
                 moving.decrementAndGet()
             }
         }
@@ -55,9 +63,13 @@ object PrivateMoves {
     suspend fun removeLeftovers(context: Context) = withContext(Dispatchers.IO) {
         val dao = AppDatabase.getDatabase(context).downloadDao()
         if (moving.get() > 0 || dao.countRunningOrQueued() > 0) return@withContext
-        val used = (dao.allSavedFileUris() + dao.allFileUris())
-            .mapNotNullTo(HashSet()) { uri -> PrivateVault.fileFor(context, Uri.parse(uri))?.canonicalPath }
-        val left = PrivateVault.dir(context).listFiles()?.filter { it.isFile && it.canonicalPath !in used }.orEmpty()
+        val usedFiles = (dao.allSavedFileUris() + dao.allFileUris()).mapNotNull { uri -> PrivateVault.fileFor(context, Uri.parse(uri)) }
+        val used = usedFiles.mapTo(HashSet()) { it.canonicalPath }
+        // Nor a used file's lyrics, subtitles or info, which aren't recorded (PrivateVault.companionsOf):
+        // a private song's .lrc and a private video's subtitles were deleted at the next start.
+        val bases = usedFiles.mapTo(HashSet()) { it.nameWithoutExtension }
+        val left = PrivateVault.dir(context).listFiles()
+            ?.filter { it.isFile && it.canonicalPath !in used && !PrivateVault.isCompanionName(it.name, bases) }.orEmpty()
         if (moving.get() > 0) return@withContext
         left.forEach { it.delete() }
         if (left.isNotEmpty()) android.util.Log.i("PrivateMoves", "removed ${left.size} left over")
@@ -71,6 +83,8 @@ object PrivateMoves {
         // id -> its files' old Uri -> new
         val done = linkedMapOf<String, Map<String, String>>()
         var skipped = 0
+        // Every download's files: a companion is never one of them (another download's item).
+        val recorded = (dao.allSavedFileUris() + dao.allFileUris()).mapNotNullTo(HashSet()) { mediaId(it) }
         for (id in ids) {
             val entity = dao.getById(id) ?: continue
             if (entity.isPrivate) continue
@@ -80,16 +94,25 @@ object PrivateMoves {
                 skipped++
                 continue
             }
+            // Its lyrics, subtitles and info files too (not recorded): left in the gallery, their
+            // names gave the private item away, and a song's lyrics were deleted.
+            val companions = galleryCompanions(context, uris, recorded)
             val copies = linkedMapOf<String, String>()
-            for (old in uris) {
+            // Each file's name without extension, as it was and as it's saved: a companion follows
+            // its file's ("clip (1).en.vtt" beside "clip (1).mp4", for players to pair them).
+            val renamed = hashMapOf<String, String>()
+            for (old in uris + companions.keys) {
                 val uri = Uri.parse(old)
-                val name = displayName(context, uri) ?: "${entity.id}-${copies.size + 1}"
+                val shown = displayName(context, uri)
+                val name = companions[old]?.let { (base, of) -> renamed[of]?.let { shown?.replaceFirst(base, it) } } ?: shown
+                    ?: "${entity.id}-${copies.size + 1}"
                 val copy = runCatching { context.contentResolver.openInputStream(uri) }.getOrNull()
                     ?.let { PrivateVault.saveStream(context, it, name) }
                 if (copy == null) break
                 copies[old] = copy.toString()
+                if (shown != null) PrivateVault.fileFor(context, copy)?.let { renamed[old] = it.nameWithoutExtension }
             }
-            if (copies.size != uris.size) {
+            if (copies.size != uris.size + companions.size) {
                 copies.values.forEach { PrivateVault.delete(context, Uri.parse(it)) }
                 skipped++
                 continue
@@ -113,15 +136,38 @@ object PrivateMoves {
         // Each gallery copy's file time as saved, for publishing it (pending till then).
         val savedAt = hashMapOf<String, Long>()
         var skipped = 0
+        // Every download's private files: a companion is never one of them.
+        val usedPrivate = (dao.allSavedFileUris() + dao.allFileUris()).filterTo(HashSet()) { PrivateVault.isPrivateUri(context, it) }
         for (id in ids) {
             val entity = dao.getById(id) ?: continue
             if (!entity.isPrivate) continue
-            val files = filesOf(entity, dao.savedFiles(id).map { it.uri })
-                .mapNotNull { old -> PrivateVault.fileFor(context, Uri.parse(old))?.takeIf { it.isFile }?.let { old to it } }
-            val saved = linkedMapOf<String, String>()
+            val private = filesOf(entity, dao.savedFiles(id).map { it.uri }).filter { PrivateVault.isPrivateUri(context, it) }
+            val files = private.mapNotNull { old -> PrivateVault.fileFor(context, Uri.parse(old))?.takeIf { it.isFile }?.let { old to it } }
+            // Not with a file gone (cleared, or a backup restored without them): it was marked not
+            // private and showed in the Library pointing at nothing.
+            if (files.isEmpty() || files.size < private.size) {
+                skipped++
+                continue
+            }
+            // Its lyrics, subtitles and info files too, after it (see makePrivate): each companion
+            // with the name of its file without extension, as it was.
+            val companions = linkedMapOf<String, Pair<String, String>>()
             for ((old, file) in files) {
+                for (c in PrivateVault.companionsOf(file)) {
+                    val uri = PrivateVault.uriFor(context, c).toString()
+                    if (uri !in usedPrivate && uri !in companions) {
+                        companions[uri] = file.nameWithoutExtension to old
+                    }
+                }
+            }
+            val allFiles = files + companions.keys.mapNotNull { old -> PrivateVault.fileFor(context, Uri.parse(old))?.let { old to it } }
+            // Each file's name without extension as it's saved to the gallery.
+            val renamed = hashMapOf<String, String>()
+            val saved = linkedMapOf<String, String>()
+            for ((old, file) in allFiles) {
                 // A copy: saving may rewrite the file (an MP4's dates) and moves it on some paths.
-                val temp = File(staging, file.name)
+                val follow = companions[old]?.let { (base, of) -> renamed[of]?.let { file.name.replaceFirst(base, it) } }
+                val temp = File(staging, follow ?: file.name)
                 val uri = runCatching {
                     file.copyTo(temp, overwrite = true)
                     MediaStoreHelper.saveMediaToGallery(
@@ -137,8 +183,9 @@ object PrivateMoves {
                 temp.delete()
                 if (uri == null) break
                 saved[old] = uri.toString()
+                displayName(context, uri)?.let { renamed[old] = it.substringBeforeLast('.') }
             }
-            if (saved.size != files.size) {
+            if (saved.size != allFiles.size) {
                 MediaStoreHelper.deleteSavedFiles(context, saved.values.map(Uri::parse))
                 skipped++
                 continue
@@ -203,6 +250,74 @@ object PrivateMoves {
     private fun isGalleryUri(context: Context, uri: String): Boolean {
         val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return false
         return parsed.authority == MediaStore.AUTHORITY || android.provider.DocumentsContract.isDocumentUri(context, parsed)
+    }
+
+    /** [uri]'s MediaStore id, for telling whether two Uris of different collections are the same
+     * file (images/media/12 and files/12). Null for another provider's. */
+    private fun mediaId(uri: String): Long? = runCatching {
+        Uri.parse(uri).takeIf { it.authority == MediaStore.AUTHORITY }?.let { android.content.ContentUris.parseId(it) }
+    }.getOrNull()?.takeIf { it >= 0 }
+
+    /**
+     * The gallery files that go with [uris] (a download's) without being recorded: lyrics,
+     * subtitles, info (.json, .description) and tags, named after one of them ("clip.en.vtt" for
+     * "clip.mp4"), in any of Comfort's folders with the same site and playlist folders
+     * (subtitles go in Videos, lyrics in Music, info in Other). Those this app saved, and none
+     * that's a download's own file ([recorded], MediaStore ids). Each companion's Uri -> the name
+     * without extension it shares, and its file's Uri. Android 10+ (where folders are known); a
+     * picked folder's (Settings) aren't looked for.
+     */
+    private fun galleryCompanions(context: Context, uris: List<String>, recorded: Set<Long>): Map<String, Pair<String, String>> {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.Q) return emptyMap()
+        val resolver = context.contentResolver
+        val filesUri = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL)
+        val own = uris.mapNotNullTo(HashSet()) { mediaId(it) }
+        val found = linkedMapOf<String, Pair<String, String>>()
+        for (of in uris) {
+            val uri = Uri.parse(of)
+            if (uri.authority != MediaStore.AUTHORITY) continue
+            val (name, folder) = runCatching {
+                resolver.query(uri, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.RELATIVE_PATH), null, null, null)
+                    ?.use { if (it.moveToFirst()) it.getString(0) to it.getString(1) else null }
+            }.getOrNull() ?: continue
+            if (name.isNullOrBlank() || folder.isNullOrBlank()) continue
+            val base = name.substringBeforeLast('.').takeIf { it.isNotBlank() && it != name } ?: continue
+            val sub = subfolders(folder) ?: continue
+            val folders = (MediaStoreHelper.COMPANION_CATEGORIES.map { "${MediaStoreHelper.RELATIVE_DIR}/$it/$sub" } +
+                "${MediaStoreHelper.MUSIC_RELATIVE_DIR}/$sub" + "${MediaStoreHelper.RELATIVE_DIR}/$sub").distinct()
+            val like = base.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + ".%"
+            runCatching {
+                resolver.query(
+                    filesUri,
+                    arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                    "${MediaStore.MediaColumns.RELATIVE_PATH} IN (${folders.joinToString { "?" }}) AND " +
+                        "${MediaStore.MediaColumns.DISPLAY_NAME} LIKE ? ESCAPE '\\' AND ${MediaStore.MediaColumns.OWNER_PACKAGE_NAME} = ?",
+                    (folders + like + context.packageName).toTypedArray(),
+                    null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val n = c.getString(1) ?: continue
+                        // LIKE ignores case; the name must start with the file's exactly.
+                        if (!n.startsWith("$base.") || id in own || id in recorded) continue
+                        val companion = android.content.ContentUris.withAppendedId(filesUri, id).toString()
+                        if (companion !in found) found[companion] = base to of
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /** The site's and playlist's folders in a Comfort folder ("a/b/" in
+     * "Download/Comfort/Videos/a/b/", "" in "Music/Comfort/"); null outside Comfort's. */
+    private fun subfolders(folder: String): String? {
+        val f = if (folder.endsWith("/")) folder else "$folder/"
+        if (f.startsWith("${MediaStoreHelper.MUSIC_RELATIVE_DIR}/")) return f.removePrefix("${MediaStoreHelper.MUSIC_RELATIVE_DIR}/")
+        if (!f.startsWith("${MediaStoreHelper.RELATIVE_DIR}/")) return null
+        val rest = f.removePrefix("${MediaStoreHelper.RELATIVE_DIR}/")
+        val first = rest.substringBefore('/')
+        return if (first in MediaStoreHelper.COMPANION_CATEGORIES) rest.removePrefix("$first/") else rest
     }
 
     private fun displayName(context: Context, uri: Uri): String? = runCatching {

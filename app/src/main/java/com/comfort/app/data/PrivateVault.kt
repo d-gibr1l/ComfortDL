@@ -148,9 +148,14 @@ object PrivateVault {
      * taken yet, and returns its Uri; null when it couldn't be saved (storage full). */
     fun save(context: Context, source: File): Uri? = runCatching {
         val target = uniqueFile(dir(context), source.name)
-        if (!source.renameTo(target)) {
-            source.copyTo(target)
-            source.delete()
+        try {
+            if (!source.renameTo(target)) {
+                source.copyTo(target, overwrite = true)
+                source.delete()
+            }
+        } catch (e: Exception) {
+            target.delete()
+            throw e
         }
         FileProvider.getUriForFile(context, authority(context), target)
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save ${source.name}", it) }.getOrNull()
@@ -167,20 +172,44 @@ object PrivateVault {
         FileProvider.getUriForFile(context, authority(context), target)
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save $name", it) }.getOrNull()
 
+    /** The private Uri of [file], one in the private folder. */
+    fun uriFor(context: Context, file: File): Uri = FileProvider.getUriForFile(context, authority(context), file)
+
+    /** Files beside [file] named after it: its lyrics, subtitles, info (.json, .description), tags
+     * or saved thumbnail ("clip.en.vtt", "clip.info.json" beside "clip.mp4"). A download keeps
+     * them without recording them, as in the gallery; they go where it goes. */
+    fun companionsOf(file: File): List<File> {
+        val base = file.nameWithoutExtension.takeIf { it.isNotBlank() } ?: return emptyList()
+        return file.parentFile?.listFiles()?.filter { it.isFile && it.name != file.name && it.name.startsWith("$base.") }.orEmpty()
+    }
+
+    /** Whether a file named [name] goes with one of the files whose names without extension are
+     * [bases] (see [companionsOf]). */
+    fun isCompanionName(name: String, bases: Set<String>): Boolean {
+        var dot = name.indexOf('.')
+        while (dot > 0) {
+            if (name.substring(0, dot) in bases) return true
+            dot = name.indexOf('.', dot + 1)
+        }
+        return false
+    }
+
     fun exists(context: Context, uri: Uri): Boolean = fileFor(context, uri)?.isFile == true
 
     fun delete(context: Context, uri: Uri): Boolean = fileFor(context, uri)?.delete() == true
 
+    /** A file in [dir] named [name], or "name (n)" when that's taken, created empty as it's
+     * chosen: two downloads saving files of the same name at once ("1.jpg") each get their own.
+     * Checking that a name was free and moving a file to it later let both pick it, and the second
+     * move replaced the first's file. The caller writes over it (renameTo or a copy). */
     internal fun uniqueFile(dir: File, name: String): File {
-        val first = File(dir, name)
-        if (!first.exists()) return first
         val dot = name.lastIndexOf('.')
         val base = if (dot > 0) name.substring(0, dot) else name
         val ext = if (dot > 0) name.substring(dot) else ""
-        var n = 1
+        var n = 0
         while (true) {
-            val candidate = File(dir, "$base ($n)$ext")
-            if (!candidate.exists()) return candidate
+            val candidate = File(dir, if (n == 0) name else "$base ($n)$ext")
+            if (candidate.createNewFile()) return candidate
             n++
         }
     }

@@ -7,6 +7,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
@@ -45,11 +46,14 @@ object SavedLinks {
         }
     }
 
+    // The list as each save finds it once it has the lock, not as it was when the save was asked
+    // for: saves run in any order, and an older list written last brought back a link that had
+    // been downloaded or removed.
     private fun save(context: Context) {
         val app = context.applicationContext
-        val value = _links.value
         scope.launch {
             synchronized(lock) {
+                val value = _links.value
                 runCatching {
                     val f = file(app)
                     val tmp = File(f.parentFile, f.name + ".tmp")
@@ -66,8 +70,11 @@ object SavedLinks {
         load(context)
         val clean = url.trim()
         if (clean.isEmpty()) return false
-        val (list, isNew) = added(_links.value, clean, title.trim(), System.currentTimeMillis())
-        _links.value = list
+        // In one step (update): DownloadDispatcher's downloaded() can change the list at the same
+        // time from another thread, and one of the two changes was lost.
+        var isNew = false
+        val now = System.currentTimeMillis()
+        _links.update { list -> added(list, clean, title.trim(), now).also { isNew = it.second }.first }
         save(context)
         return isNew
     }
@@ -75,7 +82,7 @@ object SavedLinks {
     fun remove(context: Context, urls: Collection<String>) {
         load(context)
         val keys = urls.map { UrlKey.of(it) }.toSet()
-        _links.value = _links.value.filterNot { UrlKey.of(it.url) in keys }
+        _links.update { list -> list.filterNot { UrlKey.of(it.url) in keys } }
         save(context)
     }
 
@@ -90,7 +97,7 @@ object SavedLinks {
         load(context)
         val key = UrlKey.of(url)
         if (_links.value.none { UrlKey.of(it.url) == key }) return
-        _links.value = _links.value.filterNot { UrlKey.of(it.url) == key }
+        _links.update { list -> list.filterNot { UrlKey.of(it.url) == key } }
         save(context)
     }
 

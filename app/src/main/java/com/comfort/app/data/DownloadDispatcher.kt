@@ -680,6 +680,9 @@ object DownloadDispatcher {
                     // tapping Pause right from the notification used to make it vanish outright,
                     // with no way back to the download short of opening the app and finding it in
                     // Queue by hand.
+                    // Marked private first: only a run started in this process had done it, so a
+                    // private download paused before running showed its real title.
+                    DownloadNotifications.setPrivate(entity.id, entity.isPrivate)
                     DownloadNotifications.notifyPaused(context, entity.id, entity.title)
                 } else {
                     DownloadNotifications.cancel(context, entity.id)

@@ -100,7 +100,7 @@ fun QueueScreen(
     // swipe, chip nudge or duplicate SnackbarHost while off-screen.
     isVisible: Boolean = true,
 ) {
-    val queueItems by viewModel.queueFlow.collectAsStateWithLifecycle()
+    val queueItems by viewModel.queueShownFlow.collectAsStateWithLifecycle()
     val isGloballyPaused by viewModel.isGloballyPaused.collectAsStateWithLifecycle()
     val downloadItemNames by com.comfort.app.data.DownloadNotes.items.collectAsStateWithLifecycle()
     val downloadNotes by com.comfort.app.data.DownloadNotes.notes.collectAsStateWithLifecycle()

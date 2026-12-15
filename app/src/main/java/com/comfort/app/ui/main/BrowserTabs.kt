@@ -110,6 +110,12 @@ internal object PrivateBrowsing {
             .onFailure { android.util.Log.w("PrivateBrowsing", "couldn't give the tab its own profile", it) }
     }
 
+    /** The cookies of a tab that's [private] or not: the private tabs' own, or the normal tabs'.
+     * Null for a private tab without its profile (there are none then). */
+    fun cookies(private: Boolean): android.webkit.CookieManager? =
+        if (!private) android.webkit.CookieManager.getInstance()
+        else runCatching { profile()?.cookieManager }.getOrNull()
+
     fun serviceWorkers(): android.webkit.ServiceWorkerController? = runCatching { profile()?.serviceWorkerController }.getOrNull()
 
     /** Everything the private tabs kept, gone: their profile is deleted once their pages are (a

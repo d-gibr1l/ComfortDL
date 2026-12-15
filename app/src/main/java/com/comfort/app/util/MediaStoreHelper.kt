@@ -172,6 +172,10 @@ object MediaStoreHelper {
     /** The [RELATIVE_DIR] subfolder a file goes in: by type, with sidecars beside what they
      * belong to — subtitles with the videos, .lrc lyrics with the songs, so players find them —
      * and info files (.json, .description) in Other. */
+    /** [subfolderFor]'s folders: where a file and the files that go with it (its lyrics, subtitles,
+     * info) can each be. */
+    val COMPANION_CATEGORIES = listOf("Pictures", "Videos", "Music", "Comics", "Other")
+
     internal fun subfolderFor(name: String, mimeType: String?): String {
         val ext = name.trim().substringAfterLast('.', "").trim().lowercase()
         val mime = mimeType?.trim().orEmpty()

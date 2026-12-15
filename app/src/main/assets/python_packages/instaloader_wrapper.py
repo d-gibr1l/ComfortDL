@@ -474,12 +474,22 @@ def _resolve_share_url(url, cookies_path=None, proxy_url=None, socket_timeout_se
             timeout=socket_timeout_seconds or 15,
             stream=True,
         )
-        final_url = resp.url
+        final_url = resp.url or ""
         if final_url and final_url != url and not _SHARE_RE.search(final_url):
-            resp.close()
-            return final_url
-        # Some /share/ responses return 200 with canonical/og:url in the HTML head.
-        head = resp.raw.read(64 * 1024).decode("utf-8", errors="ignore")
+            # Only a post's own address: signed out, Instagram redirects to its login page
+            # (/accounts/login/?next=/p/<code>/), which was taken for the post.
+            if _SHORTCODE_RE.search(final_url):
+                resp.close()
+                return final_url
+            from urllib.parse import parse_qs, urlsplit
+            nxt = parse_qs(urlsplit(final_url).query).get("next", [""])[0]
+            m = _SHORTCODE_RE.search("instagram.com" + nxt) if nxt.startswith("/") else None
+            if m:
+                resp.close()
+                return f"https://www.instagram.com/p/{m.group(1)}/"
+        # Some /share/ responses return 200 with canonical/og:url in the HTML head. Decompressed:
+        # raw.read() alone gives the gzip/br bytes as sent, where the address is never found.
+        head = resp.raw.read(64 * 1024, decode_content=True).decode("utf-8", errors="ignore")
         resp.close()
         m = _SHORTCODE_RE.search(head)
         if m:

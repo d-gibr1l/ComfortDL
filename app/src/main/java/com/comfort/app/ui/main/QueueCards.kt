@@ -1131,6 +1131,8 @@ internal fun QueueLink(
     selecting: () -> Boolean = { false },
     onSelectionTap: () -> Unit = {},
 ) {
+    // None: a private download's, hidden while they're locked (DownloadsViewModel.queueShownFlow).
+    if (url.isBlank()) return
     val context = LocalContext.current
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current

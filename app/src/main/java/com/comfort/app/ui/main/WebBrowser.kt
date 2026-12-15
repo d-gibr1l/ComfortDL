@@ -1005,7 +1005,7 @@ internal fun BrowserTabPage(
                             val page = currentUrl
                             val title = pageTitle
                             scope.launch {
-                                queueCaught(context, item, page, title, userAgent, quality)
+                                queueCaught(context, item, page, title, userAgent, private, quality)
                                 android.widget.Toast.makeText(context, context.getString(R.string.added_to_queue), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -1064,6 +1064,7 @@ internal fun BrowserTabPage(
             hit = hit,
             pageUrl = currentUrl,
             userAgent = webView?.settings?.userAgentString.orEmpty(),
+            private = private,
             onOpenLink = { link ->
                 longPressHit = null
                 navigateTo(link)
@@ -1076,7 +1077,7 @@ internal fun BrowserTabPage(
                 val kind = if (isVideo) com.comfort.app.util.MediaSniffer.Kind.VIDEO else com.comfort.app.util.MediaSniffer.Kind.IMAGE
                 val caught = com.comfort.app.util.MediaSniffer.Caught(url = mediaUrl, kind = kind)
                 scope.launch {
-                    queueCaught(context, caught, page, title, userAgent)
+                    queueCaught(context, caught, page, title, userAgent, private)
                     Toast.makeText(context, context.getString(R.string.added_to_queue), Toast.LENGTH_SHORT).show()
                 }
             },
@@ -1500,6 +1501,9 @@ private suspend fun queueCaught(
     pageUrl: String,
     pageTitle: String,
     userAgent: String,
+    // From a private tab: its own cookies, not the normal tabs' (another account's, or none for a
+    // site signed into only there).
+    private: Boolean,
     // An HLS stream's quality picked in the sheet; null leaves it to Settings' video quality.
     quality: com.comfort.app.util.MediaSniffer.HlsVariant? = null,
 ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1507,12 +1511,12 @@ private suspend fun queueCaught(
     // (BrowserCookies): merged into the cookie list in Settings before, they showed up there
     // without being added and went with every later download from those sites.
     runCatching {
-        val cookieManager = CookieManager.getInstance()
+        val cookieManager = PrivateBrowsing.cookies(private)
         val cookies = linkedMapOf<String, String>()
         for (link in listOf(pageUrl, item.url)) {
             if (link.isBlank()) continue
             val host = Uri.parse(link).host ?: continue
-            cookieManager.getCookie(link)?.takeIf { it.isNotBlank() }?.let { cookies[host] = it }
+            cookieManager?.getCookie(link)?.takeIf { it.isNotBlank() }?.let { cookies[host] = it }
         }
         com.comfort.app.data.BrowserCookies.save(context, item.url, cookies)
     }
@@ -2882,6 +2886,7 @@ private fun BrowserLongPressSheet(
     hit: BrowserLongPressHit,
     pageUrl: String,
     userAgent: String,
+    private: Boolean,
     onOpenLink: (String) -> Unit,
     onDownloadMedia: (url: String, isVideo: Boolean) -> Unit,
     onDownloadLink: (String) -> Unit,
@@ -2915,7 +2920,7 @@ private fun BrowserLongPressSheet(
                 .apply {
                     if (userAgent.isNotBlank()) addHeader("User-Agent", userAgent)
                     if (pageUrl.startsWith("http")) addHeader("Referer", pageUrl)
-                    runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                    runCatching { PrivateBrowsing.cookies(private)?.getCookie(url) }.getOrNull()
                         ?.takeIf { it.isNotBlank() }?.let { addHeader("Cookie", it) }
                 }
                 .crossfade(true)

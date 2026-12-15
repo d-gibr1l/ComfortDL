@@ -4,6 +4,16 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 
 ## Unreleased
 
+### Fixed
+- **Private downloads** stay hidden while locked: one in the Queue shows only as "Private download", and none show under Deleted. A paused one's notification no longer shows its title.
+- **Private downloads' lyrics and subtitles** are kept. They were deleted the next time the app started. **Move to private** and **Unhide** now take a download's lyrics, subtitles and info files with it, instead of leaving them in the gallery or deleting a song's lyrics.
+- **Two private files with the same name** saved at once no longer overwrite each other.
+- **Unhide** skips a private download whose files are missing, instead of moving it to the Library with nothing to open. A move that fails partway no longer closes the app.
+- **Saved links** no longer come back after being downloaded or removed.
+- **Downloads from a private browser tab** use that tab's sign-ins, not the normal tabs'.
+- **Instagram `/share/` links** resolve more often, and no longer turn into the login page when signed out.
+- **A link with two or three videos** opens the download preview again (quality, trim and format), not the picture picker.
+
 ## 1.6.0.2 (2026-12-14)
 
 ### New

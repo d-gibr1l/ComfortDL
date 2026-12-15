@@ -113,7 +113,7 @@ data class ListingResult(val items: List<GalleryItem>, val errorMessage: String?
  * rather than SharePickerScreen's picker grid — a single detected video, or four or more videos
  * anywhere in the listing regardless of how many non-video items sit alongside them (fewer, among
  * pictures, keep the picker's grid, which has its own quality chips: with two, a carousel of
- * mostly pictures opened as a list). Shared by
+ * mostly pictures opened as a list; a listing of only videos gets the sheet from one). Shared by
  * every caller that has to make this same "which sheet does this link deserve" call before it even
  * knows what's in the link (ShareActivity's own share-sheet flow, MainScreen's paste-a-link flow)
  * so the two never quietly drift into deciding it differently. A single video mixed with photos
@@ -128,7 +128,10 @@ data class ListingResult(val items: List<GalleryItem>, val errorMessage: String?
 fun ListingResult.shouldUsePreviewSheet(url: String): Boolean {
     if (VideoSiteRouter.isSongSource(url) && errorMessage == null) return true
     val videoItemCount = items.count { it.filename?.let(VideoSiteRouter::isVideoFilename) == true }
-    return items.isNotEmpty() && ((items.size == 1 && videoItemCount == 1) || videoItemCount >= 4)
+    // Only videos: the preview from one up, as before the four. Four was meant for videos among
+    // pictures; two or three videos alone went to the grid too, without the trim and format controls.
+    val onlyVideos = videoItemCount == items.size
+    return items.isNotEmpty() && ((onlyVideos && videoItemCount >= 1) || videoItemCount >= 4)
 }
 
 object GalleryDlListing {

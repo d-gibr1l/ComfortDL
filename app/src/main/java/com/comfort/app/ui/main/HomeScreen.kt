@@ -126,7 +126,7 @@ fun HomeScreen(
         return if (clip.clipData.itemCount > 0) clip.clipData.getItemAt(0)?.text?.toString()?.trim() else null
     }
     var clipboardSuggestion by remember { mutableStateOf<String?>(null) }
-    val queueItems by viewModel.queueFlow.collectAsStateWithLifecycle()
+    val queueItems by viewModel.queueShownFlow.collectAsStateWithLifecycle()
     val historyItems by viewModel.historyFlow.collectAsStateWithLifecycle()
     // Most-recent RUNNING item — a summary screen only ever needs to surface one at a time; the
     // full Queue is one tap away (onOpenQueue) for anything more than that.

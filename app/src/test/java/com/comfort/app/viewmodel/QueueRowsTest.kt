@@ -77,4 +77,16 @@ class QueueRowsTest {
         val queue = listOf(row("a", DownloadStatus.RUNNING))
         assertEquals(emptyList<DownloadEntity>(), queueRows(queue, setOf("a"), emptyMap(), mapOf("a" to LiveProgress.Live(1, 1f))))
     }
+
+    @Test fun aLockedPrivateRowSaysNothingOfWhatItIs() {
+        val item = row("p", DownloadStatus.PAUSED).copy(isPrivate = true, thumbnailPath = "content://x/1", artist = "A", errorMessage = "e")
+        val shown = maskedPrivate(item, "Private download")
+        assertEquals("Private download", shown.title)
+        assertEquals("", shown.url)
+        assertEquals(null, shown.thumbnailPath)
+        assertEquals(null, shown.artist)
+        assertEquals(null, shown.errorMessage)
+        assertEquals(item.id, shown.id)
+        assertEquals(item.status, shown.status)
+    }
 }

@@ -580,7 +580,7 @@ fun MainScreen(
     // "Finished" and "failed" for downloads, on whichever page is open (they were only seen with
     // the Queue open), but not over the media viewer: held until it closes.
     run {
-        val eventQueue by viewModel.queueFlow.collectAsStateWithLifecycle()
+        val eventQueue by viewModel.queueShownFlow.collectAsStateWithLifecycle()
         val eventHistory by viewModel.historyFlow.collectAsStateWithLifecycle()
         DownloadEventSnackbars(historyItems = eventHistory, queueItems = eventQueue, holdWhile = { mediaViewer != null })
     }

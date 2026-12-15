@@ -110,8 +110,10 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    val deletedFlow: StateFlow<List<DownloadEntity>> = combine(rawDeletedFlow, _deletingIds) { deleted, deleting ->
-        if (deleting.isEmpty()) deleted else deleted.filterNot { it.id in deleting }
+    // Private ones only while private downloads are unlocked, as in historyFlow: a private download
+    // deleted from the phone showed its title and picture under Deleted with them locked.
+    val deletedFlow: StateFlow<List<DownloadEntity>> = combine(rawDeletedFlow, _deletingIds, com.comfort.app.data.PrivateVault.unlocked) { deleted, deleting, unlocked ->
+        deleted.filter { (unlocked || !it.isPrivate) && it.id !in deleting }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     // What a bulk action looks like from the moment it's tapped. Even in one pass, Retry All on 100
@@ -129,6 +131,19 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     val queueFlow: StateFlow<List<DownloadEntity>> = combine(rawQueueFlow, _deletingIds, _pendingMoves, liveProgress) { queue, deleting, pending, live ->
         queueRows(queue, deleting, pending, live)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** [queueFlow] as the screens show it: with private downloads locked, a private one is
+     * "Private download", without its link, picture or names, as its notification is. It stays in
+     * the Queue (a running download that vanished would look lost), and its buttons work: they act
+     * by id. The actions here use [queueFlow], which keeps what they need (Retry All re-queues each
+     * link). Before, a private download's title and cover showed in the Queue with them locked. */
+    val queueShownFlow: StateFlow<List<DownloadEntity>> = combine(queueFlow, com.comfort.app.data.PrivateVault.unlocked) { queue, unlocked ->
+        if (unlocked || queue.none { it.isPrivate }) queue
+        else {
+            val label = getApplication<Application>().getString(com.comfort.app.R.string.private_download)
+            queue.map { if (it.isPrivate) maskedPrivate(it, label) else it }
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
@@ -823,6 +838,14 @@ internal fun queueRows(
         .sortedWith(QUEUE_ORDER)
     return com.comfort.app.data.LiveProgress.overlay(moved, live)
 }
+
+/** A private download's row as the Queue shows it while private downloads are locked: [label] for
+ * a title, and nothing that says what it is. */
+internal fun maskedPrivate(item: DownloadEntity, label: String): DownloadEntity = item.copy(
+    url = "", title = label, thumbnailPath = null, mediaUri = null,
+    artist = null, album = null, track = null, overrideTitle = null, overrideArtist = null,
+    errorMessage = null, errorDetails = null,
+)
 
 /** DownloadDao.getQueueFlow's ORDER BY, for the Queue while pending moves change rows the database
  * hasn't yet: failed downloads first, newest failure first; then queue order, then oldest added;
