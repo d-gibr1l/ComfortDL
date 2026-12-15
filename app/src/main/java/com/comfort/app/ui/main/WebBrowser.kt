@@ -359,6 +359,10 @@ internal fun BrowserTabPage(
         view.settings.userAgentString = if (desktop) com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(view.context) else null
         view.settings.loadWithOverviewMode = desktop
         view.settings.useWideViewPort = true
+        // Chrome's desktop site makes a page's small text bigger to read on a phone; WebView does
+        // too when asked (only with the page zoomed out to fit, as desktop mode is).
+        @Suppress("DEPRECATION")
+        view.settings.layoutAlgorithm = if (desktop) android.webkit.WebSettings.LayoutAlgorithm.TEXT_AUTOSIZING else android.webkit.WebSettings.LayoutAlgorithm.NORMAL
     }
 
     fun exitFullScreen() {
@@ -2696,11 +2700,15 @@ internal fun clearBrowsingData(context: Context, webView: WebView?) {
 
 /** Run before every page: with the desktop User-Agent on (no "Android"/"Mobile" in it), a page's
  * viewport tag becomes a desktop's width, as Chrome's Desktop site does; loadWithOverviewMode then
- * fits it to the screen. A mobile User-Agent leaves pages alone. */
+ * fits it to the screen. A mobile User-Agent leaves pages alone.
+ *
+ * 800 wide, not 1024: fitted to a phone, 1024 showed pages at 40 %, too small to read (reported,
+ * on Instagram); 800 is about half size and still a desktop's layout (Instagram's goes to its
+ * phone one under 768). A wider screen (the phone sideways, a tablet) gets its own width. */
 private const val DESKTOP_VIEWPORT_SCRIPT = """
 (function () {
   if (/Android|Mobile/i.test(navigator.userAgent)) return;
-  var WIDTH = 'width=1024';
+  var WIDTH = 'width=' + Math.max(800, Math.round(screen.width || 0));
   function fix(m) {
     if (m && m.tagName === 'META' && (m.getAttribute('name') || '').toLowerCase() === 'viewport' &&
         m.getAttribute('content') !== WIDTH) m.setAttribute('content', WIDTH);
