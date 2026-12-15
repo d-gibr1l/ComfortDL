@@ -93,19 +93,20 @@ fun AppBottomSheet(
     }
 }
 
-/** [base] for a sheet's inside: the sheet colour is surfaceContainerHighest, and every container
- * a step above it (the amounts are Material's state-layer ones), menus (surfaceContainer) included. */
+/** [base] for a sheet's inside: the sheet colour is surfaceContainerHigh (rich dark charcoal —
+ * clearly elevated above pure black without looking washed-out grey), and every container steps
+ * subtly above it so cards, chips, and menus keep clean contrast. */
 internal fun raisedForSheet(base: ColorScheme): ColorScheme {
-    val sheet = base.surfaceContainerHighest
+    val sheet = base.surfaceContainerHigh
     fun up(alpha: Float) = base.onSurface.copy(alpha = alpha).compositeOver(sheet)
     return base.copy(
         surface = sheet,
         surfaceContainerLowest = sheet,
         surfaceContainerLow = sheet,
-        surfaceContainer = up(0.08f),
-        surfaceContainerHigh = up(0.10f),
-        surfaceContainerHighest = up(0.16f),
-        surfaceVariant = up(0.16f),
-        surfaceBright = up(0.20f),
+        surfaceContainer = up(0.06f),
+        surfaceContainerHigh = up(0.08f),
+        surfaceContainerHighest = up(0.13f),
+        surfaceVariant = up(0.13f),
+        surfaceBright = up(0.17f),
     )
 }
