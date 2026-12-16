@@ -252,6 +252,22 @@ def _has_reddit_login(cookies_path):
     return False
 
 
+def _wiki_file_revisions_filter(url):
+    """A wiki's file page (Wikimedia Commons, Wikipedia and their kin: "…/wiki/File:Name.jpg"):
+    only the file as it is now. gallery-dl asks for one version at a time ("image-revisions", 1)
+    but then follows the API's "continue" to every older one, so a painting on Commons saved 5
+    files (found testing new sites). The older versions are the ones under /archive/."""
+    try:
+        import gallery_dl.extractor
+        from gallery_dl.extractor import wikimedia
+        found = gallery_dl.extractor.find(url)
+    except Exception:
+        return None
+    if isinstance(found, wikimedia.WikimediaExtractor) and found.subcategory == "file":
+        return "'/archive/' not in url"
+    return None
+
+
 def _reddit_client_args(cookies_path):
     """The anonymous app-token client-id (see download()'s comment) — unless the user is logged in
     to Reddit. That token mode sends every request to oauth.reddit.com without the user's cookies,
@@ -616,13 +632,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     # item_filter from the share-picker and the video-exclusion filter have to be merged into one
     # expression rather than passed as two separate flags.
     video_filter = "extension not in ('mp4','webm','mov','mkv','m4v','avi','flv','wmv')" if exclude_video else None
-    combined_filter = None
-    if item_filter and video_filter:
-        combined_filter = f"({item_filter}) and {video_filter}"
-    elif item_filter:
-        combined_filter = item_filter
-    elif video_filter:
-        combined_filter = video_filter
+    combined_filter = " and ".join(
+        f"({part})" for part in (item_filter, video_filter, _wiki_file_revisions_filter(url)) if part
+    ) or None
     if combined_filter:
         args.extend(["--filter", combined_filter])
     if archive_path:
