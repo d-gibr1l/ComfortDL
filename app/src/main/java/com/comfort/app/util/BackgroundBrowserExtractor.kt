@@ -73,6 +73,9 @@ object BackgroundBrowserExtractor {
         val isVideo: Boolean,
         val qualityRank: Int,
         val seenAt: Long,
+        /** Which video it's a track of (the efg's xpv_asset_id: a video's picture and its sound
+         * share it); null if the link doesn't say. */
+        val assetId: String? = null,
     )
 
     private const val MAX_WAIT_MS = 20_000L
@@ -120,10 +123,11 @@ object BackgroundBrowserExtractor {
         else withTimeoutOrNull(capMs) { attempts(context, pageUrl, quality) }
     }
 
-    private suspend fun attempts(context: Context, pageUrl: String, quality: com.comfort.app.data.VideoQuality): ExtractedMedia? {
+    private suspend fun attempts(context: Context, link: String, quality: com.comfort.app.data.VideoQuality): ExtractedMedia? {
         // In the background: a slow or unreachable host held the download up (see refreshInBackground).
         InstagramExtractorConfig.refreshInBackground(context)
         val cfg = InstagramExtractorConfig.current(context)
+        val pageUrl = postPage(link)
         for (attempt in 1..cfg.maxAttempts) {
             val (media, stop) = extractInstagramOnce(context, pageUrl, quality, cfg)
             if (stop == Stop.UNAVAILABLE) throw PostUnavailable()
@@ -133,6 +137,27 @@ object BackgroundBrowserExtractor {
             }
         }
         return null
+    }
+
+    private val REELS_FEED_PATH = Regex("""^/(?:[A-Za-z0-9_.]+/)?(reels?|tv)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The post's own page for [link]. "/reels/CODE" opens the scrolling Reels feed on the desktop
+     * site, which loads the next reels too, so another's video could be taken for this one's;
+     * "/reel/CODE" is the post alone. A profile's "/name/reel/CODE" likewise. Others as given (a
+     * "/share/..." link has to be followed to find its post).
+     */
+    private val POST_CODE_PATH = Regex("""^/(?:[A-Za-z0-9_.]+/)?(?:p|reels?|tv)/([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+
+    /** A post's code from its link ("/p/CODE", "/reel/CODE", ...); null for any other page. */
+    internal fun postCode(link: String): String? =
+        POST_CODE_PATH.find(runCatching { Uri.parse(link).path }.getOrNull().orEmpty())?.groupValues?.get(1)
+
+    internal fun postPage(link: String): String {
+        val uri = runCatching { Uri.parse(link) }.getOrNull() ?: return link
+        val m = REELS_FEED_PATH.find(uri.path.orEmpty()) ?: return link
+        val kind = if (m.groupValues[1].equals("tv", ignoreCase = true)) "tv" else "reel"
+        return "https://www.instagram.com/$kind/${m.groupValues[2]}/"
     }
 
     // One page at a time: its service workers' requests come through the app's one client
@@ -190,8 +215,8 @@ object BackgroundBrowserExtractor {
             val cleanUrl = MediaSniffer.wholeFile(rawUrl)
             val keptHeaders = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
             val efg = decodeEfg(cleanUrl)
-            val efgTag = efg?.first
-            val efgBitrate = efg?.second ?: 0
+            val efgTag = efg?.tag
+            val efgBitrate = efg?.bitrate ?: 0
 
             if (IMAGE_EXT.containsMatchIn(cleanUrl)) {
                 if (!cfg.smallAvatarRegex.containsMatchIn(cleanUrl) &&
@@ -227,6 +252,7 @@ object BackgroundBrowserExtractor {
                         isVideo = isVideo,
                         qualityRank = rank,
                         seenAt = System.currentTimeMillis(),
+                        assetId = efg?.assetId,
                     ),
                 )
                 // Once we have a video track (and ideally an audio track), give the player a brief
@@ -248,8 +274,14 @@ object BackgroundBrowserExtractor {
         // Service workers' requests too, through the app's one client (shared with the in-app
         // browser's tab: taking it over broke the browser's, see ServiceWorkerRequests).
         // Not while the browser's tab is on screen: they may be its page's (a reel playing there).
+        // Nor one that names another post as its page (the browser's tab, off the screen, still
+        // playing a reel): only the one shared client sees these, for every page.
+        val ownCode = postCode(pageUrl)
         val swWatcher: (WebResourceRequest) -> Unit = { request ->
-            if (!ServiceWorkerRequests.browserOnScreen) inspectRequest(request.url.toString(), request.requestHeaders.orEmpty())
+            val headers = request.requestHeaders.orEmpty()
+            val referer = headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value
+            val otherPost = ownCode != null && referer != null && postCode(referer)?.let { it != ownCode } == true
+            if (!ServiceWorkerRequests.browserOnScreen && !otherPost) inspectRequest(request.url.toString(), headers)
         }
         try {
             withContext(Dispatchers.Main) {
@@ -925,8 +957,12 @@ object BackgroundBrowserExtractor {
         }
     }
 
-    /** Extracts `(vencode_tag, bitrate)` from Instagram's base64-encoded JSON `efg` query param. */
-    private fun decodeEfg(url: String): Pair<String?, Int>? {
+    private data class Efg(val tag: String?, val bitrate: Int, val assetId: String?)
+    private val ASSET_ID_RE = Regex(""""xpv_asset_id"\s*:\s*"?(\d+)""")
+
+    /** `vencode_tag`, bitrate and `xpv_asset_id` from Instagram's base64-encoded JSON `efg` query
+     * param. The id read as text: it can be longer than a double holds exactly. */
+    private fun decodeEfg(url: String): Efg? {
         val efg = runCatching { Uri.parse(url).getQueryParameter("efg") }.getOrNull() ?: return null
         val jsonText = runCatching {
             val padded = efg.replace('-', '+').replace('_', '/')
@@ -934,7 +970,7 @@ object BackgroundBrowserExtractor {
         }.getOrNull() ?: return null
         return runCatching {
             val obj = JSONObject(jsonText)
-            obj.optString("vencode_tag").ifBlank { null } to obj.optInt("bitrate", 0)
+            Efg(obj.optString("vencode_tag").ifBlank { null }, obj.optInt("bitrate", 0), ASSET_ID_RE.find(jsonText)?.groupValues?.get(1))
         }.getOrNull()
     }
 
@@ -961,12 +997,23 @@ object BackgroundBrowserExtractor {
         pageUrl: String,
         userAgent: String,
     ): ExtractedMedia? {
-        val videos = items.filter { it.isVideo }.sortedWith(
+        // Only the video the page started on, the post's own: the page can load others' as well
+        // (a feed's next reels, a carousel's other videos), and the best of them all was taken,
+        // another reel's at times, with this one's sound. Tracks of one video share an asset id;
+        // the first video seen is the post's. Links that don't say are kept as before.
+        val firstAsset = items.filter { it.isVideo && it.assetId != null }.minByOrNull { it.seenAt }?.assetId
+        val own = if (firstAsset == null) items else items.filter { it.assetId == null || it.assetId == firstAsset }
+        val videos = own.filter { it.isVideo }.sortedWith(
             compareByDescending<Candidate> { it.qualityRank }.thenBy { it.seenAt },
         )
+        // A post ("/p/") whose page loaded more than one video is a carousel (a reel's page loads
+        // others' too, but a post's doesn't): one of its videos, whichever the player loaded best,
+        // isn't the post. The engines download it whole instead.
+        val isPost = runCatching { Uri.parse(pageUrl).pathSegments }.getOrNull().orEmpty().any { it.equals("p", ignoreCase = true) }
+        if (isPost && items.filter { it.isVideo }.mapNotNull { it.assetId }.distinct().size > 1) return null
         if (videos.isNotEmpty()) {
             val bestVideo = videos.first()
-            val audio = items.filter { it.isAudio }.minByOrNull { it.seenAt }
+            val audio = own.filter { it.isAudio }.let { a -> a.filter { it.assetId == firstAsset && firstAsset != null }.ifEmpty { a } }.minByOrNull { it.seenAt }
             val referer = bestVideo.headers.entries
                 .firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value ?: pageUrl
             return ExtractedMedia(
