@@ -87,6 +87,22 @@ class SettingsSearchIndexTest {
     }
 
     @Test
+    fun `every setting's search words are in every language`() {
+        val screen = source("SettingsScreen.kt")
+        val english = Regex("""R\.string\.(\w+) to "[^"]*"""").findAll(screen.substringAfter("val SEARCH_CLUES:").substringBefore("\n)\n"))
+            .map { it.groupValues[1] }.toSet()
+        val local = Regex("""R\.string\.(\w+) to R\.string\.clues_(\w+)""").findAll(screen).map { it.groupValues[1] to it.groupValues[2] }.toList()
+        assertTrue("SEARCH_CLUES_LOCAL is missing: ${english - local.map { it.first }.toSet()}", (english - local.map { it.first }.toSet()).isEmpty())
+        assertTrue("SEARCH_CLUES_LOCAL pairs a title with another's words: ${local.filter { it.first != it.second }}", local.all { it.first == it.second })
+        val names = local.map { "clues_${it.second}" } + Regex("""R\.string\.(clues_route_\w+)""").findAll(screen).map { it.groupValues[1] }
+        File("src/main/res").listFiles { f -> f.name.startsWith("values-") }!!.filter { File(it, "strings.xml").exists() }.forEach { dir ->
+            val xml = File(dir, "strings.xml").readText()
+            val missing = names.filter { name -> !Regex("""<string name="$name">[^<]+</string>""").containsMatchIn(xml) }
+            assertTrue("${dir.name} has no search words for: $missing", missing.isEmpty())
+        }
+    }
+
+    @Test
     fun `every not-searched exception is still a row`() {
         val stale = NOT_SEARCHED.keys.filter { it !in rowsThatMustBeSearchable && it !in findableRows }
         assertTrue("NOT_SEARCHED lists rows that are gone: $stale", stale.isEmpty())

@@ -90,9 +90,13 @@ internal data class SubpageSearchEntry(
     val route: SettingsRoute,
 ) {
     /** Matched in the language shown (the same strings the rows themselves use), plus the row's
-     * [SEARCH_CLUES]: every word of the query, in any order, somewhere in them. */
+     * [SEARCH_CLUES] in English and [SEARCH_CLUES_LOCAL] in the language shown: every word of the
+     * query, in any order, somewhere in them. */
     fun matches(resources: android.content.res.Resources, query: String): Boolean =
-        searchHit(query, resources.getString(title), if (subtitle != 0) resources.getString(subtitle) else "", SEARCH_CLUES[title].orEmpty())
+        searchHit(
+            query, resources.getString(title), if (subtitle != 0) resources.getString(subtitle) else "",
+            SEARCH_CLUES[title].orEmpty(), SEARCH_CLUES_LOCAL[title]?.let { resources.getString(it) }.orEmpty(),
+        )
 }
 
 /** Every word of [query] is found in one of [texts], in any order: "dark black" finds "Pure black
@@ -104,7 +108,8 @@ internal fun searchHit(query: String, vararg texts: String): Boolean {
 
 // Other words people search a setting by, besides its title and subtitle: what it's called
 // elsewhere, the formats, sites and tools it's about, and the problem it fixes. In English, and
-// matched in every language (the technical terms are the same). Keyed by the row's title.
+// matched in every language (the technical terms are the same); each language adds its own words
+// (SEARCH_CLUES_LOCAL). Keyed by the row's title.
 internal val SEARCH_CLUES: Map<Int, String> = mapOf(
     // Downloads
     R.string.sharing_mode to "share sheet instant ask popup dialog",
@@ -500,21 +505,21 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
     // Not remembered: their text comes from resources, read while composing (a cheap list).
     val mainItems = run {
         listOf(
-            SettingsItemSpec(Icons.Outlined.WbSunny, stringResource(R.string.look_and_feel), themeSummary, SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.APPEARANCE].orEmpty()) { onNavigate(SettingsRoute.APPEARANCE, null) },
-            SettingsItemSpec(Icons.Outlined.VideoLibrary, stringResource(R.string.library_settings), stringResource(R.string.library_settings_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.LIBRARY].orEmpty()) { onNavigate(SettingsRoute.LIBRARY, null) },
-            SettingsItemSpec(Icons.Outlined.Folder, stringResource(R.string.files_and_folders), stringResource(R.string.files_and_folders_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.FILES].orEmpty()) { onNavigate(SettingsRoute.FILES, null) },
-            SettingsItemSpec(Icons.Outlined.Download, stringResource(R.string.downloads), stringResource(R.string.network_scheduling_and_queue_behavior), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.DOWNLOADS].orEmpty()) { onNavigate(SettingsRoute.DOWNLOADS, null) },
-            SettingsItemSpec(Icons.Outlined.Movie, stringResource(R.string.processing), stringResource(R.string.quality_format_and_embedding), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.PROCESSING].orEmpty()) { onNavigate(SettingsRoute.PROCESSING, null) },
-            SettingsItemSpec(Icons.Outlined.Terminal, stringResource(R.string.advanced), stringResource(R.string.advanced_summary), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.ADVANCED].orEmpty()) { onNavigate(SettingsRoute.ADVANCED, null) },
-            SettingsItemSpec(Icons.Outlined.Lock, stringResource(R.string.cookies_login), if (hasCookies) stringResource(R.string.configured) else stringResource(R.string.not_set), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.COOKIES].orEmpty()) { onNavigate(SettingsRoute.COOKIES, null) },
-            SettingsItemSpec(Icons.Outlined.Update, stringResource(R.string.updates_and_engines), stringResource(R.string.app_yt_dlp_gallery_dl_instaloader), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.UPDATES].orEmpty()) { onNavigate(SettingsRoute.UPDATES, null) },
-            SettingsItemSpec(Icons.Outlined.SettingsBackupRestore, backupTitle, backupSubtitle, SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.BACKUP].orEmpty()) { onNavigate(SettingsRoute.BACKUP, null) },
-            SettingsItemSpec(Icons.Outlined.Subscriptions, stringResource(R.string.subscriptions_title), stringResource(R.string.subscriptions_root_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.SUBSCRIPTIONS].orEmpty()) { onNavigate(SettingsRoute.SUBSCRIPTIONS, null) },
-            SettingsItemSpec(Icons.Outlined.Language, stringResource(R.string.browser), stringResource(R.string.browser_root_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.BROWSER].orEmpty()) { onNavigate(SettingsRoute.BROWSER, null) },
+            SettingsItemSpec(Icons.Outlined.WbSunny, stringResource(R.string.look_and_feel), themeSummary, SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.APPEARANCE)) { onNavigate(SettingsRoute.APPEARANCE, null) },
+            SettingsItemSpec(Icons.Outlined.VideoLibrary, stringResource(R.string.library_settings), stringResource(R.string.library_settings_subtitle), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.LIBRARY)) { onNavigate(SettingsRoute.LIBRARY, null) },
+            SettingsItemSpec(Icons.Outlined.Folder, stringResource(R.string.files_and_folders), stringResource(R.string.files_and_folders_subtitle), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.FILES)) { onNavigate(SettingsRoute.FILES, null) },
+            SettingsItemSpec(Icons.Outlined.Download, stringResource(R.string.downloads), stringResource(R.string.network_scheduling_and_queue_behavior), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.DOWNLOADS)) { onNavigate(SettingsRoute.DOWNLOADS, null) },
+            SettingsItemSpec(Icons.Outlined.Movie, stringResource(R.string.processing), stringResource(R.string.quality_format_and_embedding), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.PROCESSING)) { onNavigate(SettingsRoute.PROCESSING, null) },
+            SettingsItemSpec(Icons.Outlined.Terminal, stringResource(R.string.advanced), stringResource(R.string.advanced_summary), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.ADVANCED)) { onNavigate(SettingsRoute.ADVANCED, null) },
+            SettingsItemSpec(Icons.Outlined.Lock, stringResource(R.string.cookies_login), if (hasCookies) stringResource(R.string.configured) else stringResource(R.string.not_set), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.COOKIES)) { onNavigate(SettingsRoute.COOKIES, null) },
+            SettingsItemSpec(Icons.Outlined.Update, stringResource(R.string.updates_and_engines), stringResource(R.string.app_yt_dlp_gallery_dl_instaloader), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.UPDATES)) { onNavigate(SettingsRoute.UPDATES, null) },
+            SettingsItemSpec(Icons.Outlined.SettingsBackupRestore, backupTitle, backupSubtitle, SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.BACKUP)) { onNavigate(SettingsRoute.BACKUP, null) },
+            SettingsItemSpec(Icons.Outlined.Subscriptions, stringResource(R.string.subscriptions_title), stringResource(R.string.subscriptions_root_subtitle), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.SUBSCRIPTIONS)) { onNavigate(SettingsRoute.SUBSCRIPTIONS, null) },
+            SettingsItemSpec(Icons.Outlined.Language, stringResource(R.string.browser), stringResource(R.string.browser_root_subtitle), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.BROWSER)) { onNavigate(SettingsRoute.BROWSER, null) },
         )
     }
     val aboutItems = run {
-        listOf(SettingsItemSpec(Icons.Outlined.Info, stringResource(R.string.about), stringResource(R.string.version_credits_source), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.ABOUT].orEmpty()) { onNavigate(SettingsRoute.ABOUT, null) })
+        listOf(SettingsItemSpec(Icons.Outlined.Info, stringResource(R.string.about), stringResource(R.string.version_credits_source), SettingsItemColor.SURFACE_HIGH, routeClues(SettingsRoute.ABOUT)) { onNavigate(SettingsRoute.ABOUT, null) })
     }
     val filteredMainItems = mainItems.filter { it.matches(searchQuery) }
     val filteredAboutItems = aboutItems.filter { it.matches(searchQuery) }
@@ -746,6 +751,146 @@ fun PillSearchBar(
         }
     }
 }
+
+// Each setting's words in the language shown (values-*/strings.xml), besides SEARCH_CLUES's English.
+// Listed here, not looked up by name, so the release build keeps them (it drops unreferenced strings).
+internal val SEARCH_CLUES_LOCAL: Map<Int, Int> = mapOf(
+    R.string.sharing_mode to R.string.clues_sharing_mode,
+    R.string.multiple_concurrent_downloads to R.string.clues_multiple_concurrent_downloads,
+    R.string.playlist_look_ahead to R.string.clues_playlist_look_ahead,
+    R.string.wi_fi_only to R.string.clues_wi_fi_only,
+    R.string.speed_limit to R.string.clues_speed_limit,
+    R.string.retries to R.string.clues_retries,
+    R.string.fragment_retries to R.string.clues_fragment_retries,
+    R.string.proxy to R.string.clues_proxy,
+    R.string.force_ipv4 to R.string.clues_force_ipv4,
+    R.string.skip_certificate_checks to R.string.clues_skip_certificate_checks,
+    R.string.concurrent_fragments to R.string.clues_concurrent_fragments,
+    R.string.sleep_interval to R.string.clues_sleep_interval,
+    R.string.socket_timeout to R.string.clues_socket_timeout,
+    R.string.buffer_size to R.string.clues_buffer_size,
+    R.string.multi_connection_downloads_aria2c to R.string.clues_multi_connection_downloads_aria2c,
+    R.string.restrict_to_time_window to R.string.clues_restrict_to_time_window,
+    R.string.use_alarm_for_scheduling to R.string.clues_use_alarm_for_scheduling,
+    R.string.limit_max_file_size to R.string.clues_limit_max_file_size,
+    R.string.download_delay to R.string.clues_download_delay,
+    R.string.incognito_by_default to R.string.clues_incognito_by_default,
+    R.string.prevent_duplicate_downloads to R.string.clues_prevent_duplicate_downloads,
+    R.string.clean_links to R.string.clues_clean_links,
+    R.string.remember_last_quality to R.string.clues_remember_last_quality,
+    R.string.clean_up_leftover_downloads to R.string.clues_clean_up_leftover_downloads,
+    R.string.filename_format to R.string.clues_filename_format,
+    R.string.restrict_filenames to R.string.clues_restrict_filenames,
+    R.string.trim_filenames to R.string.clues_trim_filenames,
+    R.string.download_location to R.string.clues_download_location,
+    R.string.folder_per_site to R.string.clues_folder_per_site,
+    R.string.folder_per_playlist to R.string.clues_folder_per_playlist,
+    R.string.storage to R.string.clues_storage,
+    R.string.quality to R.string.clues_quality,
+    R.string.audio_language to R.string.clues_audio_language,
+    R.string.output_format to R.string.clues_output_format,
+    R.string.subtitle_languages to R.string.clues_subtitle_languages,
+    R.string.subtitle_auto_title to R.string.clues_subtitle_auto_title,
+    R.string.format_id_override to R.string.clues_format_id_override,
+    R.string.music_tags to R.string.clues_music_tags,
+    R.string.save_chapters_as_cbz to R.string.clues_save_chapters_as_cbz,
+    R.string.random_start_times to R.string.clues_random_start_times,
+    R.string.bot_detection to R.string.clues_bot_detection,
+    R.string.sites to R.string.clues_sites,
+    R.string.auto_update to R.string.clues_auto_update,
+    R.string.ig_user_agent to R.string.clues_ig_user_agent,
+    R.string.navigation_bar to R.string.clues_navigation_bar,
+    R.string.queue_in_nav_bar to R.string.clues_queue_in_nav_bar,
+    R.string.gestures to R.string.clues_gestures,
+    R.string.swipe_between_pages to R.string.clues_swipe_between_pages,
+    R.string.single_video_only to R.string.clues_single_video_only,
+    R.string.live_streams_from_the_start to R.string.clues_live_streams_from_the_start,
+    R.string.embed_thumbnail to R.string.clues_embed_thumbnail,
+    R.string.embed_metadata to R.string.clues_embed_metadata,
+    R.string.upload_date_as_file_date to R.string.clues_upload_date_as_file_date,
+    R.string.embed_chapters to R.string.clues_embed_chapters,
+    R.string.split_chapters_title to R.string.clues_split_chapters_title,
+    R.string.backup_section to R.string.clues_backup_section,
+    R.string.restore_section to R.string.clues_restore_section,
+    R.string.command_templates_section to R.string.clues_command_templates_section,
+    R.string.sponsorblock_section to R.string.clues_sponsorblock_section,
+    R.string.audio_format to R.string.clues_audio_format,
+    R.string.save_webp_pictures_as_jpg to R.string.clues_save_webp_pictures_as_jpg,
+    R.string.even_out_volume to R.string.clues_even_out_volume,
+    R.string.lyrics to R.string.clues_lyrics,
+    R.string.save_lrc_file to R.string.clues_save_lrc_file,
+    R.string.write_description_info_json_files to R.string.clues_write_description_info_json_files,
+    R.string.download_subtitles to R.string.clues_download_subtitles,
+    R.string.save_subtitle_files to R.string.clues_save_subtitle_files,
+    R.string.extra_arguments to R.string.clues_extra_arguments,
+    R.string.rotate_player_clients to R.string.clues_rotate_player_clients,
+    R.string.which_engines_run to R.string.clues_which_engines_run,
+    R.string.impersonate_a_browser to R.string.clues_impersonate_a_browser,
+    R.string.yt_dlp_extractor_arguments to R.string.clues_yt_dlp_extractor_arguments,
+    R.string.format_sort to R.string.clues_format_sort,
+    R.string.custom_headers to R.string.clues_custom_headers,
+    R.string.verbose_logging to R.string.clues_verbose_logging,
+    R.string.logs_title to R.string.clues_logs_title,
+    R.string.subscriptions_title to R.string.clues_subscriptions_title,
+    R.string.browser_search_engine to R.string.clues_browser_search_engine,
+    R.string.browser_start_mode to R.string.clues_browser_start_mode,
+    R.string.browser_desktop_default to R.string.clues_browser_desktop_default,
+    R.string.browser_fab_mode to R.string.clues_browser_fab_mode,
+    R.string.browser_media_sniffer to R.string.clues_browser_media_sniffer,
+    R.string.block_ads to R.string.clues_block_ads,
+    R.string.ads_allowed_on to R.string.clues_ads_allowed_on,
+    R.string.browser_block_popups to R.string.clues_browser_block_popups,
+    R.string.browser_block_3p_cookies to R.string.clues_browser_block_3p_cookies,
+    R.string.browser_clear_on_exit to R.string.clues_browser_clear_on_exit,
+    R.string.browser_force_dark to R.string.clues_browser_force_dark,
+    R.string.browser_text_zoom to R.string.clues_browser_text_zoom,
+    R.string.browser_desktop_size to R.string.clues_browser_desktop_size,
+    R.string.cookies to R.string.clues_cookies,
+    R.string.saved_cookies to R.string.clues_saved_cookies,
+    R.string.when_you_delete to R.string.clues_when_you_delete,
+    R.string.ask_before_deleting_from_phone to R.string.clues_ask_before_deleting_from_phone,
+    R.string.swipe_to_remove to R.string.clues_swipe_to_remove,
+    R.string.show_deleted_section to R.string.clues_show_deleted_section,
+    R.string.clear_deleted_after to R.string.clues_clear_deleted_after,
+    R.string.show_duplicates_section to R.string.clues_show_duplicates_section,
+    R.string.videos_in_phone_player to R.string.clues_videos_in_phone_player,
+    R.string.music_in_phone_player to R.string.clues_music_in_phone_player,
+    R.string.viewer_sound_title to R.string.clues_viewer_sound_title,
+    R.string.private_settings to R.string.clues_private_settings,
+    R.string.private_lock_after to R.string.clues_private_lock_after,
+    R.string.private_block_screenshots to R.string.clues_private_block_screenshots,
+    R.string.private_chip_always to R.string.clues_private_chip_always,
+    R.string.private_by_default to R.string.clues_private_by_default,
+    R.string.follow_system_theme to R.string.clues_follow_system_theme,
+    R.string.language to R.string.clues_language,
+    R.string.pure_black_dark_mode to R.string.clues_pure_black_dark_mode,
+    R.string.app_size to R.string.clues_app_size,
+    R.string.light_theme to R.string.clues_light_theme,
+    R.string.dark_theme to R.string.clues_dark_theme,
+    R.string.app_update_2 to R.string.clues_app_update_2,
+    R.string.engines to R.string.clues_engines,
+    R.string.credits to R.string.clues_credits,
+)
+
+private val ROUTE_CLUES_LOCAL: Map<SettingsRoute, Int> = mapOf(
+    SettingsRoute.APPEARANCE to R.string.clues_route_appearance,
+    SettingsRoute.LIBRARY to R.string.clues_route_library,
+    SettingsRoute.FILES to R.string.clues_route_files,
+    SettingsRoute.DOWNLOADS to R.string.clues_route_downloads,
+    SettingsRoute.PROCESSING to R.string.clues_route_processing,
+    SettingsRoute.ADVANCED to R.string.clues_route_advanced,
+    SettingsRoute.COOKIES to R.string.clues_route_cookies,
+    SettingsRoute.UPDATES to R.string.clues_route_updates,
+    SettingsRoute.BACKUP to R.string.clues_route_backup,
+    SettingsRoute.SUBSCRIPTIONS to R.string.clues_route_subscriptions,
+    SettingsRoute.BROWSER to R.string.clues_route_browser,
+    SettingsRoute.ABOUT to R.string.clues_route_about,
+)
+
+/** A Settings row's search words: English, and the language shown. */
+@Composable
+private fun routeClues(route: SettingsRoute): String =
+    ROUTE_CLUES[route].orEmpty() + " " + (ROUTE_CLUES_LOCAL[route]?.let { stringResource(it) } ?: "")
 
 private enum class SettingsItemColor { PRIMARY, TERTIARY, SURFACE_HIGH }
 
