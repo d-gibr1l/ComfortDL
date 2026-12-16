@@ -282,6 +282,10 @@ class DownloadWorker(
      * Best-effort and capped: a song with no lyrics found, or no network, saves as it is. */
     // The lyrics looked up while the song downloads (startLyricsPrefetch), and where they're left.
     private var lyricsPrefetch: kotlinx.coroutines.Deferred<Unit>? = null
+    // The song's length as the engine gave it (EngineEvent.Duration), 0 till then; and whether the
+    // early lookup asked the player's lyrics sources too, so addLyrics doesn't ask them again.
+    private val songSeconds = java.util.concurrent.atomic.AtomicLong(0)
+    @Volatile private var playerLyricsEarly = false
     private var lyricsCache: File? = null
     // The song's catalogue lookup (music_tags.py --fetch), started with the download.
     private var musicTagsPrefetch: kotlinx.coroutines.Deferred<Unit>? = null
@@ -292,7 +296,7 @@ class DownloadWorker(
     private suspend fun startMusicTagsPrefetch(downloadId: String, overrideTitle: String, overrideArtist: String) {
         if (!GalleryDlPreferences.isMusicTags(applicationContext)) return
         val entity = runCatching { AppDatabase.getDatabase(applicationContext).downloadDao().getById(downloadId) }.getOrNull() ?: return
-        if (!entity.isAudio) return
+        if (!becomesSong(entity)) return
         val artist = overrideArtist.ifBlank { entity.artist.orEmpty() }
         val title = overrideTitle.ifBlank { entity.track?.takeIf { it.isNotBlank() } ?: entity.title.removePrefix("$artist - ") }
         if (title.isBlank() || artist.isBlank()) return
@@ -308,6 +312,14 @@ class DownloadWorker(
         }
     }
     private val prefetchScope = kotlinx.coroutines.CoroutineScope(Dispatchers.IO + kotlinx.coroutines.SupervisorJob())
+
+    /** Whether [entity]'s download makes a song, known before its file is: isAudio is only set
+     * from the saved file, so the lookups started while it downloads never ran for a link shared
+     * straight in. A song site's (SoundCloud, YouTube Music), or one downloaded as audio only. */
+    private fun becomesSong(entity: com.comfort.app.data.DownloadEntity): Boolean =
+        entity.isAudio || com.comfort.app.data.VideoSiteRouter.isSongSource(entity.url) ||
+            (entity.videoQuality?.let { runCatching { com.comfort.app.data.VideoQuality.valueOf(it) }.getOrNull() }
+                ?: GalleryDlPreferences.getVideoQuality(applicationContext)) == com.comfort.app.data.VideoQuality.AUDIO_ONLY
 
     /** The card's cover, fetched alongside the download rather than before it: waiting for it held
      * up even a one-second picture until the cover came (reported). If the first file is saved
@@ -418,7 +430,7 @@ class DownloadWorker(
     private suspend fun startLyricsPrefetch(downloadId: String, overrideTitle: String, overrideArtist: String) {
         if (GalleryDlPreferences.getLyricsMode(applicationContext) == GalleryDlPreferences.LYRICS_OFF) return
         val entity = runCatching { AppDatabase.getDatabase(applicationContext).downloadDao().getById(downloadId) }.getOrNull() ?: return
-        if (!entity.isAudio) return
+        if (!becomesSong(entity)) return
         val artist = overrideArtist.ifBlank { entity.artist.orEmpty() }
         val title = overrideTitle.ifBlank {
             entity.track?.takeIf { it.isNotBlank() } ?: entity.title.removePrefix("$artist - ")
@@ -426,10 +438,20 @@ class DownloadWorker(
         if (title.isBlank() || artist.isBlank()) return
         val cache = File(applicationContext.cacheDir, "lyrics/$downloadId.json").apply { parentFile?.mkdirs(); delete() }
         lyricsCache = cache
+        // With the song's length known, the player's sources too (word-timed where one has them),
+        // after LRCLIB's and in place of its answer when they have one, as addLyrics did once the
+        // song was in: that took 3-5 s after every download (found timing a SoundCloud song's).
+        val seconds = songSeconds.get()
+        if (seconds > 0) playerLyricsEarly = true
         lyricsPrefetch = prefetchScope.async {
             runCatching {
                 kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
                     PythonRuntime.run(applicationContext, "lyrics.py", listOf("--fetch", cache.absolutePath, title.forLyricsSearch(artist), artist.artistForLyricsSearch(), entity.album.orEmpty())) { }
+                }
+            }
+            if (seconds > 0) runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
+                    lookUpLyricsInto(cache, title, artist, seconds, entity.url, entity.album)
                 }
             }
             Unit
@@ -451,9 +473,11 @@ class DownloadWorker(
         var album: String? = null
         // The lookup started with the download (or, for an album's song, when its file came in), if
         // it's still going: waited for, then reused.
+        val tWait = System.currentTimeMillis()
         if (prep != null) awaitSongPrep(prep)
         else musicTagsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) { it.await() } } }
         val tagsCache = prep?.tagsCache ?: musicTagsCache
+        val tApply = System.currentTimeMillis()
         com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.music_tags))
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
@@ -468,6 +492,7 @@ class DownloadWorker(
             }
         }
         com.comfort.app.data.DownloadNotes.clear(downloadId)
+        DownloadLog.line(applicationContext, downloadId, "timing: tags waited ${tApply - tWait} ms for the lookup (${if (prep != null) "song" else if (musicTagsPrefetch != null) "early" else "none"}), applied in ${System.currentTimeMillis() - tApply} ms")
         album?.let { runCatching { dao.setAlbum(downloadId, it) } }
     }
 
@@ -475,8 +500,10 @@ class DownloadWorker(
         val mode = GalleryDlPreferences.getLyricsMode(applicationContext)
         if (mode == GalleryDlPreferences.LYRICS_OFF) return null
         // The early lookup, if it's still going: waited for (it's further along than a new one).
+        val tWait = System.currentTimeMillis()
         if (prep != null) awaitSongPrep(prep)
         else lyricsPrefetch?.let { runCatching { kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) { it.await() } } }
+        val tLook = System.currentTimeMillis()
         // An album's song was looked up by its own names when its file came in: that answer (or
         // none) is used. (By the album's own name, as below, it was the album that was asked for.)
         val cachePath = (prep?.lyricsCache ?: lyricsCache)?.absolutePath.orEmpty()
@@ -503,7 +530,7 @@ class DownloadWorker(
         // song, lyrics.py looks it up on LRCLIB as before.
         val lookTitle = title.ifBlank { knownTitle }
         val lookArtist = artist.ifBlank { knownArtist }
-        if (prep == null && lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
+        if (prep == null && !playerLyricsEarly && lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
             val cache = lyricsCache ?: File(applicationContext.cacheDir, "lyrics/$downloadId.json").also { it.parentFile?.mkdirs(); lyricsCache = it }
             runCatching {
                 kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
@@ -511,6 +538,7 @@ class DownloadWorker(
                 }
             }
         }
+        val tEmbed = System.currentTimeMillis()
         runCatching {
             kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
                 PythonRuntime.run(
@@ -526,6 +554,7 @@ class DownloadWorker(
             }
         }
         com.comfort.app.data.DownloadNotes.clear(downloadId)
+        DownloadLog.line(applicationContext, downloadId, "timing: lyrics waited ${tLook - tWait} ms for the lookup (${if (prep != null) "song" else if (lyricsPrefetch != null) "early" else "none"}), player sources ${tEmbed - tLook} ms, lyrics.py ${System.currentTimeMillis() - tEmbed} ms")
         return File(song.parentFile, song.nameWithoutExtension + ".lrc").takeIf { writeLrc && it.isFile }
     }
 
@@ -1353,9 +1382,17 @@ class DownloadWorker(
                 // A manga / comic site's chapter (Settings › Processing › Comics): its pages are held
                 // to the end and saved as one .cbz (packComic), not as loose pictures.
                 val comicMode = engine == DownloadEngine.GALLERY_DL && com.comfort.app.data.ComicSites.packs(applicationContext, url)
-                // A song's lyrics: looked up now, while it downloads (see startLyricsPrefetch).
-                if (engine != DownloadEngine.GALLERY_DL && lyricsPrefetch == null) startLyricsPrefetch(downloadId, overrideTitle, overrideArtist)
-                if (engine != DownloadEngine.GALLERY_DL && musicTagsPrefetch == null) startMusicTagsPrefetch(downloadId, overrideTitle, overrideArtist)
+                // A song's lyrics and details: looked up now, while it downloads (see
+                // startLyricsPrefetch), or once the engine has named it (its Artist and Track).
+                // [named]: called as the engine names the song (its Artist and Track). Checked by
+                // the engine the download started with, they never ran for a SoundCloud link,
+                // which starts on gallery-dl and goes on to yt-dlp; only the call at the start is.
+                suspend fun startSongLookups(named: Boolean = false) {
+                    if (!named && engine == DownloadEngine.GALLERY_DL) return
+                    if (lyricsPrefetch == null) startLyricsPrefetch(downloadId, overrideTitle, overrideArtist)
+                    if (musicTagsPrefetch == null) startMusicTagsPrefetch(downloadId, overrideTitle, overrideArtist)
+                }
+                startSongLookups()
 
                 // Last file first: galleries put the newest first, so a carousel's first picture ends
                 // up first in the gallery too. Saved last, the first file still sets the thumbnail.
@@ -1575,9 +1612,21 @@ class DownloadWorker(
                         }
                         // yt-dlp's info_dict metadata or Spotify's scraped metadata — see
                         // DownloadEntity.artist/album/track.
-                        is EngineEvent.Artist -> dao.setArtistIfAbsent(downloadId, event.artist)
+                        // With the artist and track known, a song's details and lyrics are looked up
+                        // now, while it downloads: a shared link (Instant) knew neither when the
+                        // download began, so the lookups waited for the file, and a SoundCloud song
+                        // took 18 s more to save (reported). Each start does nothing till both are
+                        // known, and only once.
+                        is EngineEvent.Artist -> {
+                            dao.setArtistIfAbsent(downloadId, event.artist)
+                            startSongLookups(named = true)
+                        }
                         is EngineEvent.Album -> dao.setAlbumIfAbsent(downloadId, event.album)
-                        is EngineEvent.Track -> dao.setTrackIfAbsent(downloadId, event.track)
+                        is EngineEvent.Track -> {
+                            dao.setTrackIfAbsent(downloadId, event.track)
+                            startSongLookups(named = true)
+                        }
+                        is EngineEvent.Duration -> songSeconds.compareAndSet(0, event.seconds)
                         is EngineEvent.Item -> DownloadNotes.setItem(downloadId, event.title)
                         is EngineEvent.Collection -> collectionName.compareAndSet(null, event.name)
                         // First error wins, unless it's unusable garbage — or only an engine saying

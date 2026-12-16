@@ -2825,6 +2825,11 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 artist = info.get("artist") or poster
                 album = info.get("album")
                 track = info.get("track")
+                # Its length, before the names: with them the app looks the song's lyrics up while
+                # it downloads, and the music player's sources match a song by its length too.
+                duration = info.get("duration")
+                if isinstance(duration, (int, float)) and duration > 0:
+                    callback(event("duration", seconds=int(round(duration))))
                 if artist:
                     callback(event("artist", artist=artist[:200]))
                 if album:

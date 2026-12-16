@@ -28,6 +28,8 @@ sealed interface EngineEvent {
     /** The playlist or album this download is (several items): "A folder per playlist or album". */
     data class Collection(val name: String) : EngineEvent
     data class Track(val track: String) : EngineEvent
+    /** The song's length, sent before its names (see DownloadWorker.startLyricsPrefetch). */
+    data class Duration(val seconds: Long) : EngineEvent
     /** The playlist entry downloading now ("Artist - Song"), for the queue card. */
     data class Item(val title: String) : EngineEvent
     /** A real error announcement worth showing the user (never a traceback continuation line). */
@@ -97,6 +99,7 @@ object EngineEventParser {
             "album" -> str("album")?.let { EngineEvent.Album(it) }
             "collection" -> str("name")?.let { EngineEvent.Collection(it) }
             "track" -> str("track")?.let { EngineEvent.Track(it) }
+            "duration" -> num("seconds")?.takeIf { it > 0 }?.let { EngineEvent.Duration(it) }
             "item" -> str("title")?.takeIf { it.isNotBlank() }?.let { EngineEvent.Item(it) }
             // A wrapper's own error is always a deliberate announcement. One relayed from
             // yt-dlp's logger can carry its whole traceback, so only its headline is kept.

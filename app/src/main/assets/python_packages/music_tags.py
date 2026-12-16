@@ -161,7 +161,8 @@ def _musicbrainz(title, artist, seconds):
     found = _get_json("https://musicbrainz.org/ws/2/recording?" + urllib.parse.urlencode(
         {"query": q, "fmt": "json", "limit": "15"}))
     if not found:
-        return None, False
+        # Not asked (the request failed), which isn't "not there" (see _lookup's _LAST_COMPLETE).
+        return None
     best, best_rank = None, None
     for rec in found.get("recordings") or []:
         if int(rec.get("score") or 0) < 85:
@@ -225,7 +226,7 @@ def _itunes(title, artist, seconds):
     found = _get_json("https://itunes.apple.com/search?" + urllib.parse.urlencode(
         {"term": artist + " " + title, "media": "music", "entity": "song", "limit": "15"}))
     if not found:
-        return None, False
+        return None
     best, best_rank = None, None
     for i, r in enumerate(found.get("results") or []):
         if not _same(r.get("trackName"), title) or not _same(r.get("artistName"), artist):
@@ -323,6 +324,11 @@ def _embed_cover(path, data):
         audio.save()
 
 
+# Whether the last _lookup heard from every catalogue (fetch and fetch_file keep it with their
+# answer, see _cached).
+_LAST_COMPLETE = False
+
+
 def _lookup(title, artist, seconds, deadline=None):
     """(match, source) from MusicBrainz, else Apple Music; (None, None) when neither fits. Both
     asked at once, each answer waited for until [deadline] (time.monotonic(); 15 s from now).
@@ -330,10 +336,13 @@ def _lookup(title, artist, seconds, deadline=None):
     hundreds of recordings there, and the search's first 15 can all be compilations): then Apple
     Music's, if it has the artist's own album. Apple Music's cover joins MusicBrainz's when both
     name the same album, so the quicker of them is used (_first_cover)."""
+    global _LAST_COMPLETE
     answers = dict(_as_they_finish({
         "musicbrainz": lambda: _musicbrainz(title, artist, seconds),
         "itunes": lambda: _itunes(title, artist, seconds),
     }, deadline or time.monotonic() + 15))
+    # Both answered, in time and without a failed request: a "not found" is then really that.
+    _LAST_COMPLETE = all(answers.get(name) is not None for name in ("musicbrainz", "itunes"))
     mb, mb_compilation = answers.get("musicbrainz") or (None, False)
     it, it_compilation = answers.get("itunes") or (None, False)
     if mb and not mb_compilation:
@@ -352,11 +361,15 @@ def fetch(cache, title, artist):
     length isn't known yet), into [cache] for the run that tags the finished file."""
     found, source = None, None
     started = time.monotonic()
+    # Whether the catalogues all answered (_LAST_COMPLETE): then "nothing" is an answer the run
+    # that tags the file can keep (see _cached), not a lookup that didn't happen or failed.
+    complete = False
     try:
         artist = (artist or "").strip()
         title = _clean_title(title, artist)
         if title and artist:
             found, source = _lookup(title, artist, None, started + _LOOKUP_SECONDS)
+            complete = _LAST_COMPLETE
         # The cover too, so nothing is left to fetch once the song is in.
         data = _first_cover((found or {}).get("covers") or [], started + _COVER_SECONDS)
         if data:
@@ -366,27 +379,32 @@ def fetch(cache, title, artist):
         pass
     try:
         with open(cache, "w", encoding="utf-8") as f:
-            json.dump({"found": found, "source": source, "title": title}, f)
+            json.dump({"found": found, "source": source, "title": title, "complete": complete}, f)
     except Exception:
         pass
 
 
 def _cached(cache, title, seconds):
     """The early lookup's match, if it's this song: the same title, and its length within
-    _LENGTH_SLACK_S of the file's (it was looked up before the length was known)."""
+    _LENGTH_SLACK_S of the file's (it was looked up before the length was known). Third: whether
+    it looked this song up in full and found nothing, so it isn't looked up again: a song no
+    catalogue has (most of SoundCloud's) was searched for twice, the second time with the song
+    already in, 2-8 s more before it was saved (found timing SoundCloud songs)."""
     if not cache or not os.path.isfile(cache):
-        return None, None
+        return None, None, False
     try:
         with open(cache, encoding="utf-8") as f:
             hit = json.load(f)
     except Exception:
-        return None, None
+        return None, None, False
     found = hit.get("found")
-    if not found or not _same(hit.get("title"), title):
-        return None, None
+    if not _same(hit.get("title"), title):
+        return None, None, False
+    if not found:
+        return None, None, bool(hit.get("complete"))
     if seconds and found.get("length_s") and abs(found["length_s"] - seconds) > _LENGTH_SLACK_S:
-        return None, None
-    return found, hit.get("source")
+        return None, None, False
+    return found, hit.get("source"), False
 
 
 # DownloadWorker kills this script at 25 s (MUSIC_TAGS_CAP_MS). From the start: the catalogues
@@ -412,12 +430,12 @@ def tag(path, title=None, artist=None, fallback_title=None, fallback_artist=None
         if not title or not artist:
             return result
         # Looked up while the song downloaded, if that fits this file; else now.
-        found, source = _cached(cache, title, seconds)
+        found, source, none_found = _cached(cache, title, seconds)
         cover = None
         if found and os.path.isfile(cache + ".cover"):
             with open(cache + ".cover", "rb") as f:
                 cover = f.read()
-        if not found:
+        if not found and not none_found:
             found, source = _lookup(title, artist, seconds, started + _LOOKUP_SECONDS)
         if not found:
             return result
@@ -468,12 +486,13 @@ def fetch_file(cache, path, lookup=True, fallback_title=None, fallback_artist=No
         if lookup and title and artist:
             started = time.monotonic()
             found, source = _lookup(title, artist, seconds, started + _LOOKUP_SECONDS)
+            complete = _LAST_COMPLETE
             data = _first_cover((found or {}).get("covers") or [], started + _COVER_SECONDS)
             if data:
                 with open(cache + ".cover", "wb") as f:
                     f.write(data)
             with open(cache, "w", encoding="utf-8") as f:
-                json.dump({"found": found, "source": source, "title": title}, f)
+                json.dump({"found": found, "source": source, "title": title, "complete": complete}, f)
             if found:
                 title = found.get("title") or title
                 artist = found.get("artist") or artist
