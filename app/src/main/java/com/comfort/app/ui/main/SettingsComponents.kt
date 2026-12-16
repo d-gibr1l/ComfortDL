@@ -439,15 +439,21 @@ internal fun SearchScrollToRow(highlight: HighlightController) {
                 scrollBy(speed * dt)
             }
             val target = distance() ?: return@scroll
+            // Onto the row from the speed it had: a critically damped spring, so it settles without
+            // bouncing past. Ends where the page does, too: a row near the bottom can't reach the
+            // middle, and the flash shouldn't wait for a scroll that has nothing left to move.
+            val omega = kotlin.math.sqrt(60f)
+            val start = last
             var moved = 0f
-            // Critically damped, so it settles without bouncing past the row.
-            Animatable(0f).animateTo(
-                target,
-                androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 60f),
-                initialVelocity = speed,
-            ) {
-                scrollBy(value - moved)
-                moved = value
+            while (true) {
+                val now = androidx.compose.runtime.withFrameNanos { it }
+                val t = (now - start) / 1e9f
+                val left = (target + (omega * target - speed) * t) * kotlin.math.exp(-omega * t)
+                val step = (target - left) - moved
+                val done = scrollBy(step)
+                moved += done
+                // Behind where the spring has got to: the page refused the rest, so it has ended.
+                if (kotlin.math.abs(left) < 0.5f || kotlin.math.abs((target - left) - moved) > 1f || t > 3f) break
             }
         }
         highlight.arrived = true
