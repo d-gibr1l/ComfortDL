@@ -35,6 +35,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Instagram `/share/` links** resolve more often, and no longer turn into the login page when signed out.
 - **A link with two or three videos** opens the download preview again (quality, trim and format), not the picture picker.
 - **SoundCloud links** download again. With the user agent set to "Comfort's browser", yt-dlp and gallery-dl now send it only to sites you have cookies for, and their own to the rest; SoundCloud gave the phone's browser a page the download couldn't use.
+- **A site refusing the download** says so (Bilibili, Bandcamp), instead of "Check your connection" or the engine's own message.
 
 ## 1.6.0.2 (2026-12-14)
 

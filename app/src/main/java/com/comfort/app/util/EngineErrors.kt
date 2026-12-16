@@ -29,7 +29,11 @@ object EngineErrors {
         "limiting downloads without an account|rate.?limit for accessing posts anonymously" to R.string.engine_error_instagram_login_wall,
         "HTTP Error 429|\\b429 Too Many|rate.?limit" to R.string.engine_error_rate_limited,
         "HTTP Error 401|login required|LoginRequired|AuthRequired|AuthorizationError|requires a logged.in session|needs? (to )?log ?in|use --cookies" to R.string.engine_error_login,
-        "HTTP Error 403|\\b403 Forbidden" to R.string.engine_error_forbidden,
+        // Also the site turning the app away another way: Bilibili's 412 ("Unable to download
+        // webpage: HTTP Error 412", said to be the connection, as below) and a bot check's page in
+        // place of the real one (Bandcamp's "Got client challenge webpage response", shown as
+        // yt-dlp wrote it). Found testing new sites.
+        "HTTP Error 403|\\b403 Forbidden|HTTP Error 412|Precondition Failed|client challenge|challenge (web)?page" to R.string.engine_error_forbidden,
         "Video unavailable|This video is( no longer)? unavailable|has been removed|HTTP Error 404|\\b404 Not Found|NotFoundError|could not be found" to R.string.engine_error_unavailable,
         "Unsupported URL|No suitable extractor|NoExtractorError|Not a recognized Spotify link|Not an Instagram post" to R.string.engine_error_unsupported,
         "No video formats found|no info extracted|No video could be found|No tracks found|didn.?t provide a download link" to R.string.engine_error_no_media,
