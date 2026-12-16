@@ -130,6 +130,7 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     var maxHeaderHeightPx by remember { mutableStateOf(0) }
     val headerState = rememberCollapsingHeaderState(scrollState, expandedTopPadding = 76.dp)
+    SearchScrollToRow(highlight)
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         CompositionLocalProvider(LocalHighlightState provides highlight) {

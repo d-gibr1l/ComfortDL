@@ -9,6 +9,8 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Settings for one item of a post or playlist:** in Configure, select just that item and change its format, quality, trim or anything else. It keeps them when you select the others again, and a label on its row shows what's different (tap × to undo). It all still downloads as one. Changes made with several items selected leave it alone.
 
 ### Changed
+- **Settings search finds more:** each setting is also found by the other words people use for it (for example "mp3", "amoled", "vpn", "wifi", "captions" or "aria2"). Words of a search can be in any order ("black dark").
+- **Settings search scrolls smoothly:** tapping a result glides once to the setting and eases to a stop with it in the middle of the screen. Before, it jumped a screen at a time, stopping after each jump.
 - **Redownload from Home:** a link in Home's box that was downloaded before turns the Download button red, saying "Redownload?". Tapping it downloads the link again, where before it only said it was already downloaded.
 - **Faster Spotify downloads:** about 8 seconds quicker a song (32 s to 23 s in a test). Lyrics are looked up while the song downloads instead of after it is saved, Spotify's cover is fetched alongside the download instead of after it, and the matched YouTube video's thumbnail is no longer downloaded only to be replaced by Spotify's cover.
 - **Every sheet opens with the same bounce:** the viewer's details (ⓘ) sheets, the share screen's sheets, the download sheet's Commands, Trim and Templates panels and the music player's sheets now come up with the small bounce the app's other sheets have, instead of a plain slide.

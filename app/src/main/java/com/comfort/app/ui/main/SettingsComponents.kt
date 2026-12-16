@@ -69,9 +69,11 @@ class HighlightController(val targetKey: String?, val scrollable: androidx.compo
     // this, which works the same for a lazy list, where most rows aren't built at all, as for a
     // plain scrolling column.
     var container: androidx.compose.ui.layout.LayoutCoordinates? = null
-    // The target row has been built. In a lazy list it may start out far below the screen, not yet
-    // built: the page scrolls down until it is (see SettingsSubScaffold), then the row takes over.
-    var found by androidx.compose.runtime.mutableStateOf(false)
+    // The target row, once laid out. In a lazy list it may start out far below the screen, not yet
+    // built: the page glides down until it is (SearchScrollToRow), then on to it in the same motion.
+    var row by androidx.compose.runtime.mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null)
+    // The scroll has ended on the row: it flashes.
+    var arrived by androidx.compose.runtime.mutableStateOf(false)
 }
 
 val LocalHighlightState = compositionLocalOf<HighlightController?> { null }
@@ -89,29 +91,10 @@ fun highlightRowModifier(title: String): Modifier {
     val targetKey = highlight?.targetKey
     if (highlight == null || targetKey == null || !title.startsWith(targetKey, ignoreCase = true)) return Modifier
 
-    SideEffect { highlight.found = true }
-    var rowWindowY by remember(highlight) { mutableStateOf<Float?>(null) }
-    var rowCoords by remember(highlight) { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
     val flash = remember(highlight) { Animatable(0f) }
     val highlightColor = MaterialTheme.colorScheme.primaryContainer
-    // Room above the row once scrolled to: the page's header (it collapses to a pinned bar) and a
-    // little breathing space, so the row lands near the top, not under the header — or at the
-    // bottom, under the keyboard.
-    val topRoomPx = with(androidx.compose.ui.platform.LocalDensity.current) { 140.dp.toPx() }
-
-    LaunchedEffect(rowWindowY) {
-        rowWindowY ?: return@LaunchedEffect
-        // A beat for the sub-screen's own enter transition (slide-in from Settings root) to finish
-        // before scrolling — animating scroll position mid-transition read as a jarring double
-        // motion when tested without this.
-        delay(300)
-        val container = highlight.container
-        val row = rowCoords
-        if (container != null && row != null && container.isAttached && row.isAttached) {
-            // How far the row is below where it should sit, from the viewport's top.
-            val delta = container.localPositionOf(row, androidx.compose.ui.geometry.Offset.Zero).y - topRoomPx
-            highlight.scrollable.animateScrollBy(delta)
-        }
+    LaunchedEffect(highlight.arrived) {
+        if (!highlight.arrived) return@LaunchedEffect
         // Comfort: held long enough to find (it was a 0.45 s faint tint, easy to miss).
         flash.animateTo(1f, tween(200))
         delay(1200)
@@ -119,7 +102,7 @@ fun highlightRowModifier(title: String): Modifier {
     }
 
     return Modifier
-        .onGloballyPositioned { rowCoords = it; if (rowWindowY == null) rowWindowY = it.positionInWindow().y }
+        .onGloballyPositioned { highlight.row = it }
         .drawBehind {
             // A little past the row's edges, so a bare heading ("Audio format") gets a visible
             // block, not just a tint behind its text.
@@ -421,18 +404,53 @@ internal fun SettingsSubPageHeader(
     }
 }
 
-/** Opened from a search result whose row is further down than [listState] has built yet: scrolls
- * down most of a screen at a time until the row is built ([HighlightController.found]); the row
- * then scrolls itself into place (highlightRowModifier). */
+/** Opened from a search result: one continuous scroll to the row, which then flashes
+ * (highlightRowModifier). A row not built yet (further down a lazy page) is reached by gliding down
+ * at a steady pace until it is, then easing out onto it from that same speed, rather than jumping a
+ * screen at a time with a stop after each jump. The row lands in the middle of the screen, or as
+ * near it as the page can scroll (a row at the very top or bottom of a page stays there). */
 @Composable
-internal fun SearchScrollToRow(highlight: HighlightController, listState: androidx.compose.foundation.lazy.LazyListState) {
+internal fun SearchScrollToRow(highlight: HighlightController) {
     if (highlight.targetKey == null) return
     LaunchedEffect(highlight) {
+        // A beat for the page's own slide-in to finish: scrolling during it read as a double motion.
         delay(300)
-        while (!highlight.found && listState.canScrollForward) {
-            val viewport = listState.layoutInfo.viewportSize.height.toFloat()
-            listState.animateScrollBy(viewport * 0.8f)
+        val scrollable = highlight.scrollable
+        // How far the row's middle is below the screen's middle, or null while it isn't laid out.
+        // The scroll stops short by itself where the page ends.
+        fun distance(): Float? {
+            val container = highlight.container
+            val row = highlight.row
+            if (container == null || row == null || !container.isAttached || !row.isAttached) return null
+            val rowMiddle = container.localPositionOf(row, androidx.compose.ui.geometry.Offset.Zero).y + row.size.height / 2f
+            return rowMiddle - container.size.height / 2f
         }
+        scrollable.scroll {
+            var speed = 0f // px a second
+            val viewport = highlight.container?.size?.height?.toFloat()?.takeIf { it > 0f } ?: 2000f
+            val cruise = viewport * 2.2f
+            var last = androidx.compose.runtime.withFrameNanos { it }
+            val giveUpAt = last + 8_000_000_000L
+            while (distance() == null && scrollable.canScrollForward && last < giveUpAt) {
+                val now = androidx.compose.runtime.withFrameNanos { it }
+                val dt = ((now - last) / 1e9f).coerceAtMost(0.05f)
+                last = now
+                speed = minOf(cruise, speed + cruise * dt / 0.35f)
+                scrollBy(speed * dt)
+            }
+            val target = distance() ?: return@scroll
+            var moved = 0f
+            // Critically damped, so it settles without bouncing past the row.
+            Animatable(0f).animateTo(
+                target,
+                androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 60f),
+                initialVelocity = speed,
+            ) {
+                scrollBy(value - moved)
+                moved = value
+            }
+        }
+        highlight.arrived = true
     }
 }
 
@@ -465,7 +483,7 @@ internal fun SettingsSubScaffold(
     // the finger, which is what "becomes the header" means here (same behavior on every sub-page).
     val headerState = rememberLazyCollapsingHeaderState(listState, expandedTopPadding = 76.dp)
 
-    SearchScrollToRow(highlight, listState)
+    SearchScrollToRow(highlight)
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         CompositionLocalProvider(LocalHighlightState provides highlight) {

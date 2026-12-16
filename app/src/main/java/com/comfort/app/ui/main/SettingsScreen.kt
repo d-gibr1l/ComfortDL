@@ -88,11 +88,130 @@ internal data class SubpageSearchEntry(
     @androidx.annotation.StringRes val subtitle: Int,
     val route: SettingsRoute,
 ) {
-    /** Matched in the language shown: the same strings the rows themselves use. */
+    /** Matched in the language shown (the same strings the rows themselves use), plus the row's
+     * [SEARCH_CLUES]: every word of the query, in any order, somewhere in them. */
     fun matches(resources: android.content.res.Resources, query: String): Boolean =
-        resources.getString(title).contains(query, ignoreCase = true) ||
-            resources.getString(subtitle).contains(query, ignoreCase = true)
+        searchHit(query, resources.getString(title), resources.getString(subtitle), SEARCH_CLUES[title].orEmpty())
 }
+
+/** Every word of [query] is found in one of [texts], in any order: "dark black" finds "Pure black
+ * dark mode", and "mp3" finds Audio format through its clues. */
+internal fun searchHit(query: String, vararg texts: String): Boolean {
+    val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    return words.all { word -> texts.any { it.contains(word, ignoreCase = true) } }
+}
+
+// Other words people search a setting by, besides its title and subtitle: what it's called
+// elsewhere, the formats, sites and tools it's about, and the problem it fixes. In English, and
+// matched in every language (the technical terms are the same). Keyed by the row's title.
+internal val SEARCH_CLUES: Map<Int, String> = mapOf(
+    // Downloads
+    R.string.sharing_mode to "share sheet instant ask popup dialog",
+    R.string.multiple_concurrent_downloads to "parallel simultaneous at once queue several",
+    R.string.playlist_look_ahead to "prefetch next video playlist preload",
+    R.string.wi_fi_only to "wifi wlan mobile data cellular metered network",
+    R.string.speed_limit to "bandwidth throttle rate slow cap",
+    R.string.retries to "retry failed error attempts",
+    R.string.fragment_retries to "retry fragment hls dash segments",
+    R.string.proxy to "vpn socks http tor network ip",
+    R.string.force_ipv4 to "ipv6 ip network connection",
+    R.string.skip_certificate_checks to "ssl tls https certificate insecure",
+    R.string.concurrent_fragments to "parallel speed faster hls segments",
+    R.string.sleep_interval to "delay wait rate limit ban 429 too many requests",
+    R.string.socket_timeout to "timeout network slow connection",
+    R.string.buffer_size to "chunk memory",
+    R.string.multi_connection_downloads_aria2c to "aria2 aria2c faster speed parallel connections",
+    R.string.restrict_to_time_window to "schedule night hours time window",
+    R.string.use_alarm_for_scheduling to "exact alarm schedule timer",
+    R.string.limit_max_file_size to "size big large skip megabytes mb gb",
+    R.string.download_delay to "wait pause between",
+    R.string.incognito_by_default to "private history incognito",
+    R.string.prevent_duplicate_downloads to "duplicate twice again redownload already downloaded",
+    R.string.clean_links to "tracking utm share id parameters",
+    R.string.remember_last_quality to "resolution 1080p 720p 4k quality default",
+    R.string.clean_up_leftover_downloads to "partial part temp cache leftover junk",
+    // Files
+    R.string.filename_format to "name template rename output title",
+    R.string.restrict_filenames to "ascii special characters spaces emoji",
+    R.string.trim_filenames to "long name length",
+    R.string.download_location to "folder save path directory sd card storage where",
+    R.string.folder_per_site to "organize subfolder site",
+    R.string.folder_per_playlist to "organize subfolder album playlist",
+    R.string.storage to "space disk usage free full",
+    // Processing
+    R.string.single_video_only to "playlist no-playlist one",
+    R.string.live_streams_from_the_start to "livestream live stream start",
+    R.string.embed_thumbnail to "cover art album art thumbnail image picture",
+    R.string.embed_metadata to "tags title artist id3",
+    R.string.upload_date_as_file_date to "date modified timestamp time",
+    R.string.embed_chapters to "chapters markers",
+    R.string.split_chapters_title to "split chapters separate files",
+    R.string.backup_section to "export save settings",
+    R.string.restore_section to "import load settings",
+    R.string.command_templates_section to "command arguments custom flags presets",
+    R.string.sponsorblock_section to "sponsor skip ads segments intro outro",
+    R.string.audio_format to "mp3 m4a opus flac wav aac ogg music song",
+    R.string.save_webp_pictures_as_jpg to "webp jpeg convert image picture",
+    R.string.even_out_volume to "normalize loudness loud quiet replaygain",
+    R.string.lyrics to "lyrics words karaoke synced song",
+    R.string.save_lrc_file to "lrc lyrics file",
+    R.string.write_description_info_json_files to "json info metadata description",
+    R.string.download_subtitles to "captions cc srt vtt subs",
+    R.string.save_subtitle_files to "srt vtt captions subs file",
+    // Advanced
+    R.string.extra_arguments to "command line flags options args",
+    R.string.rotate_player_clients to "youtube client 403 throttle",
+    R.string.which_engines_run to "yt-dlp gallery-dl instaloader engine order",
+    R.string.impersonate_a_browser to "curl cffi cloudflare 403 blocked user agent",
+    R.string.yt_dlp_extractor_arguments to "extractor args youtube po token",
+    R.string.format_sort to "codec resolution av1 vp9 h264 hdr format priority",
+    R.string.custom_headers to "header user-agent referer cookie http",
+    R.string.verbose_logging to "debug log verbose",
+    R.string.logs_title to "debug log errors report bug",
+    R.string.subscriptions_title to "channels follow automatic new uploads rss",
+    // Browser
+    R.string.browser_search_engine to "google duckduckgo bing search",
+    R.string.browser_start_mode to "home page start tabs",
+    R.string.browser_desktop_default to "desktop site mobile user agent",
+    R.string.browser_fab_mode to "floating button download button",
+    R.string.browser_media_sniffer to "detect media find videos sniff",
+    R.string.block_ads to "adblock ads trackers",
+    R.string.ads_allowed_on to "whitelist allowlist exceptions sites",
+    R.string.browser_block_popups to "popup redirect new window",
+    R.string.browser_block_3p_cookies to "third party cookies tracking privacy",
+    R.string.browser_clear_on_exit to "clear history cookies data privacy",
+    R.string.browser_force_dark to "dark mode websites night",
+    R.string.browser_text_zoom to "font size zoom text bigger smaller",
+    // Cookies & Login
+    R.string.cookies to "login log in sign in account password private",
+    R.string.saved_cookies to "login accounts sign out logout",
+    // Library
+    R.string.when_you_delete to "remove delete trash files",
+    R.string.ask_before_deleting_from_phone to "confirm delete remove",
+    R.string.swipe_to_remove to "swipe gesture remove delete",
+    R.string.show_deleted_section to "trash recently deleted bin",
+    R.string.clear_deleted_after to "trash empty automatic days",
+    R.string.show_duplicates_section to "duplicates copies same",
+    R.string.videos_in_phone_player to "external player vlc mx open with",
+    R.string.music_in_phone_player to "external player music app open with",
+    R.string.viewer_sound_title to "mute sound audio volume autoplay",
+    R.string.private_settings to "hidden vault lock secret pin fingerprint",
+    R.string.private_lock_after to "lock timeout automatic",
+    R.string.private_block_screenshots to "screenshot screen record secure",
+    R.string.private_chip_always to "private chip filter show",
+    R.string.private_by_default to "hidden private new downloads",
+    // Appearance
+    R.string.follow_system_theme to "dark mode light mode night theme",
+    R.string.language to "translate locale english",
+    R.string.pure_black_dark_mode to "amoled oled black",
+    R.string.app_size to "scale zoom text size font bigger smaller density",
+    R.string.light_theme to "colors colours palette accent theme",
+    R.string.dark_theme to "colors colours palette accent theme night",
+    // About
+    R.string.app_update_2 to "update new version upgrade apk",
+    R.string.engines to "update yt-dlp gallery-dl instaloader ffmpeg",
+    R.string.credits to "licenses open source thanks",
+)
 
 // Hand-maintained index of every toggle/field across the settings sub-screens — title/subtitle
 // text copied verbatim from each row's own composable further down (and AppearanceScreen.kt).
@@ -342,21 +461,21 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
     // Not remembered: their text comes from resources, read while composing (a cheap list).
     val mainItems = run {
         listOf(
-            SettingsItemSpec(Icons.Outlined.WbSunny, stringResource(R.string.look_and_feel), themeSummary, SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.APPEARANCE, null) },
-            SettingsItemSpec(Icons.Outlined.VideoLibrary, stringResource(R.string.library_settings), stringResource(R.string.library_settings_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.LIBRARY, null) },
-            SettingsItemSpec(Icons.Outlined.Folder, stringResource(R.string.files_and_folders), stringResource(R.string.files_and_folders_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.FILES, null) },
-            SettingsItemSpec(Icons.Outlined.Download, stringResource(R.string.downloads), stringResource(R.string.network_scheduling_and_queue_behavior), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.DOWNLOADS, null) },
-            SettingsItemSpec(Icons.Outlined.Movie, stringResource(R.string.processing), stringResource(R.string.quality_format_and_embedding), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.PROCESSING, null) },
-            SettingsItemSpec(Icons.Outlined.Terminal, stringResource(R.string.advanced), stringResource(R.string.advanced_summary), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.ADVANCED, null) },
-            SettingsItemSpec(Icons.Outlined.Lock, stringResource(R.string.cookies_login), if (hasCookies) stringResource(R.string.configured) else stringResource(R.string.not_set), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.COOKIES, null) },
-            SettingsItemSpec(Icons.Outlined.Update, stringResource(R.string.updates_and_engines), stringResource(R.string.app_yt_dlp_gallery_dl_instaloader), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.UPDATES, null) },
-            SettingsItemSpec(Icons.Outlined.SettingsBackupRestore, backupTitle, backupSubtitle, SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.BACKUP, null) },
-            SettingsItemSpec(Icons.Outlined.Subscriptions, stringResource(R.string.subscriptions_title), stringResource(R.string.subscriptions_root_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.SUBSCRIPTIONS, null) },
-            SettingsItemSpec(Icons.Outlined.Language, stringResource(R.string.browser), stringResource(R.string.browser_root_subtitle), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.BROWSER, null) },
+            SettingsItemSpec(Icons.Outlined.WbSunny, stringResource(R.string.look_and_feel), themeSummary, SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.APPEARANCE].orEmpty()) { onNavigate(SettingsRoute.APPEARANCE, null) },
+            SettingsItemSpec(Icons.Outlined.VideoLibrary, stringResource(R.string.library_settings), stringResource(R.string.library_settings_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.LIBRARY].orEmpty()) { onNavigate(SettingsRoute.LIBRARY, null) },
+            SettingsItemSpec(Icons.Outlined.Folder, stringResource(R.string.files_and_folders), stringResource(R.string.files_and_folders_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.FILES].orEmpty()) { onNavigate(SettingsRoute.FILES, null) },
+            SettingsItemSpec(Icons.Outlined.Download, stringResource(R.string.downloads), stringResource(R.string.network_scheduling_and_queue_behavior), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.DOWNLOADS].orEmpty()) { onNavigate(SettingsRoute.DOWNLOADS, null) },
+            SettingsItemSpec(Icons.Outlined.Movie, stringResource(R.string.processing), stringResource(R.string.quality_format_and_embedding), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.PROCESSING].orEmpty()) { onNavigate(SettingsRoute.PROCESSING, null) },
+            SettingsItemSpec(Icons.Outlined.Terminal, stringResource(R.string.advanced), stringResource(R.string.advanced_summary), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.ADVANCED].orEmpty()) { onNavigate(SettingsRoute.ADVANCED, null) },
+            SettingsItemSpec(Icons.Outlined.Lock, stringResource(R.string.cookies_login), if (hasCookies) stringResource(R.string.configured) else stringResource(R.string.not_set), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.COOKIES].orEmpty()) { onNavigate(SettingsRoute.COOKIES, null) },
+            SettingsItemSpec(Icons.Outlined.Update, stringResource(R.string.updates_and_engines), stringResource(R.string.app_yt_dlp_gallery_dl_instaloader), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.UPDATES].orEmpty()) { onNavigate(SettingsRoute.UPDATES, null) },
+            SettingsItemSpec(Icons.Outlined.SettingsBackupRestore, backupTitle, backupSubtitle, SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.BACKUP].orEmpty()) { onNavigate(SettingsRoute.BACKUP, null) },
+            SettingsItemSpec(Icons.Outlined.Subscriptions, stringResource(R.string.subscriptions_title), stringResource(R.string.subscriptions_root_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.SUBSCRIPTIONS].orEmpty()) { onNavigate(SettingsRoute.SUBSCRIPTIONS, null) },
+            SettingsItemSpec(Icons.Outlined.Language, stringResource(R.string.browser), stringResource(R.string.browser_root_subtitle), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.BROWSER].orEmpty()) { onNavigate(SettingsRoute.BROWSER, null) },
         )
     }
     val aboutItems = run {
-        listOf(SettingsItemSpec(Icons.Outlined.Info, stringResource(R.string.about), stringResource(R.string.version_credits_source), SettingsItemColor.SURFACE_HIGH) { onNavigate(SettingsRoute.ABOUT, null) })
+        listOf(SettingsItemSpec(Icons.Outlined.Info, stringResource(R.string.about), stringResource(R.string.version_credits_source), SettingsItemColor.SURFACE_HIGH, ROUTE_CLUES[SettingsRoute.ABOUT].orEmpty()) { onNavigate(SettingsRoute.ABOUT, null) })
     }
     val filteredMainItems = mainItems.filter { it.matches(searchQuery) }
     val filteredAboutItems = aboutItems.filter { it.matches(searchQuery) }
@@ -596,11 +715,27 @@ private class SettingsItemSpec(
     val title: String,
     val summary: String,
     val color: SettingsItemColor,
+    val clues: String = "",
     val onClick: () -> Unit,
 ) {
-    fun matches(query: String): Boolean =
-        query.isBlank() || title.contains(query, ignoreCase = true) || summary.contains(query, ignoreCase = true)
+    fun matches(query: String): Boolean = query.isBlank() || searchHit(query, title, summary, clues)
 }
+
+// The Settings page's own rows: other words they're searched by (see SEARCH_CLUES).
+private val ROUTE_CLUES = mapOf(
+    SettingsRoute.APPEARANCE to "theme dark mode colors colours language look",
+    SettingsRoute.LIBRARY to "gallery delete trash private player",
+    SettingsRoute.FILES to "folder storage location filename save",
+    SettingsRoute.DOWNLOADS to "network speed queue wifi proxy schedule",
+    SettingsRoute.PROCESSING to "audio mp3 video quality subtitles lyrics thumbnail",
+    SettingsRoute.ADVANCED to "yt-dlp arguments headers logs debug",
+    SettingsRoute.COOKIES to "login sign in account",
+    SettingsRoute.UPDATES to "update yt-dlp gallery-dl instaloader version",
+    SettingsRoute.BACKUP to "export import restore",
+    SettingsRoute.SUBSCRIPTIONS to "channels follow",
+    SettingsRoute.BROWSER to "web adblock",
+    SettingsRoute.ABOUT to "version credits licenses",
+)
 
 // The M3 Expressive "list group" shape treatment: 3dp gaps between items, extra-large (28dp) on
 // the group's outer top/bottom corners, small (8dp) on the corners items share with their
