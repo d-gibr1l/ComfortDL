@@ -349,9 +349,15 @@ object GalleryDlListing {
     private val browserCache = java.util.concurrent.ConcurrentHashMap<String, CachedBrowser>()
     private const val BROWSER_CACHE_MS = 20 * 60 * 1000L
 
-    /** The post the preview's browser found for [url] at [quality] in the last minutes, if any. */
-    fun recentBrowserExtraction(url: String, quality: com.comfort.app.data.VideoQuality): BackgroundBrowserExtractor.ExtractedMedia? =
-        browserCache[url]?.takeIf { it.quality == quality && System.currentTimeMillis() - it.atMs < BROWSER_CACHE_MS }?.media
+    /** The post the preview's browser found for [url] in the last minutes, re-selecting [quality]
+     * from its cached DASH manifest when available so changing quality in Configure never loads
+     * the Instagram page a second time. */
+    fun recentBrowserExtraction(url: String, quality: com.comfort.app.data.VideoQuality): BackgroundBrowserExtractor.ExtractedMedia? {
+        val hit = browserCache[url]?.takeIf { System.currentTimeMillis() - it.atMs < BROWSER_CACHE_MS } ?: return null
+        if (hit.quality == quality) return hit.media
+        if (hit.media.dashManifest.isNotBlank() || !hit.media.isVideo) return hit.media.withQuality(quality)
+        return null
+    }
 
     private suspend fun browserExtraction(context: Context, url: String): BackgroundBrowserExtractor.ExtractedMedia? {
         if (!VideoSiteRouter.isInstagramPost(url) || !GalleryDlPreferences.isBrowserRouteInstagram(context)) return null

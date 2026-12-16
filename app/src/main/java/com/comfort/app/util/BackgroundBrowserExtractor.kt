@@ -65,7 +65,20 @@ object BackgroundBrowserExtractor {
         /** A picture of the post (a video's cover frame, a carousel's first), for its card while
          * it downloads; null if the page had none. */
         val coverUrl: String? = null,
-    )
+        /** Raw DASH MPD XML from the page's JSON when present, so changing quality in Configure
+         * re-selects from the cached rungs without loading the Instagram page a second time. */
+        val dashManifest: String = "",
+    ) {
+        fun withQuality(quality: com.comfort.app.data.VideoQuality): ExtractedMedia {
+            if (dashManifest.isBlank()) return this
+            val pick = parseDashManifest(dashManifest, quality) ?: return this
+            return copy(
+                primaryUrl = pick.videoUrl,
+                pairedAudioUrl = pick.audioUrl ?: pairedAudioUrl,
+                qualityNote = pick.note,
+            )
+        }
+    }
 
     private data class Candidate(
         val url: String,
@@ -260,6 +273,7 @@ object BackgroundBrowserExtractor {
         val settleScheduled = java.util.concurrent.atomic.AtomicBoolean(false)
         val stop = java.util.concurrent.atomic.AtomicReference(Stop.NONE)
         val pageLoaded = java.util.concurrent.atomic.AtomicBoolean(false)
+        val pageFinished = java.util.concurrent.atomic.AtomicBoolean(false)
         var webView: WebView? = null
         val settleRunnable = Runnable {
             if (!done.isCompleted) {
@@ -437,6 +451,7 @@ object BackgroundBrowserExtractor {
                                 return
                             }
                             pageLoaded.set(true)
+                            pageFinished.set(true)
                             scheduleSettle(cfg.settleAfterLoadMs)
                         }
                     }
@@ -461,9 +476,18 @@ object BackgroundBrowserExtractor {
             while (!done.isCompleted && System.currentTimeMillis() < deadline) {
                 kotlinx.coroutines.delay(META_POLL_MS)
                 if (done.isCompleted || !pageLoaded.get()) continue
-                val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
-                if (m != null && m.isDecisive()) {
-                    meta = m
+                if (meta == null) {
+                    val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
+                    if (m != null && m.isDecisive()) {
+                        meta = m
+                    }
+                }
+                // Let the initial page load finish naturally instead of hard-killing WebView
+                // mid-flight 0.7 s after first paint, then add a brief human-like dwell.
+                if (meta != null && pageFinished.get()) {
+                    val dwellMs = kotlin.random.Random.nextLong(500L, 1_501L)
+                    val remaining = deadline - System.currentTimeMillis()
+                    if (remaining > dwellMs) kotlinx.coroutines.delay(dwellMs)
                     break
                 }
             }
@@ -506,6 +530,7 @@ object BackgroundBrowserExtractor {
             uploadedAt = meta.takenAt ?: got.uploadedAt,
             description = meta.description.ifBlank { got.description },
             coverUrl = meta.cover.ifBlank { null } ?: got.coverUrl,
+            dashManifest = meta.dashManifest.ifBlank { got.dashManifest },
         )
     }
 

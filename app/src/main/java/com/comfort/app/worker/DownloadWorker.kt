@@ -2061,11 +2061,19 @@ class DownloadWorker(
                                     .trim()
                                     .take(90)
                                 val cm = android.webkit.CookieManager.getInstance()
-                                fun open(url: String) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+                                fun open(url: String, isVideo: Boolean = false) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                                     instanceFollowRedirects = true
                                     if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
-                                    setRequestProperty("Referer", browserExtracted.referer)
-                                    cm.getCookie(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                                    setRequestProperty("Accept", if (isVideo) "*/*" else "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                                    setRequestProperty("Referer", "https://www.instagram.com/")
+                                    setRequestProperty("Sec-Fetch-Site", "cross-site")
+                                    setRequestProperty("Sec-Fetch-Mode", "no-cors")
+                                    setRequestProperty("Sec-Fetch-Dest", if (isVideo) "video" else "image")
+                                    val host = android.net.Uri.parse(url).host?.lowercase().orEmpty()
+                                    val isSignedCdn = host.endsWith("cdninstagram.com") || host.endsWith("fbcdn.net")
+                                    if (!isSignedCdn) {
+                                        cm.getCookie(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                                    }
                                 }
                                 cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
                                 // The slides' sizes, from asking (all at once, alongside the downloads,
