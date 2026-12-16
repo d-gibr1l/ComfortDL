@@ -360,6 +360,8 @@ internal fun BrowserTabPage(
         // null puts WebView's own (mobile) User-Agent back.
         // Desktop Chrome at the phone's own Chrome version (Cookies & Login signs in with it).
         view.settings.userAgentString = if (desktop) com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(view.context) else null
+        // The rest of what the page is told it is, to match: Windows desktop Chrome, or the phone.
+        com.comfort.app.util.DesktopIdentity.apply(view.settings, desktop)
         view.settings.loadWithOverviewMode = desktop
         view.settings.useWideViewPort = true
         // Chrome's desktop site makes a page's small text bigger to read on a phone; WebView does
@@ -830,6 +832,8 @@ internal fun BrowserTabPage(
                                     // Its own cookies, storage and cache, first: a WebView can only be
                                     // moved to another profile before it's used for anything.
                                     if (private) PrivateBrowsing.attach(this)
+                                    // Not naming the app to every site (X-Requested-With).
+                                    com.comfort.app.util.DesktopIdentity.hideAppName(settings)
                                     // MATCH_PARENT, not AndroidView's WRAP_CONTENT: with wrap-content the
                                     // page can't resolve CSS viewport units (100vh = 0), and Instagram's
                                     // login sheet, sized calc(100vh - padding), collapsed to nothing.

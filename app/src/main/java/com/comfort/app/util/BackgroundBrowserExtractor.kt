@@ -22,8 +22,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Passively resolves Instagram post/reel CDN media URLs using a standard offscreen Android WebView
- * and the user's real browser cookies — with zero JavaScript injection, zero JavascriptInterface
- * globals, and zero DOM/prototype tampering.
+ * and the user's real browser cookies — with no JavascriptInterface globals and no DOM/prototype
+ * tampering. One script does run on the page: readPageMetadata, every META_POLL_MS, reading the
+ * post's data from the page's JSON (it changes nothing).
  *
  * All media URLs are observed strictly at the native [WebViewClient.shouldInterceptRequest] layer
  * (plus [ServiceWorkerController]) as Instagram's own web player fetches them. If Instagram
@@ -297,6 +298,10 @@ object BackgroundBrowserExtractor {
                     // Chrome (at the phone's own Chrome version) loads the real web video player.
                     val desktopUa = com.comfort.app.data.GalleryDlPreferences.browserDesktopUserAgent(context)
                     settings.userAgentString = desktopUa
+                    // And the rest of what it says it is, to match (client hints, userAgentData),
+                    // without naming the app (X-Requested-With).
+                    DesktopIdentity.apply(settings, desktop = true)
+                    DesktopIdentity.hideAppName(settings)
                     currentUserAgent.set(desktopUa)
                     CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
 

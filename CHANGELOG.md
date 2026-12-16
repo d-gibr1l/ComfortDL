@@ -28,6 +28,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Songs save sooner:** their details and lyrics are looked up while they download instead of after, also for a link shared straight in, and a song the catalogues don't know isn't searched for twice. A shared SoundCloud song was saved 3 seconds after its download, not 18.
 
 ### Fixed
+- **Desktop site mode describes itself consistently:** sites were told desktop Chrome on Windows, but the browser's other details (the headers and what a page's scripts can ask) still said an Android phone. They now say Windows desktop Chrome too. Instagram's background browser also does this.
 - **Settings search in Browser:** opening Search engine, Start page, Floating button or Text size from search scrolled to the end of the page and flashed nothing. It now scrolls to the setting and flashes it.
 - **Reddit share links caught as duplicates:** a share link the app hadn't opened before is looked up when it's downloaded, so a post you already have is caught however it was shared. Home's "Redownload?" button looks it up too, turning red a moment later.
 - Instagram downloads done in the background browser can no longer save the wrong video: a "/reels/" link now loads the reel's own page instead of the Reels feed (which loads the next reels too), only the post's own video and its own sound are taken from what the page plays, a carousel whose details couldn't be read is left to the other engines instead of saving one of its videos, and a browser tab left playing another post is ignored.
