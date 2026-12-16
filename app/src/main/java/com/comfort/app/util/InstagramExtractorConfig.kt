@@ -51,6 +51,9 @@ object InstagramExtractorConfig {
         val settleLowTierMs: Long = 2_200L,
         val maxAttempts: Int = 2,
         val retryDelayMs: Long = 1_200L,
+        val minGapMs: Long = 3_000L,
+        val maxGapMs: Long = 8_000L,
+        val maxLoadsPerHour: Int = 25,
         val mediaHostSuffixes: List<String> = listOf("cdninstagram.com", "fbcdn.net"),
         val authPathPrefixes: List<String> = listOf("/accounts/login", "/challenge", "/consent"),
         val smallAvatarPattern: String = """(?:[/._]s(?:150|240|320)x\d+[/._]|t51\.2885-19|profile_pic|thumbnail)""",
@@ -181,6 +184,8 @@ object InstagramExtractorConfig {
         // Validate regex before accepting the remote config.
         if (runCatching { Regex(avatarPattern, RegexOption.IGNORE_CASE) }.isFailure) return null
 
+        val minGap = obj.optLong("minGapMs", BUILT_IN.minGapMs).coerceIn(0L, 30_000L)
+        val maxGap = obj.optLong("maxGapMs", BUILT_IN.maxGapMs).coerceIn(minGap, 60_000L)
         return Config(
             version = version,
             isRemote = isRemote,
@@ -191,6 +196,9 @@ object InstagramExtractorConfig {
             settleLowTierMs = obj.optLong("settleLowTierMs", BUILT_IN.settleLowTierMs).coerceIn(500L, 15_000L),
             maxAttempts = obj.optInt("maxAttempts", BUILT_IN.maxAttempts).coerceIn(1, 4),
             retryDelayMs = obj.optLong("retryDelayMs", BUILT_IN.retryDelayMs).coerceIn(300L, 10_000L),
+            minGapMs = minGap,
+            maxGapMs = maxGap,
+            maxLoadsPerHour = obj.optInt("maxLoadsPerHour", BUILT_IN.maxLoadsPerHour).coerceIn(0, 200),
             mediaHostSuffixes = hosts,
             authPathPrefixes = authPrefixes,
             smallAvatarPattern = avatarPattern,

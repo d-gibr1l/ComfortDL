@@ -112,6 +112,68 @@ object BackgroundBrowserExtractor {
      * [MAX_WAIT_MS] for its media, retrying once on a slow-network timeout (not after a login or
      * challenge page). Throws [PostUnavailable] for a post that isn't there.
      */
+    private const val PACING_PREFS = "ig_extractor_pacing"
+    private const val KEY_LOAD_TIMES = "load_times"
+    private const val HOUR_MS = 60L * 60L * 1000L
+
+    @Volatile private var lastLoadFinishedAt: Long = 0L
+
+    private fun readRecentLoads(context: Context, now: Long): MutableList<Long> {
+        val raw = runCatching {
+            context.getSharedPreferences(PACING_PREFS, Context.MODE_PRIVATE).getString(KEY_LOAD_TIMES, null)
+        }.getOrNull().orEmpty()
+        if (raw.isBlank()) return mutableListOf()
+        return raw.split(',')
+            .mapNotNull { it.toLongOrNull() }
+            .filter { now - it in 0L until HOUR_MS }
+            .toMutableList()
+    }
+
+    private fun saveRecentLoads(context: Context, times: List<Long>) {
+        runCatching {
+            context.getSharedPreferences(PACING_PREFS, Context.MODE_PRIVATE)
+                .edit()
+                .putString(KEY_LOAD_TIMES, times.joinToString(","))
+                .apply()
+        }
+    }
+
+    /**
+     * Enforces [InstagramExtractorConfig.Config.maxLoadsPerHour] and a random gap between
+     * consecutive background loads ([minGapMs]..[maxGapMs]) so batch downloads don't hit
+     * Instagram back-to-back like a script. Returns false if the hourly cap is reached or if
+     * waiting would exceed [capMs].
+     */
+    private suspend fun paceBeforeLoad(
+        context: Context,
+        cfg: InstagramExtractorConfig.Config,
+        capMs: Long?,
+    ): Boolean {
+        val now = System.currentTimeMillis()
+        val recent = readRecentLoads(context, now)
+        if (cfg.maxLoadsPerHour > 0 && recent.size >= cfg.maxLoadsPerHour) {
+            android.util.Log.i("BackgroundBrowserExtractor", "Hourly cap reached (${recent.size}/${cfg.maxLoadsPerHour}); falling back to engines")
+            return false
+        }
+        val prev = lastLoadFinishedAt
+        if (prev > 0L && cfg.maxGapMs > 0L) {
+            val gap = if (cfg.maxGapMs > cfg.minGapMs) {
+                kotlin.random.Random.nextLong(cfg.minGapMs, cfg.maxGapMs + 1L)
+            } else {
+                cfg.minGapMs
+            }
+            val remaining = (prev + gap) - System.currentTimeMillis()
+            if (remaining > 0L) {
+                if (capMs != null && remaining >= capMs - 2_000L) return false
+                kotlinx.coroutines.delay(remaining)
+            }
+        }
+        val ts = System.currentTimeMillis()
+        val updated = readRecentLoads(context, ts).apply { add(ts) }
+        saveRecentLoads(context, updated)
+        return true
+    }
+
     suspend fun extractInstagram(
         context: Context,
         pageUrl: String,
@@ -120,17 +182,27 @@ object BackgroundBrowserExtractor {
         // to finish took up all of it, the preview giving up without trying.
         capMs: Long? = null,
     ): ExtractedMedia? = oneAtATime.withLock {
-        if (capMs == null) attempts(context, pageUrl, quality)
-        else withTimeoutOrNull(capMs) { attempts(context, pageUrl, quality) }
+        if (capMs == null) attempts(context, pageUrl, quality, null)
+        else withTimeoutOrNull(capMs) { attempts(context, pageUrl, quality, capMs) }
     }
 
-    private suspend fun attempts(context: Context, link: String, quality: com.comfort.app.data.VideoQuality): ExtractedMedia? {
+    private suspend fun attempts(
+        context: Context,
+        link: String,
+        quality: com.comfort.app.data.VideoQuality,
+        capMs: Long?,
+    ): ExtractedMedia? {
         // In the background: a slow or unreachable host held the download up (see refreshInBackground).
         InstagramExtractorConfig.refreshInBackground(context)
         val cfg = InstagramExtractorConfig.current(context)
         val pageUrl = postPage(link)
         for (attempt in 1..cfg.maxAttempts) {
-            val (media, stop) = extractInstagramOnce(context, pageUrl, quality, cfg)
+            if (!paceBeforeLoad(context, cfg, capMs)) return null
+            val (media, stop) = try {
+                extractInstagramOnce(context, pageUrl, quality, cfg)
+            } finally {
+                lastLoadFinishedAt = System.currentTimeMillis()
+            }
             if (stop == Stop.UNAVAILABLE) throw PostUnavailable()
             if (media != null || stop != Stop.NONE) return media
             if (attempt < cfg.maxAttempts) {

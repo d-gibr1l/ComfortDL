@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "maxWaitMs": 20000,
   "settleAfterVideoMs": 2500,
   "settleAfterLoadMs": 3000,
@@ -7,6 +7,9 @@
   "settleLowTierMs": 2200,
   "maxAttempts": 2,
   "retryDelayMs": 1200,
+  "minGapMs": 3000,
+  "maxGapMs": 8000,
+  "maxLoadsPerHour": 25,
   "mediaHostSuffixes": [
     "cdninstagram.com",
     "fbcdn.net"
