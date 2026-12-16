@@ -200,6 +200,7 @@ internal val SEARCH_CLUES: Map<Int, String> = mapOf(
     R.string.browser_clear_on_exit to "clear history cookies data privacy",
     R.string.browser_force_dark to "dark mode websites night",
     R.string.browser_text_zoom to "font size zoom text bigger smaller",
+    R.string.browser_desktop_size to "desktop site mode zoom page size bigger smaller width",
     // Cookies & Login
     R.string.cookies to "login log in sign in account password private",
     R.string.saved_cookies to "login accounts sign out logout",
@@ -336,6 +337,7 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.browser_clear_on_exit, R.string.browser_clear_on_exit_subtitle, SettingsRoute.BROWSER),
     SubpageSearchEntry(R.string.browser_force_dark, R.string.browser_force_dark_subtitle, SettingsRoute.BROWSER),
     SubpageSearchEntry(R.string.browser_text_zoom, R.string.browser_text_zoom_subtitle, SettingsRoute.BROWSER),
+    SubpageSearchEntry(R.string.browser_desktop_size, R.string.browser_desktop_size_subtitle, SettingsRoute.BROWSER),
 
     // Cookies & Login
     SubpageSearchEntry(R.string.cookies, R.string.sign_in_to_sites_that_require, SettingsRoute.COOKIES),

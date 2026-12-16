@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">הכהיית דפים בהירים אוטומטית כש-Comfort במצב כהה.</string>
     <string name="browser_text_zoom">גודל טקסט בדף</string>
     <string name="browser_text_zoom_subtitle">שינוי גודל הטקסט בדפי אינטרנט בנפרד מגודל האפליקציה.</string>
+    <string name="browser_desktop_size">גודל אתר למחשב</string>
+    <string name="browser_desktop_size_subtitle">כמה גדולים יוצגו דפים במצב אתר למחשב. הגדלה עלולה להעביר אתרים מסוימים, כמו אינסטגרם, לתצוגת הטלפון שלהם.</string>
     <string name="already_in_queue">כבר בתור</string>
     <string name="download_added_waits_wifi">נוסף · יתחיל ב-Wi-Fi</string>
     <string name="download_added_waits_connection">נוסף · יתחיל כשתהיה מחובר</string>

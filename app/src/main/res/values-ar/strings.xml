@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">تعتيم صفحات الويب الساطعة تلقائيًا عندما يكون Comfort في الوضع الداكن.</string>
     <string name="browser_text_zoom">حجم نص الصفحة</string>
     <string name="browser_text_zoom_subtitle">تغيير حجم النص داخل صفحات الويب بشكل مستقل عن حجم التطبيق.</string>
+    <string name="browser_desktop_size">حجم موقع سطح المكتب</string>
+    <string name="browser_desktop_size_subtitle">حجم عرض الصفحات في وضع موقع سطح المكتب. قد يؤدي التكبير إلى تحويل بعض المواقع، مثل إنستغرام، إلى تصميم الهاتف.</string>
     <string name="already_in_queue">موجود بالفعل في قائمة الانتظار</string>
     <string name="download_added_waits_wifi">تمت الإضافة · يبدأ عند الاتصال بشبكة Wi-Fi</string>
     <string name="download_added_waits_connection">تمت الإضافة · يبدأ عند الاتصال بالإنترنت</string>

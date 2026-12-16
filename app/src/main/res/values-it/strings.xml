@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">Scurisce automaticamente le pagine chiare quando Comfort è in modalità scura.</string>
     <string name="browser_text_zoom">Dimensione del testo delle pagine</string>
     <string name="browser_text_zoom_subtitle">Ridimensiona il testo delle pagine web indipendentemente dalle dimensioni dell\'app.</string>
+    <string name="browser_desktop_size">Dimensione sito desktop</string>
+    <string name="browser_desktop_size_subtitle">Quanto grandi appaiono le pagine in modalità sito desktop. Più grande può far passare alcuni siti, come Instagram, alla versione per telefono.</string>
     <string name="already_in_queue">Già in coda</string>
     <string name="download_added_waits_wifi">Aggiunto · parte con il Wi-Fi</string>
     <string name="download_added_waits_connection">Aggiunto · parte appena sei online</string>

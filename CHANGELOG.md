@@ -5,6 +5,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 ## Unreleased
 
 ### Added
+- **Desktop site size:** a slider in Settings › Browser › Display sets how big pages show in the browser's Desktop site mode, from 70% to 150%. 100% is the size it had. It applies to the open page straight away.
 - **Save a short video as a GIF:** in Configure, the format button offers GIF for a video up to 30 seconds long, or trimmed to that. You get a silent, looping GIF, 480 pixels wide, in Pictures, instead of the video. A post with several short videos gives a GIF of each.
 - **Settings for one item of a post or playlist:** in Configure, select just that item and change its format, quality, trim or anything else. It keeps them when you select the others again, and a label on its row shows what's different (tap × to undo). It all still downloads as one. Changes made with several items selected leave it alone.
 

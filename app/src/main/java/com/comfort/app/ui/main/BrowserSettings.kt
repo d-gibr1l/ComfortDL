@@ -52,6 +52,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
 
     var forceDark by remember { mutableStateOf(GalleryDlPreferences.isBrowserForceDark(context)) }
     var textZoom by remember { mutableIntStateOf(GalleryDlPreferences.getBrowserTextZoom(context)) }
+    var desktopSize by remember { mutableIntStateOf(GalleryDlPreferences.getBrowserDesktopSize(context)) }
 
     LaunchedEffect(Unit) { AdBlockList.refreshState(context) }
 
@@ -64,31 +65,33 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
         // 1. Search & Start Page
         item {
             SettingsSection(title = stringResource(R.string.browser_section_search), icon = Icons.Outlined.Search) {
-                Text(
-                    stringResource(R.string.browser_search_engine),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = highlightRowModifier(stringResource(R.string.browser_search_engine)),
-                )
-                Text(
-                    stringResource(R.string.browser_search_engine_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    BrowserSearchEngine.entries.forEach { engine ->
-                        FilterChip(
-                            selected = searchEngine == engine,
-                            onClick = {
-                                searchEngine = engine
-                                GalleryDlPreferences.setBrowserSearchEngine(context, engine)
-                            },
-                            label = { Text(engine.label) },
-                        )
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.browser_search_engine))) {
+                    Text(
+                        stringResource(R.string.browser_search_engine),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.browser_search_engine_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        BrowserSearchEngine.entries.forEach { engine ->
+                            FilterChip(
+                                selected = searchEngine == engine,
+                                onClick = {
+                                    searchEngine = engine
+                                    GalleryDlPreferences.setBrowserSearchEngine(context, engine)
+                                },
+                                label = { Text(engine.label) },
+                            )
+                        }
                     }
                 }
 
@@ -97,38 +100,40 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
 
-                Text(
-                    stringResource(R.string.browser_start_mode),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = highlightRowModifier(stringResource(R.string.browser_start_mode)),
-                )
-                Text(
-                    stringResource(R.string.browser_start_mode_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    FilterChip(
-                        selected = startMode == BrowserStartMode.START_PAGE,
-                        onClick = {
-                            startMode = BrowserStartMode.START_PAGE
-                            GalleryDlPreferences.setBrowserStartMode(context, BrowserStartMode.START_PAGE)
-                        },
-                        label = { Text(stringResource(R.string.browser_start_page)) },
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.browser_start_mode))) {
+                    Text(
+                        stringResource(R.string.browser_start_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    FilterChip(
-                        selected = startMode == BrowserStartMode.SEARCH_ENGINE,
-                        onClick = {
-                            startMode = BrowserStartMode.SEARCH_ENGINE
-                            GalleryDlPreferences.setBrowserStartMode(context, BrowserStartMode.SEARCH_ENGINE)
-                        },
-                        label = { Text(stringResource(R.string.browser_start_search_engine)) },
+                    Text(
+                        stringResource(R.string.browser_start_mode_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        FilterChip(
+                            selected = startMode == BrowserStartMode.START_PAGE,
+                            onClick = {
+                                startMode = BrowserStartMode.START_PAGE
+                                GalleryDlPreferences.setBrowserStartMode(context, BrowserStartMode.START_PAGE)
+                            },
+                            label = { Text(stringResource(R.string.browser_start_page)) },
+                        )
+                        FilterChip(
+                            selected = startMode == BrowserStartMode.SEARCH_ENGINE,
+                            onClick = {
+                                startMode = BrowserStartMode.SEARCH_ENGINE
+                                GalleryDlPreferences.setBrowserStartMode(context, BrowserStartMode.SEARCH_ENGINE)
+                            },
+                            label = { Text(stringResource(R.string.browser_start_search_engine)) },
+                        )
+                    }
                 }
 
                 HorizontalDivider(
@@ -153,36 +158,38 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
         // 2. Media Detection
         item {
             SettingsSection(title = stringResource(R.string.browser_section_media), icon = Icons.Outlined.VideoLibrary) {
-                Text(
-                    stringResource(R.string.browser_fab_mode),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = highlightRowModifier(stringResource(R.string.browser_fab_mode)),
-                )
-                Text(
-                    stringResource(R.string.browser_fab_mode_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val modes = listOf(
-                        BrowserFabMode.ALWAYS to R.string.browser_fab_always,
-                        BrowserFabMode.WHEN_FOUND to R.string.browser_fab_when_found,
-                        BrowserFabMode.OFF to R.string.browser_fab_off,
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.browser_fab_mode))) {
+                    Text(
+                        stringResource(R.string.browser_fab_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
                     )
-                    modes.forEach { (mode, labelRes) ->
-                        FilterChip(
-                            selected = fabMode == mode,
-                            onClick = {
-                                fabMode = mode
-                                GalleryDlPreferences.setBrowserFabMode(context, mode)
-                            },
-                            label = { Text(stringResource(labelRes)) },
+                    Text(
+                        stringResource(R.string.browser_fab_mode_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        val modes = listOf(
+                            BrowserFabMode.ALWAYS to R.string.browser_fab_always,
+                            BrowserFabMode.WHEN_FOUND to R.string.browser_fab_when_found,
+                            BrowserFabMode.OFF to R.string.browser_fab_off,
                         )
+                        modes.forEach { (mode, labelRes) ->
+                            FilterChip(
+                                selected = fabMode == mode,
+                                onClick = {
+                                    fabMode = mode
+                                    GalleryDlPreferences.setBrowserFabMode(context, mode)
+                                },
+                                label = { Text(stringResource(labelRes)) },
+                            )
+                        }
                     }
                 }
 
@@ -409,27 +416,58 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )
 
-                Text(
-                    stringResource(R.string.browser_text_zoom),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = highlightRowModifier(stringResource(R.string.browser_text_zoom)),
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.browser_text_zoom))) {
+                    Text(
+                        stringResource(R.string.browser_text_zoom),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.browser_text_zoom_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsSlider(
+                        value = textZoom / 5,
+                        valueRange = 15..30,
+                        label = { "${it * 5}%" },
+                        onValueChange = { step ->
+                            textZoom = step * 5
+                            GalleryDlPreferences.setBrowserTextZoom(context, textZoom)
+                        },
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 12.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant,
                 )
-                Text(
-                    stringResource(R.string.browser_text_zoom_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(8.dp))
-                SettingsSlider(
-                    value = textZoom / 5,
-                    valueRange = 15..30,
-                    label = { "${it * 5}%" },
-                    onValueChange = { step ->
-                        textZoom = step * 5
-                        GalleryDlPreferences.setBrowserTextZoom(context, textZoom)
-                    },
-                )
+
+                // How big pages show in Desktop site mode (the browser's menu), by the width they're laid out at.
+                Column(modifier = highlightRowModifier(stringResource(R.string.browser_desktop_size))) {
+                    Text(
+                        stringResource(R.string.browser_desktop_size),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.browser_desktop_size_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    SettingsSlider(
+                        value = desktopSize / 10,
+                        valueRange = 7..15,
+                        label = { "${it * 10}%" },
+                        onValueChange = { step ->
+                            desktopSize = step * 10
+                            GalleryDlPreferences.setBrowserDesktopSize(context, desktopSize)
+                        },
+                    )
+                }
             }
         }
     }

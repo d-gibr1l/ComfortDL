@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">تیره کردن خودکار صفحه‌های روشن وقتی Comfort در حالت تیره است.</string>
     <string name="browser_text_zoom">اندازهٔ متن صفحه</string>
     <string name="browser_text_zoom_subtitle">تغییر اندازهٔ متن صفحه‌های وب مستقل از اندازهٔ برنامه.</string>
+    <string name="browser_desktop_size">اندازهٔ سایت دسکتاپ</string>
+    <string name="browser_desktop_size_subtitle">اندازهٔ نمایش صفحه‌ها در حالت سایت دسکتاپ. بزرگ‌تر کردن ممکن است برخی سایت‌ها مثل اینستاگرام را به نمای موبایل ببرد.</string>
     <string name="already_in_queue">از قبل در صف است</string>
     <string name="download_added_waits_wifi">اضافه شد · با Wi-Fi شروع می‌شود</string>
     <string name="download_added_waits_connection">اضافه شد · با اتصال به اینترنت شروع می‌شود</string>

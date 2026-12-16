@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">Comfort karanlık moddayken parlak sayfaları otomatik karart.</string>
     <string name="browser_text_zoom">Sayfa yazı boyutu</string>
     <string name="browser_text_zoom_subtitle">Web sayfalarındaki yazıyı uygulama boyutundan bağımsız ölçekle.</string>
+    <string name="browser_desktop_size">Masaüstü sitesi boyutu</string>
+    <string name="browser_desktop_size_subtitle">Sayfaların masaüstü sitesi modunda ne kadar büyük görüneceği. Büyütmek, Instagram gibi bazı siteleri telefon görünümüne geçirebilir.</string>
     <string name="already_in_queue">Zaten kuyrukta</string>
     <string name="download_added_waits_wifi">Eklendi · Wi-Fi\'da başlar</string>
     <string name="download_added_waits_connection">Eklendi · çevrimiçi olunca başlar</string>

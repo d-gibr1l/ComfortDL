@@ -195,6 +195,7 @@ object GalleryDlPreferences {
     const val KEY_BROWSER_CLEAR_ON_EXIT = "browser_clear_on_exit"
     const val KEY_BROWSER_FORCE_DARK = "browser_force_dark"
     const val KEY_BROWSER_TEXT_ZOOM = "browser_text_zoom"
+    const val KEY_BROWSER_DESKTOP_SIZE = "browser_desktop_size"
     const val KEY_UPLOAD_DATE_AS_FILE_DATE = "upload_date_as_file_date"
     const val KEY_FOLDER_PER_SITE = "folder_per_site"
     const val KEY_FOLDER_PER_PLAYLIST = "folder_per_playlist"
@@ -1760,6 +1761,19 @@ object GalleryDlPreferences {
     fun setBrowserTextZoom(context: Context, percent: Int) {
         prefs(context).edit().putInt(KEY_BROWSER_TEXT_ZOOM, percent.coerceIn(75, 150)).apply()
     }
+
+    /** How big pages show in the browser's Desktop site mode: 100 is a desktop page 800 wide
+     * fitted to the screen (about half size on a phone), more makes it bigger by laying it out
+     * narrower ([browserDesktopWidth]). */
+    fun getBrowserDesktopSize(context: Context): Int =
+        prefs(context).getInt(KEY_BROWSER_DESKTOP_SIZE, 100).coerceIn(70, 150)
+
+    fun setBrowserDesktopSize(context: Context, percent: Int) {
+        prefs(context).edit().putInt(KEY_BROWSER_DESKTOP_SIZE, percent.coerceIn(70, 150)).apply()
+    }
+
+    /** The width, in CSS pixels, a desktop page is laid out at for [sizePercent]. */
+    fun browserDesktopWidth(sizePercent: Int): Int = Math.round(800f * 100f / sizePercent.coerceIn(70, 150))
 
     /** When enabled, changing the quality chip on the download preview sheet also updates the
      * global default (same relationship as every other "global default, per-download override"

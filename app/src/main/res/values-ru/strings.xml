@@ -537,6 +537,8 @@
     <string name="browser_force_dark_subtitle">Автоматически затемнять светлые страницы, когда Comfort в тёмной теме.</string>
     <string name="browser_text_zoom">Размер текста на страницах</string>
     <string name="browser_text_zoom_subtitle">Масштабировать текст на страницах независимо от размера в приложении.</string>
+    <string name="browser_desktop_size">Размер версии для ПК</string>
+    <string name="browser_desktop_size_subtitle">Насколько крупно показываются страницы в режиме версии для ПК. Крупнее — и некоторые сайты, например Instagram, могут переключиться на мобильную версию.</string>
     <string name="already_in_queue">Уже в очереди</string>
     <string name="download_added_waits_wifi">Добавлено · начнётся по Wi-Fi</string>
     <string name="download_added_waits_connection">Добавлено · начнётся, когда появится сеть</string>

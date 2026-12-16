@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">Tự động làm tối trang sáng khi Comfort ở chế độ tối.</string>
     <string name="browser_text_zoom">Cỡ chữ trên trang</string>
     <string name="browser_text_zoom_subtitle">Thay đổi cỡ chữ trong trang web độc lập với cỡ chữ của ứng dụng.</string>
+    <string name="browser_desktop_size">Cỡ trang web máy tính</string>
+    <string name="browser_desktop_size_subtitle">Trang hiển thị lớn cỡ nào ở chế độ trang web máy tính. Lớn hơn có thể khiến một số trang, như Instagram, chuyển sang giao diện điện thoại.</string>
     <string name="already_in_queue">Đã có trong hàng đợi</string>
     <string name="download_added_waits_wifi">Đã thêm · bắt đầu khi có Wi-Fi</string>
     <string name="download_added_waits_connection">Đã thêm · bắt đầu khi có mạng</string>

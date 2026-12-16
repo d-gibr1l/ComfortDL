@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">Comfort がダークモードのとき、明るいページを自動で暗くします。</string>
     <string name="browser_text_zoom">ページの文字サイズ</string>
     <string name="browser_text_zoom_subtitle">アプリの文字サイズとは別にページ内の文字を拡大縮小します。</string>
+    <string name="browser_desktop_size">PC版サイトのサイズ</string>
+    <string name="browser_desktop_size_subtitle">PC版サイトモードでのページの表示サイズ。大きくすると、Instagram など一部のサイトはスマホ版の表示に切り替わることがあります。</string>
     <string name="already_in_queue">すでにキューにあります</string>
     <string name="download_added_waits_wifi">追加しました · Wi-Fi で開始</string>
     <string name="download_added_waits_connection">追加しました · オンラインになると開始</string>

@@ -513,6 +513,8 @@
     <string name="browser_force_dark_subtitle">Comfort डार्क मोड में हो तो चमकीले वेब पेज अपने आप गहरे करें।</string>
     <string name="browser_text_zoom">पेज टेक्स्ट का आकार</string>
     <string name="browser_text_zoom_subtitle">ऐप के आकार से अलग वेब पेजों के अंदर टेक्स्ट का आकार बदलें।</string>
+    <string name="browser_desktop_size">डेस्कटॉप साइट का आकार</string>
+    <string name="browser_desktop_size_subtitle">डेस्कटॉप साइट मोड में पेज कितने बड़े दिखें। बड़ा करने पर Instagram जैसी कुछ साइटें अपने फ़ोन लेआउट पर जा सकती हैं।</string>
     <string name="already_in_queue">पहले से कतार में है</string>
     <string name="download_added_waits_wifi">जोड़ा गया · Wi-Fi पर शुरू होगा</string>
     <string name="download_added_waits_connection">जोड़ा गया · ऑनलाइन होते ही शुरू होगा</string>

@@ -526,6 +526,8 @@
     <string name="browser_force_dark_subtitle">Helle Webseiten automatisch abdunkeln, während Comfort im Dunkelmodus ist.</string>
     <string name="browser_text_zoom">Textgröße auf Seiten</string>
     <string name="browser_text_zoom_subtitle">Text in Webseiten unabhängig von der App-Größe skalieren.</string>
+    <string name="browser_desktop_size">Größe der Desktop-Website</string>
+    <string name="browser_desktop_size_subtitle">Wie groß Seiten im Desktop-Modus angezeigt werden. Größer kann manche Websites wie Instagram auf ihr Handy-Layout umschalten.</string>
     <string name="already_in_queue">Bereits in der Warteschlange</string>
     <string name="download_added_waits_wifi">Hinzugefügt · startet im WLAN</string>
     <string name="download_added_waits_connection">Hinzugefügt · startet, sobald du online bist</string>

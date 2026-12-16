@@ -245,6 +245,9 @@ internal fun BrowserTabPage(
     var blockThirdPartyCookies by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserBlockThirdPartyCookies(context)) }
     var forceDark by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserForceDark(context)) }
     var textZoom by remember { mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserTextZoom(context)) }
+    var desktopSize by remember { mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserDesktopSize(context)) }
+    // The desktop-width script as added to the WebView: swapped for a new one when the size changes.
+    var desktopScript by remember { mutableStateOf<androidx.webkit.ScriptHandler?>(null) }
     var adBlockOn by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)) }
     var settingsOpen by remember { mutableStateOf(false) }
     var bookmarksOpen by remember { mutableStateOf(false) }
@@ -520,6 +523,18 @@ internal fun BrowserTabPage(
             blockThirdPartyCookies = com.comfort.app.data.GalleryDlPreferences.isBrowserBlockThirdPartyCookies(context)
             forceDark = com.comfort.app.data.GalleryDlPreferences.isBrowserForceDark(context)
             textZoom = com.comfort.app.data.GalleryDlPreferences.getBrowserTextZoom(context)
+            val newDesktopSize = com.comfort.app.data.GalleryDlPreferences.getBrowserDesktopSize(context)
+            if (newDesktopSize != desktopSize) {
+                desktopSize = newDesktopSize
+                // The open page, too, if it's a desktop one: the script only runs as a page starts.
+                webView?.let { view ->
+                    desktopScript?.remove()
+                    desktopScript = runCatching {
+                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(view, desktopViewportScript(desktopSize), setOf("*"))
+                    }.getOrNull()
+                    if (desktopMode) view.reload()
+                }
+            }
             adBlockOn = com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)
             adGate.on = adBlockOn
             adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
@@ -849,9 +864,9 @@ internal fun BrowserTabPage(
                                         // Only the User-Agent changed, a site's mobile viewport (width=device-
                                         // width, no zooming out) still sized its desktop layout to the phone,
                                         // and Instagram's sign-up ran off both sides (reported).
-                                        runCatching {
-                                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, DESKTOP_VIEWPORT_SCRIPT, setOf("*"))
-                                        }
+                                        desktopScript = runCatching {
+                                            androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, desktopViewportScript(desktopSize), setOf("*"))
+                                        }.getOrNull()
                                     }
                                     setFindListener { activeMatchOrdinal, numberOfMatches, _ ->
                                         findTotal = numberOfMatches
@@ -2704,11 +2719,16 @@ internal fun clearBrowsingData(context: Context, webView: WebView?) {
  *
  * 800 wide, not 1024: fitted to a phone, 1024 showed pages at 40 %, too small to read (reported,
  * on Instagram); 800 is about half size and still a desktop's layout (Instagram's goes to its
- * phone one under 768). A wider screen (the phone sideways, a tablet) gets its own width. */
+ * phone one under 768). A wider screen (the phone sideways, a tablet) gets its own width.
+ * Settings › Browser › Desktop site size changes the 800 ([sizePercent], see
+ * GalleryDlPreferences.browserDesktopWidth): narrower shows pages bigger. */
+private fun desktopViewportScript(sizePercent: Int): String = DESKTOP_VIEWPORT_SCRIPT
+    .replace("DESKTOP_WIDTH", com.comfort.app.data.GalleryDlPreferences.browserDesktopWidth(sizePercent).toString())
+
 private const val DESKTOP_VIEWPORT_SCRIPT = """
 (function () {
   if (/Android|Mobile/i.test(navigator.userAgent)) return;
-  var WIDTH = 'width=' + Math.max(800, Math.round(screen.width || 0));
+  var WIDTH = 'width=' + Math.max(DESKTOP_WIDTH, Math.round(screen.width || 0));
   function fix(m) {
     if (m && m.tagName === 'META' && (m.getAttribute('name') || '').toLowerCase() === 'viewport' &&
         m.getAttribute('content') !== WIDTH) m.setAttribute('content', WIDTH);

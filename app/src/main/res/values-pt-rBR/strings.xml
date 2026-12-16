@@ -533,6 +533,8 @@
     <string name="browser_force_dark_subtitle">Escurece automaticamente páginas claras enquanto o Comfort está no modo escuro.</string>
     <string name="browser_text_zoom">Tamanho do texto da página</string>
     <string name="browser_text_zoom_subtitle">Ajusta o texto das páginas independentemente do tamanho do app.</string>
+    <string name="browser_desktop_size">Tamanho do site para computador</string>
+    <string name="browser_desktop_size_subtitle">O tamanho das páginas no modo site para computador. Maior pode mudar alguns sites, como o Instagram, para o layout de celular.</string>
     <string name="already_in_queue">Já está na fila</string>
     <string name="download_added_waits_wifi">Adicionado · começa no Wi-Fi</string>
     <string name="download_added_waits_connection">Adicionado · começa quando você estiver on-line</string>

@@ -523,6 +523,8 @@
     <string name="browser_force_dark_subtitle">Gelapkan halaman web terang otomatis saat Comfort dalam mode gelap.</string>
     <string name="browser_text_zoom">Ukuran teks halaman</string>
     <string name="browser_text_zoom_subtitle">Skalakan teks di halaman web terpisah dari ukuran aplikasi.</string>
+    <string name="browser_desktop_size">Ukuran situs desktop</string>
+    <string name="browser_desktop_size_subtitle">Seberapa besar halaman tampil dalam mode situs desktop. Lebih besar dapat membuat beberapa situs, seperti Instagram, beralih ke tampilan ponsel.</string>
     <string name="already_in_queue">Sudah ada di Antrean</string>
     <string name="download_added_waits_wifi">Ditambahkan · mulai saat Wi-Fi</string>
     <string name="download_added_waits_connection">Ditambahkan · mulai saat Anda online</string>
