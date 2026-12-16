@@ -354,7 +354,24 @@ object VideoSiteRouter {
      * link (always audio, see spotifyHosts above) or a known other song host (see [songHosts]).
      * Does not include "the user manually picked Audio quality on some other link" — that's
      * per-sheet UI state, not a property of the URL, so it's checked separately at the call site. */
-    fun isSongSource(url: String): Boolean = classify(url) == DownloadEngine.SPOTIFY || isKnownSongHost(url)
+    fun isSongSource(url: String): Boolean =
+        !isPodcastEpisode(url) && (classify(url) == DownloadEngine.SPOTIFY || isKnownSongHost(url))
+
+    /** A podcast episode's link: saved as audio, but no song, so no song details or lyrics are
+     * looked up for it (an Apple Podcasts episode spent 9.5 s on lookups that found nothing; found
+     * testing new sites). */
+    fun isPodcastEpisode(url: String): Boolean {
+        val host = normalizedHost(url) ?: return false
+        val path = runCatching { URI(url).path }.getOrNull().orEmpty().lowercase()
+        return podcastHosts.matchesHost(host) ||
+            (host == "open.spotify.com" && (path.contains("/episode/") || path.contains("/show/")))
+    }
+
+    private val podcastHosts = setOf(
+        "podcasts.apple.com", "podcasts.google.com", "pca.st", "pocketcasts.com", "overcast.fm",
+        "castbox.fm", "podbean.com", "podcastaddict.com", "player.fm", "castro.fm", "iheart.com",
+        "podcasts.audible.com", "rss.com", "buzzsprout.com", "anchor.fm", "podchaser.com",
+    )
 
     private val videoExtensions = setOf("mp4", "webm", "mov", "mkv", "m4v", "avi", "flv", "wmv")
 

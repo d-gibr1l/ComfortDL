@@ -1213,7 +1213,48 @@ class _LocalTrimPP(FFmpegPostProcessor):
 # Video codecs and audio codecs an .mp4 plays everywhere with.
 _MP4_VIDEO = ("h264", "hevc")
 _MP4_AUDIO = ("aac", "mp3")
-_VIDEO_EXTS = ("mp4", "mkv", "webm", "mov", "m4v", "flv", "ts", "3gp", "avi")
+# "ogv": Archive.org's and Wikimedia's Theora copies, which the phone can't play as they are.
+_VIDEO_EXTS = ("mp4", "mkv", "webm", "mov", "m4v", "flv", "ts", "3gp", "avi", "ogv")
+
+
+class _MkvRemuxPP(FFmpegPostProcessor):
+    """Makes "MKV" (Settings › Video format) the type of every video, not only of one joined from
+    separate video and audio (merge_output_format): a site's ready-made single file was kept as
+    it came — a Twitch clip as .mp4, an Archive.org film as .ogv (found testing new sites). The
+    streams are copied as they are, nothing is re-encoded, so it takes a second or two; MKV takes
+    any codec. Subtitles go in as text (MKV can't hold MP4's own kind). Songs and pictures are
+    left alone, and so is a file that can't be moved (it's kept as it came, with a warning).
+
+    Runs first among the post-processors, as _Mp4ConvertPP does, so tags, cover and subtitles
+    are written into the .mkv."""
+
+    @classmethod
+    def pp_key(cls):
+        return "MkvRemux"
+
+    def run(self, info):
+        path = info.get("filepath")
+        if not path or not os.path.exists(path):
+            return [], info
+        ext = os.path.splitext(path)[1].lstrip(".").lower()
+        if ext == "mkv" or ext not in _VIDEO_EXTS:
+            return [], info
+        media = _probe_media(self.executable, path)
+        if not media.get("video"):
+            return [], info
+        out_path = f"{os.path.splitext(path)[0]}.mkv"
+        opts = ["-map", "0:v:0", "-map", "0:a?", "-map", "0:s?", "-c", "copy", "-c:s", "srt"]
+        self.to_screen(f"Moving into MKV: {path}")
+        try:
+            self.real_run_ffmpeg([(path, [])], [(out_path, opts)])
+        except Exception as e:
+            if os.path.exists(out_path):
+                os.remove(out_path)
+            self.report_warning(f"Couldn't move into MKV, keeping the {ext.upper()} file: {e}")
+            return [], info
+        info["filepath"] = out_path
+        info["ext"] = "mkv"
+        return [path], info
 
 
 class _Mp4ConvertPP(FFmpegPostProcessor):
@@ -2964,6 +3005,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     chosen_format = audio_selector if audio_only else (format_selector or default_format)
     # A dub instead of the original audio (the preview sheet's audio language, or Settings').
     chosen_format = _with_audio_language(chosen_format, audio_language)
+    if not audio_only:
+        chosen_format = _without_ogv(chosen_format)
     # Picking up a stopped download: the streams its partial files belong to.
     chosen_format = _resume_format(download_dir, chosen_format, no_playlist)
     # Poster name, then caption; DownloadWorker derives the entity's own display title from this
@@ -3237,6 +3280,13 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             "key": "MetadataParser",
             "when": "pre_process",
             "actions": [(
+                # An email address as the uploader (Archive.org gives the account's: a film saved
+                # as "someone@yahoo.com - Popeye for President", found testing new sites): the
+                # creator or channel instead, or nothing. Left alone when it isn't one.
+                MetadataParserPP.Actions.INTERPRET,
+                "%(uploader|)s\x1f%(creator,channel|)s",
+                r"^[^@\s\x1f]+@[^@\s\x1f]+\.[A-Za-z]{2,}\x1f(?P<uploader>.*)$",
+            ), (
                 MetadataParserPP.Actions.INTERPRET,
                 # An empty fallback, not "Unknown": that became the uploader of a post without
                 # one, and its file "Unknown - <title>" (a Streamable clip).
@@ -3468,6 +3518,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                     # First, so everything after it writes into the final .mp4. Not when the
                     # extras convert the video themselves (--remux-video/--recode-video).
                     post.insert(0, _Mp4ConvertPP(ydl))
+                elif output_format == "mkv" and not audio_only and not converts_video:
+                    # The same, for MKV: a single-file video moved into one (_MkvRemuxPP).
+                    post.insert(0, _MkvRemuxPP(ydl))
             if split_chapters:
                 # After everything that changes the file (tags, cover, subtitles), so every part
                 # carries them; before _FinalFilePP, which reports the parts.
@@ -3724,6 +3777,25 @@ def _with_audio_language(fmt, language):
     tagged = [_AUDIO_SELECTOR_RE.sub(lambda m: f"{m.group(1)}[language^={language}]", alt)
               for alt in fmt.split("/") if _AUDIO_SELECTOR_RE.search(alt)]
     return "/".join(tagged + [fmt]) if tagged else fmt
+
+
+# A video selector ("best", "bestvideo", "worst*", and short "b", "bv*", "w" …), not an audio one:
+# "bestaudio" and "ba" are left alone, as is anything inside a filter ("[ext=webm]").
+_VIDEO_SELECTOR_RE = re.compile(r"(?<![\w\]=])((?:best|worst|b|w)(?:video|v)?\*?)(?![\w*])")
+
+
+def _without_ogv(fmt):
+    """[fmt] passing over OGV (Theora) video wherever there's anything else, and [fmt] as it was
+    after that: Android's player can't play it. Archive.org lists its MP4 and OGV copies of a film
+    at 240p and 304p, so "best" took the OGV (found testing new sites); Wikimedia offers OGV too.
+    "bestvideo+bestaudio/best" becomes "bestvideo[ext!=ogv]+bestaudio/best[ext!=ogv]/" followed by
+    the original."""
+    if not fmt:
+        return fmt
+    # Every alternative, in its place: only the video ones change ("bestaudio/best" stays
+    # audio first).
+    tagged = [_VIDEO_SELECTOR_RE.sub(lambda m: f"{m.group(1)}[ext!=ogv]", alt) for alt in fmt.split("/")]
+    return "/".join(tagged + [fmt]) if tagged != fmt.split("/") else fmt
 
 
 def _audio_languages(info):

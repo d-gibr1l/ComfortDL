@@ -125,4 +125,16 @@ class EngineEventParserTest {
         assertEquals(EngineEvent.Ignored, parse("[reddit][info] Waiting for 6 seconds"))
         assertEquals(EngineEvent.Ignored, parse("[reddit][info] Requesting public access token"))
     }
+
+    @Test
+    fun tooManyRequests() {
+        // A 429 in a warning, or a daily limit in an info line: the reason if the run then fails.
+        assertEquals(EngineEvent.SiteLimited,
+            parse(structured("""{"type":"warning","message":"[lbry] x: Unable to download webpage: HTTP Error 429: Too Many Requests"}""")))
+        assertEquals(EngineEvent.SiteLimited, parse("[deviantart][warning] API responded with 429 . Using 14s delay."))
+        assertEquals(EngineEvent.SiteLimited, parse("[tumblr][info] Daily API rate limit exceeded"))
+        // Other warnings stay ignored.
+        assertEquals(EngineEvent.Ignored, parse(structured("""{"type":"warning","message":"[generic] Falling back on generic information extractor"}""")))
+        assertEquals(EngineEvent.Ignored, parse("[tumblr][info] Register your own OAuth application"))
+    }
 }

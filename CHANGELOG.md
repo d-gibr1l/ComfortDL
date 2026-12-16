@@ -21,6 +21,12 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Songs save sooner:** their details and lyrics are looked up while they download instead of after, also for a link shared straight in, and a song the catalogues don't know isn't searched for twice. A shared SoundCloud song was saved 3 seconds after its download, not 18.
 
 ### Fixed
+- **Every video follows your video format:** with MKV chosen, a video a site offers as one ready-made file (a Twitch clip, an Archive.org film) is now moved into an MKV too, without re-encoding. Before, only videos joined from separate video and audio were. With MP4 chosen, an OGV is now converted as well.
+- **Archive.org videos play:** a video offered as both MP4 and OGV now saves the MP4. Android can't play OGV, and the OGV was picked because it was slightly bigger.
+- **No email addresses in file names:** when a site gives an email address as the uploader (Archive.org), the file is named after the creator or channel instead.
+- **Podcasts aren't treated as songs:** an episode from Apple Podcasts, Spotify, Pocket Casts, Overcast and other podcast apps no longer gets song details or lyrics looked up.
+- **Daily limits say until when:** when a site's limit is used up for the day (Tumblr), the message gives the time it resets instead of "try again in a few minutes".
+- **The real reason when a site limits requests:** a download that fails after the site said "too many requests" (Odysee) now says so, instead of "There's nothing to download at this link".
 - **Giphy GIFs play:** a Giphy link saves the GIF's MP4 instead of the web page as an .mp4 that wouldn't play. Any download that turns out to be a web page under a media file's name is no longer saved.
 - **No endless wait when a site limits requests:** a download that a site keeps refusing with "too many requests" (DeviantArt) now stops after four tries and says so, instead of sitting on "Fetching info…" for minutes.
 - **Clearer refusals:** Newgrounds' guard page, Pinterest's "not permitted" and Unsplash's 403 now show "The site refused the download" instead of the engine's raw text.

@@ -317,9 +317,11 @@ class DownloadWorker(
      * from the saved file, so the lookups started while it downloads never ran for a link shared
      * straight in. A song site's (SoundCloud, YouTube Music), or one downloaded as audio only. */
     private fun becomesSong(entity: com.comfort.app.data.DownloadEntity): Boolean =
-        entity.isAudio || com.comfort.app.data.VideoSiteRouter.isSongSource(entity.url) ||
-            (entity.videoQuality?.let { runCatching { com.comfort.app.data.VideoQuality.valueOf(it) }.getOrNull() }
-                ?: GalleryDlPreferences.getVideoQuality(applicationContext)) == com.comfort.app.data.VideoQuality.AUDIO_ONLY
+        !com.comfort.app.data.VideoSiteRouter.isPodcastEpisode(entity.url) && (
+            entity.isAudio || com.comfort.app.data.VideoSiteRouter.isSongSource(entity.url) ||
+                (entity.videoQuality?.let { runCatching { com.comfort.app.data.VideoQuality.valueOf(it) }.getOrNull() }
+                    ?: GalleryDlPreferences.getVideoQuality(applicationContext)) == com.comfort.app.data.VideoQuality.AUDIO_ONLY
+            )
 
     /** The card's cover, fetched alongside the download rather than before it: waiting for it held
      * up even a one-second picture until the cover came (reported). If the first file is saved
@@ -1094,6 +1096,9 @@ class DownloadWorker(
                 // Set when the engine process itself failed to start (ENGINE_START_FAILURE).
                 val enginesCouldntStart = java.util.concurrent.atomic.AtomicBoolean(false)
                 val lastErrorLine = java.util.concurrent.atomic.AtomicReference<String?>(null)
+                // A site said "too many requests" during the run (EngineEvent.SiteLimited): "" or,
+                // when it said, the time its limit resets ("21:54"; Tumblr's daily limit).
+                val siteLimited = java.util.concurrent.atomic.AtomicReference<String?>(null)
                 // Files the engines downloaded that couldn't be saved to the gallery, with their
                 // place in the download. By name: the end-of-run sweep tries a file that failed
                 // again, and one saved then isn't missing any more (it was still counted, "1 of 10"
@@ -1262,8 +1267,10 @@ class DownloadWorker(
                     // The song's details from a music catalogue, then its lyrics (looked up by those).
                     // An album's song: looked up when its file came in (prepareSong).
                     val prep = if (isAudioFile) songPreps[original.absolutePath] else null
-                    if (isAudioFile) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY, prep)
-                    val lrcFile = if (isAudioFile) addLyrics(candidate, overrideTitle, overrideArtist, downloadId, prep) else null
+                    // A podcast episode is audio but no song: no song details or lyrics for it.
+                    val asSong = isAudioFile && !com.comfort.app.data.VideoSiteRouter.isPodcastEpisode(url)
+                    if (asSong) addMusicTags(candidate, overrideTitle, overrideArtist, downloadId, engine == DownloadEngine.SPOTIFY, prep)
+                    val lrcFile = if (asSong) addLyrics(candidate, overrideTitle, overrideArtist, downloadId, prep) else null
                     val subPath = saveSubPath()
                     val savedUri = MediaStoreHelper.saveMediaToGallery(
                         applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt, subPath = subPath, private = isPrivate,
@@ -1687,6 +1694,7 @@ class DownloadWorker(
                         // authentication is required") is the useful one. sanitizeErrorMessage
                         // changing the text is the signal that the kept error is that garbage.
                         is EngineEvent.Error -> {
+                            LIMIT_RESETS_AT.find(event.message)?.let { siteLimited.set(it.groupValues[1]) }
                             lastErrorLine.getAndUpdate { current ->
                                 if (current == null || GalleryDlListing.sanitizeErrorMessage(current) != current || (isNotItsKind(current) && !isNotItsKind(event.message))) event.message else current
                             }
@@ -1706,6 +1714,7 @@ class DownloadWorker(
                         }
                         // Listing-only progress text, and the engines' warnings/debug/status lines.
                         is EngineEvent.RateLimited -> DownloadNotes.set(downloadId, applicationContext.getString(R.string.rate_limited_by_x_waiting_until, event.site, event.until))
+                        EngineEvent.SiteLimited -> siteLimited.compareAndSet(null, "")
                         is EngineEvent.Status, EngineEvent.Ignored -> Unit
                         // An extra command left out: on the card while it runs, and in the finished
                         // or failed notice (each said once, though both engines may report it).
@@ -2424,8 +2433,21 @@ class DownloadWorker(
                     val errorMsg = if (enginesCouldntStart.get()) {
                         applicationContext.getString(R.string.engines_couldnt_start)
                     } else {
-                        GalleryDlListing.sanitizeErrorMessage(lastErrorLine.get() ?: applicationContext.getString(R.string.no_downloadable_content_found_at_this), applicationContext.resources)
+                        val explained = GalleryDlListing.sanitizeErrorMessage(lastErrorLine.get() ?: applicationContext.getString(R.string.no_downloadable_content_found_at_this), applicationContext.resources)
                             ?: applicationContext.getString(R.string.no_downloadable_content_found_at_this)
+                        // A site that said "too many requests" is why, over what the engines then
+                        // failed on, unless that names something more specific (private, DRM…).
+                        val limited = siteLimited.get()
+                        val vague = setOf(
+                            R.string.engine_error_no_media, R.string.engine_error_network, R.string.engine_error_rate_limited,
+                            R.string.engine_error_forbidden, R.string.engine_error_unavailable, R.string.no_downloadable_content_found_at_this,
+                            R.string.no_content_found_at_this_link_2, R.string.listing_no_usable_response,
+                        ).map { applicationContext.getString(it) }
+                        when {
+                            limited == null || explained !in vague -> explained
+                            limited.isNotEmpty() -> applicationContext.getString(R.string.engine_error_rate_limited_until, limited)
+                            else -> applicationContext.getString(R.string.engine_error_rate_limited)
+                        }
                     }
                     dao.updateError(downloadId, DownloadStatus.ERRORED, errorMsg)
                     DownloadLog.line(applicationContext, downloadId, "failed: $errorMsg")
@@ -2612,6 +2634,9 @@ private const val NETWORK_GRACE_MS = 180_000L
 private const val LISTING_CAP_MS = 30_000L
 
 /** What the end-of-run staging sweep saves: media, never sidecars or partial files. */
+/** gallery-dl's "Rate limit will reset at 21:54:06" (Tumblr's daily limit): the hour and minute. */
+private val LIMIT_RESETS_AT = Regex("""[Rr]ate limit will reset at (\d{1,2}:\d{2})""")
+
 /** Whether [file], named as a picture, video or song, is really a web page (an HTML document). */
 private fun isWebPageNamedAsMedia(file: File): Boolean {
     if (file.extension.lowercase() in setOf("html", "htm", "xml", "txt", "json", "md", "description", "lrc", "srt", "vtt", "ass")) return false

@@ -1358,6 +1358,7 @@
     <string name="engine_error_not_started">Ce direct ou cette première n\'a pas encore commencé.</string>
     <string name="engine_error_format">La qualité ou le format choisi n\'est pas disponible pour ce contenu.</string>
     <string name="engine_error_rate_limited">Le site limite les requêtes en ce moment. Réessaie dans quelques minutes.</string>
+    <string name="engine_error_rate_limited_until">Le site limite les requêtes jusqu’à %1$s. Réessaie après.</string>
     <string name="engine_error_instagram_login_wall">Instagram limite les téléchargements sans compte depuis cette connexion. Réessayez plus tard, ou utilisez les cookies Instagram dans Paramètres &gt; Cookies et connexion.</string>
     <string name="engine_error_login">Un compte connecté est nécessaire. Ajoute des cookies pour ce site dans Paramètres &gt; Cookies et connexion.</string>
     <string name="engine_error_forbidden">Le site a refusé le téléchargement. Réessaie plus tard ou ajoute ses cookies dans Paramètres &gt; Cookies et connexion.</string>

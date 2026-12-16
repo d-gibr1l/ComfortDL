@@ -1348,6 +1348,7 @@
     <string name="engine_error_not_started">This live stream or premiere hasn\'t started yet.</string>
     <string name="engine_error_format">The quality or format you picked isn\'t available for this one.</string>
     <string name="engine_error_rate_limited">The site is limiting requests right now. Try again in a few minutes.</string>
+    <string name="engine_error_rate_limited_until">The site is limiting requests until %1$s. Try again after that.</string>
     <string name="engine_error_instagram_login_wall">Instagram is limiting downloads without an account from this connection. Try again later, or use Instagram cookies in Settings &gt; Cookies &amp; Login.</string>
     <string name="engine_error_login">This needs a signed-in account. Add cookies for this site in Settings &gt; Cookies &amp; Login.</string>
     <string name="engine_error_forbidden">The site refused the download. Try again later, or add cookies for it in Settings &gt; Cookies &amp; Login.</string>

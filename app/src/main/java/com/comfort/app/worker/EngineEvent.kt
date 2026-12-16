@@ -39,6 +39,10 @@ sealed interface EngineEvent {
     /** gallery-dl is sleeping until a site's rate limit resets ("Waiting for 6 minutes until
      * 21:19:59 (rate limit)") — silent otherwise, so the queue card says so. [until] is HH:MM. */
     data class RateLimited(val site: String, val until: String) : EngineEvent
+    /** A site answering "too many requests" (an HTTP 429 warning, Tumblr's "Daily API rate limit
+     * exceeded"): the run may go on, but if it then fails, that's the reason to show rather than
+     * what it failed on ("No video formats found" after Odysee's 429; found testing new sites). */
+    data object SiteLimited : EngineEvent
     /** A progress note while listing ("Fetching info…") — the preview's loading text. */
     data class Status(val message: String) : EngineEvent
     /** A finished file the engine saved (an absolute path; DownloadWorker checks it's in staging). */
@@ -70,6 +74,9 @@ object EngineEventParser {
 
     // gallery-dl/yt-dlp extractor-level log lines: "[instagram][error] HTTP redirect to login page".
     private val EXTRACTOR_ERROR_LINE = Regex("^\\[[\\w.]+\\]\\[error\\] ")
+    // An extractor's warning or info line: "[deviantart][warning] API responded with 429".
+    private val EXTRACTOR_NOTICE_LINE = Regex("^\\[[\\w.]+\\]\\[(warning|info)\\] ")
+    private val TOO_MANY_REQUESTS = Regex("HTTP Error 429|\\b429 Too Many|Too Many Requests|responded with 429|rate limit exceeded", RegexOption.IGNORE_CASE)
     // Same shape at gallery-dl's [info] level — it doesn't treat "found nothing" as an error.
     private val NO_RESULTS_LINE = Regex("^\\[[\\w.]+\\]\\[info\\] No results for ")
     // gallery-dl's extractor.wait(): "[reddit][info] Waiting for 6 minutes until 21:19:59 (rate limit)".
@@ -109,7 +116,8 @@ object EngineEventParser {
             "file" -> str("path")?.let { EngineEvent.File(it, str("full_name")?.takeIf { n -> n.isNotBlank() && '/' !in n }, num("uploaded")?.takeIf { s -> s > 0 }) }
             "status" -> str("message")?.let { EngineEvent.Status(it) }
             "note" -> str("code")?.let { EngineEvent.Note(it, str("flag"), str("engine"), str("detail")) }
-            else -> null // "warning", "debug", "exit", or a type from a newer script
+            "warning" -> str("message")?.takeIf { TOO_MANY_REQUESTS.containsMatchIn(it) }?.let { EngineEvent.SiteLimited }
+            else -> null // "debug", "exit", other warnings, or a type from a newer script
         } ?: EngineEvent.Ignored
     }
 
@@ -166,6 +174,7 @@ object EngineEventParser {
                 EngineEvent.RateLimited(g[1].substringBefore('.').replaceFirstChar { it.uppercase() }, g[2])
             }
             text.startsWith("[status] ") -> after("[status] ").takeIf { it.isNotEmpty() }?.let { EngineEvent.Status(it) }
+            EXTRACTOR_NOTICE_LINE.containsMatchIn(text) && TOO_MANY_REQUESTS.containsMatchIn(text) -> EngineEvent.SiteLimited
             text.startsWith("[") -> null // [warning], [debug], [__status__], other logger lines
             text.trim().startsWith("/") -> EngineEvent.File(text.trim())
             else -> null
