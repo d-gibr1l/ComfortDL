@@ -26,6 +26,7 @@ object DesktopIdentity {
      * versions that expose [WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST] (and its service
      * workers too). No-op on newer WebViews where Google removed the allow-list API.
      */
+    @android.annotation.SuppressLint("RestrictedApi")
     fun hideAppName(settings: WebSettings) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) return
         runCatching { WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet()) }
