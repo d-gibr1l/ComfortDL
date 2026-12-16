@@ -153,7 +153,9 @@ internal val SEARCH_CLUES: Map<Int, String> = mapOf(
     R.string.sites to "engine per site route",
     R.string.auto_update to "automatic update engines yt-dlp",
     R.string.ig_user_agent to "user agent browser",
+    R.string.navigation_bar to "tabs bottom bar",
     R.string.queue_in_nav_bar to "navigation bar tabs queue",
+    R.string.gestures to "swipe gesture",
     R.string.swipe_between_pages to "swipe gesture pages tabs",
     R.string.single_video_only to "playlist no-playlist one",
     R.string.live_streams_from_the_start to "livestream live stream start",
@@ -229,6 +231,8 @@ internal val SEARCH_CLUES: Map<Int, String> = mapOf(
     R.string.credits to "licenses open source thanks",
 )
 
+// SettingsSearchIndexTest checks this against the pages: every entry has a row to scroll to, and
+// every toggle row and hand-built heading is here (or on that test's short list of exceptions).
 // Hand-maintained index of every toggle/field across the settings sub-screens — title/subtitle
 // text copied verbatim from each row's own composable further down (and AppearanceScreen.kt).
 // Nothing generates this automatically (the screens are built ad hoc, not off one shared model
@@ -359,7 +363,9 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.language, R.string.language_search_subtitle, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.pure_black_dark_mode, R.string.use_true_black_backgrounds_in_dark, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.app_size, R.string.app_size_subtitle, SettingsRoute.APPEARANCE),
+    SubpageSearchEntry(R.string.navigation_bar, 0, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.queue_in_nav_bar, R.string.queue_in_nav_bar_subtitle, SettingsRoute.APPEARANCE),
+    SubpageSearchEntry(R.string.gestures, 0, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.swipe_between_pages, R.string.swipe_between_pages_subtitle, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.light_theme, R.string.pick_this_app_s_light_mode, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.dark_theme, R.string.pick_this_app_s_dark_mode, SettingsRoute.APPEARANCE),

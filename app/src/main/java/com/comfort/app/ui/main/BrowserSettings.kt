@@ -68,6 +68,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     stringResource(R.string.browser_search_engine),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = highlightRowModifier(stringResource(R.string.browser_search_engine)),
                 )
                 Text(
                     stringResource(R.string.browser_search_engine_subtitle),
@@ -100,6 +101,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     stringResource(R.string.browser_start_mode),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = highlightRowModifier(stringResource(R.string.browser_start_mode)),
                 )
                 Text(
                     stringResource(R.string.browser_start_mode_subtitle),
@@ -155,6 +157,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     stringResource(R.string.browser_fab_mode),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = highlightRowModifier(stringResource(R.string.browser_fab_mode)),
                 )
                 Text(
                     stringResource(R.string.browser_fab_mode_subtitle),
@@ -410,6 +413,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                     stringResource(R.string.browser_text_zoom),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = highlightRowModifier(stringResource(R.string.browser_text_zoom)),
                 )
                 Text(
                     stringResource(R.string.browser_text_zoom_subtitle),
