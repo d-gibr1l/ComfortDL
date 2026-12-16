@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">لا توجد قوالب محفوظة بعد. أضف واحدًا في الشاشة السابقة وسيظهر هنا.</string>
     <string name="delete_template">حذف القالب</string>
     <string name="redownload">إعادة التنزيل</string>
+    <string name="redownload_question">إعادة التنزيل؟</string>
     <string name="download_action">تنزيل</string>
     <string name="play_all">تشغيل الكل</string>
     <string name="shuffle">ترتيب عشوائي</string>

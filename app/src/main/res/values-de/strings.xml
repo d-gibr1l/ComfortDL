@@ -862,6 +862,7 @@
     <string name="no_saved_templates_yet_add_one">Noch keine gespeicherten Vorlagen. Füge auf dem vorigen Bildschirm eine hinzu, dann erscheint sie hier.</string>
     <string name="delete_template">Vorlage löschen</string>
     <string name="redownload">Erneut laden</string>
+    <string name="redownload_question">Erneut laden?</string>
     <string name="download_action">Download</string>
     <plurals name="song_count">
         <item quantity="one">%d Song</item>

@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">保存済みのテンプレートはまだありません。前の画面で追加すると、ここに表示されます。</string>
     <string name="delete_template">テンプレートを削除</string>
     <string name="redownload">再ダウンロード</string>
+    <string name="redownload_question">再ダウンロード？</string>
     <string name="download_action">ダウンロード</string>
     <string name="play_all">すべて再生</string>
     <string name="shuffle">シャッフル</string>

@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">Chưa có mẫu nào được lưu. Thêm một mẫu ở màn hình trước và nó sẽ hiện ở đây.</string>
     <string name="delete_template">Xóa mẫu</string>
     <string name="redownload">Tải lại</string>
+    <string name="redownload_question">Tải lại?</string>
     <string name="download_action">Tải xuống</string>
     <string name="play_all">Phát tất cả</string>
     <string name="shuffle">Phát ngẫu nhiên</string>

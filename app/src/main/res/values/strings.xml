@@ -863,6 +863,7 @@
     <string name="no_saved_templates_yet_add_one">No saved templates yet. Add one on the previous screen and it\'ll show up here.</string>
     <string name="delete_template">Delete template</string>
     <string name="redownload">Redownload</string>
+    <string name="redownload_question">Redownload?</string>
     <string name="download_action">Download</string>
     <plurals name="song_count">
         <item quantity="one">%d song</item>

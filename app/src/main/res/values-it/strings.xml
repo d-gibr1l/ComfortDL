@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">Ancora nessun modello salvato. Aggiungine uno nella schermata precedente e comparirà qui.</string>
     <string name="delete_template">Elimina modello</string>
     <string name="redownload">Scarica di nuovo</string>
+    <string name="redownload_question">Scarica di nuovo?</string>
     <string name="download_action">Scarica</string>
     <string name="play_all">Riproduci tutto</string>
     <string name="shuffle">Casuale</string>

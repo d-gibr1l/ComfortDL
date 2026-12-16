@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">Henüz kayıtlı şablon yok. Önceki ekranda bir tane ekle, burada görünecek.</string>
     <string name="delete_template">Şablonu sil</string>
     <string name="redownload">Yeniden indir</string>
+    <string name="redownload_question">Yeniden indir?</string>
     <string name="download_action">İndir</string>
     <string name="play_all">Tümünü çal</string>
     <string name="shuffle">Karıştır</string>

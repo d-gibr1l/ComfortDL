@@ -866,6 +866,7 @@
     <string name="no_saved_templates_yet_add_one">Aún no hay plantillas guardadas. Añade una en la pantalla anterior y aparecerá aquí.</string>
     <string name="delete_template">Eliminar plantilla</string>
     <string name="redownload">Volver a descargar</string>
+    <string name="redownload_question">¿Volver a descargar?</string>
     <string name="download_action">Descargar</string>
     <plurals name="song_count">
         <item quantity="one">%d canción</item>

@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">עדיין אין תבניות שמורות. הוסף אחת במסך הקודם והיא תופיע כאן.</string>
     <string name="delete_template">מחיקת תבנית</string>
     <string name="redownload">הורדה מחדש</string>
+    <string name="redownload_question">הורדה מחדש?</string>
     <string name="download_action">הורדה</string>
     <string name="play_all">הפעלת הכול</string>
     <string name="shuffle">ערבוב</string>

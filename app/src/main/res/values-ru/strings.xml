@@ -892,6 +892,7 @@
     <string name="no_saved_templates_yet_add_one">Сохранённых шаблонов пока нет. Добавьте шаблон на предыдущем экране, и он появится здесь.</string>
     <string name="delete_template">Удалить шаблон</string>
     <string name="redownload">Скачать снова</string>
+    <string name="redownload_question">Скачать снова?</string>
     <string name="download_action">Скачать</string>
     <plurals name="song_count">
         <item quantity="one">%d песня</item>

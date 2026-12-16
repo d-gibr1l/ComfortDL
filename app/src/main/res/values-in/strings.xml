@@ -855,6 +855,7 @@
     <string name="no_saved_templates_yet_add_one">Belum ada template tersimpan. Tambahkan di layar sebelumnya dan template akan muncul di sini.</string>
     <string name="delete_template">Hapus template</string>
     <string name="redownload">Unduh ulang</string>
+    <string name="redownload_question">Unduh ulang?</string>
     <string name="download_action">Unduh</string>
     <plurals name="song_count">
         <item quantity="one">%d lagu</item>

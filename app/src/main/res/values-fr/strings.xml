@@ -877,6 +877,7 @@
     <string name="no_saved_templates_yet_add_one">Aucun modèle enregistré pour l\'instant. Ajoutes-en un sur l\'écran précédent et il apparaîtra ici.</string>
     <string name="delete_template">Supprimer le modèle</string>
     <string name="redownload">Retélécharger</string>
+    <string name="redownload_question">Retélécharger ?</string>
     <string name="download_action">Télécharger</string>
     <plurals name="song_count">
         <item quantity="one">%d morceau</item>

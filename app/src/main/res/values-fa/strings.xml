@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">هنوز الگویی ذخیره نشده. در صفحه قبل یکی اضافه کنید تا اینجا نمایش داده شود.</string>
     <string name="delete_template">حذف الگو</string>
     <string name="redownload">دانلود دوباره</string>
+    <string name="redownload_question">دانلود دوباره؟</string>
     <string name="download_action">دانلود</string>
     <string name="play_all">پخش همه</string>
     <string name="shuffle">پخش تصادفی</string>

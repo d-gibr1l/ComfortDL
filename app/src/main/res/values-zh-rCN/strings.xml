@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">还没有保存的模板。在上一个界面添加后会显示在这里。</string>
     <string name="delete_template">删除模板</string>
     <string name="redownload">重新下载</string>
+    <string name="redownload_question">重新下载？</string>
     <string name="download_action">下载</string>
     <string name="play_all">全部播放</string>
     <string name="shuffle">随机播放</string>

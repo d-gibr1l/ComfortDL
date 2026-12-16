@@ -113,8 +113,8 @@ fun HomeScreen(
     // the "Instant" Sharesheet entry does (ShareActivity's InstantShareHandler), duplicate handling
     // and message included. Configure is the other button.
     val addedSnackbars = LocalAppSnackbars.current
-    fun downloadNow(link: String) {
-        router.download(link) { result -> addedSnackbars.showAdded(listOf(result), homeContext) }
+    fun downloadNow(link: String, again: Boolean = false) {
+        router.download(link, forceDuplicate = again) { result -> addedSnackbars.showAdded(listOf(result), homeContext) }
     }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.comfort.app.data.SavedLinks.load(homeContext) }
@@ -270,6 +270,18 @@ fun HomeScreen(
                     // The field lets go of focus when a sheet opens over it: still focused under
                     // the sheet, it brought the keyboard back up as the sheet closed.
                     val fieldFocus = androidx.compose.ui.platform.LocalFocusManager.current
+                    // A link downloaded before: the Download button turns red and asks "Redownload?",
+                    // and its tap downloads it again (it was only "Already downloaded" before).
+                    // Looked up a moment after typing stops; the database only, never online.
+                    var alreadyDownloaded by remember { mutableStateOf(false) }
+                    LaunchedEffect(url, isSearch) {
+                        alreadyDownloaded = false
+                        if (url.isBlank() || isSearch) return@LaunchedEffect
+                        kotlinx.coroutines.delay(250)
+                        alreadyDownloaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching { com.comfort.app.data.DownloadDispatcher.isDownloaded(homeContext, normalizeInputUrl(url)) }.getOrDefault(false)
+                        }
+                    }
                     fun openSearch() {
                         if (!isSearch) return
                         youtubeSearch = url.trim()
@@ -374,16 +386,25 @@ fun HomeScreen(
                                 } else if (url.isNotBlank()) {
                                     val target = normalizeInputUrl(url)
                                     fieldFocus.clearFocus()
-                                    downloadNow(target)
+                                    downloadNow(target, again = alreadyDownloaded)
                                     url = ""
                                 }
                             },
                             modifier = Modifier.weight(1f).height(52.dp),
                             shape = MaterialTheme.shapes.extraLarge,
                             enabled = url.isNotBlank(),
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                                containerColor = androidx.compose.animation.animateColorAsState(
+                                    if (alreadyDownloaded && !isSearch) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary, label = "downloadColor",
+                                ).value,
+                                contentColor = androidx.compose.animation.animateColorAsState(
+                                    if (alreadyDownloaded && !isSearch) MaterialTheme.colorScheme.onError else MaterialTheme.colorScheme.onPrimary, label = "downloadContent",
+                                ).value,
+                            ),
                         ) {
+                            // 0 Download, 1 Search YouTube, 2 Redownload?
                             androidx.compose.animation.AnimatedContent(
-                                targetState = isSearch,
+                                targetState = if (isSearch) 1 else if (alreadyDownloaded) 2 else 0,
                                 transitionSpec = {
                                     (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)) +
                                         androidx.compose.animation.scaleIn(initialScale = 0.9f, animationSpec = androidx.compose.animation.core.tween(220, delayMillis = 60))) togetherWith
@@ -391,12 +412,19 @@ fun HomeScreen(
                                         androidx.compose.animation.SizeTransform(clip = false)
                                 },
                                 label = "primaryAction",
-                            ) { search ->
+                            ) { action ->
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(if (search) Icons.Outlined.Search else Icons.Outlined.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        when (action) { 1 -> Icons.Outlined.Search; 2 -> Icons.Outlined.Refresh; else -> Icons.Outlined.ArrowDownward },
+                                        contentDescription = null, modifier = Modifier.size(18.dp),
+                                    )
                                     Spacer(Modifier.width(8.dp))
                                     Text(
-                                        if (search) androidx.compose.ui.res.stringResource(com.comfort.app.R.string.home_search_youtube) else stringResource(R.string.search_download),
+                                        when (action) {
+                                            1 -> androidx.compose.ui.res.stringResource(com.comfort.app.R.string.home_search_youtube)
+                                            2 -> stringResource(R.string.redownload_question)
+                                            else -> stringResource(R.string.search_download)
+                                        },
                                         maxLines = 1,
                                     )
                                 }

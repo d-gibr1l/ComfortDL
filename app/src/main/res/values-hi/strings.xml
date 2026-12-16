@@ -813,6 +813,7 @@
     <string name="no_saved_templates_yet_add_one">अभी कोई टेम्पलेट सहेजा नहीं गया। पिछली स्क्रीन पर एक जोड़ें, वह यहाँ दिखेगा।</string>
     <string name="delete_template">टेम्पलेट मिटाएँ</string>
     <string name="redownload">फिर से डाउनलोड करें</string>
+    <string name="redownload_question">फिर से डाउनलोड करें?</string>
     <string name="download_action">डाउनलोड करें</string>
     <string name="play_all">सभी चलाएँ</string>
     <string name="shuffle">शफ़ल</string>

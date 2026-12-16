@@ -208,6 +208,15 @@ object DownloadDispatcher {
         return findExisting(context, AppDatabase.getDatabase(context).downloadDao(), trimmedUrl, itemFilter) != null
     }
 
+    /** Whether [url] was downloaded already (finished, not just queued or running): Home's
+     * Download button turns into "Redownload?". Whatever "Prevent duplicate downloads" says: it
+     * only tells, and its tap downloads either way (forced past the check when that's on). */
+    suspend fun isDownloaded(context: Context, url: String): Boolean {
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isBlank()) return false
+        return findExisting(context, AppDatabase.getDatabase(context).downloadDao(), trimmedUrl, null)?.status == DownloadStatus.FINISHED
+    }
+
     /** The active or finished download of [url] — by [UrlKey], so the same link shared again with
      * a different tracking token (X's "?a=…&s=09") is still found, and a Reddit post by where its
      * share links are known to lead ([ShareLinks.known]). Never goes online: it answers at once. */
