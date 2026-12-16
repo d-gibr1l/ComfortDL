@@ -342,7 +342,11 @@ object DownloadNotifications {
             )
 
         // Share action uses the real media file URI (or thumbnail as fallback)
+        // Only a content:// link can go to another app: a file's path (a cover kept in the app's
+        // cache, as the fallback when there was no saved file's link) made Android throw
+        // FileUriExposedException as the notification was built, and it never showed.
         val shareTargetUri = (mediaUri ?: thumbnailUri)?.takeUnless { isPrivate(downloadId) }
+            ?.takeIf { it.startsWith("content://") }
         if (shareTargetUri != null) {
             val uri = Uri.parse(shareTargetUri)
             val mimeType = context.contentResolver.getType(uri) ?: "image/*"

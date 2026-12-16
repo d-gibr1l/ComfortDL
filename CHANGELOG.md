@@ -37,6 +37,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **SoundCloud links** download again. With the user agent set to "Comfort's browser", yt-dlp and gallery-dl now send it only to sites you have cookies for, and their own to the rest; SoundCloud gave the phone's browser a page the download couldn't use.
 - **A site refusing the download** says so (Bilibili, Bandcamp), instead of "Check your connection" or the engine's own message.
 - **A Wikimedia Commons or Wikipedia file page** saves the file as it is now, not each of its older versions too.
+- **The same picture is saved once** when two engines both fetch it, as both did for a Wikimedia file.
 
 ## 1.6.0.2 (2026-12-14)
 

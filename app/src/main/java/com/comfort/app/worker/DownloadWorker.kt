@@ -1397,6 +1397,30 @@ class DownloadWorker(
                 // Last file first: galleries put the newest first, so a carousel's first picture ends
                 // up first in the gallery too. Saved last, the first file still sets the thumbnail.
                 val firstBatchSaved = java.util.concurrent.atomic.AtomicBoolean(false)
+                // The pictures this download has saved: their size and contents' hash. A second
+                // engine's copy of the same picture is dropped (samePictureSaved): yt-dlp first,
+                // then gallery-dl for the pictures it may have missed, and both saved a Wikimedia
+                // file (found testing new sites).
+                val savedPictures = HashSet<Pair<Long, String>>()
+                /** Whether [file], a picture, is one this download already saved (same size, same
+                 * contents); else it's remembered. Videos and songs aren't looked at. */
+                fun samePictureSaved(file: File): Boolean {
+                    if (file.extension.lowercase() !in SWEEP_IMAGE_EXTENSIONS) return false
+                    val hash = runCatching {
+                        val digest = java.security.MessageDigest.getInstance("SHA-256")
+                        file.inputStream().use { input ->
+                            val buffer = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                digest.update(buffer, 0, n)
+                            }
+                        }
+                        digest.digest().joinToString("") { "%02x".format(it) }
+                    }.getOrNull() ?: return false
+                    return !savedPictures.add(file.length() to hash)
+                }
+
                 suspend fun saveHeldFiles() {
                     val batch = synchronized(heldFiles) { heldFiles.toList().also { heldFiles.clear() } }
                     if (batch.isEmpty()) return
@@ -1404,6 +1428,12 @@ class DownloadWorker(
                     // Under the staging lock: a cancel waits for these copies to finish before it
                     // deletes the staging dir (DownloadDispatcher.withStagingLock).
                     DownloadDispatcher.withStagingLock(downloadId) {
+                    // A second engine's copy of a picture already saved: worked out in the files'
+                    // own order, so the later copy is the one dropped. Saved last-first, the check
+                    // dropped the first file, and with it the download's link to its file
+                    // (mediaUri): the finished notification shared its cover's path instead, which
+                    // Android refuses (FileUriExposedException).
+                    val repeats = batch.filter { (f, isAudio, _) -> f.isFile && !isAudio && samePictureSaved(f) }.toSet()
                     val ordered = batch.withIndex().reversed()
                     for ((n, entry) in ordered.withIndex()) {
                         val (index, held) = entry
@@ -1417,6 +1447,13 @@ class DownloadWorker(
                             throw CancellationException("stopped while saving")
                         }
                         val (file, isAudio, position) = held
+                        if (held in repeats) {
+                            DownloadLog.line(applicationContext, downloadId, "same picture already saved, skipped: ${file.name}")
+                            savedCount.decrementAndGet()
+                            runCatching { dao.forgetDownloadedFile(downloadId, file.name) }
+                            file.delete()
+                            continue
+                        }
                         try {
                             // One file is saved whole (gallery copy and its record together): a
                             // stop part-way left a file in the gallery with no record of it.
