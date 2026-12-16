@@ -1805,8 +1805,13 @@ class DownloadWorker(
                                     dao.setDownloadedItems(downloadId, count + countAhead.get())
                                     // A list's video saved, more to come: the engine reads the next
                                     // one's page and waits on its server, seconds the card sat on
-                                    // the last one's full bar in. Cleared by its first bytes.
-                                    if (!isAudioFile && totalItemsRef.get() > count + countAhead.get()) {
+                                    // the last one's full bar in. Cleared by its first bytes, so only
+                                    // for a video from an engine that reports them: after a picture
+                                    // (a carousel's, from gallery-dl, which reports none) it named the
+                                    // wrong thing and stayed until the download ended.
+                                    if (!isAudioFile && VideoSiteRouter.isVideoFilename(candidate.name) &&
+                                        lastProgressLineAt.get() > 0L && totalItemsRef.get() > count + countAhead.get()
+                                    ) {
                                         DownloadNotes.set(downloadId, applicationContext.getString(R.string.preparing_next_video))
                                     }
                                     com.comfort.app.data.LiveProgress.speed(liveRun, measuredSpeedMbs.get())

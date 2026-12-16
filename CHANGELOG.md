@@ -24,6 +24,9 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Songs save sooner:** their details and lyrics are looked up while they download instead of after, also for a link shared straight in, and a song the catalogues don't know isn't searched for twice. A shared SoundCloud song was saved 3 seconds after its download, not 18.
 
 ### Fixed
+- Closing a carousel's picture of a different shape from its Library tile's (a wide one in a carousel that starts with a tall one) no longer squeezes it into a strip with the tile's picture stretched over it: it shrinks into the tile cropped to fit, crossfading into the tile's picture.
+- A carousel of pictures no longer says "Preparing next video…" from its first picture until it finishes; that note now shows only between the videos of a list.
+- A carousel of pictures no longer says "Preparing next video…" from its first picture until it finishes; that note now shows only between the videos of a list.
 - **Every video follows your video format:** with MKV chosen, a video a site offers as one ready-made file (a Twitch clip, an Archive.org film) is now moved into an MKV too, without re-encoding. Before, only videos joined from separate video and audio were. With MP4 chosen, an OGV is now converted as well.
 - **Archive.org videos play:** a video offered as both MP4 and OGV now saves the MP4. Android can't play OGV, and the OGV was picked because it was slightly bigger.
 - **No email addresses in file names:** when a site gives an email address as the uploader (Archive.org), the file is named after the creator or channel instead.
