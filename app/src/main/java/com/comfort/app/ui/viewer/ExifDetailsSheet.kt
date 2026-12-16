@@ -478,6 +478,7 @@ fun ExifDetailsSheet(
     // In the page, with no dim (ViewerSheet): the viewer stays swipeable under it.
     modal: Boolean = true,
     animateIn: Boolean = true,
+    isCurrent: Boolean = true,
 ) {
     if (!isOpen || galleryItem == null) return
     val context = LocalContext.current
@@ -492,6 +493,7 @@ fun ExifDetailsSheet(
         onDismiss = onDismiss,
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         animateIn = animateIn,
+        isCurrent = isCurrent,
     ) {
         Column(
             Modifier

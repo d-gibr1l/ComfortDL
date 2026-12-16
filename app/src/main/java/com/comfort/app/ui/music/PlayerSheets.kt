@@ -1,9 +1,9 @@
 package com.comfort.app.ui.music
 
+import com.comfort.app.theme.fillBelow
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
@@ -174,14 +174,16 @@ private fun SheetLayer(host: PlayerSheetHost) {
         // after it, and vanished for a few frames, then came back and slid away).
         val popped = lastTop?.takeIf { top != null && top !== it && it !in host.entries }
         val goingNow = popped ?: leaving
+        // A sheet opened over another comes up with every sheet's bounce too (sheetOpenSpec).
+        val pushSpec = com.comfort.app.theme.sheetOpenSpec<Float>()
         SideEffect {
-            if (pushed && top != null) dragOf(top).let { d -> layerScope.launch { d.animateTo(0f, tween(250)) } }
+            if (pushed && top != null) dragOf(top).let { d -> layerScope.launch { d.animateTo(0f, pushSpec) } }
             val was = lastTop
             if (was != null && top != null && top !== was && was !in host.entries) {
                 leaving = was
                 val d = dragOf(was)
                 layerScope.launch {
-                    d.animateTo(fullPx, if (backClosing[0]) tween(220, easing = LinearOutSlowInEasing) else tween(220))
+                    d.animateTo(fullPx, if (backClosing[0]) tween(220, easing = androidx.compose.animation.core.FastOutLinearInEasing) else tween(220))
                     if (leaving === was) leaving = null
                     drags.remove(was)
                 }
@@ -193,8 +195,10 @@ private fun SheetLayer(host: PlayerSheetHost) {
             visible = visible,
             // Held off a moment: the first frame builds the sheet (up to ~150 ms on a Galaxy A22), and
             // a slide already running jumped ahead by that much. Started after it, it runs smooth.
-            enter = slideInVertically(tween(250, delayMillis = 48)) { it },
-            exit = slideOutVertically(if (backClosing[0]) tween(200, easing = LinearOutSlowInEasing) else tween(200)) { it },
+            // With the bounce every sheet opens with (sheetOpenSpec), after that moment.
+            enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec(delayMillis = 48)) { it },
+            // Back: speeding up as it goes, a clean "away" (it used to slow down at the end).
+            exit = slideOutVertically(if (backClosing[0]) tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing) else tween(200)) { it },
         ) {
             val entry = shown ?: return@AnimatedVisibility
             val scope = rememberCoroutineScope()
@@ -306,6 +310,7 @@ private fun SheetSurface(
             .heightIn(max = maxSheet)
             .onSizeChanged { onHeight(it.height) }
             .offset { IntOffset(0, offset().roundToInt()) }
+            .fillBelow(MaterialTheme.colorScheme.surfaceContainer)
             .graphicsLayer {
                 val p = backProgress
                 scaleX = 1f - 0.1f * p

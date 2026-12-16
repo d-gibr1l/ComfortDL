@@ -3,6 +3,7 @@
 // The preview sheet's overlay host: the sub-screens (commands, trim, templates) shown over the sheet.
 package com.comfort.app.ui.main
 
+import com.comfort.app.theme.fillBelow
 import com.comfort.app.theme.AppBottomSheet
 import com.comfort.app.R
 import androidx.compose.animation.AnimatedVisibility
@@ -306,7 +307,8 @@ internal fun PreviewSheetOverlayHost(
         AnimatedVisibility(
             visible = overlayOpen,
             enter = fadeIn(tween(300)),
-            exit = fadeOut(tween(300)),
+            // Closing quicker than opening, and speeding up as it goes: Back is a clear "away".
+            exit = fadeOut(tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)),
             modifier = Modifier.matchParentSize(),
         ) {
             Box(
@@ -337,8 +339,10 @@ internal fun PreviewSheetOverlayHost(
         // bottom of that fixed area the same way the outer align() used to.
         AnimatedVisibility(
             visible = overlayOpen,
-            enter = slideInVertically(tween(300)) { it } + fadeIn(tween(300)),
-            exit = slideOutVertically(tween(300)) { it } + fadeOut(tween(300)),
+            // Opening with the bounce every sheet opens with (sheetOpenSpec).
+            enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec()) { it } + fadeIn(tween(300)),
+            exit = slideOutVertically(tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)) { it } +
+                fadeOut(tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)),
             modifier = Modifier.matchParentSize(),
         ) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
@@ -357,6 +361,7 @@ internal fun PreviewSheetOverlayHost(
                     // below — this is what actually makes the drag look like it's moving the
                     // sheet, rather than just quietly counting distance toward a threshold.
                     .offset { IntOffset(0, dragOffsetPx.roundToInt()) }
+                    .fillBelow(MaterialTheme.colorScheme.surfaceContainerHigh)
                     // A drag anywhere on the panel — not just the handle — needs to be caught here
                     // and not just on the handle: reproduced live, dragging down from elsewhere on
                     // the panel fell straight through to the outer ModalBottomSheet's own

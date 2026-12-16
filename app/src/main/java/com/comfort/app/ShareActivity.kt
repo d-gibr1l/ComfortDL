@@ -1,5 +1,6 @@
 package com.comfort.app
 
+import com.comfort.app.theme.fillBelow
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.runtime.collectAsState
@@ -19,7 +20,6 @@ import android.widget.Toast
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
@@ -84,7 +84,31 @@ import com.comfort.app.ui.icons.outlined.*
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 
-private const val SHEET_ANIM_MS = 280
+/** Closing is quicker than opening, and speeds up as it goes: Back is a clear "away", and a slow
+ * or slowing exit felt like it hung on (the opening is every sheet's bounce, sheetOpenSpec). */
+private const val SHEET_EXIT_MS = 200
+private val SHEET_EXIT = tween<IntOffset>(SHEET_EXIT_MS, easing = androidx.compose.animation.core.FastOutLinearInEasing)
+/** How far a share sheet follows a back gesture down before it's let go (predictive back). */
+private val SHEET_BACK_TRAVEL = 56.dp
+
+/** Back on a share sheet: on Android 13 and later the sheet follows the gesture down a little,
+ * and let go it slides away ([onBack]); a gesture taken back puts it back. Its offset in pixels. */
+@Composable
+private fun rememberSheetBackOffset(enabled: Boolean, onBack: () -> Unit): androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D> {
+    val offset = remember { androidx.compose.animation.core.Animatable(0f) }
+    val travel = with(androidx.compose.ui.platform.LocalDensity.current) { SHEET_BACK_TRAVEL.toPx() }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.activity.compose.PredictiveBackHandler(enabled) { events ->
+        try {
+            events.collect { offset.snapTo(it.progress * travel) }
+            onBack()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { offset.animateTo(0f, tween(150)) }
+            throw e
+        }
+    }
+    return offset
+}
 
 /** Handles a shared link as a translucent floating sheet instead of a normal Activity: to the
  * user it never looks like they left Twitter/Reddit/the browser they shared from — technically
@@ -408,10 +432,10 @@ private class ShareChoice(val label: String, val icon: androidx.compose.ui.graph
 private fun ShareChoiceSheet(title: String, start: ShareChoice, end: ShareChoice, onDismiss: () -> Unit, details: String? = null) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
-    BackHandler { visible = false }
+    val backOffset = rememberSheetBackOffset(visible) { visible = false }
     LaunchedEffect(visible) {
         if (!visible) {
-            delay(SHEET_ANIM_MS.toLong())
+            delay(SHEET_EXIT_MS.toLong())
             onDismiss()
         }
     }
@@ -424,12 +448,12 @@ private fun ShareChoiceSheet(title: String, start: ShareChoice, end: ShareChoice
         )
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically(tween(SHEET_ANIM_MS), initialOffsetY = { it }),
-            exit = slideOutVertically(tween(SHEET_ANIM_MS), targetOffsetY = { it }),
-            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec(), initialOffsetY = { it }),
+            exit = slideOutVertically(SHEET_EXIT, targetOffsetY = { it }),
+            modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, backOffset.value.roundToInt()) },
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().fillBelow(MaterialTheme.colorScheme.surface),
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = MaterialTheme.colorScheme.surface,
             ) {
@@ -558,10 +582,10 @@ private fun ShareRouter(url: String, router: LinkRouterViewModel, onFinished: ()
 private fun LoadingSheet(onDismiss: () -> Unit, isDuplicate: Boolean, onDownloadNow: () -> Unit) {
     var visible by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { visible = true }
-    BackHandler { visible = false }
+    val backOffset = rememberSheetBackOffset(visible) { visible = false }
     LaunchedEffect(visible) {
         if (!visible) {
-            delay(SHEET_ANIM_MS.toLong())
+            delay(SHEET_EXIT_MS.toLong())
             onDismiss()
         }
     }
@@ -575,12 +599,12 @@ private fun LoadingSheet(onDismiss: () -> Unit, isDuplicate: Boolean, onDownload
         var dragOffsetPx by remember { mutableStateOf(0f) }
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically(tween(SHEET_ANIM_MS), initialOffsetY = { it }),
-            exit = slideOutVertically(tween(SHEET_ANIM_MS), targetOffsetY = { it }),
-            modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dragOffsetPx.roundToInt()) },
+            enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec(), initialOffsetY = { it }),
+            exit = slideOutVertically(SHEET_EXIT, targetOffsetY = { it }),
+            modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, (dragOffsetPx + backOffset.value).roundToInt()) },
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                modifier = Modifier.fillMaxWidth().fillBelow(MaterialTheme.colorScheme.surface).pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
@@ -653,13 +677,13 @@ private fun SharePickerSheet(
     var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) { visible = true }
-    BackHandler { visible = false }
+    val backOffset = rememberSheetBackOffset(visible) { visible = false }
 
     // Waits for the exit animation to actually play before finishing the Activity, instead of
     // cutting the sheet away mid-slide.
     LaunchedEffect(visible) {
         if (!visible) {
-            delay(SHEET_ANIM_MS.toLong())
+            delay(SHEET_EXIT_MS.toLong())
             onFinished()
         }
     }
@@ -682,12 +706,12 @@ private fun SharePickerSheet(
         var dragOffsetPx by remember { mutableStateOf(0f) }
         AnimatedVisibility(
             visible = visible,
-            enter = slideInVertically(tween(SHEET_ANIM_MS), initialOffsetY = { it }),
-            exit = slideOutVertically(tween(SHEET_ANIM_MS), targetOffsetY = { it }),
-            modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, dragOffsetPx.roundToInt()) },
+            enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec(), initialOffsetY = { it }),
+            exit = slideOutVertically(SHEET_EXIT, targetOffsetY = { it }),
+            modifier = Modifier.align(Alignment.BottomCenter).offset { IntOffset(0, (dragOffsetPx + backOffset.value).roundToInt()) },
         ) {
             Surface(
-                modifier = Modifier.fillMaxWidth().height(animatedHeight).pointerInput(Unit) {
+                modifier = Modifier.fillMaxWidth().height(animatedHeight).fillBelow(MaterialTheme.colorScheme.surface).pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()

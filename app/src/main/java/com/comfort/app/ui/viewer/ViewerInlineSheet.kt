@@ -1,7 +1,7 @@
 package com.comfort.app.ui.viewer
 
+import com.comfort.app.theme.fillBelow
 import com.comfort.app.theme.AppBottomSheet
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.Orientation
@@ -60,6 +60,8 @@ internal fun ViewerSheet(
     shape: Shape = BottomSheetDefaults.ExpandedShape,
     // Slides up as it opens; a neighbouring page's (built during a swipe) is simply there.
     animateIn: Boolean = true,
+    // The page on screen: only its sheet answers Back (see below).
+    isCurrent: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (modal) {
@@ -73,16 +75,35 @@ internal fun ViewerSheet(
         )
         return
     }
-    // Every page's sheet has one; whichever runs closes them all (one shared flag).
-    BackHandler(onBack = onDismiss)
     val scope = rememberCoroutineScope()
     // Slides up as it opens. Dragged down from anywhere on it (its content first scrolls back to
     // its top, then the sheet follows), it closes as the app's other sheets do: let go past half
     // its height, or flung down.
     val offset = remember { Animatable(if (animateIn) 2000f else 0f) }
-    LaunchedEffect(Unit) { if (animateIn) offset.animateTo(0f, tween(250)) }
+    // Opens with the bounce every sheet opens with (sheetOpenSpec).
+    val openSpec = com.comfort.app.theme.sheetOpenSpec<Float>()
+    LaunchedEffect(Unit) { if (animateIn) offset.animateTo(0f, openSpec) }
     val flingClose = with(LocalDensity.current) { 125.dp.toPx() }
     var sheetHeight by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    // Back: it follows the gesture down a little (Android 13 and later), then slides away, as the
+    // modal sheets do; it used to vanish at once (reported: "too snappy" next to the others).
+    // Only the page on screen's sheet answers: every page's sheet is open (one shared flag), and a
+    // neighbour's, registered last, took Back, slid away off screen and closed them all, so the
+    // one in view just vanished.
+    val backTravel = with(LocalDensity.current) { 56.dp.toPx() }
+    // The same spring a modal sheet hides with (Material's fast effects): quick from the start,
+    // mostly gone in ~80–100 ms, as the ⋮ menu's and settings' sheets go.
+    val closeSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    androidx.activity.compose.PredictiveBackHandler(enabled = isCurrent) { events ->
+        try {
+            events.collect { offset.snapTo(it.progress * backTravel) }
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            scope.launch { offset.animateTo(0f, tween(150)) }
+            throw e
+        }
+        offset.animateTo(if (sheetHeight > 0f) sheetHeight else 2000f, closeSpec)
+        onDismiss()
+    }
     fun settle(velocity: Float) {
         scope.launch {
             if (offset.value > 0f && (velocity > flingClose || offset.value > sheetHeight / 2f)) {
@@ -136,7 +157,9 @@ internal fun ViewerSheet(
                 .fillMaxWidth()
                 .heightIn(max = maxHeight)
                 .onSizeChanged { sheetHeight = it.height.toFloat() }
-                .offset { IntOffset(0, offset.value.roundToInt().coerceAtLeast(0)) }
+                // Above where it rests only in the opening's bounce; dragged, it stops there.
+                .offset { IntOffset(0, offset.value.roundToInt()) }
+                .fillBelow(containerColor)
                 // Any part that doesn't scroll drags it; the scrolling content hands over through
                 // pullDown. Vertical only: a sideways swipe still turns the viewer's page.
                 .draggable(

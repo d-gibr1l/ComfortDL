@@ -1195,7 +1195,7 @@ fun MediaViewerScreen(
                 Box(Modifier.fillMaxSize()) {
                     val animateIn = remember { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { page == pagerState.currentPage } }
                     if (item.isVideo) {
-                        VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn)
+                        VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn, isCurrent = page == pagerState.currentPage)
                     } else {
                         val pageExif by produceState<DetailedExifData?>(null, item) { value = extractDetailedExif(context, item) }
                         ExifDetailsSheet(
@@ -1205,6 +1205,7 @@ fun MediaViewerScreen(
                             exifData = pageExif,
                             modal = false,
                             animateIn = animateIn,
+                            isCurrent = page == pagerState.currentPage,
                         )
                     }
                 }
