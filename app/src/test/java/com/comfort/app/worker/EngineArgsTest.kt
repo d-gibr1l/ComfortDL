@@ -161,8 +161,9 @@ class EngineArgsTest {
         val spotifyFields = fieldsOf(SpotifyArgs::class.java).associateBy { pyName(it.name, COMMON) }
         val ytFields = fieldsOf(YtDlpArgs::class.java).associateBy { pyName(it.name, YT_DLP_NAMES) }
 
-        // Not arguments: the progress callback, and "{category}" in a custom filename format.
-        val notArgs = setOf("callback", "site")
+        // Not arguments: the progress callback, "{category}" in a custom filename format, and
+        // whether the song gets Spotify's cover instead of the video's (decided per song there).
+        val notArgs = setOf("callback", "site", "no_video_cover")
         passed.forEach { (kwarg, value) ->
             if (kwarg in notArgs) return@forEach
             val field = ytFields[kwarg] ?: error("spotify passes $kwarg, which YtDlpArgs has no field for")

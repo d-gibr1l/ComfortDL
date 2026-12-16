@@ -2601,7 +2601,8 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
              override_title=None, override_artist=None, info_json_path=None,
              audio_format=None, normalize_audio=False, site=None,
              sponsorblock_remove=None, sponsorblock_mark=None, split_chapters=False,
-             audio_language=None, shared_extra_args=None, subtitle_auto=False, playlist_look_ahead=True):
+             audio_language=None, shared_extra_args=None, subtitle_auto=False, playlist_look_ahead=True,
+             no_video_cover=False):
     """Downloads a video via yt-dlp's embeddable YoutubeDL API — deliberately not yt_dlp.main(),
     which (like gallery-dl's CLI entry point) reads sys.argv, a process-global that two
     concurrent calls would race on. YoutubeDL instead takes all configuration as a constructor
@@ -2744,7 +2745,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     # The app's own metadata pass and cover: an audio download always gets both, unless the
     # user's extras said --no-embed-metadata / --no-embed-thumbnail.
     embed_tags = (embed_metadata or embed_chapters or audio_only) and not (metadata_off and not embed_chapters)
-    embed_cover = (embed_thumbnail or audio_only) and not cover_off
+    embed_cover = (embed_thumbnail or audio_only) and not cover_off and not no_video_cover
     clip_ranges = _parse_clip_range(clip_range)
     # SponsorBlock's segments and the chapters are times in the whole video; a clip range cuts
     # that timeline, so a clipped download leaves them out rather than cutting at wrong times.
@@ -3407,7 +3408,10 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         youtube_args.setdefault("player_client", ["default", "android", "web", "ios"])
     if parsed_extractor_args:
         ydl_opts["extractor_args"] = parsed_extractor_args
-    if save_thumbnail:
+    # no_video_cover: the caller puts its own cover in and beside the file (spotify_wrapper.py,
+    # Spotify's): the video's thumbnail was downloaded, cropped and embedded only to be replaced,
+    # ~2 s a song.
+    if save_thumbnail and not no_video_cover:
         # Writes the thumbnail out as its own file next to the media, unlike embed_thumbnail
         # above which muxes it into the file itself — the preview sheet offers these as two
         # separate choices because they produce genuinely different results.

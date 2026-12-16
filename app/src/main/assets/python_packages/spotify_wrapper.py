@@ -32,6 +32,7 @@ from comfort_events import event, file_path
 import os
 import re
 import ssl
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -455,7 +456,7 @@ def _retag_with_spotify_metadata(filepath, title, artist, album, cover_data):
         _embed_cover_art(filepath, cover_data)
 
 
-def _replace_saved_thumbnail(song_path, cover_data):
+def _replace_saved_thumbnail(song_path, cover_data, create=False):
     """"Save thumbnail" wrote the YouTube match's own thumbnail beside the song — often another
     release's cover (a "Topic" upload shows the song's first album). The Library shows that file
     for the song, so its cover changed once saved from the one seen while it downloaded (and the
@@ -465,7 +466,8 @@ def _replace_saved_thumbnail(song_path, cover_data):
         return
     stem = os.path.splitext(song_path)[0]
     found = [stem + ext for ext in (".jpg", ".jpeg", ".webp", ".png") if os.path.exists(stem + ext)]
-    if not found:
+    # [create]: yt-dlp wrote none (no_video_cover), so Spotify's is the only one.
+    if not found and not create:
         return
     try:
         with open(stem + ".jpg", "wb") as f:
@@ -583,9 +585,27 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 # matched YouTube video ("... (Official Video)") — the first title an engine sends wins.
                 if len(track_ids) == 1 and tag_title:
                     callback(event("title", title=(f"{tag_artist} - {tag_title}" if tag_artist else tag_title)[:200]))
+                # The song's length before its names: the lyrics lookup that starts on the artist
+                # (DownloadWorker's early one) needs it for the player's own sources, and yt-dlp's
+                # came too late, so those were looked up only after the file was saved (~4 s).
+                if duration:
+                    callback(event("duration", seconds=int(round(duration))))
                 callback(event("artist", artist=tag_artist[:200]))
                 if album_name:
                     callback(event("album", album=album_name[:200]))
+
+            # Spotify's cover, fetched alongside the match and the download rather than after it
+            # (~3 s a song): embedded in the song, and the saved thumbnail.
+            cover_box = {}
+
+            def _fetch_cover(_url=thumbnail_url, _box=cover_box):
+                try:
+                    _box["data"] = _fetch(_url) if _url else None
+                except Exception:
+                    _box["data"] = None
+
+            cover_thread = threading.Thread(target=_fetch_cover, daemon=True)
+            cover_thread.start()
 
             matched_url = _youtube_match(track_id, artist, title, js_runtime_path, duration)
             if not matched_url:
@@ -594,20 +614,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 continue
 
             captured_path = [None]
-            # Spotify's cover, fetched once per track: embedded in the song and written over the
-            # saved thumbnail both.
-            cover_cache = []
-
-            def _cover(_url=thumbnail_url, _cache=cover_cache):
-                if not _cache:
-                    data = None
-                    if _url:
-                        try:
-                            data = _fetch(_url)
-                        except Exception:
-                            data = None
-                    _cache.append(data)
-                return _cache[0]
+            def _cover(_thread=cover_thread, _box=cover_box):
+                _thread.join()
+                return _box.get("data")
 
             # Retagging has to happen HERE — before forwarding the line on to _cb — not after
             # yt_dlp_wrapper.download() returns like a first version of this did. _cb is
@@ -647,9 +656,12 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 extractor_args=extractor_args, proxy_url=proxy_url,
                 socket_timeout_seconds=socket_timeout_seconds, retries=retries,
                 audio_format=audio_format, normalize_audio=normalize_audio,
+                # Spotify's cover goes in and beside the song (above and below): the video's
+                # thumbnail isn't fetched only to be replaced (~2 s).
+                no_video_cover=bool(thumbnail_url),
             )
             if save_thumbnail and captured_path[0]:
-                _replace_saved_thumbnail(captured_path[0], _cover())
+                _replace_saved_thumbnail(captured_path[0], _cover(), create=bool(thumbnail_url))
             if status != "Done":
                 continue
             any_success = True
