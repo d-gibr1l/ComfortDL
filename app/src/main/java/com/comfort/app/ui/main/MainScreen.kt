@@ -1116,6 +1116,18 @@ fun MainScreen(
                 look?.picture?.takeIf { it.height > 0 }?.let { contentAspect = it.width.toFloat() / it.height }
             }
         }
+        // The card's picture is the one in the viewer, by its shape. A carousel's card shows its
+        // first picture: closing on another (a wide one, the first tall) lined it up with the
+        // first one's whole picture, so it shrank to a strip inside the card, and the card's
+        // copy fading in over it was stretched to its shape (recorded). Then the viewer's picture
+        // covers the card, cropped to it, and the copy is the card's crop of its own picture.
+        // By shape: a later picture of the same shape (a carousel of 3:4 photos) lines up with the
+        // card's picture and crossfades into it as the first does, which looked right (told so).
+        val cardIsThisPicture: () -> Boolean = {
+            val pic = viewerLook?.picture
+            val a = dismissPose.contentAspect
+            pic != null && pic.height > 0 && (a <= 0f || kotlin.math.abs(pic.width.toFloat() / pic.height / a - 1f) < 0.03f)
+        }
         LaunchedEffect(request) {
             // Not timed from the viewer's first frames (its pager, the picture or video, built
             // then): held until six frames in a row come in on time, 0.35 s at most. Two weren't
@@ -1260,7 +1272,7 @@ fun MainScreen(
                     // to it; both eased out to the full screen (or, pulled down, to where the
                     // picture was let go: the viewer's own pull is inside this layer, so it's
                     // taken out of it here).
-                    val f = viewerFrame(origin, w, h, p, dismissPose, density, pictureStart)
+                    val f = viewerFrame(origin, w, h, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() })
                     val s = f.scale / f.pullScale
                     val tx = f.left - f.scale * f.pullLeft / f.pullScale
                     val ty = f.top - f.scale * f.pullTop / f.pullScale
@@ -1324,7 +1336,7 @@ fun MainScreen(
                     val lk = look
                     val p = viewerOpen.value
                     if (o == null || lk == null || !viewerGrowing || p >= 1f) null else {
-                        val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity, pictureStart)
+                        val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity, pictureStart?.takeIf { cardIsThisPicture() })
                         val (topR, bottomR) = viewerArchRadii(lk, o, f.box.width, p)
                         floatArrayOf((topR + f.pullCorner * p) / f.scale, (bottomR + f.pullCorner * p) / f.scale)
                     }
@@ -1353,7 +1365,7 @@ fun MainScreen(
                 if (a <= 0f) return@Canvas
                 val w = size.width
                 val h = size.height
-                val f = viewerFrame(origin, w, h, p, dismissPose, density, pictureStart)
+                val f = viewerFrame(origin, w, h, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() })
                 val box = f.box
                 // Over the viewer's own picture all the way (the viewer starts where the card had
                 // its picture: viewerFrame), so the two are one over the other as it fades.
@@ -1370,13 +1382,36 @@ fun MainScreen(
                 withoutNavPill(look, p, true, navFloor) {
                 rotate(if (dismissPose.hostTurns) dismissPose.turn else 0f, pivot = box.center) {
                 clipPath(outline) {
-                    drawImage(
-                        img,
-                        dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
-                        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(picW).toInt().coerceAtLeast(1), kotlin.math.round(picH).toInt().coerceAtLeast(1)),
-                        alpha = a * viewerCut.value,
-                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
-                    )
+                    if (cardIsThisPicture()) {
+                        drawImage(
+                            img,
+                            dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(picW).toInt().coerceAtLeast(1), kotlin.math.round(picH).toInt().coerceAtLeast(1)),
+                            alpha = a * viewerCut.value,
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+                        )
+                    } else {
+                        // Another shape than the card's picture (see cardIsThisPicture): the card's
+                        // picture filling the outline, crossfading with the viewer's (cropped to
+                        // the outline too). As the card crops it (thumbSrc, its parallax with it):
+                        // cropped about the centre instead, it ended a little off the card's and
+                        // snapped to it (told so). The same part, widened or narrowed to the
+                        // outline's shape about its centre while the two differ.
+                        val k = maxOf(box.width / thumbSrc.width(), box.height / thumbSrc.height())
+                        val sw = (box.width / k).coerceIn(1f, img.width.toFloat())
+                        val sh = (box.height / k).coerceIn(1f, img.height.toFloat())
+                        val sx = (thumbSrc.centerX() - sw / 2f).coerceIn(0f, img.width - sw)
+                        val sy = (thumbSrc.centerY() - sh / 2f).coerceIn(0f, img.height - sh)
+                        drawImage(
+                            img,
+                            srcOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(sx).toInt(), kotlin.math.round(sy).toInt()),
+                            srcSize = androidx.compose.ui.unit.IntSize(sw.toInt(), sh.toInt()),
+                            dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(box.left).toInt(), kotlin.math.round(box.top).toInt()),
+                            dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(box.width).toInt().coerceAtLeast(1), kotlin.math.round(box.height).toInt().coerceAtLeast(1)),
+                            alpha = a * viewerCut.value,
+                            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
+                        )
+                    }
                 }
                 }
                 }
