@@ -214,6 +214,8 @@ object DownloadDispatcher {
     suspend fun isDownloaded(context: Context, url: String): Boolean {
         val trimmedUrl = url.trim()
         if (trimmedUrl.isBlank()) return false
+        // A Reddit share link not followed yet: looked up online first (the button turns a moment later).
+        ShareLinks.learnNow(context, trimmedUrl)
         return findExisting(context, AppDatabase.getDatabase(context).downloadDao(), trimmedUrl, null)?.status == DownloadStatus.FINISHED
     }
 
@@ -301,6 +303,9 @@ object DownloadDispatcher {
         // in duplicate_attempts (see DuplicateAttempt's own doc comment) rather than creating a
         // redundant second downloads row for the same URL.
         if (!forceDuplicate && GalleryDlPreferences.isPreventDuplicateDownloads(context)) {
+            // A Reddit share link the app hasn't followed yet: which post it is, looked up now,
+            // so a post downloaded before is caught however it was shared.
+            ShareLinks.learnNow(context, trimmedUrl)
             findExisting(context, dao, trimmedUrl, itemFilter)?.let { existing ->
                 dao.insertDuplicateAttempt(
                     DuplicateAttempt(

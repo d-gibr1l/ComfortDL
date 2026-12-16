@@ -42,6 +42,21 @@ object ShareLinks {
         }.apply()
     }
 
+    /** Where share link [url] leads, looked up online now if the app hasn't seen it yet (headers
+     * only, at most [timeoutMs]): for the checks that need the answer before going on — Home's
+     * "Redownload?" button, and the duplicate check when a share link is downloaded. Null when
+     * [url] isn't a share link or the lookup failed or ran out of time. */
+    suspend fun learnNow(context: Context, url: String, timeoutMs: Long = 4_000): String? {
+        if (!isShareLink(url)) return null
+        known(context, url)?.let { return it }
+        val app = context.applicationContext
+        val target = kotlinx.coroutines.withTimeoutOrNull(timeoutMs) {
+            runCatching { com.comfort.app.util.EngineProbe.resolveRedirect(app, url.trim()) }.getOrNull()
+        } ?: return null
+        remember(app, url, target)
+        return known(app, url)
+    }
+
     /** For a share link queued without a preview: where it goes is looked up in the background
      * (headers only), so later checks of that post know it. Nothing waits for it. */
     fun learnLater(context: Context, url: String) {

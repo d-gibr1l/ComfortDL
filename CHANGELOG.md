@@ -27,6 +27,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Songs save sooner:** their details and lyrics are looked up while they download instead of after, also for a link shared straight in, and a song the catalogues don't know isn't searched for twice. A shared SoundCloud song was saved 3 seconds after its download, not 18.
 
 ### Fixed
+- **Reddit share links caught as duplicates:** a share link the app hadn't opened before is looked up when it's downloaded, so a post you already have is caught however it was shared. Home's "Redownload?" button looks it up too, turning red a moment later.
 - Instagram downloads done in the background browser can no longer save the wrong video: a "/reels/" link now loads the reel's own page instead of the Reels feed (which loads the next reels too), only the post's own video and its own sound are taken from what the page plays, a carousel whose details couldn't be read is left to the other engines instead of saving one of its videos, and a browser tab left playing another post is ignored.
 - Closing a carousel's picture of a different shape from its Library tile's (a wide one in a carousel that starts with a tall one) no longer squeezes it into a strip with the tile's picture stretched over it: it shrinks into the tile cropped to fit, crossfading into the tile's picture.
 - A carousel of pictures no longer says "Preparing next video…" from its first picture until it finishes; that note now shows only between the videos of a list.
