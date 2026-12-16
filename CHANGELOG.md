@@ -21,6 +21,9 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Songs save sooner:** their details and lyrics are looked up while they download instead of after, also for a link shared straight in, and a song the catalogues don't know isn't searched for twice. A shared SoundCloud song was saved 3 seconds after its download, not 18.
 
 ### Fixed
+- **Giphy GIFs play:** a Giphy link saves the GIF's MP4 instead of the web page as an .mp4 that wouldn't play. Any download that turns out to be a web page under a media file's name is no longer saved.
+- **No endless wait when a site limits requests:** a download that a site keeps refusing with "too many requests" (DeviantArt) now stops after four tries and says so, instead of sitting on "Fetching info…" for minutes.
+- **Clearer refusals:** Newgrounds' guard page, Pinterest's "not permitted" and Unsplash's 403 now show "The site refused the download" instead of the engine's raw text.
 - **A playlist's video getting its sound** says "Extracting audio" on its Queue card, as a single video does, instead of looking like the video was downloading over again.
 - **Private downloads** stay hidden while locked: one in the Queue shows only as "Private download", without the song or video it's fetching, and none show under Deleted. A paused one's notification no longer shows its title.
 - **Private downloads' lyrics and subtitles** are kept. They were deleted the next time the app started. **Move to private** and **Unhide** now take a download's lyrics, subtitles and info files with it, instead of leaving them in the gallery or deleting a song's lyrics. Only its own: not those of another download with a longer name ("clip.v2.en.vtt" stays with "clip.v2.mp4"), and a subtitle file deleted outside the app no longer stops the move.

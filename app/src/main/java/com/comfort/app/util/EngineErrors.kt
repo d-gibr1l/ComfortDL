@@ -33,7 +33,10 @@ object EngineErrors {
         // webpage: HTTP Error 412", said to be the connection, as below) and a bot check's page in
         // place of the real one (Bandcamp's "Got client challenge webpage response", shown as
         // yt-dlp wrote it). Found testing new sites.
-        "HTTP Error 403|\\b403 Forbidden|HTTP Error 412|Precondition Failed|client challenge|challenge (web)?page" to R.string.engine_error_forbidden,
+        // gallery-dl's own wording too (Unsplash's "HttpError: '403 ' for …"), a site's guard
+        // page (Newgrounds' "'NG Guard' challenge", a Cloudflare challenge) and Pinterest's "You
+        // are not permitted to access that resource": all shown as the engine wrote them.
+        "HTTP Error 403|HttpError: '403|\\b403 Forbidden|HTTP Error 412|Precondition Failed|\\bchallenge\\b|not permitted to access" to R.string.engine_error_forbidden,
         "Video unavailable|This video is( no longer)? unavailable|has been removed|HTTP Error 404|\\b404 Not Found|NotFoundError|could not be found" to R.string.engine_error_unavailable,
         "Unsupported URL|No suitable extractor|NoExtractorError|Not a recognized Spotify link|Not an Instagram post" to R.string.engine_error_unsupported,
         "No video formats found|no info extracted|No video could be found|No tracks found|didn.?t provide a download link" to R.string.engine_error_no_media,

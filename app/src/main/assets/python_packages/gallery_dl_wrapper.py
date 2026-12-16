@@ -117,11 +117,23 @@ gallery_dl.path.PathFormat.build_filename = _build_filename
 # file out from under it (see DownloadWorker's actualCallback, which moves/deletes whatever path
 # it's given as soon as it sees it). DownloadWorker's savedCount==0 fallback then correctly hands
 # the same URL to yt_dlp_wrapper.py instead, which merges it properly.
+class _RateLimited(BaseException):
+    """Raised from the output (as a pause's KeyboardInterrupt is, which gallery-dl's own error
+    handling and logging's let through) when a site keeps answering 429: see CallbackWriter."""
+
+
+# How many "responded with 429" in a row end the download. gallery-dl's DeviantArt API retries a
+# 429 for ever, a second longer each time: a painting sat on "Fetching info…" for 4 minutes
+# (14 s, 15 s … 21 s waits) until cancelled (found testing new sites).
+_RATE_LIMIT_STOP_AFTER = 4
+
+
 class CallbackWriter:
     def __init__(self, callback, should_cancel=None):
         self.callback = callback
         self.should_cancel = should_cancel
         self.buffer = ""
+        self.rate_limited = 0
 
     def reconfigure(self, *args, **kwargs):
         # gallery-dl (pinned to git HEAD, not a fixed release — see build.gradle.kts) started
@@ -139,6 +151,13 @@ class CallbackWriter:
         if ".fdash-" in line:
             return
         self.callback(line)
+        if "responded with 429" in line:
+            self.rate_limited += 1
+            if self.rate_limited >= _RATE_LIMIT_STOP_AFTER:
+                raise _RateLimited()
+        elif not line.lstrip().startswith("["):
+            # A file came (its path, not a "[site][level]" log line): the site answers again.
+            self.rate_limited = 0
 
     def write(self, text):
         # gallery-dl finishes writing a file (and records it in --download-archive) *before* it
@@ -726,6 +745,9 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 print(f"Exception: exited with code {e.code}")
         except KeyboardInterrupt:
             status = "Cancelled"
+        except _RateLimited:
+            status = "Error: HTTP Error 429: the site kept refusing requests (rate limit)"
+            print("Exception: HTTP Error 429: the site kept refusing requests (rate limit)")
         except Exception as e:
             status = f"Error: {e}"
             print(f"Exception: {e}")

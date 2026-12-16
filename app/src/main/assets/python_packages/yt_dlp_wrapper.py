@@ -768,6 +768,19 @@ def _subtitle_failures_as_warnings(ydl):
     ydl._write_subtitles = _write_subtitles
 
 
+def _cached_info_is_for(path, url):
+    """Whether a preview's saved extraction was made for [url] as it's downloaded now (after
+    _channel_videos_url's rewrites): one saved before a rewrite (a Giphy page's, before its link
+    went to the GIF's MP4) kept the download fetching the page for 20 minutes (found testing new
+    sites). Kept when it can't be told: no original_url (an older extraction) counts as a match."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f).get("original_url")
+    except Exception:
+        return False
+    return not saved or saved == url
+
+
 def _cached_info_is_playlist(path):
     """Whether a preview's saved extraction is a whole playlist. A preview lists a video opened
     from inside a playlist (watch?v=...&list=...) as the playlist, so it can be picked from;
@@ -1855,7 +1868,26 @@ def _channel_videos_url(url):
     preview listing and the download both go through this, as the items picked in the one are
     matched to the other by their place in the list."""
     home = _YT_CHANNEL_HOME_RE.match((url or "").strip())
-    return home.group(1) + "/videos" if home else url
+    return home.group(1) + "/videos" if home else _giphy_file_url(url)
+
+
+# A GIF or sticker on Giphy, as its page ("giphy.com/gifs/cat-funny-<id>", "…/gifs/<id>") or a
+# file of it ("media.giphy.com/media/<id>/giphy.gif", "i.giphy.com/<id>.webp"). Giphy's clips
+# (videos with sound) aren't these.
+_GIPHY_RE = re.compile(
+    r"^https?://(?:(?:www\.)?giphy\.com/(?:gifs|stickers)/(?:[^/?#]*-)?"
+    r"|media\d*\.giphy\.com/media/(?:v1\.[^/]+/)?|i\.giphy\.com/(?:media/)?)"
+    r"([A-Za-z0-9]{8,})(?:[/?#.]|$)",
+    re.IGNORECASE,
+)
+
+
+def _giphy_file_url(url):
+    """A Giphy GIF's own MP4 for its page: yt-dlp has no Giphy extractor, and its generic one
+    took a link in the page back to the page itself, saving the web page as an .mp4 that wouldn't
+    play (found testing new sites). The MP4 is the GIF Giphy shows; anything else as it is."""
+    found = _GIPHY_RE.match((url or "").strip())
+    return f"https://i.giphy.com/{found.group(1)}.mp4" if found else url
 
 
 def _short_error(e):
@@ -3456,6 +3488,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             # age check just avoids trying links that have most likely expired.
             if reuse_info and info_json_path and os.path.isfile(info_json_path) and \
                     time.time() - os.path.getmtime(info_json_path) < _INFO_JSON_MAX_AGE_SECONDS and \
+                    _cached_info_is_for(info_json_path, url) and \
                     not (opts.get("noplaylist") and _cached_info_is_playlist(info_json_path)) and \
                     not (pick_subtitles and opts.get("writesubtitles") and opts.get("writeautomaticsub")
                          and _cached_info_lacks_translations(info_json_path, opts.get("subtitleslangs") or [])):

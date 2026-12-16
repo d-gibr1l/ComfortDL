@@ -1434,6 +1434,10 @@ class DownloadWorker(
                     // (mediaUri): the finished notification shared its cover's path instead, which
                     // Android refuses (FileUriExposedException).
                     val repeats = batch.filter { (f, isAudio, _) -> f.isFile && !isAudio && samePictureSaved(f) }.toSet()
+                    // A web page saved under a media file's name: not saved. Giphy's page came out
+                    // as an .mp4 that wouldn't play (yt-dlp's generic extractor followed a link in
+                    // it back to the page; found testing new sites).
+                    val webPages = batch.filter { (f, _, _) -> f.isFile && isWebPageNamedAsMedia(f) }.toSet()
                     val ordered = batch.withIndex().reversed()
                     for ((n, entry) in ordered.withIndex()) {
                         val (index, held) = entry
@@ -1447,6 +1451,14 @@ class DownloadWorker(
                             throw CancellationException("stopped while saving")
                         }
                         val (file, isAudio, position) = held
+                        if (held in webPages) {
+                            DownloadLog.line(applicationContext, downloadId, "a web page, not the file, skipped: ${file.name}")
+                            savedCount.decrementAndGet()
+                            runCatching { dao.forgetDownloadedFile(downloadId, file.name) }
+                            lastErrorLine.compareAndSet(null, "No video formats found: the site sent a web page instead of the file")
+                            file.delete()
+                            continue
+                        }
                         if (held in repeats) {
                             DownloadLog.line(applicationContext, downloadId, "same picture already saved, skipped: ${file.name}")
                             savedCount.decrementAndGet()
@@ -2600,6 +2612,14 @@ private const val NETWORK_GRACE_MS = 180_000L
 private const val LISTING_CAP_MS = 30_000L
 
 /** What the end-of-run staging sweep saves: media, never sidecars or partial files. */
+/** Whether [file], named as a picture, video or song, is really a web page (an HTML document). */
+private fun isWebPageNamedAsMedia(file: File): Boolean {
+    if (file.extension.lowercase() in setOf("html", "htm", "xml", "txt", "json", "md", "description", "lrc", "srt", "vtt", "ass")) return false
+    val head = runCatching { file.inputStream().use { input -> ByteArray(256).let { b -> b.copyOf(input.read(b).coerceAtLeast(0)) } } }.getOrNull() ?: return false
+    val text = String(head, Charsets.ISO_8859_1).trimStart('\uFEFF', '\u00EF', '\u00BB', '\u00BF', ' ', '\t', '\r', '\n').lowercase()
+    return text.startsWith("<!doctype html") || text.startsWith("<html")
+}
+
 private val SWEEP_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "heic")
 private val SWEEP_MEDIA_EXTENSIONS = SWEEP_IMAGE_EXTENSIONS + setOf("mp4", "mkv", "webm", "mov", "m4v", "mp3", "m4a", "opus", "ogg", "flac", "wav", "aac")
 // yt-dlp's separate streams before merging: "Title [id].f137.mp4", "….f251.webm".
