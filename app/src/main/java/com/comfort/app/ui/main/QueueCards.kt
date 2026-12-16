@@ -354,9 +354,12 @@ internal fun StoppedRow(
             }
             val progressText = when {
                 item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems)) +
-                    savedBytes.takeIf { it > 0 }?.let { " · " + formatFileSize(it) }.orEmpty()
-                item.expectedBytes > 0 && savedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(savedBytes), formatFileSize(item.expectedBytes))
+                    savedBytes.takeIf { it > 0 }?.let { " · " + stringResource(R.string.x_of_x, formatFileSize(it), if (item.expectedBytes > 0) formatFileSize(maxOf(item.expectedBytes, it)) else stringResource(R.string.size_not_known)) }.orEmpty()
+                // Never less than what's come (see the running card's).
+                item.expectedBytes > 0 && savedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(savedBytes), formatFileSize(maxOf(item.expectedBytes, savedBytes)))
                 item.downloadedItems > 0 -> stringResource(R.string.x_saved, item.downloadedItems)
+                // Part of a file with no known size (see the running card's).
+                savedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(savedBytes), stringResource(R.string.size_not_known))
                 else -> stringResource(R.string.nothing_saved_yet)
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -715,6 +718,7 @@ fun QueueItemCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    val unknownSize = stringResource(R.string.size_not_known)
                     val leadingText = when {
                         sizedWhole && item.totalItems > 1 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes),
                             // Never less than what's come: a listing's sizes can fall short of what the
@@ -723,11 +727,15 @@ fun QueueItemCard(
                             " · " + stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
                         // The whole's size unknown (a YouTube list gives none): what's come so far.
                         item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems)) +
-                            (item.totalBytes + item.liveBytes).takeIf { it > 0 }?.let { " · " + formatFileSize(it) }.orEmpty()
-                        item.expectedBytes > 0 ->
-                            stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), formatFileSize(item.expectedBytes))
-                        // A single item with no known size — an item count of "0 of 1"/"1 of 1"
-                        // says nothing useful, so this space is left blank instead.
+                            (item.totalBytes + item.liveBytes).takeIf { it > 0 }?.let { " · " + stringResource(R.string.x_of_x, formatFileSize(it), unknownSize) }.orEmpty()
+                        // Never less than what's come either: a file can grow after its download,
+                        // converted (a SoundCloud song's 1.7 MB of AAC made a 2.9 MB Opus, and the
+                        // card said "2.9 MB of 1.9 MB", reported) or given its cover and tags.
+                        item.expectedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes),
+                            formatFileSize(maxOf(item.expectedBytes, item.totalBytes + item.liveBytes)))
+                        // A single item with no known size: what's come, of a total not known yet
+                        // ("1.9 MB of N/A", asked for; it was left blank). Blank till anything comes.
+                        item.totalBytes + item.liveBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), unknownSize)
                         else -> ""
                     }
                     Text(

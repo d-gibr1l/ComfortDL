@@ -716,6 +716,7 @@
     <string name="paste_a_link_on_home_to">Başlatmak için Ana Sayfa\'ya bir bağlantı yapıştır.</string>
     <string name="selected">Seçili</string>
     <string name="x_of_x">%1$s / %2$s</string>
+    <string name="size_not_known">Bilinmiyor</string>
     <string name="x_saved">%1$s kaydedildi</string>
     <string name="nothing_saved_yet">henüz bir şey kaydedilmedi</string>
     <string name="more_options">Diğer seçenekler</string>

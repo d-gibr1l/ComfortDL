@@ -17,6 +17,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **A Queue card's link** is only as wide as the link, not the whole card, when you press it.
 - **Desktop site in the browser** shows pages bigger and easier to read: laid out narrower (still the desktop layout), with small text enlarged, and at full size with the phone sideways.
 - **Shorter waits between a playlist's videos:** Shorts skip the SponsorBlock check, since they never have sponsor segments, and once YouTube refuses subtitles with "too many requests", the rest of the download stops asking. Meanwhile the card says "Preparing next video…" instead of sitting on the last video's full bar. In a test, the gap went from about 5.5 seconds to 2.
+- **A download's size in the Queue** shows "1.9 MB of N/A" while its total isn't known yet, and the total is never smaller than what has come: a song converted after downloading said "2.9 MB of 1.9 MB".
 
 ### Fixed
 - **A playlist's video getting its sound** says "Extracting audio" on its Queue card, as a single video does, instead of looking like the video was downloading over again.

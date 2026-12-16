@@ -771,6 +771,7 @@
     <string name="paste_a_link_on_home_to">Cole um link no Início para começar um.</string>
     <string name="selected">Selecionado</string>
     <string name="x_of_x">%1$s de %2$s</string>
+    <string name="size_not_known">N/D</string>
     <string name="x_saved">%1$s salvo</string>
     <string name="nothing_saved_yet">nada salvo ainda</string>
     <string name="more_options">Mais opções</string>

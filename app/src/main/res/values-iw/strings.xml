@@ -716,6 +716,7 @@
     <string name="paste_a_link_on_home_to">הדבק קישור במסך הבית כדי להתחיל הורדה.</string>
     <string name="selected">נבחר</string>
     <string name="x_of_x">%1$s מתוך %2$s</string>
+    <string name="size_not_known">לא ידוע</string>
     <string name="x_saved">%1$s נשמרו</string>
     <string name="nothing_saved_yet">עדיין לא נשמר כלום</string>
     <string name="more_options">אפשרויות נוספות</string>

@@ -716,6 +716,7 @@
     <string name="paste_a_link_on_home_to">ホームにリンクを貼り付けて開始します。</string>
     <string name="selected">選択中</string>
     <string name="x_of_x">%1$s / %2$s</string>
+    <string name="size_not_known">不明</string>
     <string name="x_saved">%1$s 件保存</string>
     <string name="nothing_saved_yet">まだ何も保存されていません</string>
     <string name="more_options">その他のオプション</string>

@@ -770,6 +770,7 @@
     <string name="paste_a_link_on_home_to">Colle un lien sur l\'Accueil pour en lancer un.</string>
     <string name="selected">Sélectionné</string>
     <string name="x_of_x">%1$s sur %2$s</string>
+    <string name="size_not_known">N/D</string>
     <string name="x_saved">%1$s enregistré(s)</string>
     <string name="nothing_saved_yet">rien d\'enregistré pour l\'instant</string>
     <string name="more_options">Plus d\'options</string>
