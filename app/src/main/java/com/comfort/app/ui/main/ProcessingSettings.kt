@@ -93,7 +93,7 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                     }
                 }
 
-                Text(stringResource(R.string.quality), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.quality), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = highlightRowModifier(stringResource(R.string.quality)))
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.applies_to_video_links_handled_by),
@@ -160,7 +160,7 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
 
-                Text(stringResource(R.string.output_format), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.output_format), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = highlightRowModifier(stringResource(R.string.output_format)))
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.for_videos_from_yt_dlp_sources),
@@ -426,7 +426,7 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
 
-                Text(stringResource(R.string.format_id_override), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.format_id_override), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = highlightRowModifier(stringResource(R.string.format_id_override)))
                 Spacer(Modifier.height(4.dp))
                 Text(
                     stringResource(R.string.yt_dlp_only_a_raw_format),
@@ -789,6 +789,7 @@ private fun AudioLanguageSetting() {
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(highlightRowModifier(title))
             .rowTapTarget { picking = true }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -874,6 +875,7 @@ private fun SubtitleLanguagesSetting(current: String?, customLabel: String?, onP
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(highlightRowModifier(title))
             .rowTapTarget { picking = true }
             .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,

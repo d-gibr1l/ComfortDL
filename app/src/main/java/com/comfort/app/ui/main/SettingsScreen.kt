@@ -85,13 +85,14 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
  * screen's own composable ever running. */
 internal data class SubpageSearchEntry(
     @androidx.annotation.StringRes val title: Int,
+    // 0 for a row with no subtitle of its own (it shows its value instead).
     @androidx.annotation.StringRes val subtitle: Int,
     val route: SettingsRoute,
 ) {
     /** Matched in the language shown (the same strings the rows themselves use), plus the row's
      * [SEARCH_CLUES]: every word of the query, in any order, somewhere in them. */
     fun matches(resources: android.content.res.Resources, query: String): Boolean =
-        searchHit(query, resources.getString(title), resources.getString(subtitle), SEARCH_CLUES[title].orEmpty())
+        searchHit(query, resources.getString(title), if (subtitle != 0) resources.getString(subtitle) else "", SEARCH_CLUES[title].orEmpty())
 }
 
 /** Every word of [query] is found in one of [texts], in any order: "dark black" finds "Pure black
@@ -139,6 +140,21 @@ internal val SEARCH_CLUES: Map<Int, String> = mapOf(
     R.string.folder_per_playlist to "organize subfolder album playlist",
     R.string.storage to "space disk usage free full",
     // Processing
+    R.string.quality to "video quality resolution 1080p 720p 1440p 4k 2160p best hd",
+    R.string.audio_language to "dub dubbed audio track language voice",
+    R.string.output_format to "video format mkv mp4 webm container",
+    R.string.subtitle_languages to "captions subs languages",
+    R.string.subtitle_auto_title to "automatic captions translated subs",
+    R.string.format_id_override to "video format code itag selector",
+    R.string.music_tags to "musicbrainz tags album artist genre cover year",
+    R.string.save_chapters_as_cbz to "comics manga cbz chapters",
+    R.string.random_start_times to "random schedule start times",
+    R.string.bot_detection to "captcha blocked 403 not a bot sign in",
+    R.string.sites to "engine per site route",
+    R.string.auto_update to "automatic update engines yt-dlp",
+    R.string.ig_user_agent to "user agent browser",
+    R.string.queue_in_nav_bar to "navigation bar tabs queue",
+    R.string.swipe_between_pages to "swipe gesture pages tabs",
     R.string.single_video_only to "playlist no-playlist one",
     R.string.live_streams_from_the_start to "livestream live stream start",
     R.string.embed_thumbnail to "cover art album art thumbnail image picture",
@@ -237,6 +253,7 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.buffer_size, R.string.the_size_of_each_read_chunk, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.multi_connection_downloads_aria2c, R.string.downloads_files_faster_by_splitting_them, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.restrict_to_time_window, R.string.new_downloads_wait_in_the_queue, SettingsRoute.DOWNLOADS),
+    SubpageSearchEntry(R.string.random_start_times, R.string.random_start_times_summary, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.use_alarm_for_scheduling, R.string.ensures_scheduled_downloads_start_exactly_on, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.limit_max_file_size, R.string.files_larger_than_this_are_skipped, SettingsRoute.DOWNLOADS),
     SubpageSearchEntry(R.string.download_delay, R.string.adds_a_delay_between_a_finished, SettingsRoute.DOWNLOADS),
@@ -256,6 +273,9 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.storage, R.string.how_much_space_downloads_are_using, SettingsRoute.FILES),
 
     // Processing
+    SubpageSearchEntry(R.string.quality, R.string.applies_to_video_links_handled_by, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.audio_language, R.string.audio_language_subtitle, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.output_format, R.string.for_videos_from_yt_dlp_sources, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.single_video_only, R.string.only_downloads_the_specific_video_from, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.live_streams_from_the_start, R.string.downloads_live_streams_from_the_beginning, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.embed_thumbnail, R.string.save_the_video_s_thumbnail_as, SettingsRoute.PROCESSING),
@@ -275,10 +295,19 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.write_description_info_json_files, R.string.save_a_separate_json_metadata_file, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.download_subtitles, R.string.fetch_and_embed_subtitles_when_they, SettingsRoute.PROCESSING),
     SubpageSearchEntry(R.string.save_subtitle_files, R.string.saves_subtitles_as_a_separate_file, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.subtitle_languages, 0, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.subtitle_auto_title, R.string.subtitle_auto_subtitle, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.format_id_override, R.string.yt_dlp_only_a_raw_format, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.music_tags, R.string.music_tags_subtitle, SettingsRoute.PROCESSING),
+    SubpageSearchEntry(R.string.save_chapters_as_cbz, R.string.save_chapters_as_cbz_subtitle, SettingsRoute.PROCESSING),
 
     // Advanced
     SubpageSearchEntry(R.string.extra_arguments, R.string.raw_gallery_dl_command_line_arguments, SettingsRoute.UPDATES),
     SubpageSearchEntry(R.string.rotate_player_clients, R.string.automatically_switches_between_android_ios_and, SettingsRoute.ADVANCED),
+    SubpageSearchEntry(R.string.bot_detection, 0, SettingsRoute.ADVANCED),
+    SubpageSearchEntry(R.string.sites, R.string.choose_which_engine_a_site_s, SettingsRoute.UPDATES),
+    SubpageSearchEntry(R.string.auto_update, R.string.automatically_installs_newer_yt_dlp_gallery, SettingsRoute.UPDATES),
+    SubpageSearchEntry(R.string.ig_user_agent, 0, SettingsRoute.UPDATES),
     SubpageSearchEntry(R.string.which_engines_run, R.string.turn_yt_dlp_gallery_dl_or, SettingsRoute.UPDATES),
     SubpageSearchEntry(R.string.impersonate_a_browser, R.string.makes_the_app_look_like_a, SettingsRoute.ADVANCED),
     SubpageSearchEntry(R.string.yt_dlp_extractor_arguments, R.string.site_specific_extractor_options_passed_straight, SettingsRoute.ADVANCED),
@@ -330,6 +359,8 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.language, R.string.language_search_subtitle, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.pure_black_dark_mode, R.string.use_true_black_backgrounds_in_dark, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.app_size, R.string.app_size_subtitle, SettingsRoute.APPEARANCE),
+    SubpageSearchEntry(R.string.queue_in_nav_bar, R.string.queue_in_nav_bar_subtitle, SettingsRoute.APPEARANCE),
+    SubpageSearchEntry(R.string.swipe_between_pages, R.string.swipe_between_pages_subtitle, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.light_theme, R.string.pick_this_app_s_light_mode, SettingsRoute.APPEARANCE),
     SubpageSearchEntry(R.string.dark_theme, R.string.pick_this_app_s_dark_mode, SettingsRoute.APPEARANCE),
 
