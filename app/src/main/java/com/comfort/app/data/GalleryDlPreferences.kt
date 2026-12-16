@@ -956,14 +956,20 @@ object GalleryDlPreferences {
 
     /** The user agent [engine] sends for [url] (Instagram for Instaloader), or "" for its own.
      * "MATCH" is the one Comfort's browser used when it saved that site's cookies (desktop mode's,
-     * for a sign-in from Cookies & Login), else its own (WebView's). */
+     * for a sign-in from Cookies & Login). A site with no cookies saved: Instaloader's is the
+     * browser's own (WebView's), yt-dlp's and gallery-dl's their own, there being no cookies to
+     * match. They got the phone's WebView one, a mobile browser's, and a site gives a mobile
+     * browser its mobile pages, not the ones the engines read: SoundCloud's had no client id
+     * yt-dlp could find in any of its 36 scripts, and every SoundCloud link failed (found testing
+     * new sites). */
     fun userAgent(context: Context, engine: DownloadEngine, url: String? = null): String = when (getUserAgentMode(context, engine)) {
         "CUSTOM" -> getUserAgentCustom(context, engine).trim()
         "MATCH" -> {
-            val host = (if (engine == DownloadEngine.INSTALOADER) "instagram.com" else url)
+            val instaloader = engine == DownloadEngine.INSTALOADER
+            val host = (if (instaloader) "instagram.com" else url)
                 ?.let { runCatching { java.net.URI(if (it.contains("://")) it else "https://$it").host }.getOrNull() }
             host?.let { getCookieUserAgent(context, CookieStore.registrableDomain(it)) }
-                ?: runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("")
+                ?: if (instaloader) runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("") else ""
         }
         else -> ""
     }

@@ -405,6 +405,8 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
         val sent = remember(mode) { GalleryDlPreferences.userAgent(context, engine) }
         val shown = sent.ifEmpty {
             if (instagram) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/… Safari/537.36"
+            // Comfort's browser's goes only with a site's saved cookies (GalleryDlPreferences.userAgent).
+            else if (mode == "MATCH") stringResource(R.string.ua_match_shown, engineLabel(engine))
             else stringResource(R.string.ua_default_shown, engineLabel(engine))
         }
         // What's sent, in a box of its own, with a copy button (into Custom, or to compare).
