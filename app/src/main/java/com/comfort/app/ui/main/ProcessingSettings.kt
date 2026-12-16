@@ -93,65 +93,70 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                     }
                 }
 
-                Text(stringResource(R.string.quality), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = highlightRowModifier(stringResource(R.string.quality)))
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.applies_to_video_links_handled_by),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    // Bleeds past the settings page's own 20dp side margin so the row's scrollable
-                    // viewport spans the full screen width, then re-adds that 20dp as inner padding so
-                    // the resting position still looks inset like the rest of the page — chips can now
-                    // scroll flush to the true screen edge instead of getting clipped mid-chip right at
-                    // the page margin, which read as "cut off." Widens via a custom layout rather than
-                    // Modifier.padding with a negative value — Compose's padding() throws at runtime on
-                    // negative dp, it isn't a supported way to do this.
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .layout { measurable, constraints ->
-                            val bleed = 20.dp.roundToPx()
-                            val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + bleed * 2))
-                            layout(placeable.width - bleed * 2, placeable.height) {
-                                placeable.placeRelative(-bleed, 0)
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.quality))) {
+                    Text(stringResource(R.string.quality), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.applies_to_video_links_handled_by),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        // Bleeds past the settings page's own 20dp side margin so the row's scrollable
+                        // viewport spans the full screen width, then re-adds that 20dp as inner padding so
+                        // the resting position still looks inset like the rest of the page — chips can now
+                        // scroll flush to the true screen edge instead of getting clipped mid-chip right at
+                        // the page margin, which read as "cut off." Widens via a custom layout rather than
+                        // Modifier.padding with a negative value — Compose's padding() throws at runtime on
+                        // negative dp, it isn't a supported way to do this.
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .layout { measurable, constraints ->
+                                val bleed = 20.dp.roundToPx()
+                                val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + bleed * 2))
+                                layout(placeable.width - bleed * 2, placeable.height) {
+                                    placeable.placeRelative(-bleed, 0)
+                                }
                             }
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp)
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        val qualities = VideoQuality.entries
+                        qualities.forEachIndexed { index, quality ->
+                            val selected = videoQuality == quality
+                            val interactionSource = remember { MutableInteractionSource() }
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    videoQuality = quality
+                                    GalleryDlPreferences.setVideoQuality(context, quality)
+                                },
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .semantics { role = Role.RadioButton },
+                                interactionSource = interactionSource,
+                                shape = rememberMorphingChipShape(index, qualities.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
+                                label = { Text(quality.displayLabel, style = MaterialTheme.typography.labelLarge) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                                border = null,
+                            )
                         }
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp)
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val qualities = VideoQuality.entries
-                    qualities.forEachIndexed { index, quality ->
-                        val selected = videoQuality == quality
-                        val interactionSource = remember { MutableInteractionSource() }
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                videoQuality = quality
-                                GalleryDlPreferences.setVideoQuality(context, quality)
-                            },
-                            modifier = Modifier
-                                .height(40.dp)
-                                .semantics { role = Role.RadioButton },
-                            interactionSource = interactionSource,
-                            shape = rememberMorphingChipShape(index, qualities.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
-                            label = { Text(quality.displayLabel, style = MaterialTheme.typography.labelLarge) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            border = null,
-                        )
                     }
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                
                 }
 
-                Spacer(Modifier.height(16.dp))
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
 
                 AudioLanguageSetting()
@@ -160,50 +165,55 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
 
-                Text(stringResource(R.string.output_format), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = highlightRowModifier(stringResource(R.string.output_format)))
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.for_videos_from_yt_dlp_sources),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectableGroup(),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val formats = OutputFormat.VIDEO
-                    formats.forEachIndexed { index, format ->
-                        val selected = outputFormat == format
-                        val interactionSource = remember { MutableInteractionSource() }
-                        FilterChip(
-                            selected = selected,
-                            onClick = {
-                                outputFormat = format
-                                GalleryDlPreferences.setOutputFormat(context, format)
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(40.dp)
-                                .semantics { role = Role.RadioButton },
-                            interactionSource = interactionSource,
-                            shape = rememberMorphingChipShape(index, formats.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
-                            label = {
-                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                    Text(format.label, style = MaterialTheme.typography.labelLarge)
-                                }
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            ),
-                            border = null,
-                        )
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.output_format))) {
+                    Text(stringResource(R.string.output_format), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.for_videos_from_yt_dlp_sources),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        val formats = OutputFormat.VIDEO
+                        formats.forEachIndexed { index, format ->
+                            val selected = outputFormat == format
+                            val interactionSource = remember { MutableInteractionSource() }
+                            FilterChip(
+                                selected = selected,
+                                onClick = {
+                                    outputFormat = format
+                                    GalleryDlPreferences.setOutputFormat(context, format)
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .semantics { role = Role.RadioButton },
+                                interactionSource = interactionSource,
+                                shape = rememberMorphingChipShape(index, formats.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
+                                label = {
+                                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        Text(format.label, style = MaterialTheme.typography.labelLarge)
+                                    }
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                                border = null,
+                            )
+                        }
                     }
+
+                
                 }
 
                 Spacer(Modifier.height(16.dp))
@@ -426,37 +436,40 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(16.dp))
 
-                Text(stringResource(R.string.format_id_override), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = highlightRowModifier(stringResource(R.string.format_id_override)))
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.yt_dlp_only_a_raw_format),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                val isFormatOverrideError = formatIdOverride.isNotBlank() && !isValidFormatSelector(formatIdOverride)
-                OutlinedTextField(
-                    value = formatIdOverride,
-                    onValueChange = { input ->
-                        val sanitized = input.filterNot { it in "\"'$`" || it == '\n' || it == '\r' }
-                        formatIdOverride = sanitized
-                        GalleryDlPreferences.setFormatIdOverride(context, sanitized.trim())
-                    },
-                    modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
-                    label = { Text(stringResource(R.string.format_selector)) },
-                    placeholder = { Text("bv+ba/b") },
-                    singleLine = true,
-                    isError = isFormatOverrideError,
-                    supportingText = {
-                        if (isFormatOverrideError) {
-                            Text(stringResource(R.string.check_expression_syntax_unbalanced_brackets_or), color = MaterialTheme.colorScheme.error)
-                        } else if (formatIdOverride.isNotBlank()) {
-                            Text(stringResource(R.string.overrides_quality_and_output_format_for), color = MaterialTheme.colorScheme.tertiary)
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    shape = MaterialTheme.shapes.medium,
-                )
+                // The whole setting flashes when opened from search, not just its heading.
+                Column(modifier = highlightRowModifier(stringResource(R.string.format_id_override))) {
+                    Text(stringResource(R.string.format_id_override), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        stringResource(R.string.yt_dlp_only_a_raw_format),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    val isFormatOverrideError = formatIdOverride.isNotBlank() && !isValidFormatSelector(formatIdOverride)
+                    OutlinedTextField(
+                        value = formatIdOverride,
+                        onValueChange = { input ->
+                            val sanitized = input.filterNot { it in "\"'$`" || it == '\n' || it == '\r' }
+                            formatIdOverride = sanitized
+                            GalleryDlPreferences.setFormatIdOverride(context, sanitized.trim())
+                        },
+                        modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
+                        label = { Text(stringResource(R.string.format_selector)) },
+                        placeholder = { Text("bv+ba/b") },
+                        singleLine = true,
+                        isError = isFormatOverrideError,
+                        supportingText = {
+                            if (isFormatOverrideError) {
+                                Text(stringResource(R.string.check_expression_syntax_unbalanced_brackets_or), color = MaterialTheme.colorScheme.error)
+                            } else if (formatIdOverride.isNotBlank()) {
+                                Text(stringResource(R.string.overrides_quality_and_output_format_for), color = MaterialTheme.colorScheme.tertiary)
+                            }
+                        },
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        shape = MaterialTheme.shapes.medium,
+                    )
+                }
             }
         }
 
