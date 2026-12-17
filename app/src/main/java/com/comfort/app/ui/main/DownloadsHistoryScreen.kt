@@ -390,6 +390,7 @@ fun DownloadsHistoryScreen(
     var nearTopTransformActive by remember { mutableStateOf(false) }
     var isScrollingToTop by remember { mutableStateOf(false) }
     var currentGridCells by remember { mutableStateOf<List<JustifiedCell>>(emptyList()) }
+    var measuredHeaderHeightPx by remember { mutableFloatStateOf(0f) }
     fun onLibraryScrollDelta(delta: Float, current: Float) {
         if (selectionMode || isScrollingToTop || delta == 0f) return
         if (current <= compactBarThresholdPx) {
@@ -633,6 +634,9 @@ fun DownloadsHistoryScreen(
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val h = (placeable.height + (barPx - placeable.height) * collapse).toInt().coerceAtLeast(0)
+                        if (collapse == 0f && placeable.height > 0) {
+                            measuredHeaderHeightPx = placeable.height.toFloat()
+                        }
                         layout(placeable.width, h) { placeable.place(0, 0) }
                     }
                     .graphicsLayer { alpha = 1f - collapse }
@@ -1069,7 +1073,7 @@ fun DownloadsHistoryScreen(
                             if (reducedMotion) {
                                 if (gridView) gridState.scrollToItem(0) else recyclerState.scrollToTop(smooth = false)
                             } else if (gridView) {
-                                gridState.fastSmoothScrollToTop(density, currentGridCells)
+                                gridState.fastSmoothScrollToTop(density, currentGridCells, measuredHeaderHeightPx)
                             } else {
                                 recyclerState.smoothScrollToTop()
                             }
@@ -1317,104 +1321,83 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.fastSmoothScr
 private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoothScrollToTop(
     density: androidx.compose.ui.unit.Density,
     cells: List<JustifiedCell>,
+    measuredHeaderHeightPx: Float,
 ) {
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
 
     val viewportHeight = layoutInfo.viewportSize.height.toFloat()
         .takeIf { it > 0f } ?: with(density) { 800.dp.toPx() }
-    val estimatedHeaderPx = with(density) { 260.dp.toPx() }
-    val gapDp = GRID_GAP_DP
+    val gapPx = with(density) { GRID_GAP_DP.dp.roundToPx() }
+    val headerPx = measuredHeaderHeightPx.takeIf { it > 0f } ?: with(density) { 240.dp.toPx() }
 
-    // Compute exact row top (in dp, below the header) for every tile from the real JustifiedCell
-    // spans and heights — the grid has 60 logical sub-columns (1–4 tiles per row depending on
-    // aspect ratios and pinch zoom), so guessing "3 columns" or reading item.column (0..59)
-    // grossly miscomputed the distance and left 6–8 screens to scroll after snapping.
-    val rowTopsDp = FloatArray(cells.size)
-    var yDp = 0f
+    // Exact integer-pixel row top (below the header + gap) for every tile, matching smoothTileSize's
+    // height.roundToPx() and Arrangement.spacedBy(GRID_GAP_DP.dp) so the total pixel distance is
+    // exact and can be driven by a single continuous animateScrollBy with zero per-frame jitter.
+    val rowTopsPx = IntArray(cells.size)
+    var yPx = 0
     var rowSpan = 0
-    var rowHeight = 0f
+    var rowHeightPx = 0
     for (i in cells.indices) {
         val cell = cells[i]
+        val hPx = with(density) { cell.height.dp.roundToPx() }
         if (rowSpan > 0 && rowSpan + cell.span > JUSTIFIED_COLUMNS) {
-            yDp += rowHeight + gapDp
+            yPx += rowHeightPx + gapPx
             rowSpan = 0
-            rowHeight = 0f
+            rowHeightPx = 0
         }
-        rowTopsDp[i] = yDp
+        rowTopsPx[i] = yPx
         rowSpan += cell.span
-        if (cell.height > rowHeight) rowHeight = cell.height
+        if (hPx > rowHeightPx) rowHeightPx = hPx
         if (rowSpan >= JUSTIFIED_COLUMNS) {
-            yDp += rowHeight + gapDp
+            yPx += rowHeightPx + gapPx
             rowSpan = 0
-            rowHeight = 0f
+            rowHeightPx = 0
         }
     }
 
-    fun currentRemainingPx(): Float {
+    fun exactRemainingPx(): Float {
         val item0 = layoutInfo.visibleItemsInfo.find { it.index == 0 }
         if (firstVisibleItemIndex == 0) return firstVisibleItemScrollOffset.toFloat()
         if (item0 != null) return (-item0.offset.y).coerceAtLeast(0).toFloat()
-        val cellIdx = (firstVisibleItemIndex - 1).coerceIn(0, (rowTopsDp.size - 1).coerceAtLeast(0))
-        val tilesAbovePx = if (rowTopsDp.isNotEmpty()) with(density) { rowTopsDp[cellIdx].dp.toPx() } else 0f
-        return firstVisibleItemScrollOffset.toFloat() + tilesAbovePx + estimatedHeaderPx
+        val cellIdx = (firstVisibleItemIndex - 1).coerceIn(0, (rowTopsPx.size - 1).coerceAtLeast(0))
+        val tilesAbovePx = if (rowTopsPx.isNotEmpty()) rowTopsPx[cellIdx].toFloat() else 0f
+        return firstVisibleItemScrollOffset.toFloat() + tilesAbovePx + headerPx + gapPx
     }
 
-    // Match List view's ~2.5-screen runway: if further than 3.2 screens down, snap to the exact
-    // tile ~2.6 screens from the top so there's enough visual distance for a smooth ease-in,
-    // brisk glide, and long deceleration into the header without looking like a jump.
-    val initialRemaining = currentRemainingPx()
-    if (initialRemaining > viewportHeight * 3.2f && rowTopsDp.isNotEmpty()) {
-        val targetTilesDp = with(density) { (viewportHeight * 2.6f - estimatedHeaderPx).coerceAtLeast(0f).toDp().value }
-        var snapCellIdx = rowTopsDp.indexOfFirst { it >= targetTilesDp }
-        if (snapCellIdx < 0) snapCellIdx = rowTopsDp.lastIndex
+    // Match List view's ~2-screen travel distance when deep in the grid.
+    val initialRemaining = exactRemainingPx()
+    if (initialRemaining > viewportHeight * 2.5f && rowTopsPx.isNotEmpty()) {
+        val targetTilesPx = (viewportHeight * 2.0f - headerPx - gapPx).coerceAtLeast(0f).toInt()
+        var snapCellIdx = rowTopsPx.indexOfFirst { it >= targetTilesPx }
+        if (snapCellIdx < 0) snapCellIdx = rowTopsPx.lastIndex
         val snapItemIndex = (snapCellIdx + 1).coerceAtLeast(1)
         if (firstVisibleItemIndex > snapItemIndex) {
             scrollToItem(snapItemIndex, 0)
         }
     }
 
-    val travelPx = currentRemainingPx()
-    if (travelPx <= 0.5f) {
+    val totalPx = exactRemainingPx()
+    if (totalPx <= 1f) {
         scrollToItem(0, 0)
         return
     }
-    val screens = (travelPx / viewportHeight).coerceAtLeast(0.1f)
-    // Gentle ease-in -> fast steady glide -> long soft ease-out (~600 ms for 2.6 screens,
-    // matching List view's feel without dumping 65% of the scroll into the first 80 ms).
-    val durationNanos = ((280f + screens * 135f).coerceIn(300f, 620f) * 1_000_000f).toLong()
-    val easing = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.15f, 1f)
+    val screens = (totalPx / viewportHeight).coerceAtLeast(0.1f)
+    val durationMs = (240f + screens * 140f).toInt().coerceIn(260, 540)
+    // Single native Compose animateScrollBy over the exact pixel distance: no per-frame distance
+    // recomputation jitter, no premature subpixel consumed==0 abort, and instant cancel on touch.
+    val consumed = animateScrollBy(
+        value = -totalPx,
+        animationSpec = tween(
+            durationMillis = durationMs,
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.20f, 0f, 0.15f, 1f),
+        ),
+    )
 
-    var startNanos = 0L
-    var prevRemainingFrac = 1f
-    var done = false
-
-    scroll(MutatePriority.Default) {
-        while (!done && (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0)) {
-            withFrameNanos { frameNanos ->
-                if (startNanos == 0L) startNanos = frameNanos
-                val u = ((frameNanos - startNanos).toFloat() / durationNanos).coerceIn(0f, 1f)
-                val newRemainingFrac = 1f - easing.transform(u)
-                val remaining = currentRemainingPx()
-                if (remaining <= 0.5f) {
-                    done = true
-                    return@withFrameNanos
-                }
-
-                val stepFrac = if (prevRemainingFrac <= 0f) 1f
-                    else ((prevRemainingFrac - newRemainingFrac) / prevRemainingFrac).coerceIn(0f, 1f)
-                prevRemainingFrac = newRemainingFrac
-                val delta = if (u >= 1f) remaining else remaining * stepFrac
-                val consumed = scrollBy(-delta)
-                if ((consumed == 0f && delta > 0.5f) || u >= 1f) {
-                    done = true
-                }
-            }
-            if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) break
-        }
-    }
-
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset in 1..6) {
-        scrollToItem(0, 0)
+    // Guarantee arrival at exact (0, 0) if the animation finished (wasn't cancelled early by touch)
+    // and any tiny rounding/header-height residual remains.
+    val finishedMost = kotlin.math.abs(consumed) >= totalPx * 0.85f || firstVisibleItemIndex == 0
+    if (finishedMost && (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0)) {
+        animateScrollToItem(0, 0)
     }
 }
 
