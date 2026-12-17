@@ -389,6 +389,7 @@ fun DownloadsHistoryScreen(
     // as scrolling down should never show the compact bar there at all, transformed or not.
     var nearTopTransformActive by remember { mutableStateOf(false) }
     var isScrollingToTop by remember { mutableStateOf(false) }
+    var currentGridCells by remember { mutableStateOf<List<JustifiedCell>>(emptyList()) }
     fun onLibraryScrollDelta(delta: Float, current: Float) {
         if (selectionMode || isScrollingToTop || delta == 0f) return
         if (current <= compactBarThresholdPx) {
@@ -795,6 +796,7 @@ fun DownloadsHistoryScreen(
                     maxHeight = sizeRef * maxHeightFraction,
                 )
             }
+            SideEffect { currentGridCells = cells }
             // Where each tile is, for the viewer to shrink back into on close (ViewerOrigin): only
             // a tile whose top is inside the grid's own area. Its whole rectangle, not the part
             // that shows (boundsInRoot): a tile running off the bottom, behind the nav bar, was
@@ -1058,13 +1060,16 @@ fun DownloadsHistoryScreen(
         ) {
             FloatingActionButton(
                 onClick = {
+                    if (isScrollingToTop) return@FloatingActionButton
                     compactBarReveal.hide()
                     nearTopTransformActive = false
                     isScrollingToTop = true
                     scrollTopScope.launch {
                         try {
-                            if (gridView) {
-                                gridState.fastSmoothScrollToTop(density)
+                            if (reducedMotion) {
+                                if (gridView) gridState.scrollToItem(0) else recyclerState.scrollToTop(smooth = false)
+                            } else if (gridView) {
+                                gridState.fastSmoothScrollToTop(density, currentGridCells)
                             } else {
                                 recyclerState.smoothScrollToTop()
                             }
@@ -1311,75 +1316,102 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.fastSmoothScr
 
 private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoothScrollToTop(
     density: androidx.compose.ui.unit.Density,
+    cells: List<JustifiedCell>,
 ) {
     if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
 
-    if (firstVisibleItemIndex > 60) {
-        scrollToItem(36)
-    }
+    val viewportHeight = layoutInfo.viewportSize.height.toFloat()
+        .takeIf { it > 0f } ?: with(density) { 800.dp.toPx() }
+    val estimatedHeaderPx = with(density) { 260.dp.toPx() }
+    val gapDp = GRID_GAP_DP
 
-    val avgTileHeight = layoutInfo.visibleItemsInfo.filter { it.index != 0 }
-        .map { it.size.height }
-        .average()
-        .toFloat()
-        .takeIf { !it.isNaN() && it > 0 } ?: with(density) { 120.dp.toPx() }
-
-    val estimatedHeaderSize = with(density) { 260.dp.toPx() }
-
-    val aAccel = with(density) { 24000.dp.toPx() }
-    val aDecel = with(density) { 16000.dp.toPx() }
-    val maxV = with(density) {
-        (4000f + ((firstVisibleItemIndex / 3f) * 120f).coerceAtMost(4500f)).dp.toPx()
-    }
-
-    var v = 0f
-    var prevTimeNanos = 0L
-    var reachedTop = false
-
-    scroll(MutatePriority.Default) {
-        while (!reachedTop && (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0)) {
-            withFrameNanos { frameTimeNanos ->
-                val dt = if (prevTimeNanos == 0L) {
-                    1f / 120f
-                } else {
-                    ((frameTimeNanos - prevTimeNanos) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
-                }
-                prevTimeNanos = frameTimeNanos
-
-                val item0 = layoutInfo.visibleItemsInfo.find { it.index == 0 }
-                val remaining = if (firstVisibleItemIndex == 0) {
-                    firstVisibleItemScrollOffset.toFloat()
-                } else if (item0 != null) {
-                    (-item0.offset.y).toFloat()
-                } else {
-                    val currentRows = (firstVisibleItemIndex - 1).coerceAtLeast(0) / 3f
-                    firstVisibleItemScrollOffset.toFloat() +
-                        currentRows * avgTileHeight +
-                        estimatedHeaderSize
-                }
-
-                if (remaining <= 0.5f) {
-                    reachedTop = true
-                    return@withFrameNanos
-                }
-
-                val targetVDecel = kotlin.math.sqrt(kotlin.math.max(0f, 2f * aDecel * remaining))
-                val targetV = minOf(maxV, targetVDecel)
-                v = minOf(v + aAccel * dt, targetV)
-
-                val delta = minOf(v * dt, remaining)
-                val consumed = scrollBy(-delta)
-                if (consumed == 0f && delta > 0.5f) {
-                    reachedTop = true
-                }
-            }
-            if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) {
-                break
-            }
+    // Compute exact row top (in dp, below the header) for every tile from the real JustifiedCell
+    // spans and heights — the grid has 60 logical sub-columns (1–4 tiles per row depending on
+    // aspect ratios and pinch zoom), so guessing "3 columns" or reading item.column (0..59)
+    // grossly miscomputed the distance and left 6–8 screens to scroll after snapping.
+    val rowTopsDp = FloatArray(cells.size)
+    var yDp = 0f
+    var rowSpan = 0
+    var rowHeight = 0f
+    for (i in cells.indices) {
+        val cell = cells[i]
+        if (rowSpan > 0 && rowSpan + cell.span > JUSTIFIED_COLUMNS) {
+            yDp += rowHeight + gapDp
+            rowSpan = 0
+            rowHeight = 0f
+        }
+        rowTopsDp[i] = yDp
+        rowSpan += cell.span
+        if (cell.height > rowHeight) rowHeight = cell.height
+        if (rowSpan >= JUSTIFIED_COLUMNS) {
+            yDp += rowHeight + gapDp
+            rowSpan = 0
+            rowHeight = 0f
         }
     }
 
-    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset in 1..2) {
+    fun currentRemainingPx(): Float {
+        val item0 = layoutInfo.visibleItemsInfo.find { it.index == 0 }
+        if (firstVisibleItemIndex == 0) return firstVisibleItemScrollOffset.toFloat()
+        if (item0 != null) return (-item0.offset.y).coerceAtLeast(0).toFloat()
+        val cellIdx = (firstVisibleItemIndex - 1).coerceIn(0, (rowTopsDp.size - 1).coerceAtLeast(0))
+        val tilesAbovePx = if (rowTopsDp.isNotEmpty()) with(density) { rowTopsDp[cellIdx].dp.toPx() } else 0f
+        return firstVisibleItemScrollOffset.toFloat() + tilesAbovePx + estimatedHeaderPx
+    }
+
+    // Match List view's ~2-screen travel distance: if further than 2.2 screens down, snap to the
+    // exact tile ~1.8 screens from the top before gliding smoothly to 0.
+    val initialRemaining = currentRemainingPx()
+    if (initialRemaining > viewportHeight * 2.2f && rowTopsDp.isNotEmpty()) {
+        val targetTilesDp = with(density) { (viewportHeight * 1.8f - estimatedHeaderPx).coerceAtLeast(0f).toDp().value }
+        var snapCellIdx = rowTopsDp.indexOfFirst { it >= targetTilesDp }
+        if (snapCellIdx < 0) snapCellIdx = rowTopsDp.lastIndex
+        val snapItemIndex = (snapCellIdx + 1).coerceAtLeast(1)
+        if (firstVisibleItemIndex > snapItemIndex) {
+            scrollToItem(snapItemIndex, 0)
+        }
+    }
+
+    val travelPx = currentRemainingPx()
+    if (travelPx <= 0.5f) {
+        scrollToItem(0, 0)
+        return
+    }
+    val screens = (travelPx / viewportHeight).coerceAtLeast(0.1f)
+    // ~500 ms for ~1.8 screens, matching List view's fast ~0.5–0.6 s glide with a soft ease-out.
+    val durationNanos = ((220f + screens * 160f).coerceIn(240f, 520f) * 1_000_000f).toLong()
+    val easing = androidx.compose.animation.core.CubicBezierEasing(0.18f, 1f, 0.30f, 1f)
+
+    var startNanos = 0L
+    var prevRemainingFrac = 1f
+    var done = false
+
+    scroll(MutatePriority.Default) {
+        while (!done && (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0)) {
+            withFrameNanos { frameNanos ->
+                if (startNanos == 0L) startNanos = frameNanos
+                val u = ((frameNanos - startNanos).toFloat() / durationNanos).coerceIn(0f, 1f)
+                val newRemainingFrac = 1f - easing.transform(u)
+                val remaining = currentRemainingPx()
+                if (remaining <= 0.5f) {
+                    done = true
+                    return@withFrameNanos
+                }
+
+                val stepFrac = if (prevRemainingFrac <= 0f) 1f
+                    else ((prevRemainingFrac - newRemainingFrac) / prevRemainingFrac).coerceIn(0f, 1f)
+                prevRemainingFrac = newRemainingFrac
+                val delta = if (u >= 1f) remaining else remaining * stepFrac
+                val consumed = scrollBy(-delta)
+                if ((consumed == 0f && delta > 0.5f) || u >= 1f) {
+                    done = true
+                }
+            }
+            if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) break
+        }
+    }
+
+    if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset in 1..6) {
         scrollToItem(0, 0)
     }
 }

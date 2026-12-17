@@ -156,12 +156,37 @@ internal class LibraryRecyclerState {
                 }
             }.also { rv.addOnAttachStateChangeListener(it) }
             cont.invokeOnCancellation { cleanup() }
+            // Smooth-scroll to top with the exact same fast speed as stock LinearSmoothScroller,
+            // only softening the final deceleration into item 0 (DecelerateInterpolator) so it
+            // glides to a stop instead of braking abruptly.
+            val scroller = object : androidx.recyclerview.widget.LinearSmoothScroller(rv.context) {
+                private val decel = android.view.animation.DecelerateInterpolator(2.2f)
+                override fun getVerticalSnapPreference(): Int = SNAP_TO_START
+                override fun calculateTimeForDeceleration(dx: Int): Int =
+                    (super.calculateTimeForDeceleration(dx) * 1.35f).toInt().coerceAtLeast(180)
+                override fun onTargetFound(
+                    targetView: View,
+                    state: RecyclerView.State,
+                    action: RecyclerView.SmoothScroller.Action,
+                ) {
+                    val dy = calculateDyToMakeVisible(targetView, verticalSnapPreference)
+                    val time = calculateTimeForDeceleration(kotlin.math.abs(dy))
+                    if (time > 0) {
+                        action.update(0, -dy, time, decel)
+                    }
+                }
+            }.apply { targetPosition = 0 }
             if (firstVisibleItemIndex > 40) {
                 rv.scrollToPosition(20)
             }
-            rv.smoothScrollToPosition(0)
             val lm = rv.layoutManager
-            if (lm == null || !lm.isSmoothScrolling) {
+            if (lm == null) {
+                cleanup()
+                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                return@suspendCancellableCoroutine
+            }
+            lm.startSmoothScroll(scroller)
+            if (!lm.isSmoothScrolling) {
                 cleanup()
                 if (cont.isActive) cont.resumeWith(Result.success(Unit))
             }
