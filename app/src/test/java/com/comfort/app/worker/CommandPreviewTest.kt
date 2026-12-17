@@ -43,7 +43,7 @@ class CommandPreviewTest {
         // With ffmpeg: merging, the container and the "- Topic" uploader clean-up (always on there).
         assertEquals(
             listOf(
-                "-f bestvideo+bestaudio/best", "-S proto", "--no-mtime",
+                "-f \"bestvideo*+bestaudio/best\"", "-S proto", "--no-mtime",
                 "--ffmpeg-location libffmpeg.so", "--merge-output-format mkv",
                 "--parse-metadata \"%(uploader,channel,creator|)s:(?P<uploader>.*?)(?: - Topic)?\\\$\"",
             ),
@@ -153,7 +153,7 @@ class CommandPreviewTest {
         // `if resolution_cap and not audio_only`.
         assertTrue("-S proto" in yt(base.copy(resolutionCap = "720", audioOnly = true)).options)
         // `if output_format == "mp4" and not audio_only` — outside `if ffmpeg_path`, so with or without it.
-        assertTrue("-S res:1080,vcodec:h264,acodec:aac,proto" in yt(base.copy(resolutionCap = "1080", outputFormat = "mp4")).options)
+        assertTrue("-S res:1080,ext:mp4:m4a,proto,vcodec:h264,acodec:aac" in yt(base.copy(resolutionCap = "1080", outputFormat = "mp4")).options)
         assertTrue("-S proto" in yt(base.copy(outputFormat = "mp4", audioOnly = true)).options)
         // Settings' terms last, trimmed, empty ones dropped.
         assertTrue("-S proto,codec:vp9,fps" in yt(base.copy(formatSort = "codec:vp9, fps,")).options)
@@ -354,7 +354,7 @@ class CommandPreviewTest {
         )
         assertEquals(
             listOf(
-                "-f bestvideo+bestaudio/best", "-S proto", "--restrict-filenames", "--no-mtime", "--abort-on-error", "-v", "-4", "-N 3",
+                "-f \"bestvideo*+bestaudio/best\"", "-S proto", "--restrict-filenames", "--no-mtime", "--abort-on-error", "-v", "-4", "-N 3",
                 "--no-check-certificates", "--sleep-interval 2 --max-sleep-interval 4", "--socket-timeout 15", "--buffer-size 8K",
                 "--downloader aria2c --downloader-args aria2c:--ca-certificate=cacert.pem", "--add-header Referer:https://a.b",
                 "--retries 2", "--fragment-retries 6", "--no-playlist",

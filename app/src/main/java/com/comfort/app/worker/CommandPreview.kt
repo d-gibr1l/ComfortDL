@@ -46,14 +46,20 @@ internal object CommandPreview {
             "opus" -> "bestaudio[acodec=opus]/bestaudio/best"
             else -> "bestaudio[ext=m4a]/bestaudio/best"
         }
-        val baseFormat = if (a.audioOnly) audioSelector else a.formatOverride.ifEmpty { if (ffmpeg) "bestvideo+bestaudio/best" else "best/18" }
+        val defaultFormat = when {
+            !ffmpeg -> "best/18"
+            a.audioLanguage.isNotEmpty() -> "bestvideo+bestaudio/best"
+            else -> "bestvideo*+bestaudio/best"
+        }
+        val baseFormat = if (a.audioOnly) audioSelector else a.formatOverride.ifEmpty { defaultFormat }
         o += "-f ${quote(withAudioLanguage(baseFormat, a.audioLanguage))}"
 
-        // Format sort: the quality cap, MP4-friendly codecs, single files over pieces, then Settings'.
+        // Format sort: the quality cap, MP4 container, single files over pieces, MP4-friendly codecs, then Settings'.
         val sort = buildList {
             if (positive(a.resolutionCap) != null && !a.audioOnly) add("res:${a.resolutionCap}")
-            if (a.outputFormat == "mp4" && !a.audioOnly) { add("vcodec:h264"); add("acodec:aac") }
+            if (a.outputFormat == "mp4" && !a.audioOnly) add("ext:mp4:m4a")
             add("proto")
+            if (a.outputFormat == "mp4" && !a.audioOnly) { add("vcodec:h264"); add("acodec:aac") }
             addAll(a.formatSort.split(",").map { it.trim() }.filter { it.isNotEmpty() })
         }
         o += "-S ${quote(sort.joinToString(","))}"

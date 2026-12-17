@@ -2983,13 +2983,19 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             return
         callback(event("file", path=os.path.abspath(filename), **uploaded_field(d.get("info_dict") or {})))
 
-    # "bestvideo+bestaudio" (yt-dlp's own default) needs ffmpeg to mux the separately-fetched
-    # streams together — without the bundled ffmpeg binary (see FfmpegRuntime.kt) that would abort
-    # every download with "ffmpeg is not installed", so it's only used when ffmpeg_path is set.
-    # "best/18" instead picks the best already-muxed single format, capping quality below the true
-    # best-available tier on sites (like YouTube) that split their highest resolutions into
-    # separate streams, but needs no native dependency at all.
-    default_format = "bestvideo+bestaudio/best" if ffmpeg_path else "best/18"
+    # "bestvideo*+bestaudio/best" (yt-dlp's own default "bv*+ba/b") lets already-muxed single-file
+    # streams compete alongside video-only streams — on sites like Twitter/X that offer both a
+    # direct progressive HTTP MP4 and separate HLS video+audio at the same resolution, legacy
+    # "bestvideo+bestaudio/best" (without "*") ignored the progressive MP4 and forced two slower
+    # segmented HLS downloads plus an ffmpeg merge. On DASH-only tiers (e.g. YouTube 720p+/1080p+),
+    # "bestvideo*" still picks the separate high-res video and merges "+bestaudio". When a specific
+    # audio dub is requested, keep "bestvideo" (video-only) so a lower-res muxed track in the
+    # original language can't short-circuit the dub. Without ffmpeg, "best/18" avoids merging.
+    default_format = (
+        ("bestvideo+bestaudio/best" if audio_language else "bestvideo*+bestaudio/best")
+        if ffmpeg_path
+        else "best/18"
+    )
     # audio_only overrides any quality-cap format_selector the caller passed — a video-shaped
     # selector here would just waste bandwidth downloading video that gets discarded.
     # Which audio stream depends on the format it's saved as (audio_format, Settings > Processing):
@@ -3176,29 +3182,22 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         # GalleryDlPreferences.VideoQuality.resolutionCap()'s comment for the full story).
         format_sort_terms.append(f"res:{resolution_cap}")
     if output_format == "mp4" and not audio_only:
-        # Muxing VP9 video into an MP4 container needs a "vpcC" codec-configuration box this
-        # build's ffmpeg doesn't reliably write (see merge_output_format below) — biasing toward
-        # h264 up front means an MP4-output download actually picks a source that mixes cleanly
-        # instead of picking VP9 (yt-dlp's usual preference) and then failing to mux it. Still
-        # falls back to whatever's actually available (av1/vp9/...) when a source has no h264
-        # variant at all — this only reorders the preference, it doesn't exclude anything.
-        #
-        # Audio needs the same treatment, reproduced live after the video-only fix above: yt-dlp's
-        # own default best-audio for a YouTube source is Opus in a WebM container (itag 251), and
-        # ffmpeg muxes that into an .mp4 without ever raising an error — but plenty of real
-        # players (this device's own included) can't actually *play* Opus-in-MP4, so the file
-        # "downloaded successfully" while being unplayable. AAC is MP4's own native, universally-
-        # supported audio codec, so bias toward it the same way — falls back to whatever's actually
-        # available when a source has no AAC variant.
+        # Prefer MP4/M4A containers before protocol so an MP4 download still picks an MP4 stream
+        # over a single-file WebM/VP9 stream that can't mux cleanly without re-encoding.
+        format_sort_terms.append("ext:mp4:m4a")
+    # Between otherwise-equal formats (same resolution/container), prefer a single-file download
+    # over one split into pieces (HLS/DASH segments). yt-dlp's own order compares size and bitrate
+    # before protocol, so on Reddit — which offers every video both ways — it picked the HLS copy
+    # for 2 of 3 videos tested (2026-10-06). Placed before vcodec/acodec so a site that omits the
+    # vcodec string on its direct HTTP MP4 (e.g. Twitter/X's http-2176 vs hls-785) still picks the
+    # single progressive MP4 instead of losing to HLS on codec metadata.
+    format_sort_terms.append("proto")
+    if output_format == "mp4" and not audio_only:
+        # Muxing VP9/AV1 video or Opus audio into MP4 either fails or breaks playback on some
+        # players (YouTube serves both H.264 and AV1 as ext=mp4 over https), so bias toward H.264
+        # and AAC within equally-good protocols while still falling back when unavailable.
         format_sort_terms.append("vcodec:h264")
         format_sort_terms.append("acodec:aac")
-    # Between otherwise-equal formats (same resolution/codec), a single-file download over one
-    # split into pieces (HLS/DASH segments). yt-dlp's own order compares size and bitrate before
-    # protocol, so on Reddit — which offers every video both ways — it picked the HLS copy for 2 of
-    # 3 videos tested (2026-10-06), even where the single-file DASH copy had the higher bitrate.
-    # After the codec terms, so an MP4 download still prefers h264/aac over a single-file VP9/Opus
-    # it couldn't mux; no effect on a site that only offers one kind of stream.
-    format_sort_terms.append("proto")
     if format_sort_extra:
         # Raw --format-sort syntax (e.g. "codec:vp9,fps") from Settings > Advanced — appended
         # last so it can still reorder/override the quality-cap and MP4-compatibility terms above
@@ -3840,8 +3839,8 @@ def _sizes_by_quality(info):
                     continue
                 fmt, sort = "bestaudio[ext=m4a]/bestaudio/best", []
             else:
-                fmt = "bestvideo+bestaudio/best"
-                sort = ([f"res:{cap}"] if cap else []) + (["vcodec:h264", "acodec:aac"] if ext == "mp4" else [])
+                fmt = "bestvideo*+bestaudio/best"
+                sort = ([f"res:{cap}"] if cap else []) + (["ext:mp4:m4a", "proto", "vcodec:h264", "acodec:aac"] if ext == "mp4" else ["proto"])
             try:
                 with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "simulate": True, "skip_download": True,
                                        "format": fmt, "format_sort": sort}) as y:
