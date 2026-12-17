@@ -660,11 +660,12 @@ object EngineUpdater {
                         error(context.getString(com.comfort.app.R.string.engine_update_missing_package, engine.displayName))
                     }
 
-                    // Precompile and syntax-check on staging first: if the downloaded package has
-                    // syntax errors or is corrupt, fail here before touching the working installation.
-                    val precompiled = PythonRuntime.precompile(context, pkgDir)
-                    if (!precompiled) {
-                        error("Precompilation failed for ${engine.displayName} update")
+                    // Syntax-check on staging first (in memory, without writing unused extractor
+                    // __pycache__ files): if the downloaded package has syntax errors or is corrupt,
+                    // fail here before touching the working installation.
+                    val validSyntax = PythonRuntime.syntaxCheck(context, pkgDir)
+                    if (!validSyntax) {
+                        error("Syntax check failed for ${engine.displayName} update")
                     }
 
                     // It has to load the way Comfort uses it, through its wrapper: a fork (or a
@@ -737,12 +738,11 @@ object EngineUpdater {
                 }
                 // A new yt-dlp can ask for newer challenge solver scripts than the ones in.
                 if (engine == YT_DLP) ensureMatchingEjs(context)
-                // The fork server still has the old version imported.
+                // The fork server still has the old version imported; restart and warm it so the
+                // updated engine's core modules are imported and cached to .pyc without compiling
+                // hundreds of unused site extractors.
                 PythonRuntime.restartServer()
-                // The new version's modules have no .pyc yet — compile them now, in the background,
-                // instead of on the first preview/download that imports them (see
-                // PythonRuntime.warmUpInBackground for the measured cost).
-                PythonRuntime.precompileInBackground(context, java.io.File(PythonRuntime.sitePackagesDir(context), engine.packageDirName))
+                PythonRuntime.warmServerInBackground(context)
 
                 installedVersion(context, engine) ?: error(context.getString(com.comfort.app.R.string.engine_update_version_unreadable))
             }

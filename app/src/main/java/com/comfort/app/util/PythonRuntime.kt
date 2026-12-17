@@ -140,12 +140,12 @@ object PythonRuntime {
         fixBrokenSymlinks(File(root, "usr/lib"))
 
         val sitePackages = sitePackagesDir(context)
-        context.assets.open("python_packages/gallery_dl.whl").use { unzipStreamTo(it, sitePackages) }
-        context.assets.open("python_packages/yt_dlp.whl").use { unzipStreamTo(it, sitePackages) }
+        context.assets.open("python_packages/gallery_dl.tar.zst").use { unpackZstTar(it, sitePackages) }
+        context.assets.open("python_packages/yt_dlp.tar.zst").use { unpackZstTar(it, sitePackages) }
         // Instagram posts/reels by default (see VideoSiteRouter.resolveEngine). Pure Python; its
         // only dependency, requests (plus the stdlib lzma it imports unconditionally), already
         // ships in the runtime zip above.
-        context.assets.open("python_packages/instaloader.whl").use { unzipStreamTo(it, sitePackages) }
+        context.assets.open("python_packages/instaloader.tar.zst").use { unpackZstTar(it, sitePackages) }
 
         // curl_cffi (bundled as part of the native runtime zip above) was previously deleted here —
         // it was suspected of causing Reddit's "Your IP address is unable to access the Reddit API"
@@ -228,7 +228,8 @@ object PythonRuntime {
         android.util.Log.i("PythonRuntime", "runtime zip $RUNTIME_ZIP_VERSION unpacked, engines kept, in ${System.currentTimeMillis() - started}ms")
     }
 
-    private const val PRECOMPILE_MARKER = "precompiled.txt"
+    private const val PYCACHE_PRUNE_MARKER = "pycache_pruned_v1.txt"
+    private const val CHALLENGE_SOLVER_MAX_FILES = 2
 
     /** Copies the wrapper scripts (and the CA bundle) out of the APK when this install's haven't been
      * yet — after every app install or update, without touching the runtime or the engines. They
@@ -258,7 +259,7 @@ object PythonRuntime {
             // Instaloader, and net_resilience's urllib openers. Unpacked here rather than with
             // the engines so adding it didn't need a PROVISION_VERSION bump (which would have
             // rolled back every engine updated in-app).
-            context.assets.open("python_packages/pysocks.whl").use { unzipStreamTo(it, sitePackagesDir(context)) }
+            context.assets.open("python_packages/pysocks.tar.zst").use { unpackZstTar(it, sitePackagesDir(context)) }
             // yt-dlp-ejs 0.9.0 (pure Python, 48KB): the JS challenge solver's "lib" script, which
             // yt-dlp doesn't build in for QuickJS (only the core one) — without it YouTube's
             // challenges were skipped ("[jsc] ... was skipped"), losing formats. Must match the
@@ -269,7 +270,7 @@ object PythonRuntime {
             // fetched again on its next check.
             sitePackagesDir(context).listFiles { f -> f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info")) }
                 ?.forEach { it.deleteRecursively() }
-            context.assets.open("python_packages/yt_dlp_ejs.whl").use { unzipStreamTo(it, sitePackagesDir(context)) }
+            context.assets.open("python_packages/yt_dlp_ejs.tar.zst").use { unpackZstTar(it, sitePackagesDir(context)) }
             marker.writeText(installId)
             android.util.Log.i("PythonRuntime", "wrapper scripts copied for $installId")
         }
@@ -280,26 +281,66 @@ object PythonRuntime {
     private val backgroundScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
 
     /** Gets the runtime ready before the user needs it: unpacks it if an app update invalidated it,
-     * then compiles every engine module to .pyc. Without this, the first preview after an update
-     * paid for the whole unpack *and* Python compiling each module it imported — measured on-device
-     * (Samsung, Python 3.14): importing yt-dlp took 2.4–3.1s with no bytecode cache vs ~0.5s with
-     * one, Instaloader 1.0s vs 0.18s, gallery-dl 0.7s vs 0.21s; and Python only caches what's
-     * actually imported, so each yt-dlp site module compiled lazily on first use too.
-     * Delayed and run at low CPU priority (one process) so it doesn't compete with the first
-     * screens. Idempotent per [PROVISION_VERSION] (marker file), safe to call on every launch. */
+     * prunes stale cached files (bloated unused extractor __pycache__ from earlier compileall runs
+     * and old YouTube challenge-solver JS dumps), and starts the fork server. Starting the server
+     * imports the hot engine core modules (yt_dlp, gallery_dl, instaloader) so Python writes .pyc
+     * only for modules actually used (~3 MB) rather than precompiling 1,600+ unused site extractors
+     * (~16 MB of dead bytecode on disk); individual site extractors compile lazily once on first
+     * use. Delayed so it doesn't compete with the first screens. Safe to call on every launch. */
     fun warmUpInBackground(context: Context) {
         if (!warmUpStarted.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         backgroundScope.launch {
             kotlinx.coroutines.delay(4_000)
             if (!ensureProvisioned(appContext)) return@launch
-            val marker = File(runtimeRoot(appContext), PRECOMPILE_MARKER)
-            if (runCatching { marker.readText() }.getOrNull() != PROVISION_VERSION &&
-                precompile(appContext, sitePackagesDir(appContext))) {
-                marker.writeText(PROVISION_VERSION)
-            }
-            // After compiling, so the server imports from .pyc instead of compiling in memory.
+            pruneUnusedPycacheOnce(appContext)
+            pruneChallengeSolverCache(appContext)
             startServer(appContext)
+        }
+    }
+
+    /** One-time cleanup for existing installs whose earlier `compileall` wrote ~16 MB of unused
+     * extractor/pycparser bytecode into site-packages. Hot core modules stay cached, and any
+     * extractor actually used re-caches itself on first use. */
+    private fun pruneUnusedPycacheOnce(context: Context) {
+        val root = runtimeRoot(context)
+        val marker = File(root, PYCACHE_PRUNE_MARKER)
+        if (marker.exists()) return
+        val sp = sitePackagesDir(context)
+        val roots = listOf(
+            File(sp, "yt_dlp/extractor"),
+            File(sp, "gallery_dl/extractor"),
+            File(sp, "pycparser"),
+        )
+        var removed = 0
+        for (dir in roots) {
+            if (!dir.isDirectory) continue
+            dir.walkTopDown().filter { it.isDirectory && it.name == "__pycache__" }.forEach { cache ->
+                if (cache.deleteRecursively()) removed++
+            }
+        }
+        runCatching { marker.writeText("1") }
+        if (removed > 0) {
+            android.util.Log.i("PythonRuntime", "pruned $removed unused __pycache__ dirs")
+        }
+    }
+
+    /** yt-dlp caches every rotated YouTube player base.js (~4.7 MB each) under
+     * cache/engine_cache/yt-dlp/challenge-solver without evicting older ones. Keep only the
+     * newest [CHALLENGE_SOLVER_MAX_FILES] so the current player stays warm without unbounded
+     * growth. */
+    internal fun pruneChallengeSolverCache(context: Context) {
+        val dir = File(context.cacheDir, "engine_cache/yt-dlp/challenge-solver")
+        val files = dir.listFiles { f -> f.isFile } ?: return
+        if (files.size <= CHALLENGE_SOLVER_MAX_FILES) return
+        val stale = files.sortedByDescending { it.lastModified() }.drop(CHALLENGE_SOLVER_MAX_FILES)
+        var freed = 0L
+        for (file in stale) {
+            val len = file.length()
+            if (file.delete()) freed += len
+        }
+        if (freed > 0L) {
+            android.util.Log.i("PythonRuntime", "pruned ${stale.size} stale challenge-solver cache files (${freed / 1024} KB)")
         }
     }
 
@@ -515,35 +556,37 @@ object PythonRuntime {
         }
     }
 
-    /** [precompile] without waiting on it — EngineUpdater uses this so an engine's Update button
-     * isn't held up by compiling the new version. */
-    fun precompileInBackground(context: Context, dir: File) {
+    /** Warms the fork server in the background after an engine update so the new engine's core
+     * modules are imported and cached to .pyc without compiling hundreds of unused extractors. */
+    fun warmServerInBackground(context: Context) {
         val appContext = context.applicationContext
-        backgroundScope.launch { precompile(appContext, dir) }
+        backgroundScope.launch { startServer(appContext) }
     }
 
-    /** Compiles [dir] to .pyc with the bundled interpreter (compileall, quiet, single process,
-     * `nice`d). Also used by EngineUpdater after it replaces one engine's package. Concurrent
-     * Python runs are fine meanwhile: .pyc files are written atomically, and a module that isn't
-     * compiled yet is simply compiled by whoever imports it first, as before. */
-    suspend fun precompile(context: Context, dir: File): Boolean = withContext(Dispatchers.IO) {
+    private const val SYNTAX_CHECK_SCRIPT =
+        "import os, sys\n" +
+        "root = sys.argv[1]\n" +
+        "for dirpath, _, filenames in os.walk(root):\n" +
+        "    for fn in filenames:\n" +
+        "        if fn.endswith('.py'):\n" +
+        "            p = os.path.join(dirpath, fn)\n" +
+        "            with open(p, 'rb') as f:\n" +
+        "                compile(f.read(), p, 'exec')\n"
+
+    /** Syntax-checks every `.py` file under [dir] in memory with the bundled interpreter without
+     * writing unused `__pycache__` files to disk. Used by EngineUpdater on staging before swapping
+     * an engine update in, so syntax errors or corrupt archives fail before touching the working
+     * installation. */
+    suspend fun syntaxCheck(context: Context, dir: File): Boolean = withContext(Dispatchers.IO) {
         val nativeLibDir = helperNativeLibDir(context) ?: return@withContext false
         val root = runtimeRoot(context)
         val interpreter = File(nativeLibDir, "libpython.so").absolutePath
         val started = System.currentTimeMillis()
         val hasNice = File("/system/bin/nice").canExecute()
         val cmd = if (hasNice) {
-            listOf(
-                "/system/bin/nice", "-n", "10",
-                // Single process: compileall's -j uses multiprocessing, whose SemLock needs
-                // /dev/shm, which Android doesn't have (FileNotFoundError, found live). ~8s for the
-                // whole tree on-device at nice 10, in the background.
-                interpreter, "-m", "compileall", "-q", dir.absolutePath,
-            )
+            listOf("/system/bin/nice", "-n", "10", interpreter, "-B", "-c", SYNTAX_CHECK_SCRIPT, dir.absolutePath)
         } else {
-            listOf(
-                interpreter, "-m", "compileall", "-q", dir.absolutePath,
-            )
+            listOf(interpreter, "-B", "-c", SYNTAX_CHECK_SCRIPT, dir.absolutePath)
         }
         var output = ""
         val result = runCatching {
@@ -561,11 +604,11 @@ object PythonRuntime {
         val code = result.getOrNull()
         val ok = code == 0
         if (ok) {
-            android.util.Log.i("PythonRuntime", "precompile ${dir.name}: ok=true in ${System.currentTimeMillis() - started}ms")
+            android.util.Log.i("PythonRuntime", "syntaxCheck ${dir.name}: ok=true in ${System.currentTimeMillis() - started}ms")
         } else {
             android.util.Log.w(
                 "PythonRuntime",
-                "precompile ${dir.name}: ok=false code=$code err=${result.exceptionOrNull()} in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
+                "syntaxCheck ${dir.name}: ok=false code=$code err=${result.exceptionOrNull()} in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
             )
         }
         ok
@@ -596,6 +639,10 @@ object PythonRuntime {
         }
     }
 
+    private fun unpackZstTar(input: InputStream, destDir: File) {
+        com.github.luben.zstd.ZstdInputStream(input.buffered(1 shl 16)).use { untarTo(it.buffered(1 shl 16), destDir) }
+    }
+
     /** Unpacks the runtime file into [destDir]: a zstd-compressed tar (tools/runtime_zst.py), or a
      * zip as it was before RUNTIME_ZIP_VERSION 5, told apart by its first bytes. A symlink in the
      * tar is written as a small file naming its target, as the zip had it, for [fixBrokenSymlinks]. */
@@ -608,7 +655,7 @@ object PythonRuntime {
             file.inputStream().use { unzipStreamTo(it, destDir) }
             return
         }
-        com.github.luben.zstd.ZstdInputStream(file.inputStream().buffered(1 shl 16)).use { untarTo(it.buffered(1 shl 16), destDir) }
+        file.inputStream().use { unpackZstTar(it, destDir) }
     }
 
     /** A plain POSIX (ustar) tar: files, directories and symlinks, nothing outside [destDir]. */

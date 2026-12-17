@@ -114,6 +114,8 @@ android {
             "en", "es", "pt-rBR", "de", "fr", "ru", "in", "id", "ar", "iw", "he",
             "fa", "tr", "it", "ja", "zh-rCN", "hi", "vi",
         )
+        // Already zstd-compressed archives: skip redundant APK deflate compression.
+        noCompress += "zst"
     }
     // Android Lint, run by CI on every push (.github/workflows/build.yml, "lint" job): any error
     // fails it; app/lint.xml has the settings. Each issue is on the commit's "Lint report" check.
@@ -135,7 +137,14 @@ android {
 
     packaging {
       resources {
-        excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        excludes += listOf(
+          "/META-INF/{AL2.0,LGPL2.1}",
+          "/META-INF/*.version",
+          "/META-INF/LICENSE*",
+          "/META-INF/NOTICE*",
+          "DebugProbesKt.bin",
+          "kotlin-tooling-metadata.json",
+        )
       }
       jniLibs {
         // compileSdk 23+ defaults to loading native libs straight out of the APK zip
