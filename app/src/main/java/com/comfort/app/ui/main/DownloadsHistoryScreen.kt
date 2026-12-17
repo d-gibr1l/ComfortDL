@@ -1364,10 +1364,11 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
         return firstVisibleItemScrollOffset.toFloat() + tilesAbovePx + headerPx + gapPx
     }
 
-    // Match List view's ~2-screen travel distance when deep in the grid.
+    // Match List view's ~2.4-screen runway when deep in the grid; moderate scrolls glide all the
+    // way without snapping at all.
     val initialRemaining = exactRemainingPx()
-    if (initialRemaining > viewportHeight * 2.5f && rowTopsPx.isNotEmpty()) {
-        val targetTilesPx = (viewportHeight * 2.0f - headerPx - gapPx).coerceAtLeast(0f).toInt()
+    if (initialRemaining > viewportHeight * 3.0f && rowTopsPx.isNotEmpty()) {
+        val targetTilesPx = (viewportHeight * 2.4f - headerPx - gapPx).coerceAtLeast(0f).toInt()
         var snapCellIdx = rowTopsPx.indexOfFirst { it >= targetTilesPx }
         if (snapCellIdx < 0) snapCellIdx = rowTopsPx.lastIndex
         val snapItemIndex = (snapCellIdx + 1).coerceAtLeast(1)
@@ -1382,22 +1383,25 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
         return
     }
     val screens = (totalPx / viewportHeight).coerceAtLeast(0.1f)
-    val durationMs = (240f + screens * 140f).toInt().coerceIn(260, 540)
-    // Single native Compose animateScrollBy over the exact pixel distance: no per-frame distance
-    // recomputation jitter, no premature subpixel consumed==0 abort, and instant cancel on touch.
+    val durationMs = (320f + screens * 145f).toInt().coerceIn(340, 660)
+    // Gentle ease-in -> steady high-speed glide (low peak slope so LazyVerticalGrid stays locked
+    // to 120 fps without composing bursts of rows in one frame) -> long feather-soft ease-out.
     val consumed = animateScrollBy(
-        value = -totalPx,
+        value = -(totalPx + 2f),
         animationSpec = tween(
             durationMillis = durationMs,
-            easing = androidx.compose.animation.core.CubicBezierEasing(0.20f, 0f, 0.15f, 1f),
+            easing = androidx.compose.animation.core.CubicBezierEasing(0.30f, 0f, 0.20f, 1f),
         ),
     )
 
-    // Guarantee arrival at exact (0, 0) if the animation finished (wasn't cancelled early by touch)
-    // and any tiny rounding/header-height residual remains.
+    // Guarantee arrival at exact (0, 0) without a visible second bounce if any residual remains.
     val finishedMost = kotlin.math.abs(consumed) >= totalPx * 0.85f || firstVisibleItemIndex == 0
     if (finishedMost && (firstVisibleItemIndex > 0 || firstVisibleItemScrollOffset > 0)) {
-        animateScrollToItem(0, 0)
+        if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset <= 12) {
+            scrollToItem(0, 0)
+        } else {
+            animateScrollToItem(0, 0)
+        }
     }
 }
 

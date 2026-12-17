@@ -160,10 +160,10 @@ internal class LibraryRecyclerState {
             // only softening the final deceleration into item 0 (DecelerateInterpolator) so it
             // glides to a stop instead of braking abruptly.
             val scroller = object : androidx.recyclerview.widget.LinearSmoothScroller(rv.context) {
-                private val decel = android.view.animation.DecelerateInterpolator(2.2f)
+                private val decel = android.view.animation.DecelerateInterpolator(2.6f)
                 override fun getVerticalSnapPreference(): Int = SNAP_TO_START
                 override fun calculateTimeForDeceleration(dx: Int): Int =
-                    (super.calculateTimeForDeceleration(dx) * 1.35f).toInt().coerceAtLeast(180)
+                    (super.calculateTimeForDeceleration(dx) * 1.55f).toInt().coerceAtLeast(220)
                 override fun onTargetFound(
                     targetView: View,
                     state: RecyclerView.State,
