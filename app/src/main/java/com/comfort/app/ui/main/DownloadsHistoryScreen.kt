@@ -350,6 +350,7 @@ fun DownloadsHistoryScreen(
     // visible title — the compact bar takes over, which simply paints over that remaining chip-row
     // sliver instead of leaving it exposed against the status bar.
     val compactBarThresholdPx = remember(density) { with(density) { 170.dp.toPx() } }
+    val compactBarMergeZonePx = remember(density) { with(density) { (76.dp - 4.dp).toPx() } }
     // A LazyListState/LazyGridState has no single running "total scrolled px" the way
     // ScrollState.value does (what Settings' own rememberCollapsingHeaderState reads directly) —
     // firstVisibleItemScrollOffset resets to 0 every time the index advances, so it alone can't
@@ -388,39 +389,62 @@ fun DownloadsHistoryScreen(
     // as scrolling down should never show the compact bar there at all, transformed or not.
     var nearTopTransformActive by remember { mutableStateOf(false) }
     var isScrollingToTop by remember { mutableStateOf(false) }
-    val libraryHeaderScrollConnection = remember(compactBarThresholdPx, selectionMode) {
+    fun onLibraryScrollDelta(delta: Float, current: Float) {
+        if (selectionMode || isScrollingToTop || delta == 0f) return
+        if (current <= compactBarThresholdPx) {
+            if (delta > 0f || current <= 0f) {
+                if (nearTopTransformActive) nearTopTransformActive = false
+                if (compactBarReveal.fraction > 0f) compactBarReveal.hide()
+            } else if (nearTopTransformActive) {
+                // Still on the way up from a reveal that started deeper down: keep pulling
+                // it the rest of the way into view as it transforms into the real header.
+                compactBarReveal.scrollBy(delta)
+                // If we reach the real title's merge zone without the compact bar having fully
+                // slid into view, drop the compact bar so the real header scrolls in cleanly
+                // instead of vanishing underneath a half-hidden bar.
+                if (current < compactBarMergeZonePx && compactBarReveal.fraction < 0.99f) {
+                    nearTopTransformActive = false
+                    compactBarReveal.hide()
+                }
+            } else if (compactBarReveal.fraction > 0f) {
+                compactBarReveal.hide()
+            }
+        } else {
+            // Short-circuit when the compact bar is already fully hidden (scrolling down)
+            // or fully revealed (scrolling up) so Compose state isn't written every frame.
+            val alreadyHidden = delta > 0f && compactBarReveal.fraction <= 0f
+            val alreadyShown = delta < 0f && compactBarReveal.fraction >= 1f
+            if (!alreadyHidden && !alreadyShown) {
+                compactBarReveal.scrollBy(delta)
+            }
+            if (compactBarReveal.fraction <= 0f) {
+                if (nearTopTransformActive) nearTopTransformActive = false
+            } else if (delta < 0f && !nearTopTransformActive) {
+                nearTopTransformActive = true
+            }
+        }
+    }
+    val libraryHeaderScrollConnection = remember(compactBarThresholdPx, compactBarMergeZonePx, selectionMode) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPostScroll(
                 consumed: androidx.compose.ui.geometry.Offset,
                 available: androidx.compose.ui.geometry.Offset,
                 source: androidx.compose.ui.input.nestedscroll.NestedScrollSource,
             ): androidx.compose.ui.geometry.Offset {
-                if (selectionMode || isScrollingToTop || source != androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
-                    return androidx.compose.ui.geometry.Offset.Zero
-                }
-                // consumed.y < 0 means the content moved up, i.e. scrolled toward its end.
-                val delta = -consumed.y
-                if (delta == 0f) return androidx.compose.ui.geometry.Offset.Zero
-                val current = scrollValuePx
-                if (current <= compactBarThresholdPx) {
-                    if (delta > 0f || current <= 0f) {
-                        nearTopTransformActive = false
-                        compactBarReveal.hide()
-                    } else if (nearTopTransformActive) {
-                        // Still on the way up from a reveal that started deeper down: keep pulling
-                        // it the rest of the way into view as it transforms into the real header.
-                        compactBarReveal.scrollBy(delta)
-                    } else {
-                        compactBarReveal.hide()
-                    }
-                } else {
-                    compactBarReveal.scrollBy(delta)
-                    if (compactBarReveal.fraction <= 0f) nearTopTransformActive = false
-                    else if (delta < 0f) nearTopTransformActive = true
-                }
+                // Allow both UserInput (drag) and SideEffect (fling momentum) so an upward fling
+                // in Grid view finishes sliding the compact bar in rather than leaving it frozen
+                // off-screen while nearTopTransformActive hides the real header. Programmatic
+                // scroll-to-top is already gated by isScrollingToTop.
+                onLibraryScrollDelta(-consumed.y, scrollValuePx)
                 return androidx.compose.ui.geometry.Offset.Zero
             }
         }
+    }
+    // Switching Grid/List or entering/leaving selection mode resets any in-progress compact bar
+    // merge so stale state from one view can't hide the header in the other.
+    LaunchedEffect(gridView, selectionMode) {
+        nearTopTransformActive = false
+        compactBarReveal.hide()
     }
     // Programmatic jumps back to the very top (scroll-to-top, reopening the tab) never pass through
     // nested scroll, so reset from the position itself there.
@@ -661,7 +685,7 @@ fun DownloadsHistoryScreen(
                     privateOnly = privateOnly,
                     privateCount = privateCount,
                     onTogglePrivateOnly = { setPrivateOnly(!privateOnly) },
-                    hideTitleRow = { compactBarMounted && nearTopTransformActive },
+                    hideTitleRow = { compactBarMounted && nearTopTransformActive && compactBarReveal.fraction >= 0.99f },
                     // Its bottom (under the chips), for the filter switch's fade (filterReveal) to
                     // start under it: what's below, the Audio filter's Play all row included,
                     // belongs to the filter and fades in with it.
@@ -940,32 +964,7 @@ fun DownloadsHistoryScreen(
                 state = recyclerState,
                 headerContent = fullHeaderContent,
                 onScrollDelta = { dy, current ->
-                    if (!selectionMode && !isScrollingToTop && dy != 0) {
-                        val delta = dy.toFloat()
-                        if (current <= compactBarThresholdPx) {
-                            if (delta > 0f || current <= 0f) {
-                                if (nearTopTransformActive) nearTopTransformActive = false
-                                if (compactBarReveal.fraction > 0f) compactBarReveal.hide()
-                            } else if (nearTopTransformActive) {
-                                compactBarReveal.scrollBy(delta)
-                            } else if (compactBarReveal.fraction > 0f) {
-                                compactBarReveal.hide()
-                            }
-                        } else {
-                            // Short-circuit when the compact bar is already fully hidden (scrolling down)
-                            // or fully revealed (scrolling up) so Compose state isn't written every frame.
-                            val alreadyHidden = delta > 0f && compactBarReveal.fraction <= 0f
-                            val alreadyShown = delta < 0f && compactBarReveal.fraction >= 1f
-                            if (!alreadyHidden && !alreadyShown) {
-                                compactBarReveal.scrollBy(delta)
-                            }
-                            if (compactBarReveal.fraction <= 0f) {
-                                if (nearTopTransformActive) nearTopTransformActive = false
-                            } else if (delta < 0f && !nearTopTransformActive) {
-                                nearTopTransformActive = true
-                            }
-                        }
-                    }
+                    onLibraryScrollDelta(dy.toFloat(), current)
                 },
                 onTap = { item ->
                     if (selectionMode) {
@@ -1067,7 +1066,7 @@ fun DownloadsHistoryScreen(
                             if (gridView) {
                                 gridState.fastSmoothScrollToTop(density)
                             } else {
-                                recyclerState.scrollToTop(smooth = true)
+                                recyclerState.smoothScrollToTop()
                             }
                         } finally {
                             isScrollingToTop = false

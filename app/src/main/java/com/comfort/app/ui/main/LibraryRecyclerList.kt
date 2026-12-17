@@ -124,6 +124,49 @@ internal class LibraryRecyclerState {
             rv.smoothScrollToPosition(0)
         }
     }
+
+    /** Smooth-scrolls back to the top and suspends until the scroll settles (or the view detaches),
+     * so callers such as the scroll-to-top FAB can keep programmatic scroll guards active for the
+     * full animation instead of releasing them on the first frame. */
+    suspend fun smoothScrollToTop() {
+        val rv = recyclerView ?: return
+        if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
+            var scrollListener: RecyclerView.OnScrollListener? = null
+            var attachListener: View.OnAttachStateChangeListener? = null
+            fun cleanup() {
+                scrollListener?.let { rv.removeOnScrollListener(it) }
+                attachListener?.let { rv.removeOnAttachStateChangeListener(it) }
+                scrollListener = null
+                attachListener = null
+            }
+            scrollListener = object : RecyclerView.OnScrollListener() {
+                override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        cleanup()
+                        if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                    }
+                }
+            }.also { rv.addOnScrollListener(it) }
+            attachListener = object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) {}
+                override fun onViewDetachedFromWindow(v: View) {
+                    cleanup()
+                    if (cont.isActive) cont.resumeWith(Result.success(Unit))
+                }
+            }.also { rv.addOnAttachStateChangeListener(it) }
+            cont.invokeOnCancellation { cleanup() }
+            if (firstVisibleItemIndex > 40) {
+                rv.scrollToPosition(20)
+            }
+            rv.smoothScrollToPosition(0)
+            val lm = rv.layoutManager
+            if (lm == null || !lm.isSmoothScrolling) {
+                cleanup()
+                if (cont.isActive) cont.resumeWith(Result.success(Unit))
+            }
+        }
+    }
 }
 
 @Composable
@@ -315,6 +358,10 @@ internal fun LibraryRecyclerList(
                 // app (see LibraryLeaveAnimator).
                 itemAnimator = LibraryLeaveAnimator()
                 setItemViewCacheSize(10)
+                // Keep the single header ComposeView alive in the pool when scrolled far past
+                // the 10-item cache so returning to the top reuses its live composition instead
+                // of recreating a 0-height ComposeView mid-scroll.
+                recycledViewPool.setMaxRecycledViews(LibraryRecyclerAdapter.VIEW_TYPE_HEADER, 1)
             }
             val lm = LibraryGridLayoutManager(context, if (twoColumns) 2 else 1)
             lm.spanSizeLookup = object : GridLayoutManager.SpanSizeLookup() {
@@ -517,7 +564,7 @@ private class LibraryRecyclerAdapter(
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
     companion object {
-        private const val VIEW_TYPE_HEADER = 0
+        internal const val VIEW_TYPE_HEADER = 0
         private const val VIEW_TYPE_CARD = 1
         private const val RISE_DURATION_NANOS = 320_000_000L
     }
@@ -647,9 +694,11 @@ private class LibraryRecyclerAdapter(
                     }
                 }
             }
-            // Never recycle item 0's ComposeView — recycling/re-calling setContent while detached
-            // could leave the header composition disposed or 0-height on return to top.
-            return object : RecyclerView.ViewHolder(cv) {}.apply { setIsRecyclable(false) }
+            // Keep this ViewHolder recyclable with DisposeOnViewTreeLifecycleDestroyed + pool size 1
+            // so RecyclerView reuses this exact live ComposeView on return to top rather than
+            // dropping it past the view cache and creating a fresh ComposeView (leaking the old one
+            // and briefly measuring 0-height mid-scroll).
+            return object : RecyclerView.ViewHolder(cv) {}
         }
         return CardViewHolder(parent.context, density, colors, callbacks)
     }
