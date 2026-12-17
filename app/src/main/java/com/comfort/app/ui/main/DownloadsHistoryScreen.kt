@@ -1359,11 +1359,12 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
         return firstVisibleItemScrollOffset.toFloat() + tilesAbovePx + estimatedHeaderPx
     }
 
-    // Match List view's ~2-screen travel distance: if further than 2.2 screens down, snap to the
-    // exact tile ~1.8 screens from the top before gliding smoothly to 0.
+    // Match List view's ~2.5-screen runway: if further than 3.2 screens down, snap to the exact
+    // tile ~2.6 screens from the top so there's enough visual distance for a smooth ease-in,
+    // brisk glide, and long deceleration into the header without looking like a jump.
     val initialRemaining = currentRemainingPx()
-    if (initialRemaining > viewportHeight * 2.2f && rowTopsDp.isNotEmpty()) {
-        val targetTilesDp = with(density) { (viewportHeight * 1.8f - estimatedHeaderPx).coerceAtLeast(0f).toDp().value }
+    if (initialRemaining > viewportHeight * 3.2f && rowTopsDp.isNotEmpty()) {
+        val targetTilesDp = with(density) { (viewportHeight * 2.6f - estimatedHeaderPx).coerceAtLeast(0f).toDp().value }
         var snapCellIdx = rowTopsDp.indexOfFirst { it >= targetTilesDp }
         if (snapCellIdx < 0) snapCellIdx = rowTopsDp.lastIndex
         val snapItemIndex = (snapCellIdx + 1).coerceAtLeast(1)
@@ -1378,9 +1379,10 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
         return
     }
     val screens = (travelPx / viewportHeight).coerceAtLeast(0.1f)
-    // ~500 ms for ~1.8 screens, matching List view's fast ~0.5–0.6 s glide with a soft ease-out.
-    val durationNanos = ((220f + screens * 160f).coerceIn(240f, 520f) * 1_000_000f).toLong()
-    val easing = androidx.compose.animation.core.CubicBezierEasing(0.18f, 1f, 0.30f, 1f)
+    // Gentle ease-in -> fast steady glide -> long soft ease-out (~600 ms for 2.6 screens,
+    // matching List view's feel without dumping 65% of the scroll into the first 80 ms).
+    val durationNanos = ((280f + screens * 135f).coerceIn(300f, 620f) * 1_000_000f).toLong()
+    val easing = androidx.compose.animation.core.CubicBezierEasing(0.35f, 0f, 0.15f, 1f)
 
     var startNanos = 0L
     var prevRemainingFrac = 1f
