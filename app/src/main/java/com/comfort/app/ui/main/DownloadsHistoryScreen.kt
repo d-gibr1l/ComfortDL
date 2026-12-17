@@ -390,6 +390,7 @@ fun DownloadsHistoryScreen(
     var nearTopTransformActive by remember { mutableStateOf(false) }
     var isScrollingToTop by remember { mutableStateOf(false) }
     var currentGridCells by remember { mutableStateOf<List<JustifiedCell>>(emptyList()) }
+    var currentGridWidthDp by remember { mutableFloatStateOf(0f) }
     var measuredHeaderHeightPx by remember { mutableFloatStateOf(0f) }
     fun onLibraryScrollDelta(delta: Float, current: Float) {
         if (selectionMode || isScrollingToTop || delta == 0f) return
@@ -800,7 +801,10 @@ fun DownloadsHistoryScreen(
                     maxHeight = sizeRef * maxHeightFraction,
                 )
             }
-            SideEffect { currentGridCells = cells }
+            SideEffect {
+                currentGridCells = cells
+                currentGridWidthDp = gridWidth
+            }
             // Where each tile is, for the viewer to shrink back into on close (ViewerOrigin): only
             // a tile whose top is inside the grid's own area. Its whole rectangle, not the part
             // that shows (boundsInRoot): a tile running off the bottom, behind the nav bar, was
@@ -905,7 +909,15 @@ fun DownloadsHistoryScreen(
                         }
                     }
                     androidx.compose.runtime.DisposableEffect(item.id) { onDispose { gridTilePlaces.remove(item.id) } }
-                    val tileHeight = (cells.getOrNull(index)?.height ?: (gridWidth / 3)).dp
+                    val cell = cells.getOrNull(index)
+                    val cellHeightDp = cell?.height ?: (gridWidth / 3)
+                    val tileHeight = cellHeightDp.dp
+                    val (thumbW, thumbH) = gridThumbnailSizePx(
+                        gridWidthDp = gridWidth,
+                        span = cell?.span ?: (JUSTIFIED_COLUMNS / 3),
+                        heightDp = cellHeightDp,
+                        density = density,
+                    )
                     HistoryGridItem(
                         item = item,
                         height = tileHeight,
@@ -913,6 +925,8 @@ fun DownloadsHistoryScreen(
                         deletedFilesCount = deletedCounts[item.id] ?: 0,
                         selected = item.id in selectedIds,
                         selectionMode = selectionMode,
+                        requestWidthPx = thumbW,
+                        requestHeightPx = thumbH,
                         onTap = {
                             if (selectionMode) {
                                 selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
@@ -1073,7 +1087,14 @@ fun DownloadsHistoryScreen(
                             if (reducedMotion) {
                                 if (gridView) gridState.scrollToItem(0) else recyclerState.scrollToTop(smooth = false)
                             } else if (gridView) {
-                                gridState.fastSmoothScrollToTop(density, currentGridCells, measuredHeaderHeightPx)
+                                gridState.fastSmoothScrollToTop(
+                                    context = context,
+                                    items = visibleItems,
+                                    gridWidthDp = currentGridWidthDp,
+                                    density = density,
+                                    cells = currentGridCells,
+                                    measuredHeaderHeightPx = measuredHeaderHeightPx,
+                                )
                             } else {
                                 recyclerState.smoothScrollToTop()
                             }
@@ -1318,7 +1339,28 @@ private suspend fun androidx.compose.foundation.lazy.LazyListState.fastSmoothScr
     }
 }
 
+/** Target decode size for a justified-grid tile, capped at 960 px on the longer edge so full-width
+ * tiles on 1080p/1440p phones stay inside [MediaStoreThumbnailFetcher]'s 1024 px limit and use the
+ * system thumbnail cache instead of decoding raw video/photo files via VideoFrameDecoder. */
+internal fun gridThumbnailSizePx(
+    gridWidthDp: Float,
+    span: Int,
+    heightDp: Float,
+    density: androidx.compose.ui.unit.Density,
+): Pair<Int, Int> {
+    val rawW = with(density) { (gridWidthDp * span / JUSTIFIED_COLUMNS).dp.roundToPx() }.coerceAtLeast(1)
+    val rawH = with(density) { heightDp.dp.roundToPx() }.coerceAtLeast(1)
+    val maxDim = maxOf(rawW, rawH)
+    val cap = 960
+    if (maxDim <= cap) return rawW to rawH
+    val scale = cap.toFloat() / maxDim.toFloat()
+    return (rawW * scale).toInt().coerceAtLeast(1) to (rawH * scale).toInt().coerceAtLeast(1)
+}
+
 private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoothScrollToTop(
+    context: android.content.Context,
+    items: List<DownloadEntity>,
+    gridWidthDp: Float,
     density: androidx.compose.ui.unit.Density,
     cells: List<JustifiedCell>,
     measuredHeaderHeightPx: Float,
@@ -1355,6 +1397,22 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
         }
     }
 
+    val imageLoader = coil.Coil.imageLoader(context)
+    fun thumbRequest(cellIdx: Int): coil.request.ImageRequest? {
+        if (gridWidthDp <= 0f) return null
+        val item = items.getOrNull(cellIdx) ?: return null
+        if (item.thumbnailPath.isNullOrBlank() || item.status == DownloadStatus.DELETED) return null
+        val cell = cells.getOrNull(cellIdx) ?: return null
+        val (w, h) = gridThumbnailSizePx(gridWidthDp, cell.span, cell.height, density)
+        return coil.request.ImageRequest.Builder(context)
+            .data(item.thumbnailModel())
+            .size(w, h)
+            .scale(coil.size.Scale.FILL)
+            .crossfade(false)
+            .memoryCacheKey(com.comfort.app.util.thumbnailCacheKey(item.id))
+            .build()
+    }
+
     fun exactRemainingPx(): Float {
         val item0 = layoutInfo.visibleItemsInfo.find { it.index == 0 }
         if (firstVisibleItemIndex == 0) return firstVisibleItemScrollOffset.toFloat()
@@ -1367,13 +1425,50 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
     // Match List view's ~2.4-screen runway when deep in the grid; moderate scrolls glide all the
     // way without snapping at all.
     val initialRemaining = exactRemainingPx()
+    var didSnap = false
     if (initialRemaining > viewportHeight * 3.0f && rowTopsPx.isNotEmpty()) {
         val targetTilesPx = (viewportHeight * 2.4f - headerPx - gapPx).coerceAtLeast(0f).toInt()
         var snapCellIdx = rowTopsPx.indexOfFirst { it >= targetTilesPx }
         if (snapCellIdx < 0) snapCellIdx = rowTopsPx.lastIndex
         val snapItemIndex = (snapCellIdx + 1).coerceAtLeast(1)
         if (firstVisibleItemIndex > snapItemIndex) {
+            // Pre-decode the landing viewport (plus one row immediately above it) into Coil's
+            // memory cache BEFORE teleporting via scrollToItem, eliminating the 1-2 frame solid
+            // black flash when jumping to evicted tiles.
+            val snapTop = rowTopsPx[snapCellIdx]
+            val landingEnd = (snapCellIdx until rowTopsPx.size)
+                .takeWhile { rowTopsPx[it] < snapTop + viewportHeight }
+                .lastOrNull() ?: snapCellIdx
+            val prevRowTop = if (snapCellIdx > 0) rowTopsPx[snapCellIdx - 1] else snapTop
+            val landingStart = (snapCellIdx - 1 downTo 0)
+                .takeWhile { rowTopsPx[it] == prevRowTop }
+                .lastOrNull() ?: snapCellIdx
+            val landingRequests = (landingStart..landingEnd).mapNotNull { thumbRequest(it) }
+            if (landingRequests.isNotEmpty()) {
+                kotlinx.coroutines.withTimeoutOrNull(140L) {
+                    kotlinx.coroutines.coroutineScope {
+                        landingRequests.forEach { req ->
+                            launch { runCatching { imageLoader.execute(req) } }
+                        }
+                    }
+                }
+            }
+            // Pre-warm the rest of the runway (closest rows first, up to 0) asynchronously so
+            // rows entering from the top edge during the glide are already in RAM on frame 0.
+            val runwayStart = (landingStart - 1).coerceAtLeast(-1)
+            val runwayFloor = (runwayStart - 39).coerceAtLeast(0)
+            for (i in runwayStart downTo runwayFloor) {
+                thumbRequest(i)?.let { imageLoader.enqueue(it) }
+            }
             scrollToItem(snapItemIndex, 0)
+            didSnap = true
+        }
+    }
+    if (!didSnap && rowTopsPx.isNotEmpty()) {
+        val startCell = (firstVisibleItemIndex - 2).coerceIn(-1, items.lastIndex)
+        val floor = (startCell - 39).coerceAtLeast(0)
+        for (i in startCell downTo floor) {
+            thumbRequest(i)?.let { imageLoader.enqueue(it) }
         }
     }
 
@@ -1384,13 +1479,18 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
     }
     val screens = (totalPx / viewportHeight).coerceAtLeast(0.1f)
     val durationMs = (320f + screens * 145f).toInt().coerceIn(340, 660)
-    // Gentle ease-in -> steady high-speed glide (low peak slope so LazyVerticalGrid stays locked
-    // to 120 fps without composing bursts of rows in one frame) -> long feather-soft ease-out.
+    // Out of a snap, launch straight into smooth upward motion (no brief stall after the cut)
+    // and feather gently into the header; moderate non-snapped scrolls ease in from rest.
+    val easing = if (didSnap) {
+        androidx.compose.animation.core.CubicBezierEasing(0.12f, 0.04f, 0.18f, 1f)
+    } else {
+        androidx.compose.animation.core.CubicBezierEasing(0.25f, 0f, 0.20f, 1f)
+    }
     val consumed = animateScrollBy(
         value = -(totalPx + 2f),
         animationSpec = tween(
             durationMillis = durationMs,
-            easing = androidx.compose.animation.core.CubicBezierEasing(0.30f, 0f, 0.20f, 1f),
+            easing = easing,
         ),
     )
 

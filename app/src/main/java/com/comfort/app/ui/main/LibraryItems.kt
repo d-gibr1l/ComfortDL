@@ -224,6 +224,8 @@ internal fun HistoryGridItem(
     onRedownload: () -> Unit,
     onDownloadMissing: () -> Unit,
     onTogglePrivate: (() -> Unit)? = null,
+    requestWidthPx: Int = 0,
+    requestHeightPx: Int = 0,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -269,7 +271,12 @@ internal fun HistoryGridItem(
             ),
     ) {
         if (hasThumbnail) {
-            LibraryThumbnail(item, Modifier.fillMaxSize())
+            LibraryThumbnail(
+                item = item,
+                modifier = Modifier.fillMaxSize(),
+                requestWidthPx = requestWidthPx,
+                requestHeightPx = requestHeightPx,
+            )
         } else {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val icon = when (item.status) {
@@ -1021,16 +1028,34 @@ internal fun ShapedThumbnail(
 
 /** A Library item's thumbnail, filling its box (cut to a shape, if at all, by the caller). */
 @Composable
-internal fun LibraryThumbnail(item: DownloadEntity, modifier: Modifier = Modifier) {
+internal fun LibraryThumbnail(
+    item: DownloadEntity,
+    modifier: Modifier = Modifier,
+    requestWidthPx: Int = 0,
+    requestHeightPx: Int = 0,
+) {
     var failed by remember(item.id, item.thumbnailPath, item.mediaUri) { mutableStateOf(false) }
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         val context = LocalContext.current
-        val request = remember(item.id, item.thumbnailPath, item.mediaUri, item.isAudio) {
+        val request = remember(item.id, item.thumbnailPath, item.mediaUri, item.isAudio, requestWidthPx, requestHeightPx) {
+            val cacheKey = com.comfort.app.util.thumbnailCacheKey(item.id)
             coil.request.ImageRequest.Builder(context)
                 .data(item.thumbnailModel())
+                .apply {
+                    // Explicit pixel size lets Coil resolve memory-cache hits synchronously on
+                    // frame 0 (skipping ConstraintsSizeResolver's post-layout wait) and keeps
+                    // full-width tiles under MediaStoreThumbnailFetcher.MAX_PX (1024).
+                    if (requestWidthPx > 0 && requestHeightPx > 0) {
+                        size(requestWidthPx, requestHeightPx)
+                        scale(coil.size.Scale.FILL)
+                    }
+                }
                 .crossfade(false)
-                // Under the file's key, so the media viewer can show it at once while it loads.
-                .memoryCacheKey(com.comfort.app.util.thumbnailCacheKey(item.id))
+                // Under the file's key, so the media viewer can show it at once while it loads,
+                // and placeholderMemoryCacheKey paints any cached thumbnail on frame 0 with no
+                // black flash even if Coil re-fetches a larger size.
+                .memoryCacheKey(cacheKey)
+                .placeholderMemoryCacheKey(cacheKey)
                 .build()
         }
         AsyncImage(
