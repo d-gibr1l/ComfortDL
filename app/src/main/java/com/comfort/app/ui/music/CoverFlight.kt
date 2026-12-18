@@ -3,23 +3,36 @@ package com.comfort.app.ui.music
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.comfort.app.music.Song
+import com.comfort.app.ui.viewer.ViewerOrigin
 import kotlin.math.roundToInt
 
 /**
@@ -55,20 +68,62 @@ internal object CoverFlight {
         val progress = Animatable(0f)
     }
 
+    /** First-song opening flight from a tapped Library/Home thumbnail into Now Playing's cover. */
+    class OpeningFlight(
+        val itemId: String,
+        val from: Rect,
+        val topRadiusPx: Float,
+        val bottomRadiusPx: Float,
+        val picture: android.graphics.Bitmap?,
+        val pictureSrc: android.graphics.RectF?,
+        val visibleBottom: Float,
+    )
+
     /** The flight under way after the player was closed, if any. */
     var flight by mutableStateOf<Flight?>(null)
         private set
 
-    /** Whether a copy of the cover is out (being dragged or flying): the real ones are hidden. */
-    val coverOut: Boolean get() = flight != null || dragging
+    /** The opening flight under way when the first song lifts from its card/tile, if any. */
+    var openingFlight by mutableStateOf<OpeningFlight?>(null)
+        private set
+
+    /** Shared 0..1 progress driven by MainScreen's playerOpenProgress during [openingFlight]. */
+    var openingProgress by mutableFloatStateOf(0f)
+
+    /** Whether a copy of the cover is out (being dragged, opening, or closing): the real ones are hidden. */
+    val coverOut: Boolean get() = flight != null || openingFlight != null || dragging
 
     private val dragging: Boolean get() = drag != null && landingDrag() != null
+
+    /** Arms an opening flight from a tapped card/tile's [ViewerOrigin.Look]. */
+    fun startOpen(itemId: String, look: ViewerOrigin.Look): Boolean {
+        if (look.rect.isEmpty) return false
+        flight = null
+        drag = null
+        openingProgress = 0f
+        openingFlight = OpeningFlight(
+            itemId = itemId,
+            from = look.rect,
+            topRadiusPx = look.topRadius,
+            bottomRadiusPx = look.bottomRadius,
+            picture = look.picture?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 },
+            pictureSrc = look.pictureSrc,
+            visibleBottom = look.visibleBottom,
+        )
+        return true
+    }
+
+    fun finishOpen() {
+        openingFlight = null
+        openingProgress = 0f
+    }
 
     /** Starts the flight into the mini player from where the cover is now (dragged or not). True
      * if one started. */
     fun start(current: Song?): Boolean {
         val from = (if (dragging) dragRect() else sheetCover) ?: return false
         if (current == null || from.isEmpty) return false
+        openingFlight = null
         song = current
         flight = Flight(from)
         drag = null
@@ -124,9 +179,134 @@ internal object CoverFlight {
 // Material's emphasized curve, near the player's own opening slide.
 private val FlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
+/** Backdrop reveal alpha during a first-song cover-flight open: holds clear briefly while the
+ * cover visibly lifts off its Library/Home card, then fades smoothly to full opacity as it lands. */
+internal fun openBackdropAlpha(progress: Float): Float =
+    ((progress.coerceIn(0f, 1f) - 0.12f) / 0.78f).coerceIn(0f, 1f)
+
+/** Controls & top-bar reveal alpha during a first-song cover-flight open: stays clear while the
+ * cover lifts and grows across the screen, then fades and rises cleanly into place as it lands. */
+internal fun openControlsAlpha(progress: Float): Float =
+    ((progress.coerceIn(0f, 1f) - 0.35f) / 0.60f).coerceIn(0f, 1f)
+
+/** Interpolated cover bounds during a first-song opening flight. */
+internal fun openCoverRect(from: Rect, to: Rect, progress: Float): Rect =
+    lerp(from, to, progress.coerceIn(0f, 1f))
+
+/** Interpolated `(topRadiusPx, bottomRadiusPx)` morphing the card's arch/square corners into
+ * Now Playing's rounded square cover. */
+internal fun openCornerRadiiPx(
+    fromTopPx: Float,
+    fromBottomPx: Float,
+    toRadiusPx: Float,
+    progress: Float,
+): Pair<Float, Float> {
+    val p = progress.coerceIn(0f, 1f)
+    return lerp(fromTopPx, toRadiusPx, p) to lerp(fromBottomPx, toRadiusPx, p)
+}
+
 /** The moving cover, drawn over everything (after Now Playing) while it's dragged or flying. */
 @Composable
 internal fun CoverFlightOverlay() {
+    val opening = CoverFlight.openingFlight
+    if (opening != null) {
+        val density = LocalDensity.current
+        val targetCornerPx = with(density) { 20.dp.toPx() }
+        val song = CoverFlight.song
+        val pillHole = androidx.compose.runtime.remember { Path() }
+        Box(
+            Modifier
+                .fillMaxSize()
+                .drawWithContent {
+                    val pill = ViewerOrigin.navPill
+                    val p = CoverFlight.openingProgress.coerceIn(0f, 1f)
+                    if (pill != null && opening.visibleBottom.isFinite() && p < 1f && pill.top < size.height) {
+                        // Cut out the exact rounded-pill contour of the floating nav bar (matching
+                        // Media Viewer's withoutNavPill) so thumbnails tucked beside/behind the pill
+                        // stay intact around its rounded ends and emerge cleanly from behind it.
+                        // Hold locked on the pill until the backdrop is covering it, then slide away.
+                        val backdrop = openBackdropAlpha(p)
+                        val slideOut = ((backdrop - 0.55f) / 0.45f).coerceIn(0f, 1f)
+                        val dy = (size.height - pill.top) * slideOut
+                        val r = CornerRadius(pill.height / 2f)
+                        pillHole.reset()
+                        pillHole.addRoundRect(RoundRect(pill.translate(0f, dy), r))
+                        clipPath(pillHole, ClipOp.Difference) {
+                            this@drawWithContent.drawContent()
+                        }
+                    } else {
+                        drawContent()
+                    }
+                },
+        ) {
+            Box(
+                Modifier
+                    .layout { measurable, _ ->
+                        val p = CoverFlight.openingProgress.coerceIn(0f, 1f)
+                        val target = CoverFlight.sheetCover
+                        val rect = if (target != null && !target.isEmpty) {
+                            openCoverRect(opening.from, target, p)
+                        } else {
+                            opening.from
+                        }
+                        val w = rect.width.roundToInt().coerceAtLeast(1)
+                        val h = rect.height.roundToInt().coerceAtLeast(1)
+                        val placeable = measurable.measure(Constraints.fixed(w, h))
+                        layout(w, h) { placeable.place(rect.left.roundToInt(), rect.top.roundToInt()) }
+                    }
+                    .graphicsLayer {
+                        val p = CoverFlight.openingProgress.coerceIn(0f, 1f)
+                        val (topR, bottomR) = openCornerRadiiPx(
+                            opening.topRadiusPx,
+                            opening.bottomRadiusPx,
+                            targetCornerPx,
+                            p,
+                        )
+                        shape = RoundedCornerShape(
+                            topStart = topR,
+                            topEnd = topR,
+                            bottomEnd = bottomR,
+                            bottomStart = bottomR,
+                        )
+                        clip = true
+                        shadowElevation = lerp(0f, 24f, p).dp.toPx()
+                    },
+            ) {
+                val bmp = opening.picture?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+                if (bmp != null) {
+                    val imageBmp = androidx.compose.runtime.remember(bmp) { bmp.asImageBitmap() }
+                    val srcRect = opening.pictureSrc
+                    Canvas(Modifier.fillMaxSize()) {
+                        val p = CoverFlight.openingProgress.coerceIn(0f, 1f)
+                        val dstW = size.width.roundToInt().coerceAtLeast(1)
+                        val dstH = size.height.roundToInt().coerceAtLeast(1)
+                        // Full-square center-crop of the bitmap at destination (matching ContentScale.Crop).
+                        val side = minOf(bmp.width, bmp.height).toFloat()
+                        val dstSrcL = (bmp.width - side) / 2f
+                        val dstSrcT = (bmp.height - side) / 2f
+                        val srcL = if (srcRect != null) lerp(srcRect.left, dstSrcL, p) else dstSrcL
+                        val srcT = if (srcRect != null) lerp(srcRect.top, dstSrcT, p) else dstSrcT
+                        val srcR = if (srcRect != null) lerp(srcRect.right, dstSrcL + side, p) else dstSrcL + side
+                        val srcB = if (srcRect != null) lerp(srcRect.bottom, dstSrcT + side, p) else dstSrcT + side
+                        val offX = srcL.roundToInt().coerceIn(0, (bmp.width - 1).coerceAtLeast(0))
+                        val offY = srcT.roundToInt().coerceIn(0, (bmp.height - 1).coerceAtLeast(0))
+                        val srcW = (srcR - srcL).roundToInt().coerceIn(1, (bmp.width - offX).coerceAtLeast(1))
+                        val srcH = (srcB - srcT).roundToInt().coerceIn(1, (bmp.height - offY).coerceAtLeast(1))
+                        drawImage(
+                            image = imageBmp,
+                            srcOffset = IntOffset(offX, offY),
+                            srcSize = IntSize(srcW, srcH),
+                            dstSize = IntSize(dstW, dstH),
+                        )
+                    }
+                } else if (song != null) {
+                    CoverImage(song, blurred = false, modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        return
+    }
+
     val flight = CoverFlight.flight
     if (flight != null) LaunchedEffect(flight) {
         // Most often it's already there (the player went down until it was): only the moment the

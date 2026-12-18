@@ -129,12 +129,19 @@ fun NowPlayingScreen(
     settled: Boolean = true,
     // Whether it's being dragged away from its place (what's under it then shows).
     onDragged: (Boolean) -> Unit = {},
+    // True when opening in place (cover flight / fade-rise at wrapper translationY = 0) so
+    // CoverFlight.sheetCover can be recorded on frame 0 without leaking a bottom-slide offset.
+    openInPlace: Boolean = false,
+    // Separate backdrop & controls reveal lambdas read in graphicsLayer during cover-flight open.
+    backdropAlpha: () -> Float = { 1f },
+    controlsAlpha: () -> Float = { 1f },
+    controlsOffsetY: () -> Float = { 0f },
 ) {
     // Music settings › Cover background off, in light mode: a white player (PlayerInk).
     val coverBackdropOn by com.comfort.app.music.MusicSettings.coverBackground.value.collectAsState()
     val playerLight = !coverBackdropOn && MaterialTheme.colorScheme.background.luminance() > 0.5f
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLight provides playerLight) {
-        NowPlayingContent(onClose, showing, active, settled, onDragged)
+        NowPlayingContent(onClose, showing, active, settled, onDragged, openInPlace, backdropAlpha, controlsAlpha, controlsOffsetY)
     }
 }
 
@@ -146,6 +153,10 @@ private fun NowPlayingContent(
     active: Boolean,
     settled: Boolean,
     onDragged: (Boolean) -> Unit,
+    openInPlace: Boolean,
+    backdropAlpha: () -> Float,
+    controlsAlpha: () -> Float,
+    controlsOffsetY: () -> Float,
 ) {
     val state by MusicPlayer.state.collectAsState()
     val song = state.song
@@ -163,9 +174,13 @@ private fun NowPlayingContent(
     // Lyrics source sheet (OnlineLyrics): looked up once the song's length is known.
     var ownLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
     val lyricsProvider by com.comfort.app.music.MusicSettings.lyricsProvider.value.collectAsState()
-    LaunchedEffect(song?.uri, lyricsProvider) {
-        ownLyrics = null
+    // Reset only when the song changes (not when closing/reopening the same song).
+    LaunchedEffect(song?.uri) { ownLyrics = null }
+    // Defer lyrics I/O and OnlineLyrics lookup until the opening animation settles so synced lyric
+    // lines never pop in mid-flight and shift the cover's destination rectangle.
+    LaunchedEffect(song?.uri, lyricsProvider, settled) {
         val current = song ?: return@LaunchedEffect
+        if (!settled) return@LaunchedEffect
         val own = com.comfort.app.music.Lyrics.load(context, current.uri)
         ownLyrics = own
         val length = MusicPlayer.state.first { it.duration > 0 }.duration
@@ -216,8 +231,9 @@ private fun NowPlayingContent(
             position = MusicPlayer.position()
         }
     }
-    // The cover eases back a little while paused, as in most music players.
-    val coverScale by animateFloatAsState(if (state.isPlaying) 1f else 0.9f, label = "coverScale")
+    // The cover eases back a little while paused, as in most music players. Keep at 1f while
+    // opening so a brief buffering state on the first song never shrinks the landing cover mid-flight.
+    val coverScale by animateFloatAsState(if (state.isPlaying || (showing && !settled)) 1f else 0.9f, label = "coverScale")
 
     // Swipe down: the screen follows and, far enough, closes to the mini player. Swipe up: the queue.
     var showQueue by remember { mutableStateOf(false) }
@@ -343,7 +359,6 @@ private fun NowPlayingContent(
                 val down = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
                 translationY = down
             }
-            .background(Paper)
             // Takes every touch: nothing under this screen reacts.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .pointerInput(Unit) {
@@ -395,16 +410,18 @@ private fun NowPlayingContent(
         // The song before's backdrop stays up while the next one loads (black showed in between).
         val seenBackdrop = remember { arrayOfNulls<String>(1) }
         val priorBackdrop = remember(song?.id) { seenBackdrop[0].also { seenBackdrop[0] = song?.id } }
-        if (coverBackdrop) CoverImage(song, blurred = true, modifier = Modifier.fillMaxSize().clipToBounds().scale(1.2f), priorId = priorBackdrop)
-        if (coverBackdrop) Box(
-            Modifier.fillMaxSize().background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.45f),
-                    0.6f to Color.Black.copy(alpha = 0.6f),
-                    1f to Color.Black.copy(alpha = 0.85f),
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha() }.background(Paper)) {
+            if (coverBackdrop) CoverImage(song, blurred = true, modifier = Modifier.fillMaxSize().clipToBounds().scale(1.2f), priorId = priorBackdrop)
+            if (coverBackdrop) Box(
+                Modifier.fillMaxSize().background(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 0.45f),
+                        0.6f to Color.Black.copy(alpha = 0.6f),
+                        1f to Color.Black.copy(alpha = 0.85f),
+                    )
                 )
             )
-        )
+        }
 
         // Auxio's queue: the player morphs into a bar at the top (its cover and title carried
         // across), and the queue comes up under it. The same in reverse to close it.
@@ -436,7 +453,16 @@ private fun NowPlayingContent(
                     // Auxio's top bar: close, "Now playing" over where in the queue, and the queue.
                     // Landscape with the queue open: gone, the cover and queue moved up into its room.
                     androidx.compose.animation.AnimatedVisibility(visible = !(landscapeLayout && showQueue)) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = controlsAlpha()
+                                translationY = controlsOffsetY() * 0.4f
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
                         IconButton(onClick = closeToMini, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = stringResource(R.string.close_player), tint = Ink, modifier = Modifier.size(30.dp))
                         }
@@ -577,8 +603,8 @@ private fun NowPlayingContent(
                                 val bottomRight = coords.localToWindow(androidx.compose.ui.geometry.Offset(coords.size.width.toFloat(), coords.size.height.toFloat()))
                                 CoverFlight.sheetCover = androidx.compose.ui.geometry.Rect(topLeft, bottomRight).translate(0f, -pushed)
                             }
-                            LaunchedEffect(settled) {
-                                if (settled) coverCoords?.let { recordSheetCover(it) }
+                            LaunchedEffect(settled, openInPlace, active) {
+                                if (settled || (active && openInPlace)) coverCoords?.let { recordSheetCover(it) }
                             }
                             Box(
                             modifier = Modifier
@@ -590,12 +616,13 @@ private fun NowPlayingContent(
                                 .sharedElement(rememberSharedContentState("cover"), anim)
                                 .scale(coverScale)
                                 // Where the cover is (paused, dragged down and all), for its flight
-                                // into the mini player as the player closes (CoverFlight).
-                                // Recorded only once settled (wrapper translationY == 0f) so a
-                                // mid-slide Y offset never leaks into CoverFlight.sheetCover.
+                                // into the mini player as the player closes (CoverFlight) and as the
+                                // destination for the first-song cover-flight open (openInPlace).
+                                // Recorded only when wrapper translationY == 0f (settled or openInPlace)
+                                // so a mid-slide Y offset never leaks into CoverFlight.sheetCover.
                                 .onGloballyPositioned {
                                     coverCoords = it
-                                    if (settled) recordSheetCover(it)
+                                    if (settled || (active && openInPlace)) recordSheetCover(it)
                                 }
                                 // Gone from here while its copy is out (one cover, not two).
                                 .graphicsLayer { alpha = if (CoverFlight.coverOut) 0f else 1f },
@@ -640,7 +667,16 @@ private fun NowPlayingContent(
                     }
                     }, second = {
                     val controls: @Composable () -> Unit = {
-                    Column(modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth().padding(horizontal = 24.dp)) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = controlsAlpha()
+                                translationY = controlsOffsetY()
+                            }
+                            .padding(horizontal = 24.dp),
+                    ) {
                         if (!landscape) lyricLines()
                         // Landscape: what the top bar says in portrait, over the title.
                         if (landscape) {
@@ -728,6 +764,10 @@ private fun NowPlayingContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .graphicsLayer {
+                                alpha = controlsAlpha()
+                                translationY = controlsOffsetY()
+                            }
                             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { showQueue = true }
                             .padding(top = 6.dp, bottom = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,

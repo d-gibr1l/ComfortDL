@@ -418,6 +418,8 @@ fun MainScreen(
     var pasteDownloadSignal by remember { mutableIntStateOf(0) }
     // The music player's full screen (ui/music), over everything; the mini player opens it.
     var showNowPlaying by remember { mutableStateOf(false) }
+    var playerOpenMode by remember { mutableStateOf(PlayerOpenMode.SLIDE_UP) }
+    val playerReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
     // The player fully up, settled and not being dragged: it covers everything, so what's under it
     // isn't drawn. It was, every frame, the Library's list and all (~a third of each frame's
     // drawing time on a Galaxy A22).
@@ -426,7 +428,6 @@ fun MainScreen(
     val music by com.comfort.app.music.MusicPlayer.state.collectAsState()
     // Shows music already playing when the app is reopened.
     LaunchedEffect(Unit) { com.comfort.app.music.MusicPlayer.connect(context) }
-    LaunchedEffect(music.song == null) { if (music.song == null) showNowPlaying = false }
     var librarySearchSignal by remember { mutableIntStateOf(0) }
     LaunchedEffect(shortcut) {
         val request = shortcut ?: return@LaunchedEffect
@@ -439,7 +440,10 @@ fun MainScreen(
                 com.comfort.app.MainActivity.SHORTCUT_OPEN_LIBRARY -> selectedTab = 1
                 com.comfort.app.MainActivity.SHORTCUT_SEARCH_LIBRARY -> { selectedTab = 1; librarySearchSignal++ }
                 // The music notification's tap.
-                com.comfort.app.MainActivity.ACTION_OPEN_NOW_PLAYING -> showNowPlaying = true
+                com.comfort.app.MainActivity.ACTION_OPEN_NOW_PLAYING -> {
+                    playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                    showNowPlaying = true
+                }
             }
         }
     }
@@ -447,6 +451,13 @@ fun MainScreen(
     val useNavRail = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= NAV_RAIL_MIN_WIDTH_DP
     // The media viewer (Photon Gallery's, ui/viewer), opened from a Library item over everything.
     var mediaViewer by remember { mutableStateOf<com.comfort.app.ui.viewer.MediaViewerRequest?>(null) }
+    LaunchedEffect(music.song == null) {
+        if (music.song == null) {
+            showNowPlaying = false
+            com.comfort.app.ui.music.CoverFlight.finishOpen()
+            if (mediaViewer == null) com.comfort.app.ui.viewer.ViewerOrigin.closed()
+        }
+    }
     // The in-app browser, hosted over everything (nav pill included) with predictive back.
     var browserRequest by remember { mutableStateOf<WebBrowserRequest?>(null) }
     var browserBackState by remember { mutableStateOf<BackRevealState?>(null) }
@@ -512,7 +523,10 @@ fun MainScreen(
                 }
                 val alreadyPlaying = music.song != null
                 com.comfort.app.music.MusicPlayer.play(context, audioList, entity.id)
-                if (!alreadyPlaying) showNowPlaying = true
+                if (!alreadyPlaying) {
+                    playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                    showNowPlaying = true
+                }
             } else {
                 showNowPlaying = false
                 val viewableList = if (history.any { it.id == entity.id }) {
@@ -555,8 +569,20 @@ fun MainScreen(
                 // With a song already in the mini player, the new one just plays there: the player
                 // opens for the first song only.
                 val alreadyPlaying = music.song != null
+                val origin = if (!alreadyPlaying) com.comfort.app.ui.viewer.ViewerOrigin.take(request.startId) else null
+                if (alreadyPlaying) com.comfort.app.ui.viewer.ViewerOrigin.closed()
                 com.comfort.app.music.MusicPlayer.play(context, queue, request.startId)
-                if (!alreadyPlaying) showNowPlaying = true
+                if (!alreadyPlaying) {
+                    if (origin != null && !playerReducedMotion && com.comfort.app.ui.music.CoverFlight.startOpen(request.startId, origin)) {
+                        com.comfort.app.ui.viewer.ViewerOrigin.viewingId = request.startId
+                        com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = true
+                        playerOpenMode = PlayerOpenMode.COVER_FLIGHT
+                    } else {
+                        com.comfort.app.ui.viewer.ViewerOrigin.closed()
+                        playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                    }
+                    showNowPlaying = true
+                }
             } else {
                 com.comfort.app.ui.viewer.ViewerOrigin.closed()
                 mediaViewer = request.copy(downloads = request.downloads.filter { !it.isAudio })
@@ -565,14 +591,17 @@ fun MainScreen(
         com.comfort.app.ui.music.LocalPlaySongs provides { songs, shuffle ->
             val alreadyPlaying = music.song != null
             com.comfort.app.music.MusicPlayer.play(context, songs, null, shuffle)
-            if (!alreadyPlaying) showNowPlaying = true
+            if (!alreadyPlaying) {
+                playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                showNowPlaying = true
+            }
         },
         // Animated with the bar's own slide: switched at once, pages' bottom space jumped.
         LocalMiniPlayerInset provides androidx.compose.animation.core.animateDpAsState(
-            // Kept under Now Playing when the mini player comes back as it closes: given back only
-            // then, the pages' bottom (the cards behind the mini player, their fade) moved just
-            // after its cover had landed.
-            if (showMiniPlayer || (showNowPlaying && miniPlayerNext)) com.comfort.app.ui.music.MINI_PLAYER_HEIGHT else 0.dp,
+            // Kept under Now Playing once settled so the mini player's room is already reserved
+            // before it comes back on close, without shifting the Library/Home list underneath
+            // while the first song's cover is flying open.
+            if (showMiniPlayer || (showNowPlaying && miniPlayerNext && playerSettled)) com.comfort.app.ui.music.MINI_PLAYER_HEIGHT else 0.dp,
             animationSpec = if (miniPlayerByPage) androidx.compose.animation.core.snap() else androidx.compose.animation.core.spring(visibilityThreshold = 0.5.dp),
             label = "miniPlayerInset",
         ).value,
@@ -871,7 +900,10 @@ fun MainScreen(
                     }
                 },
         ) {
-            com.comfort.app.ui.music.MiniPlayer(onOpen = { showNowPlaying = true })
+            com.comfort.app.ui.music.MiniPlayer(onOpen = {
+                playerOpenMode = PlayerOpenMode.SLIDE_UP
+                showNowPlaying = true
+            })
         }
 
         // Composed after FloatingNavBar (draws on top of it) and inset by the same
@@ -1427,12 +1459,17 @@ fun MainScreen(
     // a short idle delay so cold startup on Home stays fast) and kept warm while hidden — opening
     // then skips the ~100ms composition/lyrics/SmallBlur stall and slides up smoothly from rest.
     var playerPrewarmed by remember { mutableStateOf(false) }
-    // Also with no song yet, once the Library is open (where songs are tapped): built empty and
-    // hidden, so the first song's player slides up at the tap. Built at the tap, its first frames
-    // (40-50 ms each) held the slide back ~0.15 s.
+    // Also with no song yet, once the Library is open (or briefly after Home settles): built empty
+    // and hidden so tapping the first song from Library or Home has NowPlayingScreen pre-warmed.
     LaunchedEffect(music.song != null || selectedTab == 1) {
         if ((music.song != null || selectedTab == 1) && !playerPrewarmed) {
             kotlinx.coroutines.delay(450)
+            playerPrewarmed = true
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (!playerPrewarmed) {
+            kotlinx.coroutines.delay(900)
             playerPrewarmed = true
         }
     }
@@ -1443,29 +1480,84 @@ fun MainScreen(
         if (playerTargetOpen) {
             playerClosingWithFlight = false
             playerPrewarmed = true
-            // Let the placement + first RenderThread draw/shader frame complete while the sheet
-            // sits off-screen at translationY = height, THEN start the slide clock so the steep
-            // emphasized-decelerate curve never skips its first 50% behind a frame-0 spike.
-            // Not a fixed two frames: building the player (the cover, its backdrop, the waveform)
-            // the first time a song plays ran over several slow frames (60-75 ms each), and the
-            // slide's steep start went by in three of them. Held until two frames in a row come in
-            // on time, a quarter of a second at most.
-            var last = androidx.compose.runtime.withFrameNanos { it }
-            val holdUntil = last + 250_000_000L
-            var onTime = 0
-            while (onTime < 2 && last < holdUntil) {
-                val now = androidx.compose.runtime.withFrameNanos { it }
-                onTime = if (now - last < 20_000_000L) onTime + 1 else 0
-                last = now
+            when (playerOpenMode) {
+                PlayerOpenMode.COVER_FLIGHT -> {
+                    try {
+                        // Hold cleanly at p = 0 (cover sitting pixel-matched over the tapped card)
+                        // until sheetCover is measured and two consecutive frames land on time
+                        // (capped at 150 ms) so cold first-song setup never eats the lift-off frames.
+                        var last = androidx.compose.runtime.withFrameNanos { it }
+                        val holdUntil = last + 150_000_000L
+                        var onTime = 0
+                        while ((com.comfort.app.ui.music.CoverFlight.sheetCover == null || onTime < 2) && last < holdUntil) {
+                            val now = androidx.compose.runtime.withFrameNanos { it }
+                            onTime = if (now - last < 20_000_000L) onTime + 1 else 0
+                            last = now
+                        }
+                        if (com.comfort.app.ui.music.CoverFlight.sheetCover != null && com.comfort.app.ui.music.CoverFlight.openingFlight != null) {
+                            // FastOutSlowInEasing (matching the Media Viewer's growth curve): an even
+                            // start lets the eye clearly see the cover lift out of the Library card
+                            // before gliding smoothly into Now Playing's cover position.
+                            playerOpenProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = 440,
+                                    easing = androidx.compose.animation.core.FastOutSlowInEasing,
+                                ),
+                            ) {
+                                com.comfort.app.ui.music.CoverFlight.openingProgress = value
+                            }
+                        } else {
+                            // Graceful fallback if destination cover wasn't measured yet.
+                            com.comfort.app.ui.music.CoverFlight.finishOpen()
+                            if (mediaViewer == null) com.comfort.app.ui.viewer.ViewerOrigin.closed()
+                            playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                            playerOpenProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = androidx.compose.animation.core.tween(
+                                    durationMillis = if (playerReducedMotion) 180 else 340,
+                                    easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f),
+                                ),
+                            )
+                        }
+                    } finally {
+                        com.comfort.app.ui.music.CoverFlight.finishOpen()
+                        if (mediaViewer == null) com.comfort.app.ui.viewer.ViewerOrigin.closed()
+                    }
+                }
+                PlayerOpenMode.FIRST_FALLBACK -> {
+                    com.comfort.app.ui.music.CoverFlight.finishOpen()
+                    androidx.compose.runtime.withFrameNanos { it }
+                    playerOpenProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = androidx.compose.animation.core.tween(
+                            durationMillis = if (playerReducedMotion) 180 else 340,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f),
+                        ),
+                    )
+                }
+                PlayerOpenMode.SLIDE_UP -> {
+                    // Existing MiniPlayer slide-up path, preserved as-is.
+                    var last = androidx.compose.runtime.withFrameNanos { it }
+                    val holdUntil = last + 250_000_000L
+                    var onTime = 0
+                    while (onTime < 2 && last < holdUntil) {
+                        val now = androidx.compose.runtime.withFrameNanos { it }
+                        onTime = if (now - last < 20_000_000L) onTime + 1 else 0
+                        last = now
+                    }
+                    playerOpenProgress.animateTo(
+                        1f,
+                        androidx.compose.animation.core.tween(
+                            durationMillis = 400,
+                            easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f),
+                        ),
+                    )
+                }
             }
-            playerOpenProgress.animateTo(
-                1f,
-                androidx.compose.animation.core.tween(
-                    durationMillis = 400,
-                    easing = androidx.compose.animation.core.CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f),
-                ),
-            )
         } else if (playerOpenProgress.value > 0f) {
+            com.comfort.app.ui.music.CoverFlight.finishOpen()
+            if (mediaViewer == null) com.comfort.app.ui.viewer.ViewerOrigin.closed()
             val withFlight = com.comfort.app.ui.music.CoverFlight.flight != null
             playerClosingWithFlight = withFlight
             playerOpenProgress.animateTo(
@@ -1485,6 +1577,8 @@ fun MainScreen(
     }
     SideEffect { playerSettled = settledNow }
     if (playerPrewarmed || (music.song != null && playerActive)) {
+        val isCoverFlightOpen = playerOpenMode == PlayerOpenMode.COVER_FLIGHT && playerTargetOpen && !settledNow
+        val controlsRisePx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1498,17 +1592,30 @@ fun MainScreen(
                 }
                 .graphicsLayer {
                     val p = playerOpenProgress.value
-                    if (playerClosingWithFlight) {
-                        alpha = p
-                        translationY = 0f
-                    } else {
-                        alpha = 1f
-                        translationY = (1f - p) * size.height
+                    when {
+                        playerClosingWithFlight -> {
+                            alpha = p
+                            translationY = 0f
+                        }
+                        playerOpenMode == PlayerOpenMode.COVER_FLIGHT && playerTargetOpen -> {
+                            alpha = 1f
+                            translationY = 0f
+                        }
+                        playerOpenMode == PlayerOpenMode.FIRST_FALLBACK && playerTargetOpen -> {
+                            alpha = p
+                            translationY = if (playerReducedMotion) 0f else (1f - p) * 36.dp.toPx()
+                        }
+                        else -> {
+                            alpha = 1f
+                            translationY = (1f - p) * size.height
+                        }
                     }
                 },
         ) {
             com.comfort.app.ui.music.NowPlayingScreen(
                 onClose = {
+                    com.comfort.app.ui.music.CoverFlight.finishOpen()
+                    if (mediaViewer == null) com.comfort.app.ui.viewer.ViewerOrigin.closed()
                     // The mini player comes back where it will be seen: the cover shrinks into it.
                     if (com.comfort.app.ui.music.CoverFlight.miniPlayerNext) com.comfort.app.ui.music.CoverFlight.start(music.song)
                     showNowPlaying = false
@@ -1517,6 +1624,18 @@ fun MainScreen(
                 active = playerActive,
                 settled = settledNow,
                 onDragged = { playerDragged = it },
+                openInPlace = playerOpenMode != PlayerOpenMode.SLIDE_UP && playerTargetOpen,
+                backdropAlpha = {
+                    if (isCoverFlightOpen) com.comfort.app.ui.music.openBackdropAlpha(playerOpenProgress.value) else 1f
+                },
+                controlsAlpha = {
+                    if (isCoverFlightOpen) com.comfort.app.ui.music.openControlsAlpha(playerOpenProgress.value) else 1f
+                },
+                controlsOffsetY = {
+                    if (isCoverFlightOpen && !playerReducedMotion) {
+                        (1f - com.comfort.app.ui.music.openControlsAlpha(playerOpenProgress.value)) * controlsRisePx
+                    } else 0f
+                },
             )
         }
     }
@@ -1525,6 +1644,8 @@ fun MainScreen(
     }
     }
 }
+
+private enum class PlayerOpenMode { COVER_FLIGHT, FIRST_FALLBACK, SLIDE_UP }
 
 /** A page's background, painted only while [needed] says something else is under it. Read in the
  * draw phase, so the modifier chain stays the same (nothing recomposes) as it turns on and off. */

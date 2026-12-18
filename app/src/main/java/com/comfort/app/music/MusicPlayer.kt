@@ -240,19 +240,29 @@ object MusicPlayer {
         // A playlist download is every one of its songs, read from its files (songsFor), so the
         // queue is put together off the main thread first.
         val app = context.applicationContext
-        // Nothing loaded yet and a single song tapped: shown in this very frame, from its Library
-        // row (no file to read), so the player opens with the tap; putting the queue together
-        // (songsFor, ~0.2 s) went first and the tap seemed ignored for that long. A playlist's
-        // songs come from its files' own tags: those wait for songsFor (playQueue shows them).
+        // Nothing loaded yet: show the tapped download immediately on this very frame (including
+        // multi-song album/playlist downloads, whose first track keeps the download's id and
+        // thumbnailCacheKey) so the player opens right at the tap instead of waiting ~0.2-0.4 s
+        // while songsFor scans every file's tags off disk.
         var shownEarly: Song? = null
         if (_state.value.song == null) {
-            val tapped = if (startId != null) downloads.firstOrNull { it.id == startId }
-                else if (!shuffle) downloads.firstOrNull { it.isAudio } else null
-            shownEarly = tapped?.takeIf { it.isAudio && it.downloadedItems <= 1 }?.let { Song.from(it) }
+            val tapped = if (startId != null) {
+                downloads.firstOrNull { it.id == startId }
+                    ?: downloads.firstOrNull { startId.startsWith(it.id + "#") }
+            } else if (!shuffle) {
+                downloads.firstOrNull { it.isAudio }
+            } else null
+            shownEarly = tapped?.takeIf { it.isAudio }?.let { Song.from(it) }
             shownEarly?.let { song ->
                 // The current playId: a different one reads as a change of song, and the player's own
                 // report of this same song ran the cover's and title's song-change slide again.
-                _state.value = MusicState(song = song, isPlaying = true, count = 1, queue = listOf(0 to song), playId = playId)
+                _state.value = MusicState(
+                    song = song,
+                    isPlaying = true,
+                    count = (tapped?.downloadedItems ?: 1).coerceAtLeast(1),
+                    queue = listOf(0 to song),
+                    playId = playId,
+                )
             }
         }
         playScope.launch {
