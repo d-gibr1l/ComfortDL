@@ -628,7 +628,8 @@ internal suspend fun LazyListState.scrubToFraction(
 /** Localized "Today" / "Yesterday" strings resolved from Android's [DateUtils]. */
 @Composable
 internal fun rememberRelativeDayLabels(): Pair<String, String> {
-    val locale = Locale.getDefault()
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val locale = androidx.core.os.ConfigurationCompat.getLocales(config)[0]
     return remember(locale) {
         val now = System.currentTimeMillis()
         val today = DateUtils.getRelativeTimeSpanString(now, now, DateUtils.DAY_IN_MILLIS).toString()
