@@ -852,6 +852,17 @@ fun MainScreen(
                             }
                         }
                     }
+            )
+            // Block touches only from the vertical midpoint of the nav pill down to the screen
+            // bottom (systemNavBar + 16dp bottom margin + 34dp lower half of the 68dp pill =
+            // navBarOnlyClearance() - 50dp). Everything above the pill's midline (beside its
+            // upper half, the 16dp gap above it, and beside the mini player) passes straight
+            // through to the cards and list underneath.
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .height((navBarOnlyClearance() - 50.dp).coerceAtLeast(0.dp))
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) awaitPointerEvent().changes.forEach { it.consume() }

@@ -11,7 +11,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -49,6 +52,21 @@ import com.comfort.app.R
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
 import compose.icons.feathericons.*
+
+/** True when ([x], [y]) lies inside a horizontal stadium/capsule of size [width] × [height]. */
+internal fun isInsideCapsule(x: Float, y: Float, width: Float, height: Float): Boolean {
+    if (width <= 0f || height <= 0f) return false
+    if (x < 0f || x > width || y < 0f || y > height) return false
+    val r = minOf(width, height) / 2f
+    val cx = when {
+        x < r -> r
+        x > width - r -> width - r
+        else -> return true
+    }
+    val dx = x - cx
+    val dy = y - height / 2f
+    return dx * dx + dy * dy <= r * r
+}
 
 /** Side navigation for wide windows (tablets, phones in landscape) — same three destinations,
  * badges and tap behavior as [FloatingNavBar], which only suits a narrow portrait window. */
@@ -293,6 +311,30 @@ internal fun FloatingNavBar(
                                 releaseJelly()
                             },
                         )
+                    }
+                    // Route taps on empty space inside the pill capsule (the 11dp top/bottom strips,
+                    // gaps between icons, and rounded end caps) to the nearest tab instead of
+                    // dropping them or leaking through to cards behind the upper half of the bar.
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            if (!isInsideCapsule(down.position.x, down.position.y, size.width.toFloat(), size.height.toFloat())) {
+                                return@awaitEachGesture
+                            }
+                            val up = waitForUpOrCancellation()
+                            if (up != null && !up.isConsumed) {
+                                up.consume()
+                                val hit = tabAt(up.position.x)
+                                if (hit != null) {
+                                    if (!swallowClick) {
+                                        currentOnSelect(hit)
+                                    } else {
+                                        swallowClick = false
+                                        if (hit != currentTab) currentOnSelect(hit)
+                                    }
+                                }
+                            }
+                        }
                     }
                     // The one highlight pill, under the tabs, no layer: cached outline so we don't
                     // rebuild the 130-vertex ContinuousCapsuleShape Path on every redraw.
