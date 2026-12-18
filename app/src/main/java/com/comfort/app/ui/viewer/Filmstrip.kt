@@ -59,6 +59,34 @@ import kotlin.math.roundToInt
 /** The filmstrip's height plus the gap under it: what a video's controls move up by over it. */
 val FILMSTRIP_SPACE: Dp = 64.dp
 
+/**
+ * Horizontal translation and alpha for a [Filmstrip] as the pager drags past its first (`rel < 0`)
+ * or last (`rel > lastIndex`) item so the strip leaves live with the outgoing picture and returns
+ * cleanly if the swipe is cancelled.
+ */
+internal data class FilmstripEdgeExit(
+    val translationX: Float,
+    val alpha: Float,
+)
+
+internal fun filmstripEdgeExit(
+    relativePosition: Float,
+    lastIndex: Int,
+    stripWidthPx: Float,
+    reducedMotion: Boolean = false,
+): FilmstripEdgeExit {
+    val maxIdx = lastIndex.coerceAtLeast(0).toFloat()
+    val overshoot = when {
+        relativePosition < 0f -> relativePosition
+        relativePosition > maxIdx -> relativePosition - maxIdx
+        else -> 0f
+    }
+    if (overshoot == 0f) return FilmstripEdgeExit(0f, 1f)
+    val tx = if (reducedMotion) 0f else -overshoot * stripWidthPx
+    val alpha = (1f - abs(overshoot) * 1.15f).coerceIn(0f, 1f)
+    return FilmstripEdgeExit(tx, alpha)
+}
+
 // Comfort's own look: 40 x 48 previews, the current one 64 x 56 and outlined.
 private val THUMB_WIDTH = 40.dp
 private val THUMB_HEIGHT = 48.dp

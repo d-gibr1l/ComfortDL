@@ -23,6 +23,7 @@ import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -1345,9 +1346,9 @@ fun MediaViewerScreen(
                 .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility)
                 .padding(bottom = 4.dp)
         ) {
-            Column(
+            Box(
                 modifier = Modifier.fillMaxWidth().wrapContentHeight(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                contentAlignment = Alignment.BottomCenter,
             ) {
                 val currentItem = galleryItems.getOrNull(shownPage)
                 // What a button acts on: the item on the screen as it's tapped. [currentItem] (the
@@ -1355,54 +1356,76 @@ fun MediaViewerScreen(
                 // move is finishing, and a delete tapped then deleted the item just left (reported).
                 fun tappedItem() = itemsNow.getOrNull(pagerState.currentPage)
 
-                // Comfort: a carousel's files as a filmstrip over the toolbar.
-                val group = remember(galleryItems, currentItem) {
-                    currentItem?.let { cur -> galleryItems.filter { groupKey(it) == groupKey(cur) } }.orEmpty()
+                // Comfort: pre-index every multi-item carousel once per galleryItems change so
+                // page transitions and neighbor preloading are O(1) instead of filtering the full
+                // list on the main thread during a swipe.
+                val filmstripGroups = remember(galleryItems) {
+                    val map = HashMap<String, Triple<String, Int, List<GalleryItem>>>()
+                    var i = 0
+                    while (i < galleryItems.size) {
+                        val key = groupKey(galleryItems[i])
+                        var j = i + 1
+                        while (j < galleryItems.size && groupKey(galleryItems[j]) == key) j++
+                        if (j - i > 1) {
+                            map[key] = Triple(key, i, galleryItems.subList(i, j))
+                        }
+                        i = j
+                    }
+                    map
                 }
-                // The posts either side's previews, loaded ahead: swiped to, a post's strip is all
-                // new previews, and they took a couple of frames to load, so the whole strip
-                // blinked grey (recorded). Only those not in memory are loaded.
-                LaunchedEffect(group) {
+                val group = remember(galleryItems, currentItem, filmstripGroups) {
+                    currentItem?.let { cur -> filmstripGroups[groupKey(cur)]?.third ?: listOf(cur) }.orEmpty()
+                }
+                // The posts either side's previews, loaded ahead (after a short beat so enqueue
+                // work never competes with the entering bounce animation): swiped to, a post's
+                // strip is already in memory and draws on frame 0 with no grey blink.
+                LaunchedEffect(group, filmstripGroups) {
                     if (group.isEmpty()) return@LaunchedEffect
-                    val start = galleryItems.indexOfFirst { it.id == group.first().id }
+                    kotlinx.coroutines.delay(180)
+                    val start = filmstripGroups[groupKey(group.first())]?.second
+                        ?: galleryItems.indexOfFirst { it.id == group.first().id }
+                    if (start < 0) return@LaunchedEffect
                     val end = start + group.size
                     val loader = coil.Coil.imageLoader(context)
                     for (edge in listOf(start - 1, end)) {
                         val near = galleryItems.getOrNull(edge) ?: continue
-                        val key = groupKey(near)
-                        val nearGroup = galleryItems.filter { groupKey(it) == key }
-                        if (nearGroup.size < 2) continue
+                        val nearGroup = filmstripGroups[groupKey(near)]?.third ?: continue
                         for (it in nearGroup) {
                             if (loader.memoryCache?.get(coil.memory.MemoryCache.Key(com.comfort.app.util.filmstripCacheKey(it.id))) != null) continue
                             loader.enqueue(filmstripRequest(context, it))
                         }
                     }
                 }
-                if (group.size > 1) {
-                    // Where the pages are in it, fractional while one's swiped: the strip slides along.
-                    val groupStart = galleryItems.indexOfFirst { it.id == group.first().id }
-                    Filmstrip(
-                        items = group,
-                        position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - groupStart },
-                        onPick = { target ->
-                            val index = galleryItems.indexOf(target)
-                            if (index >= 0) coroutineScope.launch { pagerState.animateScrollToPage(index) }
-                        },
-                        // A drag along it: straight to each one, to keep up with the finger.
-                        onScrub = { target ->
-                            val index = galleryItems.indexOf(target)
-                            if (index >= 0) coroutineScope.launch { pagerState.scrollToPage(index) }
-                        },
-                        leavingId = fileLeavingFor,
-                        leavingProgress = { fileLeaving.value },
-                    )
-                    Spacer(Modifier.height(FILMSTRIP_SPACE - 56.dp))
-                }
+                // Isolated into its own composable scope so reading pagerState.currentPage for
+                // instant 50%-cross entry NEVER recomposes the toolbar or bottom chrome container.
+                ViewerFilmstripHost(
+                    galleryItems = galleryItems,
+                    filmstripGroups = filmstripGroups,
+                    groupKey = groupKey,
+                    pagerState = pagerState,
+                    dismissPose = dismissPose,
+                    reducedMotion = deleteReducedMotion,
+                    fileLeavingFor = fileLeavingFor,
+                    fileLeavingProgress = { fileLeaving.value },
+                    onPick = { target ->
+                        val index = galleryItems.indexOf(target)
+                        if (index >= 0) coroutineScope.launch { pagerState.animateScrollToPage(index) }
+                    },
+                    onScrub = { target ->
+                        val index = galleryItems.indexOf(target)
+                        if (index >= 0) coroutineScope.launch { pagerState.scrollToPage(index) }
+                    },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 48.dp + (FILMSTRIP_SPACE - 56.dp)),
+                )
 
                 // Comfort: while the subtitle timing's adjusted, Cancel | Done in the toolbar's place.
                 if (subtitleTiming) {
-                    androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
-                        com.comfort.app.ui.music.TimingSplitButton(onCancel = cancelSubtitleTiming, onDone = { subtitleTiming = false })
+                    Box(Modifier.align(Alignment.BottomCenter)) {
+                        androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
+                            com.comfort.app.ui.music.TimingSplitButton(onCancel = cancelSubtitleTiming, onDone = { subtitleTiming = false })
+                        }
                     }
                 } else HorizontalFloatingToolbar(
                     expanded = true,
@@ -1410,7 +1433,7 @@ fun MediaViewerScreen(
                         toolbarContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                         toolbarContentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     ),
-                    modifier = Modifier.height(48.dp)
+                    modifier = Modifier.align(Alignment.BottomCenter).height(48.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 4.dp),
@@ -1601,3 +1624,104 @@ private const val INFO_SWIPE_PX = 60f
 
 /** How much smaller the card gets over a whole back swipe (in place, in the middle). */
 private const val BACK_CARD_SHRINK = 0.35f
+
+/**
+ * Hosts the photo viewer's carousel [Filmstrip] in its own narrow recomposition scope so reading
+ * `pagerState.currentPage` at the 50% swipe cross never recomposes the floating toolbar or outer
+ * viewer chrome.
+ *
+ * - Entering (swipe into a carousel or opening a carousel from Library): waits until viewer
+ *   growth reveals chrome (`dismissPose.hostFade <= 0.1f`) and one layout frame settles, then
+ *   plays a clean fade + 24 dp upward lift with a crisp bounce (`dampingRatio = 0.56f`).
+ * - Leaving: tracks the finger live off the first/last picture of the carousel (`filmstripEdgeExit`)
+ *   and glides back cleanly if the swipe is cancelled.
+ */
+@Composable
+private fun ViewerFilmstripHost(
+    galleryItems: List<GalleryItem>,
+    filmstripGroups: Map<String, Triple<String, Int, List<GalleryItem>>>,
+    groupKey: (GalleryItem) -> String,
+    pagerState: androidx.compose.foundation.pager.PagerState,
+    dismissPose: ViewerDismissPose,
+    reducedMotion: Boolean,
+    fileLeavingFor: String?,
+    fileLeavingProgress: () -> Float,
+    onPick: (GalleryItem) -> Unit,
+    onScrub: (GalleryItem) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val liveFilmstrip by remember(galleryItems, filmstripGroups) {
+        androidx.compose.runtime.derivedStateOf {
+            galleryItems.getOrNull(pagerState.currentPage)?.let { filmstripGroups[groupKey(it)] }
+        }
+    }
+    val settledFilmstrip by remember(galleryItems, filmstripGroups) {
+        androidx.compose.runtime.derivedStateOf {
+            galleryItems.getOrNull(pagerState.settledPage)?.let { filmstripGroups[groupKey(it)] }
+        }
+    }
+    val stripsToShow = listOfNotNull(
+        settledFilmstrip?.takeIf { it.first != liveFilmstrip?.first },
+        liveFilmstrip,
+    )
+    if (stripsToShow.isEmpty()) return
+
+    val liftPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
+        for ((stripKey, groupStart, stripItems) in stripsToShow) {
+            androidx.compose.runtime.key(stripKey) {
+                val enterLift = remember { Animatable(if (reducedMotion) 0f else 1f) }
+                val enterAlpha = remember { Animatable(0f) }
+                val lastIdx = (stripItems.size - 1).coerceAtLeast(0)
+                // Only apply horizontal edge-exit once the pager has actually settled inside this
+                // carousel (settledFilmstrip?.first == stripKey). Checking rel in graphicsLayer
+                // armed prematurely on HorizontalPager's transient 0f offset at the 50% currentPage
+                // flip, kicking the incoming strip sideways to the right/left mid-bounce.
+                val canEdgeExit = settledFilmstrip?.first == stripKey
+                LaunchedEffect(Unit) {
+                    // On Library open, wait until the viewer finishes growing out of the card
+                    // (toolbar unclipped and stationary) before launching the upward bounce.
+                    androidx.compose.runtime.snapshotFlow { dismissPose.hostFade <= 0.1f }.first { it }
+                    // Let the newly composed Filmstrip finish its first measure/draw frame at
+                    // alpha = 0 so composition cost never eats the opening frames of the spring.
+                    androidx.compose.runtime.withFrameNanos { it }
+                    if (reducedMotion) {
+                        enterLift.snapTo(0f)
+                        enterAlpha.animateTo(1f, tween(150))
+                    } else {
+                        launch {
+                            enterLift.animateTo(
+                                0f,
+                                spring(
+                                    dampingRatio = 0.56f,
+                                    stiffness = 320f,
+                                    visibilityThreshold = 0.002f,
+                                ),
+                            )
+                        }
+                        enterAlpha.animateTo(1f, tween(220))
+                    }
+                }
+                Filmstrip(
+                    items = stripItems,
+                    position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - groupStart },
+                    onPick = onPick,
+                    onScrub = onScrub,
+                    leavingId = fileLeavingFor,
+                    leavingProgress = fileLeavingProgress,
+                    modifier = Modifier.graphicsLayer {
+                        val rel = pagerState.currentPage + pagerState.currentPageOffsetFraction - groupStart
+                        val edge = if (canEdgeExit) {
+                            filmstripEdgeExit(rel, lastIdx, size.width, reducedMotion)
+                        } else {
+                            FilmstripEdgeExit(0f, 1f)
+                        }
+                        translationX = edge.translationX
+                        translationY = enterLift.value * liftPx
+                        alpha = enterAlpha.value * edge.alpha
+                    },
+                )
+            }
+        }
+    }
+}

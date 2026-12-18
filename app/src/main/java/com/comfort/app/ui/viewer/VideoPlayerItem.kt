@@ -268,7 +268,15 @@ fun VideoPlayerItemWithResolvedUri(
         exoPlayer.addListener(listener)
         onDispose {
             exoPlayer.removeListener(listener)
-            exoPlayer.release()
+            // stop() tears down the hardware MediaCodec asynchronously on ExoPlayer's playback
+            // thread (< 1 ms on UI thread); deferring release() avoids the 50–100 ms synchronous
+            // main-thread decoder-teardown stall that froze horizontal swipes and the filmstrip
+            // entrance bounce whenever a video page left beyondViewportPageCount.
+            exoPlayer.stop()
+            exoPlayer.clearVideoSurface()
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                runCatching { exoPlayer.release() }
+            }, 350L)
         }
     }
     // Closing: stopped ahead of the release (see ViewerOrigin.stopVideos).
