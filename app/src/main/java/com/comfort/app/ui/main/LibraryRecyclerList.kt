@@ -32,7 +32,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -75,7 +77,90 @@ internal class LibraryRecyclerState {
         internal set
     var firstVisibleItemScrollOffset by mutableIntStateOf(0)
         internal set
+    var scrollFraction by mutableFloatStateOf(0f)
+        internal set
+    var isScrollableEnough by mutableStateOf(false)
+        internal set
+    var isScrollInProgress by mutableStateOf(false)
+        internal set
+    var scrollActivityTick by mutableIntStateOf(0)
+        internal set
     internal var recyclerView: RecyclerView? = null
+
+    internal fun syncScrollMetrics(rv: RecyclerView) {
+        val extent = rv.computeVerticalScrollExtent()
+        val range = rv.computeVerticalScrollRange()
+        val offset = rv.computeVerticalScrollOffset()
+        isScrollableEnough = extent > 0 && range > extent * 2
+        scrollFraction = if (range > extent) {
+            (offset.toFloat() / (range - extent).toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    }
+
+    /** Scrubs the RecyclerView to [fraction] (0..1) for the right-edge [FastScroller]. */
+    fun scrubToFraction(fraction: Float, dataItemCount: Int) {
+        val rv = recyclerView ?: return
+        val lm = rv.layoutManager as? GridLayoutManager ?: return
+        if (dataItemCount <= 0) return
+        rv.stopScroll()
+        val clamped = fraction.coerceIn(0f, 1f)
+        if (clamped <= 0.002f) {
+            lm.scrollToPositionWithOffset(0, 0)
+            firstVisibleItemIndex = 0
+            firstVisibleItemScrollOffset = 0
+            scrollFraction = 0f
+            return
+        }
+        val spanCount = lm.spanCount.coerceAtLeast(1)
+        val dataRows = (dataItemCount + spanCount - 1) / spanCount
+        var cardHeightSum = 0
+        var cardCount = 0
+        var headerH = 0f
+        for (i in 0 until rv.childCount) {
+            val child = rv.getChildAt(i)
+            val pos = rv.getChildAdapterPosition(child)
+            if (pos == 0) {
+                headerH = child.height.toFloat()
+            } else if (pos > 0 && child.height > 0) {
+                cardHeightSum += child.height
+                cardCount++
+            }
+        }
+        val avgRowH = if (cardCount > 0) {
+            (cardHeightSum.toFloat() / cardCount).coerceAtLeast(1f)
+        } else {
+            (rv.computeVerticalScrollRange().toFloat() / (dataRows + 1).coerceAtLeast(1)).coerceAtLeast(1f)
+        }
+        if (clamped >= 0.998f) {
+            lm.scrollToPositionWithOffset(dataItemCount, -(avgRowH.toInt() * 2))
+            firstVisibleItemIndex = dataItemCount
+            firstVisibleItemScrollOffset = 0
+            scrollFraction = 1f
+            return
+        }
+        val effectiveHeaderH = if (headerH > 0f) headerH else avgRowH * 2f
+        val viewportPx = (rv.height - rv.paddingTop - rv.paddingBottom).coerceAtLeast(1).toFloat()
+        val totalHeightPx = effectiveHeaderH + dataRows * avgRowH + rv.paddingBottom
+        val maxScrollPx = (totalHeightPx - viewportPx).coerceAtLeast(1f)
+        val targetY = clamped * maxScrollPx
+        if (targetY < effectiveHeaderH) {
+            val offset = targetY.toInt().coerceAtLeast(0)
+            lm.scrollToPositionWithOffset(0, -offset)
+            firstVisibleItemIndex = 0
+            firstVisibleItemScrollOffset = offset
+        } else {
+            val inDataY = targetY - effectiveHeaderH
+            val rowIdx = (inDataY / avgRowH).toInt().coerceIn(0, (dataRows - 1).coerceAtLeast(0))
+            val offsetInRow = (inDataY - rowIdx * avgRowH).toInt().coerceAtLeast(0)
+            val adapterPos = (1 + rowIdx * spanCount).coerceIn(1, dataItemCount)
+            lm.scrollToPositionWithOffset(adapterPos, -offsetInRow)
+            firstVisibleItemIndex = adapterPos
+            firstVisibleItemScrollOffset = 0
+        }
+        scrollFraction = clamped
+    }
 
     /** Reads the live pixel scroll offset of item 0 directly from the RecyclerView during Compose's
      * layout/draw traversal (while still reading [firstVisibleItemScrollOffset] for invalidation),
@@ -455,7 +540,9 @@ internal fun LibraryRecyclerList(
                     }
                     if (dy != 0) {
                         callbacks.onScrollDelta(dy, firstPos * 1_000_000f + newOffset)
+                        state.scrollActivityTick++
                     }
+                    state.syncScrollMetrics(recyclerView)
                     // Flush Compose snapshot notifications immediately while near the header so
                     // LibraryCompactBar tracks the RecyclerView header in the exact same frame.
                     if (stateChanged && firstPos == 0) {
@@ -466,8 +553,11 @@ internal fun LibraryRecyclerList(
                 }
 
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    adapter.isScrolling = newState != RecyclerView.SCROLL_STATE_IDLE
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    val scrolling = newState != RecyclerView.SCROLL_STATE_IDLE
+                    adapter.isScrolling = scrolling
+                    state.isScrollInProgress = scrolling
+                    state.syncScrollMetrics(recyclerView)
+                    if (!scrolling) {
                         adapter.scrollingDown = false
                     }
                 }

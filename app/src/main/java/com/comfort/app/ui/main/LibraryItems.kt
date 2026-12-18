@@ -112,6 +112,7 @@ internal fun DuplicatesList(
     contentPadding: PaddingValues,
     onRedownload: (com.comfort.app.data.DuplicateAttempt) -> Unit,
     onDismiss: (String) -> Unit,
+    listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
 ) {
     val sdf = remember { Locale.getDefault().let { SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(it, "MMMdjmm"), it) } }
     // Same entrance/removal treatment as the real download rows further up (HistoryRow/
@@ -124,7 +125,10 @@ internal fun DuplicatesList(
     val alreadyAnimatedIds = remember { mutableSetOf<String>() }
     MarkShownAfterFirstFrame(alreadyAnimatedIds, attempts) { it.id }
     val reducedMotion = rememberIsReducedMotionEnabled()
-    LazyColumn(contentPadding = contentPadding.let { PaddingValues(top = it.calculateTopPadding(), bottom = it.calculateBottomPadding(), start = 16.dp, end = 16.dp) }) {
+    LazyColumn(
+        state = listState,
+        contentPadding = contentPadding.let { PaddingValues(top = it.calculateTopPadding(), bottom = it.calculateBottomPadding(), start = 16.dp, end = 16.dp) },
+    ) {
         items(attempts, key = { it.id }) { attempt ->
             val visibleState = remember(attempt.id) {
                 MutableTransitionState(alreadyAnimatedIds.contains(attempt.id)).apply { targetState = true }

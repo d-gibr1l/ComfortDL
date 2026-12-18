@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.main
 
 import androidx.compose.ui.input.pointer.pointerInput
@@ -389,11 +390,15 @@ fun DownloadsHistoryScreen(
     // as scrolling down should never show the compact bar there at all, transformed or not.
     var nearTopTransformActive by remember { mutableStateOf(false) }
     var isScrollingToTop by remember { mutableStateOf(false) }
+    var isFastScrubbing by remember { mutableStateOf(false) }
     var currentGridCells by remember { mutableStateOf<List<JustifiedCell>>(emptyList()) }
+    var currentGridGeometry by remember { mutableStateOf(GridGeometry(IntArray(0), 0)) }
     var currentGridWidthDp by remember { mutableFloatStateOf(0f) }
     var measuredHeaderHeightPx by remember { mutableFloatStateOf(0f) }
+    val duplicatesListState = rememberLazyListState()
+    val (todayLabel, yesterdayLabel) = rememberRelativeDayLabels()
     fun onLibraryScrollDelta(delta: Float, current: Float) {
-        if (selectionMode || isScrollingToTop || delta == 0f) return
+        if (selectionMode || isScrollingToTop || isFastScrubbing || delta == 0f) return
         if (current <= compactBarThresholdPx) {
             if (delta > 0f || current <= 0f) {
                 if (nearTopTransformActive) nearTopTransformActive = false
@@ -747,12 +752,41 @@ fun DownloadsHistoryScreen(
             } else {
                 Column(modifier = Modifier.fillMaxSize().padding(top = topPaddingWhileSelecting)) {
                     fullHeaderContent()
-                    DuplicatesList(
-                        attempts = duplicateAttempts,
-                        contentPadding = PaddingValues(bottom = navBarClearance()),
-                        onRedownload = { viewModel.redownloadDuplicate(it) },
-                        onDismiss = { viewModel.dismissDuplicateAttempt(it) },
-                    )
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                        val dupNavClearance = navBarClearance()
+                        DuplicatesList(
+                            attempts = duplicateAttempts,
+                            contentPadding = PaddingValues(bottom = dupNavClearance),
+                            onRedownload = { viewModel.redownloadDuplicate(it) },
+                            onDismiss = { viewModel.dismissDuplicateAttempt(it) },
+                            listState = duplicatesListState,
+                        )
+                        val dupScrubJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+                        FastScroller(
+                            fraction = { lazyListScrollFraction(duplicatesListState, headerItems = 0) },
+                            scrollable = { lazyListIsScrollableEnough(duplicatesListState, duplicateAttempts.size, headerItems = 0) },
+                            isScrolling = { duplicatesListState.isScrollInProgress },
+                            scrollActivityKey = { duplicatesListState.firstVisibleItemIndex * 100_000 + duplicatesListState.firstVisibleItemScrollOffset },
+                            onScrub = { frac ->
+                                dupScrubJob[0]?.cancel()
+                                dupScrubJob[0] = scrollTopScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                                    duplicatesListState.scrubToFraction(frac, duplicateAttempts.size, headerItems = 0)
+                                }
+                            },
+                            enabled = duplicateAttempts.isNotEmpty(),
+                            reducedMotion = reducedMotion,
+                            topPadding = 8.dp,
+                            bottomPadding = dupNavClearance + 16.dp,
+                            bubbleLabel = { frac ->
+                                val idx = (frac * (duplicateAttempts.size - 1)).toInt().coerceIn(0, (duplicateAttempts.size - 1).coerceAtLeast(0))
+                                formatPositionLabel(idx, duplicateAttempts.size)
+                            },
+                            hapticKey = { frac, _ ->
+                                val idx = (frac * (duplicateAttempts.size - 1)).toInt().coerceIn(0, (duplicateAttempts.size - 1).coerceAtLeast(0))
+                                positionHapticBucket(idx, duplicateAttempts.size)
+                            },
+                        )
+                    }
                 }
             }
         } else if (showEmptyState) {
@@ -801,8 +835,11 @@ fun DownloadsHistoryScreen(
                     maxHeight = sizeRef * maxHeightFraction,
                 )
             }
+            val gridGapPx = remember(density) { with(density) { GRID_GAP_DP.dp.roundToPx() } }
+            val gridGeometry = remember(cells, gridGapPx, density) { computeGridGeometry(cells, gridGapPx, density) }
             SideEffect {
                 currentGridCells = cells
+                currentGridGeometry = gridGeometry
                 currentGridWidthDp = gridWidth
             }
             // Where each tile is, for the viewer to shrink back into on close (ViewerOrigin): only
@@ -1060,11 +1097,113 @@ fun DownloadsHistoryScreen(
                     drawRect(pageColor.copy(alpha = a), topLeft = Offset(0f, top), size = Size(size.width, size.height - top))
                 },
         )
+        // Right-edge Material 3 fast scroller for Library Grid and List views.
+        val libraryStatusBarTop = androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility
+            .asPaddingValues().calculateTopPadding()
+        val libraryBottomClearance = navBarClearance()
+        val libraryBottomClearancePx = with(density) { libraryBottomClearance.toPx() }
+        val libraryGapPx = remember(density) { with(density) { GRID_GAP_DP.dp.roundToPx() } }
+        val fallbackHeaderPx = remember(density) { with(density) { 240.dp.toPx() } }
+        val scrubJobRef = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+        val scrubNowMs = remember(visibleItems.size, sortOption) { System.currentTimeMillis() }
+        FastScroller(
+            fraction = {
+                if (gridView) {
+                    val headerPx = measuredHeaderHeightPx.takeIf { it > 0f } ?: fallbackHeaderPx
+                    gridScrollFraction(gridState, currentGridGeometry, headerPx, libraryGapPx, libraryBottomClearancePx)
+                } else {
+                    recyclerState.scrollFraction
+                }
+            },
+            scrollable = {
+                if (gridView) {
+                    val headerPx = measuredHeaderHeightPx.takeIf { it > 0f } ?: fallbackHeaderPx
+                    gridIsScrollableEnough(gridState, currentGridGeometry, headerPx, libraryGapPx, libraryBottomClearancePx)
+                } else {
+                    recyclerState.isScrollableEnough
+                }
+            },
+            isScrolling = {
+                if (gridView) gridState.isScrollInProgress else recyclerState.isScrollInProgress
+            },
+            scrollActivityKey = {
+                if (gridView) {
+                    gridState.firstVisibleItemIndex * 100_000 + gridState.firstVisibleItemScrollOffset
+                } else {
+                    recyclerState.scrollActivityTick
+                }
+            },
+            onScrubStart = {
+                isFastScrubbing = true
+                compactBarReveal.hide()
+                nearTopTransformActive = false
+            },
+            onScrub = { frac ->
+                if (gridView) {
+                    val headerPx = measuredHeaderHeightPx.takeIf { it > 0f } ?: fallbackHeaderPx
+                    val viewportPx = gridState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                    val (itemIdx, offsetPx, _) = gridScrubTarget(
+                        fraction = frac,
+                        geometry = currentGridGeometry,
+                        headerPx = headerPx,
+                        gapPx = libraryGapPx,
+                        viewportPx = viewportPx,
+                        bottomPaddingPx = libraryBottomClearancePx,
+                    )
+                    scrubJobRef[0]?.cancel()
+                    scrubJobRef[0] = scrollTopScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        gridState.scrollToItem(itemIdx, offsetPx)
+                    }
+                } else {
+                    recyclerState.scrubToFraction(frac, visibleItems.size)
+                }
+            },
+            onScrubEnd = {
+                isFastScrubbing = false
+                if (scrollValuePx <= 4f) {
+                    compactBarReveal.hide()
+                    nearTopTransformActive = false
+                }
+            },
+            enabled = !showEmptyState && !showDuplicatesOnly && !dragSelect.active && !isScrollingToTop && visibleItems.isNotEmpty(),
+            reducedMotion = reducedMotion,
+            topPadding = if (selectionMode) {
+                with(density) { selectionBarHeightPx.toDp() } + 8.dp
+            } else {
+                val headerDp = with(density) { measuredHeaderHeightPx.toDp() }
+                (if (headerDp > 0.dp) headerDp else libraryStatusBarTop + 176.dp) + 4.dp
+            },
+            // Stay cleanly above the bottom-right scroll-to-top FAB (56 dp + 16 dp breathing room).
+            bottomPadding = libraryBottomClearance + 72.dp,
+            bubbleLabel = { frac ->
+                if (visibleItems.isEmpty()) {
+                    null
+                } else {
+                    val idx = if (gridView) {
+                        val headerPx = measuredHeaderHeightPx.takeIf { it > 0f } ?: fallbackHeaderPx
+                        val viewportPx = gridState.layoutInfo.viewportSize.height.toFloat().coerceAtLeast(1f)
+                        gridScrubTarget(
+                            fraction = frac,
+                            geometry = currentGridGeometry,
+                            headerPx = headerPx,
+                            gapPx = libraryGapPx,
+                            viewportPx = viewportPx,
+                            bottomPaddingPx = libraryBottomClearancePx,
+                        ).third
+                    } else {
+                        (frac * (visibleItems.size - 1)).toInt().coerceIn(0, visibleItems.lastIndex)
+                    }
+                    visibleItems.getOrNull(idx)?.let { item ->
+                        formatLibraryFastScrollLabel(item, sortOption, scrubNowMs, todayLabel, yesterdayLabel)
+                    }
+                }
+            },
+        )
         val showScrollToTopFab by remember {
             derivedStateOf {
                 // Index 0 is the header itself now, so a real row's Nth position is index N+1 —
                 // the +1 keeps the FAB appearing after the same number of real rows as before.
-                !selectionMode && !showDuplicatesOnly &&
+                !selectionMode && !showDuplicatesOnly && !isFastScrubbing &&
                     (if (gridView) gridState.firstVisibleItemIndex else recyclerState.firstVisibleItemIndex) >= 7
             }
         }
@@ -1375,27 +1514,7 @@ private suspend fun androidx.compose.foundation.lazy.grid.LazyGridState.fastSmoo
     // Exact integer-pixel row top (below the header + gap) for every tile, matching smoothTileSize's
     // height.roundToPx() and Arrangement.spacedBy(GRID_GAP_DP.dp) so the total pixel distance is
     // exact and can be driven by a single continuous animateScrollBy with zero per-frame jitter.
-    val rowTopsPx = IntArray(cells.size)
-    var yPx = 0
-    var rowSpan = 0
-    var rowHeightPx = 0
-    for (i in cells.indices) {
-        val cell = cells[i]
-        val hPx = with(density) { cell.height.dp.roundToPx() }
-        if (rowSpan > 0 && rowSpan + cell.span > JUSTIFIED_COLUMNS) {
-            yPx += rowHeightPx + gapPx
-            rowSpan = 0
-            rowHeightPx = 0
-        }
-        rowTopsPx[i] = yPx
-        rowSpan += cell.span
-        if (hPx > rowHeightPx) rowHeightPx = hPx
-        if (rowSpan >= JUSTIFIED_COLUMNS) {
-            yPx += rowHeightPx + gapPx
-            rowSpan = 0
-            rowHeightPx = 0
-        }
-    }
+    val rowTopsPx = computeGridGeometry(cells, gapPx, density).rowTopsPx
 
     val imageLoader = coil.Coil.imageLoader(context)
     fun thumbRequest(cellIdx: Int): coil.request.ImageRequest? {

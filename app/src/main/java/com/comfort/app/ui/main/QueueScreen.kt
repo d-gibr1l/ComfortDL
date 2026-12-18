@@ -871,6 +871,56 @@ fun QueueScreen(
                 }
             }
             }
+
+            // Right-edge Material 3 fast scroller for the active Queue tab. Keyed by selectedFilter
+            // so switching tabs doesn't flash the thumb until the user scrolls the new tab.
+            val queueScrubScope = rememberCoroutineScope()
+            val queueBottomClearance = navBarClearance()
+            key(selectedFilter) {
+                val queueScrubJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
+                FastScroller(
+                    fraction = { lazyListScrollFraction(listState, headerItems = 1) },
+                    scrollable = { lazyListIsScrollableEnough(listState, filteredItems.size, headerItems = 1) },
+                    isScrolling = { listState.isScrollInProgress },
+                    scrollActivityKey = { listState.firstVisibleItemIndex * 100_000 + listState.firstVisibleItemScrollOffset },
+                    onScrubStart = {
+                        if (!selectionMode && listState.firstVisibleItemIndex > 0) {
+                            headerState.reveal.hide()
+                        }
+                    },
+                    onScrub = { frac ->
+                        queueScrubJob[0]?.cancel()
+                        queueScrubJob[0] = queueScrubScope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                            listState.scrubToFraction(frac, filteredItems.size, headerItems = 1)
+                        }
+                    },
+                    onScrubEnd = {
+                        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 4) {
+                            headerState.reveal.show()
+                        }
+                    },
+                    enabled = isVisible && !dragSelect.active && filterSwipe.neighbor == null && filteredItems.isNotEmpty(),
+                    reducedMotion = reducedMotion,
+                    topPadding = topReserve + 4.dp,
+                    // Clear both the bottom nav bar and the bottom-right Pause/Resume/Retry All FAB.
+                    bottomPadding = queueBottomClearance + 72.dp,
+                    bubbleLabel = { frac ->
+                        if (filteredItems.isEmpty()) null
+                        else {
+                            val idx = (frac * (filteredItems.size - 1)).toInt().coerceIn(0, filteredItems.lastIndex)
+                            formatPositionLabel(idx, filteredItems.size)
+                        }
+                    },
+                    hapticKey = { frac, _ ->
+                        if (filteredItems.isEmpty()) null
+                        else {
+                            val idx = (frac * (filteredItems.size - 1)).toInt().coerceIn(0, filteredItems.lastIndex)
+                            positionHapticBucket(idx, filteredItems.size)
+                        }
+                    },
+                    modifier = Modifier.zIndex(0.5f),
+                )
+            }
         }
     }
 }
