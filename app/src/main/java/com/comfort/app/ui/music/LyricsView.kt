@@ -90,7 +90,16 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
  */
 @Composable
 /** [compact]: smaller lines, for the room under the cover in landscape. */
-internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit, modifier: Modifier = Modifier, compact: Boolean = false, gapAbove: Dp = 0.dp, reachBelow: Dp = 0.dp) {
+internal fun LyricsPreview(
+    lyrics: Lyrics,
+    positionMs: Long,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+    gapAbove: Dp = 0.dp,
+    reachBelow: Dp = 0.dp,
+    trackKey: Any? = null,
+) {
     // [gapAbove]: the room between the cover and these lines. The lines reach up past it, so their
     // top fade (and their top edge) sit behind the cover, which is drawn over them: nothing of
     // theirs cuts a line under the cover, and a line done with its course goes out of sight at
@@ -109,7 +118,7 @@ internal fun LyricsPreview(lyrics: Lyrics, positionMs: Long, onClick: () -> Unit
     val height = with(LocalDensity.current) { (leading * 3).toDp() } + 20.dp
     LyricsPanel(
         lines = panelLines,
-        trackKey = rememberSongKey(lyrics),
+        trackKey = trackKey ?: rememberSongKey(lyrics),
         positionMs = positionMs,
         isPlaying = playing,
         zoom = 1f,

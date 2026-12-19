@@ -172,13 +172,12 @@ private fun NowPlayingContent(
     val context = androidx.compose.ui.platform.LocalContext.current
     // Its own (from its tags), unless a web source's are better or one is picked in the
     // Lyrics source sheet (OnlineLyrics): looked up once the song's length is known.
-    var ownLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
+    var ownLyricsEntry by remember { mutableStateOf<Pair<String, com.comfort.app.music.Lyrics?>?>(null) }
+    val ownLyrics = ownLyricsEntry?.takeIf { it.first == song?.id }?.second
     val lyricsProvider by com.comfort.app.music.MusicSettings.lyricsProvider.value.collectAsState()
     // Song id whose fast local + disk-cached lyrics check has finished, so an open lyrics bar stays
     // steady during song switches instead of collapsing & re-expanding the cover above it.
     var lyricsCheckedId by remember { mutableStateOf<String?>(null) }
-    // Reset only when the song changes (not when closing/reopening the same song).
-    LaunchedEffect(song?.uri) { ownLyrics = null }
     // Defer lyrics I/O and OnlineLyrics lookup until the opening animation settles so synced lyric
     // lines never pop in mid-flight and shift the cover's destination rectangle.
     LaunchedEffect(song?.uri, lyricsProvider, settled) {
@@ -186,7 +185,7 @@ private fun NowPlayingContent(
         if (!settled) return@LaunchedEffect
         val lookUp = com.comfort.app.music.MusicSettings.onlineLyrics.value.value
         val own = com.comfort.app.music.Lyrics.load(context, current.uri)
-        ownLyrics = own
+        ownLyricsEntry = current.id to own
         com.comfort.app.music.lyrics.OnlineLyrics.warmCached(current, own, lookUp, lyricsProvider)
         lyricsCheckedId = current.id
         val length = MusicPlayer.state.first { it.duration > 0 }.duration
@@ -250,10 +249,29 @@ private fun NowPlayingContent(
     val coverScale by animateFloatAsState(if (state.isPlaying || (showing && !settled)) 1f else 0.9f, label = "coverScale")
 
     var heldPreviewLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
+    var heldPreviewSongId by remember { mutableStateOf<String?>(null) }
+    var heldPreviewPositionMs by remember { mutableLongStateOf(0L) }
     var wasLyricsBarOpen by remember { mutableStateOf(false) }
-    val syncedLyrics = lyrics?.takeIf { it.synced }
-    if (syncedLyrics != null) heldPreviewLyrics = syncedLyrics
-    val lyricsLoading = settled && song != null && lyricsCheckedId != song.id
+    // Hold off swapping LyricsPanel or resizing the lyrics bar until the 240ms cover nudge &
+    // crossfade finishes, so songs with lyrics animate at the same locked frame rate as songs
+    // without lyrics (and rapid swipes never rebuild LyricsPanel for skipped tracks).
+    var settledLyricsSongId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(song?.id, settled, lyricsShown) {
+        val id = song?.id ?: return@LaunchedEffect
+        if (!settled) return@LaunchedEffect
+        if (settledLyricsSongId != null && settledLyricsSongId != id && !lyricsShown) {
+            delay(260)
+        }
+        settledLyricsSongId = id
+    }
+    val lyricsTransitioning = settled && song != null && settledLyricsSongId != null && settledLyricsSongId != song.id
+    val syncedLyrics = if (lyricsTransitioning) null else lyrics?.takeIf { it.synced }
+    if (syncedLyrics != null && song != null) {
+        heldPreviewLyrics = syncedLyrics
+        heldPreviewSongId = song.id
+        heldPreviewPositionMs = position - lyricsOffset
+    }
+    val lyricsLoading = settled && song != null && (lyricsTransitioning || lyricsCheckedId != song.id)
     val lyricsBarVisible = shouldShowLyricsPreviewBar(
         hasSyncedLyrics = syncedLyrics != null,
         lyricsShown = lyricsShown,
@@ -266,7 +284,7 @@ private fun NowPlayingContent(
     LaunchedEffect(lyricsBarVisible) { wasLyricsBarOpen = lyricsBarVisible }
     val lyricTextAlpha by animateFloatAsState(
         targetValue = if (syncedLyrics != null) 1f else 0f,
-        animationSpec = androidx.compose.animation.core.tween(140),
+        animationSpec = androidx.compose.animation.core.tween(120),
         label = "lyricTextAlpha",
     )
 
@@ -289,6 +307,8 @@ private fun NowPlayingContent(
             lyricsTiming = false
             wasLyricsBarOpen = false
             heldPreviewLyrics = null
+            heldPreviewSongId = null
+            settledLyricsSongId = null
             lyricsCheckedId = null
             if (dragY.value != 0f) dragY.snapTo(0f)
         }
@@ -573,11 +593,13 @@ private fun NowPlayingContent(
                             // shrinkVertically animates smoothly instead of collapsing to 0 dp in
                             // one frame and snapping the album cover above it.
                             val previewLyrics = syncedLyrics ?: heldPreviewLyrics
+                            val previewTrackKey = if (syncedLyrics != null) song?.id else heldPreviewSongId
                             if (previewLyrics != null) {
                                 LyricsPreview(
                                     lyrics = previewLyrics,
-                                    // The real position, not the bar's glide (rememberGlidingPosition).
-                                    positionMs = position - lyricsOffset,
+                                    // Freeze the outgoing lyrics' position during the cover crossfade
+                                    // so LyricsPanel never jumps/scrolls back to 0 while fading out.
+                                    positionMs = if (syncedLyrics != null) position - lyricsOffset else heldPreviewPositionMs,
                                     onClick = { showLyrics = true },
                                     compact = landscape,
                                     // Portrait: down to the title, the lines to come fading there.
@@ -585,6 +607,7 @@ private fun NowPlayingContent(
                                     // Portrait: the room between the cover and these lines (the
                                     // cover slot's 12 dp and the 4 dp below).
                                     gapAbove = if (landscape) 0.dp else 16.dp,
+                                    trackKey = previewTrackKey,
                                     // Clear of the cover above and the title below.
                                     modifier = Modifier
                                         .fillMaxWidth()
