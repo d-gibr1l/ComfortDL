@@ -1,9 +1,18 @@
 package com.comfort.app.ui.comic
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDecay
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -25,10 +34,6 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.ui.input.key.type
 import android.net.Uri
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -89,6 +94,119 @@ data class ComicRequest(val uri: Uri, val title: String)
  * .cbz opened with Comfort from another app. */
 object ComicReaderRequest {
     var request by mutableStateOf<ComicRequest?>(null)
+}
+
+/** Hosts [ComicReader] with smooth enter/exit transitions and interactive predictive back support,
+ * keeping the comic mounted until its closing animation completes. */
+@Composable
+fun ComicReaderHost() {
+    val active = ComicReaderRequest.request
+    var shown by remember { mutableStateOf<ComicRequest?>(null) }
+    var closing by remember { mutableStateOf(false) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    val enterProgress = remember { Animatable(0f) }
+    val backProgress = remember { Animatable(0f) }
+    var backFromRight by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(active) {
+        if (active != null) {
+            shown = active
+            closing = false
+            settingsOpen = false
+            backProgress.snapTo(0f)
+            enterProgress.snapTo(0f)
+            enterProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
+            )
+        } else if (shown != null && !closing) {
+            closing = true
+            enterProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing),
+            )
+            backProgress.snapTo(0f)
+            shown = null
+            closing = false
+        }
+    }
+
+    fun requestClose() {
+        if (closing || shown == null) return
+        closing = true
+        scope.launch {
+            enterProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing),
+            )
+            backProgress.snapTo(0f)
+            ComicReaderRequest.request = null
+            shown = null
+            closing = false
+        }
+    }
+
+    PredictiveBackHandler(enabled = shown != null && !closing && !settingsOpen) { progressFlow ->
+        try {
+            progressFlow.collect { event ->
+                backFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+            }
+            requestClose()
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            backProgress.animateTo(
+                targetValue = 0f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+            )
+        }
+    }
+
+    val current = shown ?: return
+    val density = LocalDensity.current
+    val enter = enterProgress.value.coerceIn(0f, 1f)
+    val back = backProgress.value.coerceIn(0f, 1f)
+    val isTransitioning = enter < 0.999f || back > 0.001f
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Soft backdrop scrim behind the reader during enter/exit and predictive back.
+        if (isTransitioning) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = (0.55f * enter * (1f - back * 0.5f)).coerceIn(0f, 1f))),
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    val enterScale = 0.93f + 0.07f * enter
+                    val backScale = 1f - 0.12f * back
+                    val scale = enterScale * backScale
+                    scaleX = scale
+                    scaleY = scale
+                    translationY = with(density) { ((1f - enter) * 28.dp.toPx()) }
+                    val dir = if (backFromRight) -1f else 1f
+                    translationX = with(density) { (back * 24.dp.toPx() * dir) }
+                    alpha = enter
+                    if (isTransitioning) {
+                        val radius = ((1f - enter) * 24f + back * 28f).coerceAtMost(32f)
+                        shape = RoundedCornerShape(radius.dp)
+                        clip = true
+                    }
+                },
+        ) {
+            key(current) {
+                ComicReader(
+                    request = current,
+                    onClose = ::requestClose,
+                    handleBack = false,
+                    onSettingsOpenChange = { settingsOpen = it },
+                )
+            }
+        }
+    }
 }
 
 /** One page of a comic, for Coil: [entry] inside the archive copied to [file]. */
@@ -230,7 +348,12 @@ private object NaturalOrder : Comparator<String> {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
+fun ComicReader(
+    request: ComicRequest,
+    onClose: () -> Unit,
+    handleBack: Boolean = true,
+    onSettingsOpenChange: (Boolean) -> Unit = {},
+) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     // The reader's settings (ComicReaderSettings), changed from its sheet and kept.
@@ -238,6 +361,7 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
     fun update(new: ReaderSettings) { settings = new; new.save(context) }
     val mode = settings.mode
     var settingsOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(settingsOpen) { onSettingsOpenChange(settingsOpen) }
     var bars by remember { mutableStateOf(true) }
     ReaderWindow(settings, bars)
     var failed by remember { mutableStateOf(false) }
@@ -245,7 +369,9 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
         value = runCatching { openComic(context, request.uri) }.onFailure { failed = true }.getOrNull()
     }
     val progressKey = "page:${request.uri}"
-    BackHandler(onBack = onClose)
+    if (handleBack) {
+        BackHandler(onBack = onClose)
+    }
 
     // Volume keys turn pages (when on): handled by whichever mode is showing.
     var volumeStep by remember { mutableStateOf<((Int) -> Unit)?>(null) }

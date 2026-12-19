@@ -339,12 +339,8 @@ class MainActivity : ComponentActivity() {
             if (showWelcome) com.comfort.app.ui.main.WelcomeScreen(onDone = { showWelcome = false })
             // The last crash's report, once (CrashReport).
             com.comfort.app.util.CrashReportDialog()
-            // A comic being read, over everything.
-            com.comfort.app.ui.comic.ComicReaderRequest.request?.let { comic ->
-              androidx.compose.runtime.key(comic) {
-                com.comfort.app.ui.comic.ComicReader(comic, onClose = { com.comfort.app.ui.comic.ComicReaderRequest.request = null })
-              }
-            }
+            // A comic being read, over everything (with enter/exit and predictive back animations).
+            com.comfort.app.ui.comic.ComicReaderHost()
           }
         }
       }
