@@ -18,13 +18,22 @@ import android.os.Process
  * Each running download's worker calls [report] about once a second; the counter is read at most
  * once per [MIN_SAMPLE_MS], whoever asks. */
 object NetSpeed {
-    private class Share(var lastBytes: Long = -1L, var weight: Float = 0f, var receiving: Boolean = false)
+    private data class Sample(val atMs: Long, val durationMs: Long, val bytes: Long)
+
+    private class Share(
+        var lastBytes: Long = -1L,
+        var lastReportAt: Long = 0L,
+        val samples: ArrayDeque<Sample> = ArrayDeque(),
+        var ownRateMbs: Float = 0f,
+        var receiving: Boolean = false,
+    )
 
     private val shares = HashMap<String, Share>()
     private var lastRx = -1L
     private var lastAt = 0L
     private var rateMbs = 0f
     private const val MIN_SAMPLE_MS = 800L
+    private const val WINDOW_MS = 3_000L
 
     /** For tests. */
     internal var clock: () -> Long = System::currentTimeMillis
@@ -55,14 +64,32 @@ object NetSpeed {
             lastRx = rx; lastAt = now
         }
         val share = shares.getOrPut(id) { Share() }
-        val delta = if (share.lastBytes < 0L) 0L else (ownBytes - share.lastBytes).coerceAtLeast(0L)
-        share.lastBytes = ownBytes
-        share.weight = share.weight * 0.5f + delta * 0.5f
+        if (share.lastBytes < 0L) {
+            share.lastBytes = ownBytes
+            share.lastReportAt = now
+        } else {
+            val durationMs = (now - share.lastReportAt).coerceAtLeast(1L)
+            val delta = (ownBytes - share.lastBytes).coerceAtLeast(0L)
+            share.lastBytes = ownBytes
+            share.lastReportAt = now
+            if (!receiving) {
+                share.samples.clear()
+                share.ownRateMbs = 0f
+            } else {
+                share.samples.addLast(Sample(now, durationMs, delta))
+                while (share.samples.size > 1 && now - share.samples.first().atMs >= WINDOW_MS) {
+                    share.samples.removeFirst()
+                }
+                val windowBytes = share.samples.sumOf { it.bytes }
+                val windowMs = share.samples.sumOf { it.durationMs }.coerceAtLeast(1L)
+                share.ownRateMbs = (windowBytes / (1024f * 1024f)) / (windowMs / 1000f)
+            }
+        }
         share.receiving = receiving
         if (!receiving) return 0f
         val others = shares.values.filter { it.receiving }
-        val total = others.sumOf { it.weight.toDouble() }.toFloat()
-        val part = if (total > 0f) share.weight / total else 1f / others.size
+        val totalOwnRate = others.sumOf { it.ownRateMbs.toDouble() }.toFloat()
+        val part = if (totalOwnRate > 0f) share.ownRateMbs / totalOwnRate else 1f / others.size
         return rateMbs * part
     }
 

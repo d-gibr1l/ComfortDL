@@ -67,4 +67,21 @@ class NetSpeedTest {
         tick(0)
         assertEquals(0f, NetSpeed.report("a", 8 * mb, receiving = true)!!, 0.001f)
     }
+
+    @Test fun burstyConcurrentDownloadKeepsShareAcrossOffTicks() {
+        NetSpeed.report("a", 0, receiving = true)
+        NetSpeed.report("b", 0, receiving = true)
+        // a streams 2 MB/s steadily; b flushes 4 MB every 2 seconds (average 2 MB/s each).
+        tick(4 * mb)
+        NetSpeed.report("a", 2 * mb, receiving = true)
+        NetSpeed.report("b", 0, receiving = true)
+        tick(4 * mb)
+        NetSpeed.report("a", 4 * mb, receiving = true)
+        NetSpeed.report("b", 4 * mb, receiving = true)
+        // On b's off-tick (0 bytes flushed this second), b's 3s window still gives it a fair share.
+        tick(4 * mb)
+        val aSpeed = NetSpeed.report("a", 6 * mb, receiving = true)!!
+        val bSpeed = NetSpeed.report("b", 4 * mb, receiving = true)!!
+        assert(aSpeed < 3.0f && bSpeed > 1.0f) { "expected balanced split, got a=$aSpeed b=$bSpeed" }
+    }
 }
