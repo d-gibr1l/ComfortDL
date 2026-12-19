@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
 import androidx.compose.material.icons.outlined.*
 import com.comfort.app.ui.icons.outlined.*
+import kotlinx.coroutines.launch
 
 // Settings > Updates and About: app and engine updates, version and credits.
 
@@ -277,6 +278,11 @@ private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) ->
             onDown = null,
             movable = false,
         )
+
+        if (GalleryDlPreferences.hasDevFeatures(context)) {
+            Spacer(Modifier.height(8.dp))
+            InstagramBrowserEngineCard()
+        }
     }
 
     confirmOff?.let { engine ->
@@ -550,6 +556,100 @@ private fun EngineChoiceCard(
                 TextButton(onClick = onOpen) {
                     Text(stringResource(R.string.engine_updates_and_settings))
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+    }
+}
+
+/** Passive background-browser Instagram extractor card on the Updates & engines page (moved here
+ * from Browser settings so every download engine/route lives together). */
+@Composable
+private fun InstagramBrowserEngineCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    var routeInstagram by remember { mutableStateOf(GalleryDlPreferences.isBrowserRouteInstagram(context)) }
+    var igConfig by remember { mutableStateOf(com.comfort.app.util.InstagramExtractorConfig.current(context)) }
+    var igUpdating by remember { mutableStateOf(false) }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    ) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(30.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.browser_route_instagram),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        stringResource(R.string.browser_route_instagram_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Switch(
+                    checked = routeInstagram,
+                    onCheckedChange = { enabled ->
+                        haptics.performHapticFeedback(if (enabled) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                        routeInstagram = enabled
+                        GalleryDlPreferences.setBrowserRouteInstagram(context, enabled)
+                    },
+                )
+            }
+            if (routeInstagram) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = if (igConfig.isRemote) "Config: Remote v${igConfig.version}" else "Config: Built-in v${igConfig.version}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (igConfig.isRemote) {
+                        TextButton(
+                            onClick = {
+                                com.comfort.app.util.InstagramExtractorConfig.resetToBuiltIn(context)
+                                igConfig = com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                android.widget.Toast.makeText(context, "Reset to built-in config", android.widget.Toast.LENGTH_SHORT).show()
+                            },
+                            enabled = !igUpdating,
+                        ) {
+                            Text("Reset")
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            igUpdating = true
+                            scope.launch {
+                                val res = com.comfort.app.util.InstagramExtractorConfig.ensureFresh(context, force = true)
+                                igConfig = com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                igUpdating = false
+                                val msg = when (res) {
+                                    is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.Updated -> "Updated to v${res.version}"
+                                    is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.UpToDate -> "Already up to date (v${res.version})"
+                                    is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.Failed -> "Update failed: ${res.message}"
+                                }
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        enabled = !igUpdating,
+                    ) {
+                        Text(if (igUpdating) "Updating…" else "Update")
+                    }
                 }
             }
         }
