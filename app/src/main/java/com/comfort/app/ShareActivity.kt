@@ -737,17 +737,21 @@ private fun SharePickerSheet(
                     modifier = Modifier.navigationBarsPadding(),
                     url = url,
                     onDismiss = { visible = false },
-                    onDownload = { downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, startAt ->
-                        // SharePickerScreen's own "Download N"/"Redownload N" button now checks
-                        // duplicate status against the exact (url, itemFilter) pair for the
-                        // currently-selected items itself (DownloadDao.findActiveOrFinishedByUrl
-                        // matches on both together, not url alone — a different item selection
-                        // from the same gallery post is never treated as the same download) and
-                        // relabels accordingly, so forceDuplicate here is just that same
-                        // already-shown confirmation carried through, same reasoning as
-                        // DownloadPreviewSheet/LoadingSheet's own Download buttons.
+                    onDownload = { downloadUrl, opts ->
                         val app = context.applicationContext
-                        router.download(downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, scheduledAt = startAt) {
+                        router.download(
+                            url = downloadUrl,
+                            itemFilter = opts.itemFilter,
+                            totalItems = opts.totalItems,
+                            videoQuality = opts.videoQuality,
+                            forceDuplicate = opts.forceDuplicate,
+                            scheduledAt = opts.startAt,
+                            extraCommands = opts.extraCommands,
+                            filenameTemplate = opts.filenameTemplate,
+                            imageSaveFormat = opts.imageSaveFormat,
+                            incognito = opts.incognito,
+                            isPrivate = opts.isPrivate,
+                        ) {
                             showShareToast(app, startedMessage(app, it))
                         }
                         visible = false

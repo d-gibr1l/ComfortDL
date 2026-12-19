@@ -434,6 +434,7 @@ internal fun PreviewChip(
     selected: Boolean = false,
     icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
     shape: androidx.compose.ui.graphics.Shape = androidx.compose.foundation.shape.CircleShape,
+    containerColor: Color = Color.Unspecified,
     onClick: () -> Unit,
 ) {
     val leading = when {
@@ -445,6 +446,11 @@ internal fun PreviewChip(
         onClick = onClick,
         modifier = Modifier.height(31.dp),
         label = { Text(label, maxLines = 1, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp) },
+        colors = if (containerColor != Color.Unspecified) {
+            FilterChipDefaults.filterChipColors(containerColor = containerColor)
+        } else {
+            FilterChipDefaults.filterChipColors()
+        },
         border = FilterChipDefaults.filterChipBorder(
             enabled = true,
             selected = selected,

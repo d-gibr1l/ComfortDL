@@ -3,11 +3,27 @@ package com.comfort.app.ui.main
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.R
 import com.comfort.app.viewmodel.rememberSheetViewModelStoreOwner
+import android.content.ClipData
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -18,18 +34,32 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlin.math.ceil
+import kotlinx.coroutines.launch
 import com.comfort.app.data.GalleryDlPreferences
+import com.comfort.app.data.ImageSaveFormat
+import com.comfort.app.data.PrivateVault
+import com.comfort.app.data.SavedLinks
 import com.comfort.app.data.VideoQuality
 import com.comfort.app.data.VideoSiteRouter
 import com.comfort.app.util.GalleryDlListing
@@ -48,6 +78,68 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
+/** Per-download overrides chosen on [SharePickerScreen] (the multiple-picture configure sheet). */
+data class SharePickerOptions(
+    val itemFilter: String? = null,
+    val totalItems: Int = 0,
+    val videoQuality: VideoQuality? = null,
+    val forceDuplicate: Boolean = false,
+    val startAt: Long? = null,
+    val extraCommands: String? = null,
+    val filenameTemplate: String? = null,
+    val imageSaveFormat: ImageSaveFormat = ImageSaveFormat.ORIGINAL,
+    val incognito: Boolean = false,
+    val isPrivate: Boolean = false,
+)
+
+private enum class SharePickerSubScreen { COMMANDS, TEMPLATES, VIEW_TEMPLATES }
+
+/** Splits [items] into `(photoNums, videoNums)` for the mixed-carousel quick-select chips. */
+internal fun partitionGalleryItemNums(items: List<GalleryItem>): Pair<Set<Int>, Set<Int>> {
+    val photos = LinkedHashSet<Int>()
+    val videos = LinkedHashSet<Int>()
+    for (item in items) {
+        if (item.filename?.let(VideoSiteRouter::isVideoFilename) == true) {
+            videos += item.num
+        } else {
+            photos += item.num
+        }
+    }
+    return photos to videos
+}
+
+/** Computes `(nextSelection, nextPreFilterSelection)` when tapping the Photos or Videos quick-select
+ * chip in [SharePickerScreen]: first tap selects [targetNums] and remembers the prior selection;
+ * tapping the active chip a second time restores the prior selection (or all items if none was
+ * saved). */
+internal fun toggleQuickFilterSelection(
+    currentSelection: Set<Int>,
+    targetNums: Set<Int>,
+    otherTargetNums: Set<Int>,
+    allNums: Set<Int>,
+    savedBeforeFilter: Set<Int>?,
+): Pair<Set<Int>, Set<Int>?> {
+    if (currentSelection == targetNums) {
+        return (savedBeforeFilter ?: allNums) to null
+    }
+    val nextSaved = if (currentSelection != otherTargetNums) currentSelection else savedBeforeFilter
+    return targetNums to nextSaved
+}
+
+/** Counts active overrides shown on the collapsed "Options · N" pill in [SharePickerScreen]. */
+internal fun activeSharePickerOptionCount(
+    isPrivate: Boolean,
+    incognito: Boolean,
+    imageSaveFormat: ImageSaveFormat,
+    filenameTemplate: String?,
+    commandCount: Int,
+): Int =
+    (if (isPrivate) 1 else 0) +
+        (if (incognito) 1 else 0) +
+        (if (imageSaveFormat != ImageSaveFormat.ORIGINAL) 1 else 0) +
+        (if (!filenameTemplate.isNullOrBlank()) 1 else 0) +
+        (if (commandCount > 0) 1 else 0)
+
 
 /** Shown when a link is shared in from another app (and instant mode is off): lets the user
  * preview the gallery's items and pick which ones to actually download, instead of always
@@ -57,7 +149,7 @@ import androidx.compose.ui.semantics.semantics
 fun SharePickerScreen(
     url: String,
     onDismiss: () -> Unit,
-    onDownload: (url: String, itemFilter: String?, totalItems: Int, videoQuality: VideoQuality?, forceDuplicate: Boolean, startAt: Long?) -> Unit,
+    onDownload: (url: String, options: SharePickerOptions) -> Unit,
     modifier: Modifier = Modifier,
     onHeightChange: (Dp) -> Unit = {},
     // ShareActivity already runs this exact listing pass once itself, to decide whether this
@@ -91,9 +183,60 @@ fun SharePickerScreen(
     val allSelected by picker.allSelected.collectAsState()
     val isDuplicate by picker.isDuplicate.collectAsState()
     var showLoginDialog by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
     // Seeded from the global Settings default once the listing loads, then only ever changed by
     // the quality chips below — a per-download override, not a change to the global default.
     var selectedQuality by remember { mutableStateOf<VideoQuality?>(null) }
+    // Collapsible download options (matching DownloadPreviewSheet's defaults and mutual exclusion).
+    var optionsExpanded by remember { mutableStateOf(false) }
+    var privateDownload by remember { mutableStateOf(PrivateVault.privateByDefault(context)) }
+    var incognito by remember { mutableStateOf(!privateDownload && GalleryDlPreferences.isIncognitoDefault(context)) }
+    var privateWarning by remember { mutableStateOf(false) }
+    var imageSaveFormat by remember { mutableStateOf(ImageSaveFormat.ORIGINAL) }
+    var commands by remember { mutableStateOf<List<String>>(emptyList()) }
+    var filenameTemplate by remember { mutableStateOf<String?>(null) }
+    var subScreen by remember { mutableStateOf<SharePickerSubScreen?>(null) }
+    var savedCommands by remember { mutableStateOf<List<String>>(emptyList()) }
+    var savedTemplate by remember { mutableStateOf<String?>(null) }
+    if (privateWarning) {
+        PrivateWarningDialog(
+            onConfirm = {
+                privateWarning = false
+                PrivateVault.setWarned(context)
+                privateDownload = true
+                incognito = false
+            },
+            onDismiss = { privateWarning = false },
+        )
+    }
+    fun openSubScreen(target: SharePickerSubScreen) {
+        savedCommands = commands
+        savedTemplate = filenameTemplate
+        subScreen = target
+    }
+    fun revertSubScreen() {
+        commands = savedCommands
+        filenameTemplate = savedTemplate
+        subScreen = null
+    }
+    fun commitSubScreen() {
+        subScreen = null
+    }
+    BackHandler(enabled = subScreen != null) {
+        if (subScreen == SharePickerSubScreen.VIEW_TEMPLATES) {
+            subScreen = SharePickerSubScreen.TEMPLATES
+        } else {
+            revertSubScreen()
+        }
+    }
+    val activeOptionsCount = activeSharePickerOptionCount(
+        isPrivate = privateDownload,
+        incognito = incognito,
+        imageSaveFormat = imageSaveFormat,
+        filenameTemplate = filenameTemplate,
+        commandCount = commands.size,
+    )
     val isNetworkAvailable = rememberIsNetworkAvailable()
     var wasNetworkUnavailable by remember { mutableStateOf(false) }
     LaunchedEffect(isNetworkAvailable) {
@@ -105,10 +248,12 @@ fun SharePickerScreen(
         }
     }
 
+    val (photoNums, videoNums) = remember(items) { partitionGalleryItemNums(items) }
     // Whether any item this listing found is a video — gates both the play-icon overlay on that
     // item's thumbnail and the quality picker strip, since there's nothing to pick a quality for
     // in an all-image gallery.
-    val hasVideoItems = remember(items) { items.any { it.filename?.let(VideoSiteRouter::isVideoFilename) == true } }
+    val hasVideoItems = videoNums.isNotEmpty()
+    val isMixedCarousel = photoNums.isNotEmpty() && videoNums.isNotEmpty()
 
     LaunchedEffect(hasVideoItems) {
         if (hasVideoItems && selectedQuality == null) {
@@ -123,14 +268,24 @@ fun SharePickerScreen(
     // The bars' real heights (the Scaffold's padding: the handle and title above; the Download
     // button and the navigation bar below). Guessed at 84 dp each, the bottom one came up short
     // by the navigation bar, and the last row of a gallery that should have fit was cut off.
-    var topBarHeight by remember { mutableStateOf(84.dp) }
-    var bottomBarHeight by remember { mutableStateOf(84.dp) }
-    LaunchedEffect(state, items.size, hasVideoItems, configuration.screenWidthDp, configuration.screenHeightDp, topBarHeight, bottomBarHeight) {
+    var topBarHeight by remember { mutableStateOf(108.dp) }
+    var bottomBarHeight by remember { mutableStateOf(124.dp) }
+    LaunchedEffect(
+        state,
+        items.size,
+        hasVideoItems,
+        optionsExpanded,
+        subScreen,
+        configuration.screenWidthDp,
+        configuration.screenHeightDp,
+        topBarHeight,
+        bottomBarHeight,
+    ) {
         // The quality picker strip (section label + a row of chips) only renders when the
         // listing actually contains a video — has to be accounted for here too, or the sheet
         // ends up too short and the strip gets clipped/scrolled instead of just fitting.
         val qualityStripHeight = if (hasVideoItems) 76.dp else 0.dp
-        val target = if (state == ListingState.LOADED && items.isNotEmpty()) {
+        val baseTarget = if (state == ListingState.LOADED && items.isNotEmpty()) {
             val gridPadding = 24.dp
             val gridVerticalPadding = 16.dp
             val spacing = 8.dp
@@ -155,6 +310,8 @@ fun SharePickerScreen(
         } else {
             280.dp
         }
+        // Give Extra commands / Filename templates comfortable vertical room even on a 2-photo post.
+        val target = if (subScreen != null) maxOf(baseTarget, 520.dp) else baseTarget
         val maxHeight = (configuration.screenHeightDp.dp * 0.92f).coerceAtLeast(120.dp)
         val minHeight = minOf(280.dp, maxHeight)
         onHeightChange(target.coerceIn(minHeight, maxHeight))
@@ -165,17 +322,37 @@ fun SharePickerScreen(
             // No picker ever shown for this case (listing genuinely couldn't be previewed) — same
             // "no button, so no confirmation to already have given" reasoning as MultiLinkHandler,
             // not forced: a duplicate here still just folds into the normal skip-and-record.
-            onDownload(url, null, 0, null, false, null)
+            onDownload(url, SharePickerOptions())
         }
     }
 
+    fun copyCurrentLink() {
+        scope.launch {
+            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(context.getString(R.string.link), url)))
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun saveLinkForLater() {
+        val added = SavedLinks.add(context, url)
+        Toast.makeText(
+            context,
+            context.getString(if (added) R.string.saved_for_later else R.string.already_saved_for_later),
+            Toast.LENGTH_SHORT,
+        ).show()
+        onDismiss()
+    }
+
+    Box(modifier = modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier,
+        modifier = Modifier.fillMaxSize(),
         containerColor = Color.Transparent,
         topBar = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 // A drag-handle-style bar so the picker reads visually as a standard M3 bottom sheet
                 Box(
@@ -183,45 +360,97 @@ fun SharePickerScreen(
                         .padding(top = 12.dp, bottom = 4.dp)
                         .width(32.dp)
                         .height(4.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
                 )
-                TopAppBar(
-                // TopAppBar reserves top system-bar inset padding by default, assuming it sits at
-                // the physical top of the screen — this one floats inside a bottom sheet well
-                // below the real status bar, so that reserved padding was pure dead space above
-                // the title (reproduced live: a noticeably oversized gap before "N of M selected").
-                windowInsets = WindowInsets(0.dp),
-                // Shorter than the default 64 dp: the grid scrolls up to its bottom edge, and the
-                // default left a blank band under the title where the photos vanished.
-                expandedHeight = 48.dp,
-                title = {
+                // Top action row matching the video configure sheet: Copy link + Save for later on
+                // the left, Select all / Deselect all in the middle, Close on the right.
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalIconButton(onClick = ::copyCurrentLink, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.copy_link))
+                        }
+                        FilledTonalIconButton(onClick = ::saveLinkForLater, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Outlined.SaveClock, contentDescription = stringResource(R.string.save_for_later))
+                        }
+                    }
+                    if (state == ListingState.LOADED) {
+                        TextButton(onClick = { picker.toggleAll() }) {
+                            Text(if (allSelected) stringResource(R.string.deselect_all) else stringResource(R.string.select_all))
+                        }
+                    }
+                    FilledTonalIconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
+                        Icon(Icons.Outlined.HighlightOff, contentDescription = stringResource(R.string.action_cancel))
+                    }
+                }
+                // Selection count + Photos/Videos quick-select chips on mixed posts.
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Text(
                         when (state) {
                             ListingState.LOADED -> stringResource(R.string.x_of_x_selected, selectedCount, items.size)
                             ListingState.ERROR -> stringResource(R.string.preview_unavailable)
                             else -> stringResource(R.string.loading)
                         },
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
                     )
-                },
-                navigationIcon = {
-                    IconButton(onClick = onDismiss) {
-                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.action_cancel))
-                    }
-                },
-                actions = {
-                    if (state == ListingState.LOADED) {
-                        TextButton(onClick = { picker.toggleAll() }) {
-                            Text(if (allSelected) stringResource(R.string.deselect_all) else stringResource(R.string.select_all))
+                    if (state == ListingState.LOADED && isMixedCarousel) {
+                        var preFilterSelection by remember(url) { mutableStateOf<Set<Int>?>(null) }
+                        val allNums = remember(items) { items.mapTo(LinkedHashSet()) { it.num } }
+                        Spacer(Modifier.width(8.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            PreviewChip(
+                                label = stringResource(R.string.file_type_photo),
+                                selected = selectedNums == photoNums,
+                                icon = Icons.Outlined.Image,
+                                shape = FIRST_CHIP_SHAPE,
+                                onClick = {
+                                    val (next, saved) = toggleQuickFilterSelection(
+                                        currentSelection = selectedNums,
+                                        targetNums = photoNums,
+                                        otherTargetNums = videoNums,
+                                        allNums = allNums,
+                                        savedBeforeFilter = preFilterSelection,
+                                    )
+                                    preFilterSelection = saved
+                                    picker.selectNums(next)
+                                },
+                            )
+                            PreviewChip(
+                                label = stringResource(R.string.file_type_video),
+                                selected = selectedNums == videoNums,
+                                icon = Icons.Outlined.Movie,
+                                shape = LAST_CHIP_SHAPE,
+                                onClick = {
+                                    val (next, saved) = toggleQuickFilterSelection(
+                                        currentSelection = selectedNums,
+                                        targetNums = videoNums,
+                                        otherTargetNums = photoNums,
+                                        allNums = allNums,
+                                        savedBeforeFilter = preFilterSelection,
+                                    )
+                                    preFilterSelection = saved
+                                    picker.selectNums(next)
+                                },
+                            )
                         }
                     }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color.Transparent,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                )
-            )
+                }
             }
         },
         bottomBar = {
@@ -245,58 +474,315 @@ fun SharePickerScreen(
                 val startAtLabel = startAt?.let {
                     stringResource(R.string.starts_at_x, android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current).format(java.util.Date(it)))
                 }
-                Surface(color = Color.Transparent, tonalElevation = 3.dp) {
+                val optionsChevronRotation by animateFloatAsState(
+                    targetValue = if (optionsExpanded) 180f else 0f,
+                    animationSpec = tween(200),
+                    label = "pickerOptionsChevron",
+                )
+                val sheetSurface = MaterialTheme.colorScheme.surface
+                val chipContainerColor = sheetSurface.copy(alpha = 0.88f)
+                var saveAsMenuOpen by remember { mutableStateOf(false) }
+                var optionsPillHeightPx by remember { mutableFloatStateOf(0f) }
+                val optionsBackdropAlpha by animateFloatAsState(
+                    targetValue = if (optionsExpanded) 1f else 0f,
+                    animationSpec = tween(220),
+                    label = "pickerOptionsBackdropAlpha",
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            if (optionsBackdropAlpha > 0.001f) {
+                                // Only appears while the expanded options are visible, starts
+                                // strictly below the Options pill so the pill floats freely over
+                                // the photos, and settles into a slightly see-through wash in one
+                                // continuous gradient pass (no seam between fade and bottom fill).
+                                val topPadPx = 6.dp.toPx()
+                                val fadeStartY = (topPadPx + optionsPillHeightPx).coerceAtMost(size.height)
+                                val totalHeight = size.height - fadeStartY
+                                if (totalHeight > 0f) {
+                                    val fadeFraction = (92.dp.toPx() / totalHeight).coerceIn(0.01f, 1f)
+                                    val maxAlpha = 0.84f * optionsBackdropAlpha
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colorStops = arrayOf(
+                                                0.00f * fadeFraction to sheetSurface.copy(alpha = 0.00f),
+                                                0.18f * fadeFraction to sheetSurface.copy(alpha = 0.07f * maxAlpha),
+                                                0.36f * fadeFraction to sheetSurface.copy(alpha = 0.21f * maxAlpha),
+                                                0.54f * fadeFraction to sheetSurface.copy(alpha = 0.43f * maxAlpha),
+                                                0.72f * fadeFraction to sheetSurface.copy(alpha = 0.67f * maxAlpha),
+                                                0.88f * fadeFraction to sheetSurface.copy(alpha = 0.88f * maxAlpha),
+                                                fadeFraction to sheetSurface.copy(alpha = maxAlpha),
+                                                1.00f to sheetSurface.copy(alpha = maxAlpha),
+                                            ),
+                                            startY = fadeStartY,
+                                            endY = size.height,
+                                        ),
+                                        topLeft = Offset(0f, fadeStartY),
+                                        size = Size(size.width, totalHeight),
+                                    )
+                                }
+                            }
+                        }
+                        .padding(top = 6.dp, bottom = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    // Collapsible Options pill floating over the photos (never on the backdrop).
+                    Surface(
+                        onClick = { optionsExpanded = !optionsExpanded },
+                        modifier = Modifier.onSizeChanged { optionsPillHeightPx = it.height.toFloat() },
+                        shape = CircleShape,
+                        shadowElevation = 2.dp,
+                        color = if (optionsExpanded || activeOptionsCount > 0) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        contentColor = if (optionsExpanded || activeOptionsCount > 0) {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                        ) {
+                            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = if (activeOptionsCount > 0) {
+                                    stringResource(R.string.picker_options_count, activeOptionsCount)
+                                } else {
+                                    stringResource(R.string.picker_options)
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Icon(
+                                Icons.Outlined.KeyboardArrowUp,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = optionsChevronRotation },
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = optionsExpanded,
+                        enter = expandVertically(tween(220)) + fadeIn(tween(180)),
+                        exit = shrinkVertically(tween(180)) + fadeOut(tween(140)),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            // Row 1: Private · Incognito · Save as
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(modifier = Modifier.width(16.dp))
+                                PreviewChip(
+                                    label = stringResource(R.string.private_chip),
+                                    selected = privateDownload,
+                                    icon = Icons.Outlined.Lock,
+                                    shape = FIRST_CHIP_SHAPE,
+                                    containerColor = chipContainerColor,
+                                    onClick = {
+                                        when {
+                                            privateDownload -> privateDownload = false
+                                            !PrivateVault.canLock(context) ->
+                                                Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
+                                            !PrivateVault.warned(context) -> privateWarning = true
+                                            else -> {
+                                                privateDownload = true
+                                                incognito = false
+                                            }
+                                        }
+                                    },
+                                )
+                                PreviewChip(
+                                    label = stringResource(R.string.incognito),
+                                    selected = incognito,
+                                    icon = ImageVector.vectorResource(id = R.drawable.ic_domino_mask),
+                                    shape = MIDDLE_CHIP_SHAPE,
+                                    containerColor = chipContainerColor,
+                                    onClick = {
+                                        incognito = !incognito
+                                        if (incognito) privateDownload = false
+                                    },
+                                )
+                                Box {
+                                    PreviewChip(
+                                        label = if (imageSaveFormat == ImageSaveFormat.ORIGINAL) {
+                                            stringResource(R.string.save_as)
+                                        } else {
+                                            stringResource(R.string.save_as_x, imageSaveFormat.label)
+                                        },
+                                        selected = imageSaveFormat != ImageSaveFormat.ORIGINAL,
+                                        icon = Icons.Outlined.Image,
+                                        shape = LAST_CHIP_SHAPE,
+                                        containerColor = chipContainerColor,
+                                        onClick = { saveAsMenuOpen = true },
+                                    )
+                                    DropdownMenu(
+                                        expanded = saveAsMenuOpen,
+                                        onDismissRequest = { saveAsMenuOpen = false },
+                                        shape = MaterialTheme.shapes.extraLarge,
+                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                        tonalElevation = 0.dp,
+                                        shadowElevation = 3.dp,
+                                        modifier = Modifier.width(264.dp),
+                                    ) {
+                                        Text(
+                                            stringResource(R.string.save_pictures_as),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 6.dp),
+                                        )
+                                        ImageSaveFormat.entries.forEach { option ->
+                                            val selected = option == imageSaveFormat
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                    .clip(MaterialTheme.shapes.large)
+                                                    .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                                    .selectable(selected = selected, role = Role.RadioButton) {
+                                                        imageSaveFormat = option
+                                                        saveAsMenuOpen = false
+                                                    }
+                                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                            ) {
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = if (option == ImageSaveFormat.ORIGINAL) {
+                                                            stringResource(R.string.save_as_original)
+                                                        } else {
+                                                            option.label
+                                                        },
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                                                    )
+                                                    Text(
+                                                        text = stringResource(
+                                                            when (option) {
+                                                                ImageSaveFormat.ORIGINAL -> R.string.save_as_original_hint
+                                                                ImageSaveFormat.JPG -> R.string.save_as_jpg_hint
+                                                                ImageSaveFormat.PNG -> R.string.save_as_png_hint
+                                                                ImageSaveFormat.WEBP -> R.string.save_as_webp_hint
+                                                                ImageSaveFormat.CBZ -> R.string.save_as_cbz_hint
+                                                            },
+                                                        ),
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    )
+                                                }
+                                                if (selected) {
+                                                    Spacer(Modifier.width(8.dp))
+                                                    Icon(
+                                                        Icons.Outlined.Check,
+                                                        contentDescription = null,
+                                                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                    }
+                                }
+                                Spacer(modifier = Modifier.width(16.dp))
+                            }
+                            // Row 2: Filename Templates · Add extra commands
+                            Row(
+                                modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(modifier = Modifier.width(16.dp))
+                                PreviewChip(
+                                    label = stringResource(R.string.filename_templates),
+                                    selected = !filenameTemplate.isNullOrBlank(),
+                                    icon = Icons.Outlined.Tag,
+                                    shape = FIRST_CHIP_SHAPE,
+                                    containerColor = chipContainerColor,
+                                    onClick = { openSubScreen(SharePickerSubScreen.TEMPLATES) },
+                                )
+                                PreviewChip(
+                                    label = if (commands.isNotEmpty()) stringResource(R.string.commands_x, commands.size) else stringResource(R.string.add_extra_commands),
+                                    selected = commands.isNotEmpty(),
+                                    icon = Icons.Outlined.Terminal,
+                                    shape = LAST_CHIP_SHAPE,
+                                    containerColor = chipContainerColor,
+                                    onClick = { openSubScreen(SharePickerSubScreen.COMMANDS) },
+                                )
+                                Spacer(modifier = Modifier.width(16.dp))
+                            }
+                        }
+                    }
+
                     // 24dp horizontal inset matches MainScreen's own bottom nav pill's margin,
                     // so this button reads the same width as that pill rather than a narrower one.
-                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+                    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 10.dp)) {
                         // The preview sheet's split button: Download, and Start at… on its trailing half.
                         val outer = 28.dp
                         val inner = 4.dp
                         Row(modifier = Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Button(
-                            onClick = {
-                                // itemFilter (hoisted above, shared with the isDuplicate check)
-                                // restricts the download to exactly these items, so this count is
-                                // exact regardless of whether the picker's own listing got
-                                // truncated at GalleryDlListing.MAX_ITEMS. forceDuplicate = true:
-                                // this button already said "Redownload" when isDuplicate was true,
-                                // so tapping it is the confirmation — same reasoning
-                                // DownloadPreviewSheet's own Download button already uses.
-                                onDownload(url, itemFilter, selectedCount, if (hasVideoItems) selectedQuality else null, isDuplicate, startAt?.takeIf { it > System.currentTimeMillis() })
-                            },
-                            modifier = Modifier.weight(1f).fillMaxHeight(),
-                            shape = RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner),
-                            enabled = selectedNums.isNotEmpty(),
-                        ) {
-                            Icon(if (startAt != null) Icons.Outlined.Schedule else Icons.Outlined.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            // The selection's size when every selected item reported one (gallery-dl /
-                            // Instaloader listings ask the media server) — never a partial sum.
-                            val selectedSize = items.filter { it.num in selectedNums }
-                                .takeIf { picked -> picked.isNotEmpty() && picked.all { it.sizeBytes != null } }
-                                ?.sumOf { it.sizeBytes!! }
-                            val sizeSuffix = selectedSize?.let { " · ${formatFilesize(it)}" } ?: ""
-                            Text(
-                                startAtLabel?.let { "$it · $selectedCount" }
-                                    ?: ((if (isDuplicate) stringResource(R.string.redownload_x, selectedCount) else stringResource(R.string.download_x, selectedCount)) + sizeSuffix),
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            )
-                        }
-                        Button(
-                            onClick = { showStartAt = true },
-                            enabled = selectedNums.isNotEmpty(),
-                            modifier = Modifier.width(64.dp).fillMaxHeight(),
-                            shape = RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer),
-                            contentPadding = PaddingValues(0.dp),
-                        ) {
-                            Icon(Icons.Outlined.Schedule, contentDescription = stringResource(R.string.start_at), modifier = Modifier.size(22.dp))
-                        }
+                            Button(
+                                onClick = {
+                                    onDownload(
+                                        url,
+                                        SharePickerOptions(
+                                            itemFilter = itemFilter,
+                                            totalItems = selectedCount,
+                                            videoQuality = if (hasVideoItems) selectedQuality else null,
+                                            forceDuplicate = isDuplicate,
+                                            startAt = startAt?.takeIf { it > System.currentTimeMillis() },
+                                            extraCommands = commands.joinToString(" ").takeIf { it.isNotBlank() },
+                                            filenameTemplate = filenameTemplate?.takeIf { it.isNotBlank() },
+                                            imageSaveFormat = imageSaveFormat,
+                                            incognito = incognito,
+                                            isPrivate = privateDownload,
+                                        ),
+                                    )
+                                },
+                                modifier = Modifier.weight(1f).fillMaxHeight(),
+                                shape = RoundedCornerShape(topStart = outer, bottomStart = outer, topEnd = inner, bottomEnd = inner),
+                                enabled = selectedNums.isNotEmpty(),
+                            ) {
+                                Icon(if (startAt != null) Icons.Outlined.Schedule else Icons.Outlined.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                // The selection's size when every selected item reported one (gallery-dl /
+                                // Instaloader listings ask the media server) — never a partial sum.
+                                val selectedSize = items.filter { it.num in selectedNums }
+                                    .takeIf { picked -> picked.isNotEmpty() && picked.all { it.sizeBytes != null } }
+                                    ?.sumOf { it.sizeBytes!! }
+                                val sizeSuffix = selectedSize?.let { " · ${formatFilesize(it)}" } ?: ""
+                                Text(
+                                    startAtLabel?.let { "$it · $selectedCount" }
+                                        ?: ((if (isDuplicate) stringResource(R.string.redownload_x, selectedCount) else stringResource(R.string.download_x, selectedCount)) + sizeSuffix),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            Button(
+                                onClick = { showStartAt = true },
+                                enabled = selectedNums.isNotEmpty(),
+                                modifier = Modifier.width(64.dp).fillMaxHeight(),
+                                shape = RoundedCornerShape(topStart = inner, bottomStart = inner, topEnd = outer, bottomEnd = outer),
+                                contentPadding = PaddingValues(0.dp),
+                            ) {
+                                Icon(Icons.Outlined.Schedule, contentDescription = stringResource(R.string.start_at), modifier = Modifier.size(22.dp))
+                            }
                         }
                     }
                 }
             }
-        }
+        },
     ) { paddingValues ->
         val padTop = paddingValues.calculateTopPadding()
         val padBottom = paddingValues.calculateBottomPadding()
@@ -413,7 +899,7 @@ fun SharePickerScreen(
                             // never a real isDuplicate check to have shown the user in the first
                             // place, so this still just folds into the normal skip-and-record
                             // rather than forcing through.
-                            onClick = { onDownload(url, null, 0, null, false, null) },
+                            onClick = { onDownload(url, SharePickerOptions()) },
                             modifier = Modifier.fillMaxWidth().height(50.dp),
                             shape = MaterialTheme.shapes.medium,
                         ) {
@@ -675,5 +1161,103 @@ fun SharePickerScreen(
             }
             }
         }
+    }
+
+    // Overlay panel for Extra commands and Filename templates (reusing DownloadPreviewSheet's sub-screens).
+    val subOpen = subScreen != null
+    AnimatedVisibility(
+        visible = subOpen,
+        enter = fadeIn(tween(240)),
+        exit = fadeOut(tween(180)),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.35f))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = ::revertSubScreen,
+                ),
+        )
+    }
+    AnimatedVisibility(
+        visible = subOpen,
+        enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec()) { it } + fadeIn(tween(240)),
+        exit = slideOutVertically(tween(180)) { it } + fadeOut(tween(160)),
+        modifier = Modifier.matchParentSize(),
+    ) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 8.dp)
+                            .width(32.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                    )
+                    Box(modifier = Modifier.heightIn(max = 460.dp)) {
+                        var lastSub by remember { mutableStateOf(SharePickerSubScreen.COMMANDS) }
+                        subScreen?.let { lastSub = it }
+                        Crossfade(targetState = lastSub, label = "sharePickerSubScreen") { currentSub ->
+                            when (currentSub) {
+                                SharePickerSubScreen.COMMANDS -> ExtraCommandsScreen(
+                                    url = url,
+                                    options = DownloadOptions(
+                                        quality = selectedQuality ?: GalleryDlPreferences.getVideoQuality(context),
+                                        outputFormat = GalleryDlPreferences.getOutputFormat(context),
+                                        saveThumbnail = false,
+                                        clipRange = null,
+                                        extraCommands = commands.joinToString(" ").takeIf { it.isNotBlank() },
+                                        filenameTemplate = filenameTemplate?.takeIf { it.isNotBlank() },
+                                        engine = null,
+                                        incognito = incognito,
+                                        privateDownload = privateDownload,
+                                        itemFilter = itemFilter,
+                                        totalItems = selectedCount,
+                                    ),
+                                    commands = commands,
+                                    onCommandsChange = { commands = it },
+                                    onCopy = { text ->
+                                        scope.launch {
+                                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(context.getString(R.string.current_command), text)))
+                                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                                                Toast.makeText(context, context.getString(R.string.command_copied), Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    onCancel = ::revertSubScreen,
+                                    onDone = ::commitSubScreen,
+                                )
+                                SharePickerSubScreen.TEMPLATES -> FilenameTemplatesScreen(
+                                    current = filenameTemplate ?: GalleryDlPreferences.getFilenameFormat(context),
+                                    onApply = { filenameTemplate = it },
+                                    onViewTemplates = { subScreen = SharePickerSubScreen.VIEW_TEMPLATES },
+                                    onCancel = ::revertSubScreen,
+                                    onDone = ::commitSubScreen,
+                                )
+                                SharePickerSubScreen.VIEW_TEMPLATES -> ViewTemplatesScreen(
+                                    onBack = { subScreen = SharePickerSubScreen.TEMPLATES },
+                                    onPick = {
+                                        filenameTemplate = it
+                                        subScreen = SharePickerSubScreen.TEMPLATES
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
     }
 }

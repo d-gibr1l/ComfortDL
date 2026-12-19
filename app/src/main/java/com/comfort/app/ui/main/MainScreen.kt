@@ -1049,6 +1049,7 @@ fun MainScreen(
                 onDismissRequest = { router.close() },
                 // As hard to swipe away as the download sheet (the default closed on a short pull).
                 sheetState = rememberSturdySheetState(),
+                containerColor = MaterialTheme.colorScheme.surface,
                 dragHandle = null,
                 black = true,
             ) {
@@ -1057,8 +1058,20 @@ fun MainScreen(
                     SharePickerScreen(
                         url = picker.url,
                         onDismiss = { router.close() },
-                        onDownload = { downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, startAt ->
-                            router.download(downloadUrl, itemFilter, totalItems, videoQuality, forceDuplicate, scheduledAt = startAt) {
+                        onDownload = { downloadUrl, opts ->
+                            router.download(
+                                url = downloadUrl,
+                                itemFilter = opts.itemFilter,
+                                totalItems = opts.totalItems,
+                                videoQuality = opts.videoQuality,
+                                forceDuplicate = opts.forceDuplicate,
+                                scheduledAt = opts.startAt,
+                                extraCommands = opts.extraCommands,
+                                filenameTemplate = opts.filenameTemplate,
+                                imageSaveFormat = opts.imageSaveFormat,
+                                incognito = opts.incognito,
+                                isPrivate = opts.isPrivate,
+                            ) {
                                 appSnackbars.showAdded(listOf(it), snackbarContext)
                             }
                             router.close()

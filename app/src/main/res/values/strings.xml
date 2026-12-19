@@ -932,6 +932,17 @@
     <string name="file_type_audio">Audio</string>
     <string name="file_type_comic">Comics</string>
     <string name="file_type_other">Other</string>
+    <string name="picker_options">Options</string>
+    <string name="picker_options_count">Options · %d</string>
+    <string name="save_as">Save as</string>
+    <string name="save_as_x">Save as %1$s</string>
+    <string name="save_pictures_as">Save pictures as</string>
+    <string name="save_as_original">Original</string>
+    <string name="save_as_original_hint">Keep what the site sends</string>
+    <string name="save_as_jpg_hint">Compatible everywhere</string>
+    <string name="save_as_png_hint">Lossless quality</string>
+    <string name="save_as_webp_hint">Smaller file size</string>
+    <string name="save_as_cbz_hint">Pack pictures into a comic archive</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d duplicate</item>
         <item quantity="other">%d duplicates</item>

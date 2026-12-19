@@ -117,5 +117,10 @@ class SharePickerViewModel(
         _selectedNums.value = if (isAll(items, _selectedNums.value)) emptySet() else items.map { it.num }.toSet()
     }
 
+    /** Replaces the selection with the exact item numbers in [nums] (e.g. Photos-only or Videos-only quick-select). */
+    fun selectNums(nums: Set<Int>) {
+        _selectedNums.value = nums
+    }
+
     private fun isAll(items: List<GalleryItem>, selected: Set<Int>) = items.isNotEmpty() && items.all { it.num in selected }
 }

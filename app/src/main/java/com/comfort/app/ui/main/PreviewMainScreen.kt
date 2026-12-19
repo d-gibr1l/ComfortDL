@@ -120,6 +120,8 @@ internal fun MainPreviewScreen(
     onOpenStartAt: () -> Unit = {},
     /** "Save for later" (SavedLinks), beside Copy link; null hides it. */
     onSaveForLater: (() -> Unit)? = null,
+    /** Mixed photo+video posts: jumps straight to the photo grid sheet without re-listing. */
+    onSwitchToPhotoSheet: (() -> Unit)? = null,
 ) {
     // A blocked Instagram post goes to Instaloader alone: no trim and no audio only (yt-dlp's).
     val previewContext = LocalContext.current
@@ -160,8 +162,15 @@ internal fun MainPreviewScreen(
                     Text(if (song.selectedNums.size == song.tracks.size) stringResource(R.string.deselect_all) else stringResource(R.string.select_all))
                 }
             }
-            FilledTonalIconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
-                Icon(Icons.Outlined.HighlightOff, contentDescription = stringResource(R.string.action_cancel))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (onSwitchToPhotoSheet != null) {
+                    FilledTonalIconButton(onClick = onSwitchToPhotoSheet, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.Outlined.GridView, contentDescription = stringResource(R.string.switch_to_photo_grid))
+                    }
+                }
+                FilledTonalIconButton(onClick = onCancel, modifier = Modifier.size(48.dp)) {
+                    Icon(Icons.Outlined.HighlightOff, contentDescription = stringResource(R.string.action_cancel))
+                }
             }
         }
 

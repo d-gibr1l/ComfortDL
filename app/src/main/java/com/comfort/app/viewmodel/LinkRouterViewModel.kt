@@ -151,9 +151,28 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
         forceDuplicate: Boolean = false,
         // The picker's "Start at…": added now, started at that time.
         scheduledAt: Long? = null,
+        extraCommands: String? = null,
+        filenameTemplate: String? = null,
+        imageSaveFormat: com.comfort.app.data.ImageSaveFormat? = null,
+        incognito: Boolean = false,
+        isPrivate: Boolean = false,
         onDone: (EnqueueResult) -> Unit = {},
     ): Job = enqueue(onDone) {
-        DownloadDispatcher.enqueueDownload(context, url, titleFor(url), itemFilter, totalItems, videoQuality, forceDuplicate = forceDuplicate, scheduledAt = scheduledAt)
+        DownloadDispatcher.enqueueDownload(
+            context = context,
+            url = url,
+            title = titleFor(url),
+            itemFilter = itemFilter,
+            totalItems = totalItems,
+            videoQuality = videoQuality,
+            extraCommands = extraCommands,
+            filenameTemplate = filenameTemplate,
+            imageSaveFormat = imageSaveFormat,
+            incognito = incognito,
+            isPrivate = isPrivate,
+            forceDuplicate = forceDuplicate,
+            scheduledAt = scheduledAt,
+        )
     }
 
     /** Several shared links at once — each enqueued with the defaults; [onDone] gets each one's
