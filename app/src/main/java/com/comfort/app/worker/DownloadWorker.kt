@@ -1063,13 +1063,21 @@ class DownloadWorker(
                 // post's order, and one done before an earlier one waits. Shown in the count all
                 // the same ("2 of 7" stayed with five done, waiting on the third: recorded).
                 val countAhead = AtomicInteger(0)
-                val bytesSoFar = AtomicLong(0)
+                val bytesSoFar = AtomicLong(entity?.totalBytes ?: 0L)
                 // Local mirror of the [size] line's DB column for the notification's own percent —
                 // cheaper than a DB round-trip per progress line. Same item-count-wins-over-bytes
                 // priority QueueScreen's own progress bar uses, so the notification and the in-app
                 // card never visibly disagree.
                 val expectedBytesRef = AtomicLong(listedWhole.get())
                 val currentFileBytesRef = AtomicLong(0)
+                // Finished sub-stream bytes (e.g. a video stream finished while its audio stream
+                // downloads before merging) in a whole-sized multi-item download, so switching to
+                // the audio stream doesn't drop the bar backwards.
+                val pendingStreamBytes = AtomicLong(0)
+                // Remaining in-flight bytes of parallel slides (Instagram browser carousel) while
+                // another slide finishes and emits File, so finishing slide 1 doesn't wipe slide 2's
+                // progress until the next 1-second tick.
+                val parallelInFlightBytes = AtomicLong(0)
                 // Files handed over and held until they're saved (saveHeldFiles): still part of
                 // what's come down. An engine's progress is its file's alone, so without them the
                 // card's bar went back each time one finished, until the end saved them.
@@ -1078,10 +1086,16 @@ class DownloadWorker(
                     val totalItems = totalItemsRef.get()
                     // Sized as a whole (DownloadNotes.sizedWhole): by bytes, as its card.
                     if (expectedBytesRef.get() > 0 && downloadId in com.comfort.app.data.DownloadNotes.sizedWhole.value) {
-                        val soFar = bytesSoFar.get() + heldBytes.get() + currentFileBytesRef.get()
+                        val soFar = bytesSoFar.get() + heldBytes.get() + pendingStreamBytes.get() + currentFileBytesRef.get()
                         return ((soFar.toFloat() / expectedBytesRef.get()) * 100).toInt().coerceIn(0, 100)
                     }
-                    if (totalItems > 1) return ((savedCount.get().toFloat() / totalItems) * 100).toInt().coerceIn(0, 100)
+                    if (totalItems > 1) {
+                        val done = savedCount.get() + countAhead.get()
+                        return ((done.toFloat() / maxOf(totalItems, done)) * 100).toInt().coerceIn(0, 100)
+                    }
+                    // Multi-item download with unknown total count after item 1 finished: stay
+                    // indeterminate instead of bouncing against each new file's single-file size.
+                    if (savedCount.get() >= 1) return null
                     val expectedBytes = expectedBytesRef.get()
                     if (expectedBytes > 0) {
                         val soFar = bytesSoFar.get() + currentFileBytesRef.get()
@@ -1252,6 +1266,7 @@ class DownloadWorker(
 
                 // [firstOfDownload]: the download's first file, whose thumbnail is the Library's.
                 suspend fun saveFile(original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0) {
+                    val originalSize = original.length()
                     var candidate = when (imageSaveFormat) {
                         com.comfort.app.data.ImageSaveFormat.JPG,
                         com.comfort.app.data.ImageSaveFormat.PNG,
@@ -1322,6 +1337,9 @@ class DownloadWorker(
                         } else {
                             null
                         }
+                        // Update bytesSoFar before deleting from staging so the watchdog's
+                        // bytesSoFar + stagingDir sum never dips when a file is removed.
+                        val totalBytes = bytesSoFar.addAndGet(fileSize)
                         candidate.delete()
                         // Saved on a second try (the sweep): no longer missing.
                         if (saveFailures.remove(original.name) != null && saveFailures.isEmpty() &&
@@ -1330,12 +1348,12 @@ class DownloadWorker(
                             lastErrorLine.set(null)
                         }
                         val count = savedCount.get()
-                        val totalBytes = bytesSoFar.addAndGet(fileSize)
                         // This file's bytes now live in bytesSoFar — without resetting
                         // this, the next file's progress would double-count them.
-                        currentFileBytesRef.set(0)
-                        // A held file's, no longer held.
-                        if (heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.updateAndGet { (it - fileSize).coerceAtLeast(0L) })
+                        // Preserve any parallel in-flight slide bytes (Instagram browser carousel).
+                        currentFileBytesRef.set(parallelInFlightBytes.get())
+                        // A held file's pre-conversion size, no longer held.
+                        if (heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.updateAndGet { (it - originalSize).coerceAtLeast(0L) })
                         // What's still to save stays counted. An engine that doesn't report its
                         // progress is measured by what's in staging, the held files waiting
                         // there included: counted as nothing once the first was saved, a post of
@@ -1372,10 +1390,15 @@ class DownloadWorker(
                             dao.setThumbnailIfAbsentOrRemote(downloadId, thumbnailUri.toString())
                             if (artworkUri != null) dao.setMediaUriIfAbsent(downloadId, savedUri.toString())
                         }
-                        dao.addBytes(downloadId, fileSize)
-                        // Its bytes are in totalBytes now; the card adds liveBytes on top: the
-                        // files still to save (held, or waiting in staging), not nothing.
-                        com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get() + currentFileBytesRef.get(), speedMbs)
+                        // Atomically move saved bytes into totalBytes and drop them from liveBytes
+                        // so totalBytes + liveBytes never briefly double-counts or dips on save.
+                        com.comfort.app.data.LiveProgress.commitSaved(
+                            dao, liveRun,
+                            addedBytes = fileSize,
+                            newTotalBytes = totalBytes,
+                            remainingLiveBytes = heldBytes.get() + pendingStreamBytes.get() + currentFileBytesRef.get(),
+                            speedMbs = speedMbs,
+                        )
                         if (hasPlaceholderTitle && !engineNamedTitle.get()) {
                             derivePosterCaptionTitle(candidate.name)?.let { updateTitle(it) }
                         }
@@ -1625,11 +1648,23 @@ class DownloadWorker(
                         // engine's size is one file's then, and taking it put the card at "81.7 MB
                         // of 14.1 MB", 100%, with five files to go (recorded). The carousel sends
                         // its whole size once it knows it, the only one then.
-                        is EngineEvent.Size -> if (!(listedWhole.get() > 0L && downloadId in com.comfort.app.data.DownloadNotes.sizedWhole.value)) {
-                            // Instaloader's is the whole post's (all its files, after the picker's pick).
-                            if (engine == DownloadEngine.INSTALOADER) com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
-                            dao.setExpectedBytes(downloadId, event.bytes)
-                            expectedBytesRef.set(event.bytes)
+                        is EngineEvent.Size -> {
+                            val alreadySizedWhole = listedWhole.get() > 0L && downloadId in com.comfort.app.data.DownloadNotes.sizedWhole.value
+                            val unknownMultiPastFirst = totalItemsRef.get() <= 1 && savedCount.get() >= 1 &&
+                                downloadId !in com.comfort.app.data.DownloadNotes.sizedWhole.value && engine != DownloadEngine.INSTALOADER
+                            if (!alreadySizedWhole && !unknownMultiPastFirst) {
+                                // Instaloader's size is the remaining (pending) files of the post:
+                                // on a resumed download, add bytesSoFar so expectedBytes is the
+                                // whole download rather than only what's left (which pinned the bar at 100%).
+                                val wholeBytes = if (engine == DownloadEngine.INSTALOADER) {
+                                    com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
+                                    bytesSoFar.get() + event.bytes
+                                } else {
+                                    event.bytes
+                                }
+                                dao.setExpectedBytes(downloadId, wholeBytes)
+                                expectedBytesRef.set(wholeBytes)
+                            }
                         }
                         // instaloader_wrapper.py's item count (after the picker's filter), known
                         // before the first file lands — the upfront gallery-dl listing pass that
@@ -1658,14 +1693,25 @@ class DownloadWorker(
                             // The speed is the network's (the watchdog's NetSpeed) where Android counts
                             // it; yt-dlp's own estimate jumps from line to line.
                             val speedMbs = if (netCounted) measuredSpeedMbs.get() else event.speedBytesPerSecond / (1024f * 1024f)
-                            com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get() + event.downloadedBytes, speedMbs)
-                            currentFileBytesRef.set(event.downloadedBytes)
+                            val prevBytes = currentFileBytesRef.getAndSet(event.downloadedBytes)
+                            // In a whole-sized multi-item download, yt-dlp downloading a video's
+                            // audio stream after its video stream resets downloadedBytes to 0 before
+                            // emitting File. Keep the finished stream's bytes until File arrives.
+                            if (downloadId in com.comfort.app.data.DownloadNotes.sizedWhole.value &&
+                                parallelInFlightBytes.get() == 0L &&
+                                currentEngine.get() != "browser" &&
+                                event.downloadedBytes < prevBytes
+                            ) {
+                                pendingStreamBytes.addAndGet(prevBytes)
+                            }
+                            val liveNow = heldBytes.get() + pendingStreamBytes.get() + event.downloadedBytes
+                            com.comfort.app.data.LiveProgress.bytes(dao, liveRun, liveNow, speedMbs)
                             // The wrappers already throttle these to about one a second. This is
                             // what moves the notification's bar during a single large file (the
                             // other updateProgress call only fires once per finished file).
                             DownloadNotifications.updateProgress(
-                                applicationContext, downloadId, liveTitle.get(), savedCount.get(), computeProgressPercent(),
-                                speedMbs = speedMbs, currentBytes = bytesSoFar.get() + heldBytes.get() + event.downloadedBytes, expectedBytes = expectedBytesRef.get(),
+                                applicationContext, downloadId, liveTitle.get(), savedCount.get() + countAhead.get(), computeProgressPercent(),
+                                speedMbs = speedMbs, currentBytes = bytesSoFar.get() + liveNow, expectedBytes = expectedBytesRef.get(),
                             )
                         }
                         // Sent as soon as extraction finishes, so the card shows a real preview for
@@ -1809,8 +1855,10 @@ class DownloadWorker(
                                     // what's in staging, held files included).
                                     if (lastProgressLineAt.get() > 0L) {
                                         com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.addAndGet(candidate.length()))
-                                        currentFileBytesRef.set(0)
-                                        com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get(), measuredSpeedMbs.get())
+                                        pendingStreamBytes.set(0)
+                                        val remaining = parallelInFlightBytes.get()
+                                        currentFileBytesRef.set(remaining)
+                                        com.comfort.app.data.LiveProgress.bytes(dao, liveRun, heldBytes.get() + remaining, measuredSpeedMbs.get())
                                     }
                                     // An album's songs are looked up as they come in, not when it ends.
                                     if (isAudioFile && engine != DownloadEngine.GALLERY_DL) songArrived(downloadId, candidate)
@@ -1877,6 +1925,10 @@ class DownloadWorker(
                 val savedSoFar = savedCount
                 val executor = object : EngineExecutor {
                     override suspend fun run(engine: DownloadEngine, excludeVideo: Boolean) {
+                        // Reset per-engine progress flags so a second engine (e.g. Instaloader
+                        // after yt-dlp) is measured properly instead of inheriting yt-dlp's flag.
+                        lastProgressLineAt.set(0L)
+                        pendingStreamBytes.set(0L)
                         val command = commands.forEngine(engine, excludeVideo)
                         if (!comicMode) {
                             PythonRuntime.run(applicationContext, command.script, command.args, callbackFor(command.label))
@@ -1985,7 +2037,7 @@ class DownloadWorker(
                             // With the held files (as LiveProgress.bytes has them): left out, each one
                             // saved (moved into bytesSoFar) counted as received in a moment, its
                             // size the download's speed share with nothing coming in.
-                            val staged = if (engineReporting) heldBytes.get() + currentFileBytesRef.get() else runCatching {
+                            val staged = if (engineReporting) heldBytes.get() + pendingStreamBytes.get() + currentFileBytesRef.get() else runCatching {
                                 stagingDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                             }.getOrDefault(0L)
                             val total = bytesSoFar.get() + staged
@@ -2093,16 +2145,6 @@ class DownloadWorker(
                                 // from each one's own download as it starts. All known: the whole
                                 // download's size, the card's bar by bytes with the count beside it
                                 // (DownloadNotes.sizedWhole); till then by pictures ("2 of 7").
-                                val sizes = java.util.concurrent.atomic.AtomicLongArray(slides.size)
-                                val sizeSent = java.util.concurrent.atomic.AtomicBoolean(false)
-                                suspend fun sizeKnown(idx: Int, bytes: Long) {
-                                    if (bytes <= 0L) return
-                                    sizes.compareAndSet(idx, 0L, bytes)
-                                    if ((0 until slides.size).all { sizes.get(it) > 0L } && sizeSent.compareAndSet(false, true)) {
-                                        com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
-                                        cb(emit(org.json.JSONObject().put("type", "size").put("bytes", (0 until slides.size).sumOf { sizes.get(it) })))
-                                    }
-                                }
                                 // Bytes of the slides got so far (a failed try's taken back off). Reported
                                 // less what's been saved to the gallery (bytesSoFar): a slide handed
                                 // over is held until the download's end, and dropping its bytes when
@@ -2111,6 +2153,26 @@ class DownloadWorker(
                                 fun unsaved() = inFlight.get().coerceAtLeast(0L)
                                 // All bytes received (never taken back), for the speed.
                                 val received = java.util.concurrent.atomic.AtomicLong(0L)
+                                val sizes = java.util.concurrent.atomic.AtomicLongArray(slides.size)
+                                val sizeSent = java.util.concurrent.atomic.AtomicBoolean(false)
+                                suspend fun sizeKnown(idx: Int, bytes: Long) {
+                                    if (bytes <= 0L) return
+                                    sizes.compareAndSet(idx, 0L, bytes)
+                                    if ((0 until slides.size).all { sizes.get(it) > 0L } && sizeSent.compareAndSet(false, true)) {
+                                        val totalBytes = (0 until slides.size).sumOf { sizes.get(it) }
+                                        val doneCount = savedCount.get() + countAhead.get()
+                                        val itemFraction = if (slides.size > 1) doneCount.toFloat() / slides.size else 0f
+                                        val byteFraction = if (totalBytes > 0L) {
+                                            (bytesSoFar.get() + heldBytes.get() + unsaved()).toFloat() / totalBytes
+                                        } else 0f
+                                        // Only switch from item-count mode to whole-bytes mode if it
+                                        // won't yank the bar backwards mid-carousel.
+                                        if (doneCount == 0 || byteFraction >= itemFraction) {
+                                            com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, true)
+                                            cb(emit(org.json.JSONObject().put("type", "size").put("bytes", totalBytes)))
+                                        }
+                                    }
+                                }
                                 // Two at a time, and a few in all (CAROUSEL_SLOTS): three per download,
                                 // with three downloads, was nine on a slow network, slides timing out
                                 // and retried (recorded). Two each, so every download moves on at
@@ -2129,12 +2191,17 @@ class DownloadWorker(
                                         saved[reported]?.let { outFile ->
                                             slideNums.getOrNull(reported)?.let { slideOfFile[outFile.absolutePath] = it }
                                             countAhead.decrementAndGet()
+                                            // Capture size and move it out of inFlight BEFORE cb(file):
+                                            // cb(file) may trim/GIF/save and delete outFile (so
+                                            // outFile.length() would read 0 afterward), and needs the
+                                            // remaining parallel slide bytes to avoid dipping the bar.
+                                            val slideSize = outFile.length()
+                                            val remainingInFlight = inFlight.addAndGet(-slideSize).coerceAtLeast(0L)
+                                            parallelInFlightBytes.set(remainingInFlight)
                                             val file = org.json.JSONObject().put("type", "file").put("path", outFile.absolutePath)
                                             // The post's date, as an engine reports it (EngineEvent.File.uploadedAt).
                                             browserExtracted.uploadedAt?.let { file.put("uploaded", it) }
                                             cb(emit(file))
-                                            // Counted from here on as a held file (heldBytes).
-                                            inFlight.addAndGet(-outFile.length())
                                         }
                                         reported++
                                     }
@@ -2263,7 +2330,7 @@ class DownloadWorker(
                                     DownloadLog.line(applicationContext, downloadId, "Instagram: slide ${idx + 1} of ${slides.size} ${if (ok) "saved (${outFile.length() / 1024} KB)" else "not saved"} in ${(android.os.SystemClock.elapsedRealtime() - slideStart) / 1000}s")
                                 } } } } } } finally {
                                     ticker.cancel()
-                                    com.comfort.app.data.DownloadNotes.setSizedWhole(downloadId, false)
+                                    parallelInFlightBytes.set(0L)
                                 }
                                 cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {
