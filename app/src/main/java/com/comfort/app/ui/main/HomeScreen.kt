@@ -36,6 +36,7 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import androidx.lifecycle.repeatOnLifecycle
@@ -188,14 +189,17 @@ fun HomeScreen(
     }
 
     LaunchedEffect(Unit) {
-        snapshotFlow { windowInfo.isWindowFocused }.first { it }
-        val clipText = readClipboardText()
-        if (!clipText.isNullOrBlank() &&
-            clipText != ClipboardSuggestionState.lastHandled &&
-            android.util.Patterns.WEB_URL.matcher(clipText).matches()
-        ) {
-            clipboardSuggestion = clipText
-        }
+        snapshotFlow { windowInfo.isWindowFocused && active() }
+            .distinctUntilChanged()
+            .collect { ready ->
+                if (!ready) return@collect
+                val clipText = readClipboardText()
+                clipboardSuggestion = if (
+                    !clipText.isNullOrBlank() &&
+                    clipText != ClipboardSuggestionState.lastHandled &&
+                    android.util.Patterns.WEB_URL.matcher(clipText).matches()
+                ) clipText else null
+            }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -848,21 +852,15 @@ fun HomeScreen(
         // when a fresh link was already spotted on open.
         ExtendedFloatingActionButton(
             onClick = {
-                val suggested = clipboardSuggestion
-                if (!suggested.isNullOrBlank()) {
-                    url = suggested
-                    ClipboardSuggestionState.lastHandled = suggested
-                    clipboardSuggestion = null
-                } else {
-                    homeScope.launch {
-                        val clipText = readClipboardText()
-                        if (clipText.isNullOrBlank()) {
-                            android.widget.Toast.makeText(homeContext, homeContext.getString(R.string.nothing_to_paste), android.widget.Toast.LENGTH_SHORT).show()
-                        } else {
-                            url = clipText
-                            ClipboardSuggestionState.lastHandled = clipText
-                            clipboardSuggestion = null
-                        }
+                homeScope.launch {
+                    val clipText = readClipboardText()
+                    if (clipText.isNullOrBlank()) {
+                        clipboardSuggestion = null
+                        android.widget.Toast.makeText(homeContext, homeContext.getString(R.string.nothing_to_paste), android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        url = clipText
+                        ClipboardSuggestionState.lastHandled = clipText
+                        clipboardSuggestion = null
                     }
                 }
             },
