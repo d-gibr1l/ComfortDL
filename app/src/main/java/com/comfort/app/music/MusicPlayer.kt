@@ -1,6 +1,5 @@
 package com.comfort.app.music
 
-import kotlinx.coroutines.launch
 import android.content.ComponentName
 import android.content.Context
 import android.net.Uri
@@ -14,9 +13,16 @@ import com.comfort.app.data.DownloadEntity
 import com.comfort.app.util.AudioCover
 import com.comfort.app.util.thumbnailCacheKey
 import com.google.common.util.concurrent.ListenableFuture
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /** A Library song, as the player and its screens need it. */
 data class Song(
@@ -237,68 +243,407 @@ object MusicPlayer {
 
     /** Plays [downloads]' songs as the queue, from [startId] (the first one if null), shuffled if asked. */
     fun play(context: Context, downloads: List<DownloadEntity>, startId: String? = null, shuffle: Boolean = false) {
-        // A playlist download is every one of its songs, read from its files (songsFor), so the
-        // queue is put together off the main thread first.
         val app = context.applicationContext
+        appContext = app
+        val audioDownloads = downloads.filter { it.isAudio }
+        if (audioDownloads.isEmpty()) return
+
+        val requestedSignature = queueSignature(audioDownloads)
+        val connected = controller
+
+        // Fast path 1 (Same-queue instant seek): controller is already connected, unshuffled tap
+        // on a specific track, and the current timeline already matches the requested audio list.
+        // Seek directly with zero DB/disk I/O and zero setMediaItems reload.
+        if (connected != null && !shuffle && startId != null) {
+            val currentIds = controllerMediaIds(connected)
+            val existingIndex = findSameQueueSeekIndex(
+                requestedSignature = requestedSignature,
+                startId = startId,
+                shuffle = false,
+                activeSignature = activeQueueSignature,
+                activeMediaIds = activeQueueMediaIds,
+                controllerMediaIds = currentIds,
+            )
+            if (existingIndex >= 0) {
+                playGeneration.next()
+                playJob?.cancel()
+                playJob = null
+                if (activeQueueSignature == null) {
+                    activeQueueSignature = requestedSignature
+                    activeQueueMediaIds = currentIds
+                }
+                if (connected.shuffleModeEnabled) connected.shuffleModeEnabled = false
+                if (existingIndex != connected.currentMediaItemIndex) {
+                    pendingForward = existingIndex >= connected.currentMediaItemIndex
+                }
+                connected.seekToDefaultPosition(existingIndex)
+                if (connected.playbackState == Player.STATE_IDLE) connected.prepare()
+                connected.play()
+                return
+            }
+        }
+
+        // Fast path 2 (Immediate start + background queue splice): start the tapped track right
+        // away and splice the rest of the queue around it off the main thread without interrupting
+        // playback. Rapid consecutive taps advance playGeneration so stale loads never overwrite.
+        val myGen = playGeneration.next()
+        playJob?.cancel()
+        playJob = null
+        clearTrackedQueue()
+
+        val targetDownloadIndex = resolveTargetDownloadIndex(audioDownloads, startId, shuffle)
+        val targetDownload = audioDownloads[targetDownloadIndex]
+        val canStartImmediately =
+            targetDownload.downloadedItems <= 1 && (startId == null || '#' !in startId)
+        val immediateSong = if (canStartImmediately) Song.from(targetDownload) else null
+
+        val currentPlayingId = _state.value.song?.id
+        val currentDownloadIdx = currentPlayingId?.substringBefore('#')?.let { curBase ->
+            audioDownloads.indexOfFirst { it.id == curBase }
+        } ?: -1
+        val switchDirection: Boolean? = if (currentPlayingId != null && currentDownloadIdx >= 0) {
+            targetDownloadIndex >= currentDownloadIdx
+        } else null
+
         // Nothing loaded yet: show the tapped download immediately on this very frame (including
         // multi-song album/playlist downloads, whose first track keeps the download's id and
-        // thumbnailCacheKey) so the player opens right at the tap instead of waiting ~0.2-0.4 s
-        // while songsFor scans every file's tags off disk.
+        // thumbnailCacheKey) so the player opens right at the tap instead of waiting while
+        // songsFor scans every file's tags off disk.
         var shownEarly: Song? = null
         if (_state.value.song == null) {
-            val tapped = if (startId != null) {
-                downloads.firstOrNull { it.id == startId }
-                    ?: downloads.firstOrNull { startId.startsWith(it.id + "#") }
-            } else if (!shuffle) {
-                downloads.firstOrNull { it.isAudio }
-            } else null
-            shownEarly = tapped?.takeIf { it.isAudio }?.let { Song.from(it) }
+            shownEarly = immediateSong ?: Song.from(targetDownload)
             shownEarly?.let { song ->
                 // The current playId: a different one reads as a change of song, and the player's own
                 // report of this same song ran the cover's and title's song-change slide again.
                 _state.value = MusicState(
                     song = song,
                     isPlaying = true,
-                    count = (tapped?.downloadedItems ?: 1).coerceAtLeast(1),
+                    count = targetDownload.downloadedItems.coerceAtLeast(1),
+                    shuffle = shuffle,
                     queue = listOf(0 to song),
                     playId = playId,
                 )
             }
         }
-        playScope.launch {
-            // Unreadable: like no songs (and not an uncaught error, which would close the app).
-            val queue = runCatching { songsFor(app, downloads) }.getOrDefault(emptyList())
-            if (queue.isNotEmpty()) playQueue(app, queue, startId, shuffle, shownEarly != null)
-            // Its file gone since: nothing plays, so the song shown early goes again.
-            else if (shownEarly != null && _state.value.song === shownEarly) _state.value = MusicState()
+
+        if (immediateSong != null) {
+            startSingleThenSplice(
+                app = app,
+                audioDownloads = audioDownloads,
+                requestedSignature = requestedSignature,
+                startSong = immediateSong,
+                shuffle = shuffle,
+                myGen = myGen,
+                shownEarly = shownEarly,
+                switchDirection = switchDirection,
+            )
+        } else {
+            startMultiThenSplice(
+                app = app,
+                audioDownloads = audioDownloads,
+                targetDownloadIndex = targetDownloadIndex,
+                requestedSignature = requestedSignature,
+                startId = startId,
+                shuffle = shuffle,
+                myGen = myGen,
+                shownEarly = shownEarly,
+                switchDirection = switchDirection,
+            )
         }
     }
 
-    private val playScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate)
+    private val playScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val playGeneration = PlayGenerationGuard()
+    private var playJob: Job? = null
+    private var activeQueueSignature: List<QueueDownloadKey>? = null
+    private var activeQueueMediaIds: List<String>? = null
 
-    private fun playQueue(context: Context, queue: List<Song>, startId: String?, shuffle: Boolean, shownEarly: Boolean = false) {
-        queue.forEach { songs[it.id] = it }
-        val start = if (shuffle && startId == null) queue.indices.random() else queue.indexOfFirst { it.id == startId }.coerceAtLeast(0)
-        val items = queue.map { it.toMediaItem() }
+    private fun controllerMediaIds(c: MediaController): List<String> =
+        List(c.mediaItemCount) { c.getMediaItemAt(it).mediaId }
+
+    private fun clearTrackedQueue() {
+        activeQueueSignature = null
+        activeQueueMediaIds = null
+    }
+
+    private suspend fun safeSongsFor(app: Context, downloads: List<DownloadEntity>): List<Song> = try {
+        songsFor(app, downloads)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        emptyList()
+    }
+
+    private suspend fun safeSongsForSplit(
+        app: Context,
+        before: List<DownloadEntity>,
+        after: List<DownloadEntity>,
+    ): Pair<List<Song>, List<Song>> = try {
+        songsForSplit(app, before, after)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Throwable) {
+        emptyList<Song>() to emptyList()
+    }
+
+    private fun startSingleThenSplice(
+        app: Context,
+        audioDownloads: List<DownloadEntity>,
+        requestedSignature: List<QueueDownloadKey>,
+        startSong: Song,
+        shuffle: Boolean,
+        myGen: Long,
+        shownEarly: Song?,
+        switchDirection: Boolean?,
+    ) {
+        songs[startSong.id] = startSong
+        val startItem = startSong.toMediaItem()
+        var startedOnController = false
+        var fullQueueApplied = false
+
+        withController(app) { c ->
+            if (!playGeneration.isCurrent(myGen) || fullQueueApplied) return@withController
+            startedOnController = true
+            if (switchDirection != null && startSong.id != _state.value.song?.id) {
+                pendingForward = switchDirection
+            }
+            c.shuffleModeEnabled = shuffle
+            c.setMediaItems(listOf(startItem), 0, 0L)
+            c.prepare()
+            c.play()
+        }
+
+        playJob = playScope.launch {
+            // Unreadable: like no songs (and not an uncaught error, which would close the app).
+            val fullQueue = safeSongsFor(app, audioDownloads)
+            if (!playGeneration.isCurrent(myGen)) return@launch
+
+            if (fullQueue.isEmpty()) {
+                if (startedOnController) {
+                    withController(app) { c ->
+                        if (!playGeneration.isCurrent(myGen)) return@withController
+                        clearTrackedQueue()
+                        c.stop()
+                        c.clearMediaItems()
+                    }
+                }
+                // Its file gone since: nothing plays, so the song shown early goes again.
+                if (shownEarly != null && _state.value.song === shownEarly) _state.value = MusicState()
+                return@launch
+            }
+
+            fullQueue.forEach { songs[it.id] = it }
+            val splice = partitionForSplice(fullQueue, startSong.id) { it.id }
+
+            if (!startedOnController) {
+                // Controller has not connected yet: apply the resolved full queue in a single shot.
+                fullQueueApplied = true
+                val targetIndex = splice?.anchorIndex
+                    ?: findTargetMediaIndex(fullQueue.map { it.id }, startSong.id).coerceAtLeast(0)
+                applyFullQueue(
+                    app = app,
+                    fullQueue = fullQueue,
+                    startIndex = targetIndex,
+                    shuffle = shuffle,
+                    requestedSignature = requestedSignature,
+                    myGen = myGen,
+                    shownEarly = shownEarly,
+                    switchDirection = switchDirection,
+                )
+                return@launch
+            }
+
+            withController(app) { c ->
+                if (!playGeneration.isCurrent(myGen)) return@withController
+                if (splice != null && c.mediaItemCount == 1 && c.getMediaItemAt(0).mediaId == startSong.id) {
+                    val beforeItems = splice.before.map { it.toMediaItem() }
+                    val afterItems = splice.after.map { it.toMediaItem() }
+                    if (beforeItems.isNotEmpty()) c.addMediaItems(0, beforeItems)
+                    if (afterItems.isNotEmpty()) c.addMediaItems(beforeItems.size + 1, afterItems)
+                    if (splice.anchor.uri != startSong.uri) {
+                        c.replaceMediaItem(beforeItems.size, splice.anchor.toMediaItem())
+                    }
+                    if (c.shuffleModeEnabled && (beforeItems.isNotEmpty() || afterItems.isNotEmpty())) {
+                        // Trigger MusicService.onShuffleModeEnabledChanged -> BetterShuffleOrder
+                        // so every newly spliced track is genuinely shuffled with the current track first.
+                        c.shuffleModeEnabled = false
+                        c.shuffleModeEnabled = true
+                    }
+                    activeQueueSignature = requestedSignature
+                    activeQueueMediaIds = fullQueue.map { it.id }
+                    publish(c)
+                } else if (splice == null) {
+                    val fallbackIndex = findTargetMediaIndex(fullQueue.map { it.id }, startSong.id).coerceAtLeast(0)
+                    c.shuffleModeEnabled = shuffle
+                    c.setMediaItems(fullQueue.map { it.toMediaItem() }, fallbackIndex, 0L)
+                    c.prepare()
+                    c.play()
+                    activeQueueSignature = requestedSignature
+                    activeQueueMediaIds = fullQueue.map { it.id }
+                }
+            }
+        }
+    }
+
+    private fun startMultiThenSplice(
+        app: Context,
+        audioDownloads: List<DownloadEntity>,
+        targetDownloadIndex: Int,
+        requestedSignature: List<QueueDownloadKey>,
+        startId: String?,
+        shuffle: Boolean,
+        myGen: Long,
+        shownEarly: Song?,
+        switchDirection: Boolean?,
+    ) {
+        val targetDownload = audioDownloads[targetDownloadIndex]
+        playJob = playScope.launch {
+            // Resolve only the tapped album/playlist first so playback starts without scanning the rest.
+            val targetSongs = safeSongsFor(app, listOf(targetDownload))
+            if (!playGeneration.isCurrent(myGen)) return@launch
+
+            if (targetSongs.isEmpty()) {
+                val fullQueue = safeSongsFor(app, audioDownloads)
+                if (!playGeneration.isCurrent(myGen)) return@launch
+                if (fullQueue.isEmpty()) {
+                    if (shownEarly != null && _state.value.song === shownEarly) _state.value = MusicState()
+                    return@launch
+                }
+                val startIndex = if (shuffle && startId == null) {
+                    fullQueue.indices.random()
+                } else if (startId != null) {
+                    findTargetMediaIndex(fullQueue.map { it.id }, startId).coerceAtLeast(0)
+                } else 0
+                applyFullQueue(app, fullQueue, startIndex, shuffle, requestedSignature, myGen, shownEarly, switchDirection)
+                return@launch
+            }
+
+            targetSongs.forEach { songs[it.id] = it }
+            val localStartIndex = when {
+                startId != null -> findTargetMediaIndex(targetSongs.map { it.id }, startId).coerceAtLeast(0)
+                shuffle -> targetSongs.indices.random()
+                else -> 0
+            }
+            val beforeDownloads = audioDownloads.subList(0, targetDownloadIndex)
+            val afterDownloads = audioDownloads.subList(targetDownloadIndex + 1, audioDownloads.size)
+            if (beforeDownloads.isEmpty() && afterDownloads.isEmpty()) {
+                applyFullQueue(app, targetSongs, localStartIndex, shuffle, requestedSignature, myGen, shownEarly, switchDirection)
+                return@launch
+            }
+
+            val targetItems = targetSongs.map { it.toMediaItem() }
+            var startedOnController = false
+            var fullQueueApplied = false
+
+            if (_state.value.song == null || shownEarly != null) {
+                _state.value = MusicState(
+                    song = targetSongs[localStartIndex],
+                    isPlaying = true,
+                    index = localStartIndex,
+                    count = targetSongs.size,
+                    shuffle = shuffle,
+                    queue = targetSongs.mapIndexed { i, song -> i to song },
+                    playId = playId,
+                )
+            }
+
+            withController(app) { c ->
+                if (!playGeneration.isCurrent(myGen) || fullQueueApplied) return@withController
+                startedOnController = true
+                if (switchDirection != null && targetSongs[localStartIndex].id != _state.value.song?.id) {
+                    pendingForward = switchDirection
+                }
+                c.shuffleModeEnabled = shuffle
+                c.setMediaItems(targetItems, localStartIndex, 0L)
+                c.prepare()
+                c.play()
+            }
+
+            val (beforeSongs, afterSongs) = safeSongsForSplit(app, beforeDownloads, afterDownloads)
+            if (!playGeneration.isCurrent(myGen)) return@launch
+
+            beforeSongs.forEach { songs[it.id] = it }
+            afterSongs.forEach { songs[it.id] = it }
+            val fullQueue = ArrayList<Song>(beforeSongs.size + targetSongs.size + afterSongs.size).apply {
+                addAll(beforeSongs)
+                addAll(targetSongs)
+                addAll(afterSongs)
+            }
+
+            if (!startedOnController) {
+                fullQueueApplied = true
+                applyFullQueue(
+                    app = app,
+                    fullQueue = fullQueue,
+                    startIndex = beforeSongs.size + localStartIndex,
+                    shuffle = shuffle,
+                    requestedSignature = requestedSignature,
+                    myGen = myGen,
+                    shownEarly = shownEarly,
+                    switchDirection = switchDirection,
+                )
+                return@launch
+            }
+
+            withController(app) { c ->
+                if (!playGeneration.isCurrent(myGen)) return@withController
+                val matchesTarget = c.mediaItemCount == targetSongs.size &&
+                    (0 until c.mediaItemCount).all { c.getMediaItemAt(it).mediaId == targetSongs[it].id }
+                if (matchesTarget) {
+                    val beforeItems = beforeSongs.map { it.toMediaItem() }
+                    val afterItems = afterSongs.map { it.toMediaItem() }
+                    if (beforeItems.isNotEmpty()) c.addMediaItems(0, beforeItems)
+                    if (afterItems.isNotEmpty()) c.addMediaItems(beforeItems.size + targetSongs.size, afterItems)
+                    if (c.shuffleModeEnabled && (beforeItems.isNotEmpty() || afterItems.isNotEmpty())) {
+                        c.shuffleModeEnabled = false
+                        c.shuffleModeEnabled = true
+                    }
+                    activeQueueSignature = requestedSignature
+                    activeQueueMediaIds = fullQueue.map { it.id }
+                    publish(c)
+                }
+            }
+        }
+    }
+
+    private fun applyFullQueue(
+        app: Context,
+        fullQueue: List<Song>,
+        startIndex: Int,
+        shuffle: Boolean,
+        requestedSignature: List<QueueDownloadKey>,
+        myGen: Long,
+        shownEarly: Song?,
+        switchDirection: Boolean?,
+    ) {
+        fullQueue.forEach { songs[it.id] = it }
+        val start = startIndex.coerceIn(0, fullQueue.lastIndex)
+        val items = fullQueue.map { it.toMediaItem() }
         // Nothing loaded yet: the tapped song shown at once, so the player opens with the tap
         // rather than after the connection to the music service and the load (~0.45 s on the first
         // song). The player's own report, moments later, takes over (the same song).
-        if (_state.value.song == null || shownEarly) {
+        if (_state.value.song == null || shownEarly != null) {
             _state.value = MusicState(
-                song = queue[start],
+                song = fullQueue[start],
                 isPlaying = true,
                 index = start,
-                count = queue.size,
+                count = fullQueue.size,
                 shuffle = shuffle,
-                queue = queue.mapIndexed { i, song -> i to song },
+                queue = fullQueue.mapIndexed { i, song -> i to song },
                 playId = playId,
             )
         }
-        withController(context) { c ->
+        withController(app) { c ->
+            if (!playGeneration.isCurrent(myGen)) return@withController
+            if (switchDirection != null && fullQueue[start].id != _state.value.song?.id) {
+                pendingForward = switchDirection
+            }
             c.shuffleModeEnabled = shuffle
             c.setMediaItems(items, start, 0L)
             c.prepare()
             c.play()
+            activeQueueSignature = requestedSignature
+            activeQueueMediaIds = fullQueue.map { it.id }
         }
     }
 
@@ -354,6 +699,10 @@ object MusicPlayer {
 
     /** Stops and clears the queue (the mini player goes away). */
     fun stop() {
+        playGeneration.invalidate()
+        playJob?.cancel()
+        playJob = null
+        clearTrackedQueue()
         controller?.run { stop(); clearMediaItems() }
     }
 
@@ -363,6 +712,7 @@ object MusicPlayer {
     /** Moves the queue's song at [from] to [to] (queue indices; a drag in the queue). */
     fun move(from: Int, to: Int) {
         if (from == to) return
+        clearTrackedQueue()
         // The song on stays on through a move; the queue settles over a moment, during which the
         // player can report the song that took its old place as playing (caught on video: the
         // title and backdrop flicked to it for two frames, a dark flash). Held over that moment.
@@ -385,6 +735,8 @@ object MusicPlayer {
      * a restore): their queue entries swapped for the new links (the old ones won't open). */
     fun relink(moves: Map<String, String>) {
         if (moves.isEmpty()) return
+        evictPlaylistSongCache(moves.keys)
+        clearTrackedQueue()
         playScope.launch {
             val c = controller ?: return@launch
             for (i in 0 until c.mediaItemCount) {
@@ -400,11 +752,16 @@ object MusicPlayer {
 
     /** Takes the queue's song at [index] out (a swipe in the queue). */
     fun removeAt(index: Int) {
+        clearTrackedQueue()
         controller?.let { if (index in 0 until it.mediaItemCount) it.removeMediaItem(index) }
     }
 
     /** Clears the queue but for the song on. */
     fun clearQueue() {
+        playGeneration.invalidate()
+        playJob?.cancel()
+        playJob = null
+        clearTrackedQueue()
         val c = controller ?: return
         val current = c.currentMediaItemIndex
         if (current + 1 < c.mediaItemCount) c.removeMediaItems(current + 1, c.mediaItemCount)
@@ -478,3 +835,151 @@ object MusicPlayer {
 
 /** "Unknown", in the app's language once the player has a context. */
 private fun unknownTitle(): String = MusicPlayer.appContext?.getString(com.comfort.app.R.string.unknown_title) ?: "Unknown"
+
+/** Lightweight identity of one audio download in a requested queue order. */
+internal data class QueueDownloadKey(
+    val id: String,
+    val downloadedItems: Int,
+    val mediaUri: String?,
+    val thumbnailPath: String?,
+    val title: String,
+    val artist: String?,
+    val album: String?,
+)
+
+/** Extracts the audio-only queue signature from [downloads] in playback order. */
+internal fun queueSignature(downloads: List<DownloadEntity>): List<QueueDownloadKey> =
+    downloads.asSequence()
+        .filter { it.isAudio }
+        .map {
+            QueueDownloadKey(
+                id = it.id,
+                downloadedItems = it.downloadedItems,
+                mediaUri = it.mediaUri,
+                thumbnailPath = it.thumbnailPath,
+                title = it.title,
+                artist = it.artist,
+                album = it.album,
+            )
+        }
+        .toList()
+
+/** Finds [startId] in [mediaIds] (exact match, or first expanded track `"<startId>#*"` when
+ * [startId] has no `#` suffix). Returns -1 if not found. */
+internal fun findTargetMediaIndex(mediaIds: List<String>, startId: String): Int {
+    val exact = mediaIds.indexOf(startId)
+    if (exact >= 0) return exact
+    if ('#' !in startId) {
+        val prefix = "$startId#"
+        val expanded = mediaIds.indexOfFirst { it.startsWith(prefix) }
+        if (expanded >= 0) return expanded
+    }
+    return -1
+}
+
+/**
+ * Returns the controller index to seek to directly if [controllerMediaIds] already matches
+ * [requestedSignature] (either via the tracked [activeSignature]/[activeMediaIds] or, right
+ * after a cold-start queue restore, by matching contiguous download runs), else -1.
+ */
+internal fun findSameQueueSeekIndex(
+    requestedSignature: List<QueueDownloadKey>,
+    startId: String?,
+    shuffle: Boolean,
+    activeSignature: List<QueueDownloadKey>?,
+    activeMediaIds: List<String>?,
+    controllerMediaIds: List<String>,
+): Int {
+    if (shuffle || startId == null || requestedSignature.isEmpty() || controllerMediaIds.isEmpty()) return -1
+    if (activeSignature != null && activeMediaIds != null) {
+        if (activeSignature != requestedSignature || controllerMediaIds != activeMediaIds) return -1
+        return findTargetMediaIndex(controllerMediaIds, startId)
+    }
+    if (!restoredQueueMatchesSignature(requestedSignature, controllerMediaIds)) return -1
+    return findTargetMediaIndex(controllerMediaIds, startId)
+}
+
+/** Checks whether a restored controller's [controllerMediaIds] matches [requestedSignature]'s
+ * download order and single/multi-track cardinality without DB access. */
+internal fun restoredQueueMatchesSignature(
+    requestedSignature: List<QueueDownloadKey>,
+    controllerMediaIds: List<String>,
+): Boolean {
+    if (requestedSignature.isEmpty() || controllerMediaIds.isEmpty()) return false
+    var cursor = 0
+    for (key in requestedSignature) {
+        if (cursor >= controllerMediaIds.size) return false
+        val startCursor = cursor
+        while (cursor < controllerMediaIds.size && controllerMediaIds[cursor].substringBefore('#') == key.id) {
+            cursor++
+        }
+        val runLen = cursor - startCursor
+        if (runLen == 0) return false
+        if (key.downloadedItems <= 1) {
+            if (runLen != 1 || controllerMediaIds[startCursor] != key.id) return false
+        } else {
+            if (runLen <= 1) return false
+        }
+    }
+    return cursor == controllerMediaIds.size
+}
+
+/** Picks the index in [audioDownloads] of the download to start first for [startId]/[shuffle]. */
+internal fun resolveTargetDownloadIndex(
+    audioDownloads: List<DownloadEntity>,
+    startId: String?,
+    shuffle: Boolean,
+    randomIndex: (Int) -> Int = { size -> (0 until size).random() },
+): Int {
+    if (audioDownloads.isEmpty()) return -1
+    if (startId != null) {
+        val exact = audioDownloads.indexOfFirst { it.id == startId }
+        if (exact >= 0) return exact
+        val baseId = startId.substringBefore('#')
+        val byBase = audioDownloads.indexOfFirst { it.id == baseId }
+        if (byBase >= 0) return byBase
+    }
+    return if (shuffle && startId == null) randomIndex(audioDownloads.size) else 0
+}
+
+/** Before/anchor/after split for splicing a resolved queue around an already-playing anchor. */
+internal data class SplicePlan<T>(
+    val before: List<T>,
+    val anchorIndex: Int,
+    val anchor: T,
+    val after: List<T>,
+)
+
+/**
+ * Partitions [fullQueue] around the playing item whose id equals [anchorId] so callers can insert
+ * [SplicePlan.before] at index 0 and [SplicePlan.after] at `before.size + 1` without interrupting
+ * playback. Returns null if [anchorId] is not in [fullQueue].
+ */
+internal fun <T> partitionForSplice(
+    fullQueue: List<T>,
+    anchorId: String,
+    idOf: (T) -> String,
+): SplicePlan<T>? {
+    val anchorIndex = fullQueue.indexOfFirst { idOf(it) == anchorId }
+    if (anchorIndex < 0) return null
+    return SplicePlan(
+        before = fullQueue.subList(0, anchorIndex),
+        anchorIndex = anchorIndex,
+        anchor = fullQueue[anchorIndex],
+        after = fullQueue.subList(anchorIndex + 1, fullQueue.size),
+    )
+}
+
+/** Monotonic generation counter ensuring stale background queue loads never overwrite newer taps. */
+internal class PlayGenerationGuard {
+    private val current = AtomicLong(0L)
+
+    /** Advances the generation and returns the new token, invalidating all prior tokens. */
+    fun next(): Long = current.incrementAndGet()
+
+    /** Invalidates all active tokens (e.g. on stop or clearQueue). */
+    fun invalidate(): Long = current.incrementAndGet()
+
+    /** True only while [token] remains the latest generation. */
+    fun isCurrent(token: Long): Boolean = current.get() == token
+}
