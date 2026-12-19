@@ -46,7 +46,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.imageLoader
-import coil.memory.MemoryCache
 import coil.size.Precision
 import com.comfort.app.music.MusicPlayer
 import com.comfort.app.music.MusicState
@@ -216,22 +215,20 @@ internal fun CoverCarousel(
     fun startCrossfade(toSong: Song?, kickVelocityPx: Float) {
         val prev = centerCard
         if (prev.song?.id != toSong?.id) {
-            if (outgoingCard == null || crossfadeAlpha.value >= 0.4f) {
+            if (outgoingCard == null || (centerReady.isCompleted && crossfadeAlpha.value >= 0.4f)) {
                 outgoingCard = prev
             }
             centerCard = newCard(toSong)
-            val cached = toSong?.cover == null ||
-                context.imageLoader.memoryCache?.get(MemoryCache.Key("cover:${toSong.id}:$CoverDecodeSizePx")) != null
-            val ready = if (cached) CompletableDeferred(Unit) else CompletableDeferred()
+            // Always wait for AsyncImage's own onSuccess before fading in or dropping outgoingCard,
+            // so even a 1-frame painter bind never exposes the dark card backing.
+            val ready = CompletableDeferred<Unit>()
             centerReady = ready
             val anim = Animatable(0f)
             crossfadeAlpha = anim
             fadeJob?.cancel()
             fadeJob = scope.launch {
                 try {
-                    if (!ready.isCompleted) {
-                        withTimeoutOrNull(180L) { ready.await() }
-                    }
+                    withTimeoutOrNull(250L) { ready.await() }
                     anim.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(durationMillis = CrossfadeDurationMs, easing = FastOutSlowInEasing),
@@ -449,32 +446,29 @@ internal fun CoverCarousel(
                     .clip(CoverCornerShape)
                     .background(CoverCardBacking),
             ) {
-                // Outgoing cover stays solidly behind at alpha 1f while the incoming cover
-                // crossfades smoothly on top (zero background or lyrics bleed-through mid-fade).
-                outgoingCard?.let { out ->
-                    key(out.id) {
-                        CoverImage(
-                            out.song,
-                            blurred = false,
-                            fixedSizePx = CoverDecodeSizePx,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
-                }
+                // Render outgoing and incoming covers in ONE single keyed loop so promoting
+                // centerCard -> outgoingCard moves the exact live AsyncImage composable in place
+                // without disposing & recreating it (which caused a 1-frame black flash).
                 val activeReady = centerReady
-                key(centerCard.id) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .graphicsLayer { alpha = crossfadeAlpha.value },
-                    ) {
-                        CoverImage(
-                            centerCard.song,
-                            blurred = false,
-                            fixedSizePx = CoverDecodeSizePx,
-                            onLoaded = { activeReady.complete(Unit) },
-                            modifier = Modifier.fillMaxSize(),
-                        )
+                val layers = buildList(2) {
+                    outgoingCard?.let { add(it to false) }
+                    add(centerCard to true)
+                }
+                for ((card, isIncoming) in layers) {
+                    key(card.id) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer { alpha = if (isIncoming) crossfadeAlpha.value else 1f },
+                        ) {
+                            CoverImage(
+                                card.song,
+                                blurred = false,
+                                fixedSizePx = CoverDecodeSizePx,
+                                onLoaded = if (isIncoming) ({ activeReady.complete(Unit) }) else null,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        }
                     }
                 }
             }
