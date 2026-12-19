@@ -200,6 +200,7 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                 val scope = rememberCoroutineScope()
                 if (mode == ReadingMode.VERTICAL) {
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
+                    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     LaunchedEffect(listState) {
                         snapshotFlow { listState.firstVisibleItemIndex }.collect { current = it }
                     }
@@ -221,10 +222,38 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                         }
                     }
                     }
-                    BottomBar(current, pages.size, rtl = false, visible = bars, mode = mode, onSettings = { settingsOpen = true }) { scope.launch { listState.scrollToItem(it) } }
+                    BottomBar(
+                        current = current,
+                        count = pages.size,
+                        rtl = false,
+                        visible = bars,
+                        mode = mode,
+                        onSettings = { settingsOpen = true },
+                        onScrub = { value ->
+                            val clamped = value.coerceIn(0f, (pages.size - 1).toFloat())
+                            val page = kotlin.math.floor(clamped).toInt().coerceIn(0, pages.lastIndex)
+                            val frac = (clamped - page).coerceIn(0f, 1f)
+                            current = Math.round(clamped).coerceIn(0, pages.lastIndex)
+                            scrubJob?.cancel()
+                            scrubJob = scope.launch {
+                                val visible = listState.layoutInfo.visibleItemsInfo
+                                val pageHeight = visible.firstOrNull { it.index == page }?.size
+                                    ?: visible.takeIf { it.isNotEmpty() }?.let { items -> items.sumOf { it.size } / items.size }
+                                    ?: 0
+                                val offsetPx = if (page < pages.lastIndex) (frac * pageHeight).toInt() else 0
+                                listState.scrollToItem(page, offsetPx)
+                            }
+                        },
+                        onJump = { target ->
+                            scrubJob?.cancel()
+                            current = target
+                            scope.launch { listState.scrollToItem(target, 0) }
+                        },
+                    )
                 } else {
                     val rtl = mode == ReadingMode.RIGHT_TO_LEFT
                     val pager = rememberPagerState(initialPage = start) { pages.size }
+                    var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { current = it } }
                     // To the next (+1) or previous (-1) page in reading order, animated or not.
                     fun turn(step: Int) {
@@ -253,7 +282,27 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                             }
                         })
                     }
-                    BottomBar(current, pages.size, rtl = rtl, visible = bars, mode = mode, onSettings = { settingsOpen = true }) { scope.launch { pager.scrollToPage(it) } }
+                    BottomBar(
+                        current = current,
+                        count = pages.size,
+                        rtl = rtl,
+                        visible = bars,
+                        mode = mode,
+                        onSettings = { settingsOpen = true },
+                        onScrub = { value ->
+                            val clamped = value.coerceIn(0f, (pages.size - 1).toFloat())
+                            val page = Math.round(clamped).coerceIn(0, pages.lastIndex)
+                            val offsetFraction = (clamped - page).coerceIn(-0.5f, 0.5f)
+                            current = page
+                            scrubJob?.cancel()
+                            scrubJob = scope.launch { pager.scrollToPage(page, offsetFraction) }
+                        },
+                        onJump = { target ->
+                            scrubJob?.cancel()
+                            current = target
+                            scope.launch { pager.scrollToPage(target, 0f) }
+                        },
+                    )
                 }
                 // Page count, top.
                 AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
@@ -323,7 +372,16 @@ private fun ReaderWindow(settings: ReaderSettings, bars: Boolean) {
 /** The bottom bar, over the page with nothing behind it: the page slider, which runs the way the
  * pages do (right to left for manga), and the reading mode button at its right. */
 @Composable
-private fun BoxScope.BottomBar(current: Int, count: Int, rtl: Boolean, visible: Boolean, mode: ReadingMode, onSettings: () -> Unit, onJump: (Int) -> Unit) {
+private fun BoxScope.BottomBar(
+    current: Int,
+    count: Int,
+    rtl: Boolean,
+    visible: Boolean,
+    mode: ReadingMode,
+    onSettings: () -> Unit,
+    onScrub: (Float) -> Unit,
+    onJump: (Int) -> Unit,
+) {
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
         var dragging by remember { mutableStateOf<Float?>(null) }
         Row(
@@ -336,8 +394,14 @@ private fun BoxScope.BottomBar(current: Int, count: Int, rtl: Boolean, visible: 
                     CompositionLocalProvider(LocalLayoutDirection provides if (rtl) LayoutDirection.Rtl else LayoutDirection.Ltr) {
                         Slider(
                             value = dragging ?: current.toFloat(),
-                            onValueChange = { dragging = it },
-                            onValueChangeFinished = { dragging?.let { onJump(Math.round(it)) }; dragging = null },
+                            onValueChange = {
+                                dragging = it
+                                onScrub(it)
+                            },
+                            onValueChangeFinished = {
+                                dragging?.let { onJump(Math.round(it).coerceIn(0, count - 1)) }
+                                dragging = null
+                            },
                             valueRange = 0f..(count - 1).toFloat(),
                         )
                     }
