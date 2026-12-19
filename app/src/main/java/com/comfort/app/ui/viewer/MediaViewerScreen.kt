@@ -225,8 +225,18 @@ fun MediaViewerScreen(
                 if (kotlin.math.abs(at - near) < 0.35f) playingPage = near
             }
     }
+    // Native screen longest edge for 1x viewing; full Size.ORIGINAL is loaded on demand when
+    // zooming in past 1.35x so multi-megapixel photos don't saturate mid-range GPUs during open/close.
+    val displayMaxPx = remember(context) {
+        val dm = context.resources.displayMetrics
+        maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1080)
+    }
+
     // Watched, not a key (a key rebuilt the viewer as the page changed mid-swipe).
+    // Wait until the open animation settles before enqueuing neighbor image decodes so
+    // background bitmap decoding doesn't compete with the zoom-in frames.
     LaunchedEffect(Unit) {
+      androidx.compose.runtime.snapshotFlow { dismissPose.viewerSettled }.first { it }
       androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { cur ->
         val imageLoader = context.imageLoader
         for (offset in -2..2) {
@@ -236,7 +246,8 @@ fun MediaViewerScreen(
             val prefetchUri = prefetchItem.uri
             val req = coil.request.ImageRequest.Builder(context)
                 .data(prefetchUri)
-                .size(coil.size.Size.ORIGINAL)
+                .size(displayMaxPx)
+                .memoryCacheKey("viewer-fit:$displayMaxPx:$prefetchUri")
                 .memoryCachePolicy(coil.request.CachePolicy.ENABLED)
                 .diskCachePolicy(coil.request.CachePolicy.ENABLED)
                 .build()
@@ -728,13 +739,19 @@ fun MediaViewerScreen(
                 scaleX = k
                 scaleY = k
                 // The picture itself rounded (Samsung's corners), in this layer's own space.
-                val visible = dismissPose.visibleRect(size.width, size.height, density)
-                val r = androidx.compose.ui.geometry.CornerRadius(dismissPose.cornerPx(density) / k)
-                shape = object : androidx.compose.ui.graphics.Shape {
-                    override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
-                        androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(visible, r))
+                // Skip this clip once MainScreen's outer shrink clip takes over (it's strictly
+                // inside visibleRect, so clipping twice only wastes GPU passes).
+                if (!dismissPose.hostShrinking) {
+                    val visible = dismissPose.visibleRect(size.width, size.height, density)
+                    val r = androidx.compose.ui.geometry.CornerRadius(dismissPose.cornerPx(density) / k)
+                    shape = object : androidx.compose.ui.graphics.Shape {
+                        override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
+                            androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(visible, r))
+                    }
+                    clip = true
+                } else {
+                    clip = false
                 }
-                clip = true
             }
             // Gone as it's pulled down: only the picture goes with the finger.
             .drawBehind { drawRect(backdrop, alpha = backdrop.alpha * (1f - dismissPose.fade(density))) },
@@ -767,14 +784,41 @@ fun MediaViewerScreen(
             }
         }
 
+        // Build adjacent pages only after the opening animation settles (and drop them once
+        // closing starts) so opening a photo next to a video doesn't spin up a neighbor ExoPlayer
+        // on the main thread during open, and closing doesn't tear down 3 pages on the landing frame.
+        var neighborsReady by remember { mutableStateOf(false) }
+        // Keep chrome mounted on open so controls fade in right on schedule during the end of the
+        // zoom, and unmount it during close once already invisible to avoid end-of-close teardown jank.
+        var chromeMounted by remember { mutableStateOf(true) }
+        LaunchedEffect(Unit) {
+            androidx.compose.runtime.snapshotFlow { dismissPose.viewerSettled && !dismissPose.closing }
+                .collectLatest { ready ->
+                    if (ready) {
+                        chromeMounted = true
+                        kotlinx.coroutines.delay(100)
+                        neighborsReady = true
+                    } else {
+                        neighborsReady = false
+                    }
+                }
+        }
+        LaunchedEffect(Unit) {
+            androidx.compose.runtime.snapshotFlow { dismissPose.hostShrinking && dismissPose.hostFade >= 0.999f }
+                .collect { hiddenDuringClose ->
+                    if (hiddenDuringClose) chromeMounted = false
+                }
+        }
+
         HorizontalPager(
             state = pagerState,
             // A gap between items while swiping, like Samsung's Gallery, so one ends visibly
             // before the next begins.
             pageSpacing = 16.dp,
-            // The pages either side built ahead, while nothing moves: built as a swipe brought one
-            // in, it took 5-15 ms (a video's player 10 more) of the swipe's first frames (traced).
-            beyondViewportPageCount = 1,
+            // The pages either side built ahead once settled, while nothing moves: built as a
+            // swipe brought one in, it took 5-15 ms (a video's player 10 more) of the swipe's
+            // first frames (traced).
+            beyondViewportPageCount = if (neighborsReady) 1 else 0,
             userScrollEnabled = currentScale <= 1.05f && dismissOffsetY.value == 0f,
             modifier = Modifier
                 .fillMaxSize()
@@ -785,16 +829,31 @@ fun MediaViewerScreen(
                     // Growing: the picture rounded as the outline is. That outline widens to the
                     // whole screen as the bars come in, and its round corners were out in the dark
                     // beyond the picture: the picture showed square well short of the edges.
+                    // Split into two hardware Outline.setRoundRect clips when top != bottom so
+                    // Skia never falls back to Outline.setPath stencil masks.
                     val c = pictureCorners(size.width, size.height)
                     if (c != null) {
                         val rect = dismissPose.contentRect(size.width, size.height)
-                        val top = androidx.compose.ui.geometry.CornerRadius(c[0])
-                        val bottom = androidx.compose.ui.geometry.CornerRadius(c[1])
-                        shape = object : androidx.compose.ui.graphics.Shape {
-                            override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
-                                androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(rect, top, top, bottom, bottom))
-                        }
+                        val (rt, rb) = com.comfort.app.ui.main.clampedArchRadii(rect, c[0], c[1])
                         clip = true
+                        shape = if (kotlin.math.abs(rt - rb) < 0.5f) {
+                            com.comfort.app.ui.main.UniformRoundRectShape(rect.left, rect.top, rect.right, rect.bottom, rt)
+                        } else {
+                            com.comfort.app.ui.main.UniformRoundRectShape(rect.left, rect.top, rect.right, rect.bottom + rt, rt)
+                        }
+                    } else clip = false
+                }
+                .graphicsLayer {
+                    val c = pictureCorners(size.width, size.height)
+                    if (c != null) {
+                        val rect = dismissPose.contentRect(size.width, size.height)
+                        val (rt, rb) = com.comfort.app.ui.main.clampedArchRadii(rect, c[0], c[1])
+                        if (kotlin.math.abs(rt - rb) < 0.5f) {
+                            clip = false
+                        } else {
+                            clip = true
+                            shape = com.comfort.app.ui.main.UniformRoundRectShape(rect.left, rect.top - rb, rect.right, rect.bottom, rb)
+                        }
                     } else clip = false
                 }
                 .pointerInput(currentScale) {
@@ -888,30 +947,45 @@ fun MediaViewerScreen(
                 value = item.uri
             }
 
-            val request: coil.request.ImageRequest = remember(resolvedUri) {
-                ImageRequest.Builder(context)
-                    .data(resolvedUri)
-                    .size(coil.size.Size.ORIGINAL)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    // Comfort: the Library's thumbnail of it (Photon's grid key isn't Comfort's), or
-                    // else the filmstrip's: a carousel's later page jumped to from the strip shows
-                    // its picture at once rather than black while the full one decodes.
-                    .placeholderMemoryCacheKey(
-                        com.comfort.app.util.viewerPlaceholderKey(context, item.id)
-                            ?: com.comfort.app.util.thumbnailCacheKey(item.id)
-                    )
-                    .crossfade(true)
-                    .build()
-            }
-            
-
-            
             var imageAspectRatio by remember(item) { mutableStateOf(1f) }
             val scale = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
             val offsetX = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             val offsetY = remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
             val animJob = remember { androidx.compose.runtime.mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
+            val screenCacheKey = remember(resolvedUri, displayMaxPx) { "viewer-fit:$displayMaxPx:$resolvedUri" }
+            var loadFullRes by remember(resolvedUri) { mutableStateOf(false) }
+            LaunchedEffect(resolvedUri) {
+                if (!item.isVideo) {
+                    androidx.compose.runtime.snapshotFlow { scale.floatValue > 1.35f }.first { it }
+                    loadFullRes = true
+                }
+            }
+            val request: coil.request.ImageRequest = remember(resolvedUri, loadFullRes, displayMaxPx) {
+                ImageRequest.Builder(context)
+                    .data(resolvedUri)
+                    .apply {
+                        if (loadFullRes) {
+                            size(coil.size.Size.ORIGINAL)
+                            placeholderMemoryCacheKey(screenCacheKey)
+                            crossfade(false)
+                        } else {
+                            size(displayMaxPx)
+                            memoryCacheKey(screenCacheKey)
+                            // Comfort: the Library's thumbnail of it (Photon's grid key isn't Comfort's), or
+                            // else the filmstrip's: a carousel's later page jumped to from the strip shows
+                            // its picture at once rather than black while the full one decodes.
+                            placeholderMemoryCacheKey(
+                                com.comfort.app.util.viewerPlaceholderKey(context, item.id)
+                                    ?: com.comfort.app.util.thumbnailCacheKey(item.id)
+                            )
+                            crossfade(true)
+                        }
+                    }
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .build()
+            }
 
             val isPageUnderFinger by remember(page) { androidx.compose.runtime.derivedStateOf { playingPage == page } }
             androidx.compose.runtime.LaunchedEffect(Unit) {
@@ -954,8 +1028,7 @@ fun MediaViewerScreen(
                             // 65 % through a swipe, the video coming in starts; worked out per page, so
                             // only the two whose answer changes are rebuilt.
                             isCurrentPage = isPageUnderFinger,
-                            // Composed with the viewer, before it grows (built as the growth's fade-in
-                            // passed half way, they held it up ~25 ms there), faded in with it.
+                            // Composed with the viewer so controls fade in smoothly right with the zoom.
                             showControls = showUi && !draggedDown,
                             controlsAlpha = { 1f - dismissPose.fade(screenDensity) },
                             muted = videosMuted,
@@ -1226,7 +1299,7 @@ fun MediaViewerScreen(
                 counterShown.targetState = false
             }
         }
-        if (galleryItems.size > 1) AnimatedVisibility(
+        if (chromeMounted && galleryItems.size > 1) AnimatedVisibility(
             visibleState = counterShown,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     scaleIn(MotionTokens.bouncySpring(), initialScale = 0.8f),
@@ -1266,7 +1339,7 @@ fun MediaViewerScreen(
         }
 
         // UI Overlay — Top bar: back button (left) + info button (right)
-        AnimatedVisibility(
+        if (chromeMounted) AnimatedVisibility(
             visible = showUi,
             enter = fadeIn(MotionTokens.gentleSpring()) +
                     slideInVertically(MotionTokens.gentleSpring()) { -it },
@@ -1333,7 +1406,7 @@ fun MediaViewerScreen(
             )
         }
 
-        AnimatedVisibility(
+        if (chromeMounted) AnimatedVisibility(
             // Not over the info sheet, which takes the bottom of the screen.
             visible = showUi && !showInfoCard,
             enter = fadeIn(MotionTokens.gentleSpring()) +

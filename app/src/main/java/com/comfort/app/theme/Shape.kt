@@ -96,18 +96,48 @@ object ContinuousCapsuleShape : androidx.compose.ui.graphics.Shape {
         if (w < 2 * reach * h) return androidx.compose.ui.graphics.Outline.Rounded(
             androidx.compose.ui.geometry.RoundRect(0f, 0f, w, h, androidx.compose.ui.geometry.CornerRadius(minOf(w, h) / 2f))
         )
-        val n = unitEnd.size / 2
         val path = androidx.compose.ui.graphics.Path()
-        val left = reach * h
+        writeToPath(androidx.compose.ui.geometry.Rect(0f, 0f, w, h), path)
+        return androidx.compose.ui.graphics.Outline.Generic(path)
+    }
+
+    /** Writes this capsule's exact contour for [rect] into [out] (resetting [out] first).
+     * Passing a small positive [insetPx] (e.g. `1f`) shrinks [rect] equally on all sides before
+     * tracing the curve so a `ClipOp.Difference` cutout over an already-drawn pill lands inside
+     * the pill's solid interior instead of leaving an anti-aliasing dark seam along its curve. */
+    fun writeToPath(
+        rect: androidx.compose.ui.geometry.Rect,
+        out: androidx.compose.ui.graphics.Path,
+        insetPx: Float = 0f,
+    ) {
+        out.reset()
+        val l = rect.left + insetPx
+        val t = rect.top + insetPx
+        val r = rect.right - insetPx
+        val b = rect.bottom - insetPx
+        val w = r - l
+        val h = b - t
+        if (w <= 0f || h <= 0f) return
+        if (w < 2 * reach * h) {
+            out.addRoundRect(
+                androidx.compose.ui.geometry.RoundRect(
+                    l, t, r, b,
+                    androidx.compose.ui.geometry.CornerRadius(minOf(w, h) / 2f),
+                ),
+            )
+            return
+        }
+        val n = unitEnd.size / 2
+        val left = l + reach * h
+        val right = r - reach * h
         // Left end, top to bottom, then the right end (the left one turned half round).
         for (i in 0 until n) {
             val x = left + unitEnd[i * 2] * h
-            val y = unitEnd[i * 2 + 1] * h
-            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val y = t + unitEnd[i * 2 + 1] * h
+            if (i == 0) out.moveTo(x, y) else out.lineTo(x, y)
         }
-        for (i in 0 until n) path.lineTo(w - left - unitEnd[i * 2] * h, h - unitEnd[i * 2 + 1] * h)
-        path.close()
-        return androidx.compose.ui.graphics.Outline.Generic(path)
+        for (i in 0 until n) out.lineTo(right - unitEnd[i * 2] * h, b - unitEnd[i * 2 + 1] * h)
+        out.close()
     }
 }
 

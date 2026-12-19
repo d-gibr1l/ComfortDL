@@ -1172,16 +1172,15 @@ fun MainScreen(
             pic != null && pic.height > 0 && (a <= 0f || kotlin.math.abs(pic.width.toFloat() / pic.height / a - 1f) < 0.03f)
         }
         LaunchedEffect(request) {
-            // Not timed from the viewer's first frames (its pager, the picture or video, built
-            // then): held until six frames in a row come in on time, 0.35 s at most. Two weren't
-            // enough: a video's player started a moment later, and its 82 ms frame took the grow
-            // from the thumbnail's size to most of the screen in one step.
+            // Let the initial composition/layout frame settle before starting the grow timer so
+            // slow first-frame setup doesn't jump the animation forward — kept brief now that
+            // off-screen neighbor pages and PlayerView spares don't compete with open.
             var last = androidx.compose.runtime.withFrameNanos { it }
-            val holdUntil = last + 350_000_000L
+            val holdUntil = last + 150_000_000L
             var onTime = 0
-            while (onTime < 6 && last < holdUntil) {
+            while (onTime < 2 && last < holdUntil) {
                 val now = androidx.compose.runtime.withFrameNanos { it }
-                onTime = if (now - last < 20_000_000L) onTime + 1 else 0
+                onTime = if (now - last < 22_000_000L) onTime + 1 else 0
                 last = now
             }
             // Material's standard curve: an even start (a steep one put most of the growth into
@@ -1193,6 +1192,7 @@ fun MainScreen(
             if (com.comfort.app.ui.viewer.ViewerOrigin.viewingId == null) com.comfort.app.ui.viewer.ViewerOrigin.viewingId = request.startId
             com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = true
             viewerOpen.animateTo(1f, androidx.compose.animation.core.tween(VIEWER_GROW_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { dismissPose.hostFade = viewerChromeHidden(value) }
+            if (viewerOpen.value >= 1f) dismissPose.viewerSettled = true
         }
         val viewerScope = androidx.compose.runtime.rememberCoroutineScope()
         // Gone at once (a page swiped to as it shrank back): faded out, not into a card that's
@@ -1226,23 +1226,39 @@ fun MainScreen(
             if (into == null) false else {
                 viewerLook = into
                 viewerGrowing = true
+                dismissPose.viewerSettled = false
                 // Pinched and turned: it turns back upright in step with the shrink, the host
                 // turning it (its outline with it), the shorter way round.
                 val turnFrom = ((dismissPose.turn % 360f + 540f) % 360f) - 180f
                 viewerScope.launch {
-                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
-                        // Handed over once the shrink has started: at its first frame (still 1)
-                        // the host's layer does nothing, and the card showed upright for a frame.
-                        if (turnFrom != 0f && value < 1f) {
-                            dismissPose.hostTurns = true
-                            dismissPose.turn = turnFrom * value
+                    try {
+                        viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_DRAG_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                            // Handed over once the shrink has started: at its first frame (still 1)
+                            // the host's layer does nothing, so turning off MediaViewerScreen's
+                            // clip early flashed sharp 90° square corners on release (recorded).
+                            if (value < 1f) {
+                                dismissPose.hostShrinking = true
+                                if (turnFrom != 0f) {
+                                    dismissPose.hostTurns = true
+                                    dismissPose.turn = turnFrom * value
+                                }
+                            }
+                            dismissPose.hostFade = viewerChromeHidden(value)
+                            if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
                         }
-                        dismissPose.hostFade = viewerChromeHidden(value)
-                        if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
-                    }
-                    if (mediaViewer == request) {
-                        mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
-                        com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
+                        if (mediaViewer == request) {
+                            // Reveal the underlying Library card one frame before disposing the
+                            // viewer (the opaque thumbnail copy sits pixel-matched over it at p=0),
+                            // splitting RecyclerView invalidation from MediaViewerHost teardown.
+                            com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = false
+                            androidx.compose.runtime.withFrameNanos { }
+                            if (mediaViewer == request) {
+                                mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
+                                com.comfort.app.music.MusicPlayer.resumeAfterInterruption()
+                            }
+                        }
+                    } finally {
+                        dismissPose.hostShrinking = false
                     }
                 }
                 true
@@ -1261,9 +1277,17 @@ fun MainScreen(
                 val shrink: suspend () -> Unit = {
                     viewerLook = into
                     viewerGrowing = true
-                    viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
-                        dismissPose.hostFade = viewerChromeHidden(value)
-                        if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
+                    dismissPose.viewerSettled = false
+                    try {
+                        viewerOpen.animateTo(0f, androidx.compose.animation.core.tween(VIEWER_SHRINK_MS, easing = androidx.compose.animation.core.FastOutSlowInEasing)) {
+                            if (value < 1f) dismissPose.hostShrinking = true
+                            dismissPose.hostFade = viewerChromeHidden(value)
+                            if (value < VIEWER_STOP_VIDEOS_AT) com.comfort.app.ui.viewer.ViewerOrigin.stopVideos = true
+                        }
+                        com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = false
+                        androidx.compose.runtime.withFrameNanos { }
+                    } finally {
+                        dismissPose.hostShrinking = false
                     }
                 }
                 shrink
@@ -1285,6 +1309,8 @@ fun MainScreen(
                 if (a > 0f) drawRect(scrimColor, alpha = a)
             }
         }
+        val viewerNavPillHole = remember { androidx.compose.ui.graphics.Path() }
+        val pictureCornersBuf = remember { FloatArray(2) }
         Box(
             Modifier
                 .fillMaxSize()
@@ -1292,7 +1318,11 @@ fun MainScreen(
                 // A card partly behind the nav pill: grown out from behind it, gone back in behind
                 // it (the pill's shape cut out, sliding down off the screen as it grows).
                 .drawWithContent {
-                    withoutNavPill(look, viewerOpen.value, viewerGrowing, navFloor) { this@drawWithContent.drawContent() }
+                    val p = viewerOpen.value
+                    val layerBounds = if (origin != null && viewerGrowing && p < 1f && (!dismissPose.hostTurns || dismissPose.turn == 0f)) {
+                        viewerFrame(origin, size.width, size.height, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() }).box
+                    } else null
+                    withoutNavPill(look, p, viewerGrowing, navFloor, viewerNavPillHole, layerBounds) { this@drawWithContent.drawContent() }
                 }
                 .graphicsLayer {
                     // Waiting: all but invisible, not invisible: at 0 it isn't drawn at all, and
@@ -1343,13 +1373,37 @@ fun MainScreen(
                     val clipRect = androidx.compose.ui.geometry.Rect((box.left - tx) / s, (box.top - ty) / s, (box.right - tx) / s, (box.bottom - ty) / s)
                     // The thumbnail's own corners (the list's arch), kept in proportion as it grows
                     // (an arch the whole way, a big one), squared off only near the end.
-                    val (topR, bottomR) = viewerArchRadii(look!!, origin, box.width, p)
-                    val top = androidx.compose.ui.geometry.CornerRadius((topR + f.pullCorner * p) / s)
-                    val bottom = androidx.compose.ui.geometry.CornerRadius((bottomR + f.pullCorner * p) / s)
+                    // Top half of the arch via hardware Outline.setRoundRect (bottom corners pushed
+                    // below clipRect.bottom; paired with the second hardware clip below when
+                    // top != bottom, avoiding Outline.setPath stencil masks & path-atlas stalls).
+                    val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
+                    val (rt, rb) = clampedArchRadii(clipRect, (topR + f.pullCorner * p) / s, (bottomR + f.pullCorner * p) / s)
                     clip = true
-                    shape = object : androidx.compose.ui.graphics.Shape {
-                        override fun createOutline(size: androidx.compose.ui.geometry.Size, layoutDirection: androidx.compose.ui.unit.LayoutDirection, density: androidx.compose.ui.unit.Density) =
-                            androidx.compose.ui.graphics.Outline.Rounded(androidx.compose.ui.geometry.RoundRect(clipRect, top, top, bottom, bottom))
+                    shape = if (kotlin.math.abs(rt - rb) < 0.5f) {
+                        UniformRoundRectShape(clipRect.left, clipRect.top, clipRect.right, clipRect.bottom, rt)
+                    } else {
+                        UniformRoundRectShape(clipRect.left, clipRect.top, clipRect.right, clipRect.bottom + rt, rt)
+                    }
+                }
+                .graphicsLayer {
+                    val p = viewerOpen.value
+                    if (p >= 1f || origin == null || size.width <= 0f || size.height <= 0f) {
+                        clip = false
+                        return@graphicsLayer
+                    }
+                    val f = viewerFrame(origin, size.width, size.height, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() })
+                    val s = f.scale / f.pullScale
+                    val tx = f.left - f.scale * f.pullLeft / f.pullScale
+                    val ty = f.top - f.scale * f.pullTop / f.pullScale
+                    val box = f.box
+                    val clipRect = androidx.compose.ui.geometry.Rect((box.left - tx) / s, (box.top - ty) / s, (box.right - tx) / s, (box.bottom - ty) / s)
+                    val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
+                    val (rt, rb) = clampedArchRadii(clipRect, (topR + f.pullCorner * p) / s, (bottomR + f.pullCorner * p) / s)
+                    if (kotlin.math.abs(rt - rb) < 0.5f) {
+                        clip = false
+                    } else {
+                        clip = true
+                        shape = UniformRoundRectShape(clipRect.left, clipRect.top - rb, clipRect.right, clipRect.bottom, rb)
                     }
                 }
                 .predictiveBackReveal(viewerBack)
@@ -1381,7 +1435,27 @@ fun MainScreen(
                     if (o == null || lk == null || !viewerGrowing || p >= 1f) null else {
                         val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity, pictureStart?.takeIf { cardIsThisPicture() })
                         val (topR, bottomR) = viewerArchRadii(lk, o, f.box.width, p)
-                        floatArrayOf((topR + f.pullCorner * p) / f.scale, (bottomR + f.pullCorner * p) / f.scale)
+                        val topU = (topR + f.pullCorner * p) / f.scale
+                        val bottomU = (bottomR + f.pullCorner * p) / f.scale
+                        if (topU < 0.5f && bottomU < 0.5f) null else {
+                            // Only needed when the outer clip box extends past the picture's fitted
+                            // rect (letterboxed/pillarboxed media); when clipRect lies completely
+                            // inside contentRect, the outer clip already clips the exact corners.
+                            val s = f.scale / f.pullScale
+                            val tx = f.left - f.scale * f.pullLeft / f.pullScale
+                            val ty = f.top - f.scale * f.pullTop / f.pullScale
+                            val c = dismissPose.contentRect(w, h)
+                            val clipL = (f.box.left - tx) / s
+                            val clipT = (f.box.top - ty) / s
+                            val clipR = (f.box.right - tx) / s
+                            val clipB = (f.box.bottom - ty) / s
+                            val escapes = clipL < c.left - 0.5f || clipR > c.right + 0.5f || clipT < c.top - 0.5f || clipB > c.bottom + 0.5f
+                            if (!escapes) null else {
+                                pictureCornersBuf[0] = topU
+                                pictureCornersBuf[1] = bottomU
+                                pictureCornersBuf
+                            }
+                        }
                     }
                 },
                 // Re-download: the viewer closes and the link's configure sheet opens.
@@ -1400,11 +1474,70 @@ fun MainScreen(
         val thumbSrc = look?.pictureSrc
         if (origin != null && thumbPicture != null && thumbSrc != null) {
             val img = remember(thumbPicture) { thumbPicture.asImageBitmap() }
-            val outline = remember { androidx.compose.ui.graphics.Path() }
-            androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
+            val copyNavPillHole = remember { androidx.compose.ui.graphics.Path() }
+            val copyFadeEnd = if (cardIsThisPicture()) VIEWER_COPY_FADE_MATCH else VIEWER_COPY_FADE
+            androidx.compose.foundation.Canvas(
+                Modifier
+                    .fillMaxSize()
+                    .drawWithContent {
+                        if (!viewerGrowing) return@drawWithContent
+                        val p = viewerOpen.value
+                        val a = (1f - p / copyFadeEnd).coerceIn(0f, 1f)
+                        if (a <= 0f) return@drawWithContent
+                        val f = viewerFrame(origin, size.width, size.height, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() })
+                        val copyBounds = if (!dismissPose.hostTurns || dismissPose.turn == 0f) f.box else null
+                        withoutNavPill(look, p, true, navFloor, copyNavPillHole, copyBounds) {
+                            this@drawWithContent.drawContent()
+                        }
+                    }
+                    .graphicsLayer {
+                        val p = viewerOpen.value
+                        val a = if (viewerGrowing) (1f - p / copyFadeEnd).coerceIn(0f, 1f) else 0f
+                        if (a <= 0f || size.width <= 0f || size.height <= 0f) {
+                            clip = false
+                            return@graphicsLayer
+                        }
+                        val f = viewerFrame(origin, size.width, size.height, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() })
+                        val box = f.box
+                        val turn = if (dismissPose.hostTurns) dismissPose.turn else 0f
+                        rotationZ = turn
+                        if (turn != 0f) {
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(
+                                box.center.x / size.width,
+                                box.center.y / size.height,
+                            )
+                        }
+                        val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
+                        val (rt, rb) = clampedArchRadii(box, topR + f.pullCorner * p, bottomR + f.pullCorner * p)
+                        clip = true
+                        shape = if (kotlin.math.abs(rt - rb) < 0.5f) {
+                            UniformRoundRectShape(box.left, box.top, box.right, box.bottom, rt)
+                        } else {
+                            UniformRoundRectShape(box.left, box.top, box.right, box.bottom + rt, rt)
+                        }
+                    }
+                    .graphicsLayer {
+                        val p = viewerOpen.value
+                        val a = if (viewerGrowing) (1f - p / copyFadeEnd).coerceIn(0f, 1f) else 0f
+                        if (a <= 0f || size.width <= 0f || size.height <= 0f) {
+                            clip = false
+                            return@graphicsLayer
+                        }
+                        val f = viewerFrame(origin, size.width, size.height, p, dismissPose, density, pictureStart?.takeIf { cardIsThisPicture() })
+                        val box = f.box
+                        val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
+                        val (rt, rb) = clampedArchRadii(box, topR + f.pullCorner * p, bottomR + f.pullCorner * p)
+                        if (kotlin.math.abs(rt - rb) < 0.5f) {
+                            clip = false
+                        } else {
+                            clip = true
+                            shape = UniformRoundRectShape(box.left, box.top - rb, box.right, box.bottom, rb)
+                        }
+                    },
+            ) {
                 if (!viewerGrowing) return@Canvas
                 val p = viewerOpen.value
-                val a = (1f - p / VIEWER_COPY_FADE).coerceIn(0f, 1f)
+                val a = (1f - p / copyFadeEnd).coerceIn(0f, 1f)
                 if (a <= 0f) return@Canvas
                 val w = size.width
                 val h = size.height
@@ -1417,46 +1550,35 @@ fun MainScreen(
                 val picT = f.top + f.scale * pic.top
                 val picW = f.scale * pic.width
                 val picH = f.scale * pic.height
-                val (topR, bottomR) = viewerArchRadii(look, origin, box.width, p)
-                val top = androidx.compose.ui.geometry.CornerRadius(topR + f.pullCorner * p)
-                val bottom = androidx.compose.ui.geometry.CornerRadius(bottomR + f.pullCorner * p)
-                outline.reset()
-                outline.addRoundRect(androidx.compose.ui.geometry.RoundRect(box, top, top, bottom, bottom))
-                withoutNavPill(look, p, true, navFloor) {
-                rotate(if (dismissPose.hostTurns) dismissPose.turn else 0f, pivot = box.center) {
-                clipPath(outline) {
-                    if (cardIsThisPicture()) {
-                        drawImage(
-                            img,
-                            dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
-                            dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(picW).toInt().coerceAtLeast(1), kotlin.math.round(picH).toInt().coerceAtLeast(1)),
-                            alpha = a * viewerCut.value,
-                            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
-                        )
-                    } else {
-                        // Another shape than the card's picture (see cardIsThisPicture): the card's
-                        // picture filling the outline, crossfading with the viewer's (cropped to
-                        // the outline too). As the card crops it (thumbSrc, its parallax with it):
-                        // cropped about the centre instead, it ended a little off the card's and
-                        // snapped to it (told so). The same part, widened or narrowed to the
-                        // outline's shape about its centre while the two differ.
-                        val k = maxOf(box.width / thumbSrc.width(), box.height / thumbSrc.height())
-                        val sw = (box.width / k).coerceIn(1f, img.width.toFloat())
-                        val sh = (box.height / k).coerceIn(1f, img.height.toFloat())
-                        val sx = (thumbSrc.centerX() - sw / 2f).coerceIn(0f, img.width - sw)
-                        val sy = (thumbSrc.centerY() - sh / 2f).coerceIn(0f, img.height - sh)
-                        drawImage(
-                            img,
-                            srcOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(sx).toInt(), kotlin.math.round(sy).toInt()),
-                            srcSize = androidx.compose.ui.unit.IntSize(sw.toInt(), sh.toInt()),
-                            dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(box.left).toInt(), kotlin.math.round(box.top).toInt()),
-                            dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(box.width).toInt().coerceAtLeast(1), kotlin.math.round(box.height).toInt().coerceAtLeast(1)),
-                            alpha = a * viewerCut.value,
-                            filterQuality = androidx.compose.ui.graphics.FilterQuality.Medium,
-                        )
-                    }
-                }
-                }
+                if (cardIsThisPicture()) {
+                    drawImage(
+                        img,
+                        dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(picL).toInt(), kotlin.math.round(picT).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(picW).toInt().coerceAtLeast(1), kotlin.math.round(picH).toInt().coerceAtLeast(1)),
+                        alpha = a * viewerCut.value,
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                    )
+                } else {
+                    // Another shape than the card's picture (see cardIsThisPicture): the card's
+                    // picture filling the outline, crossfading with the viewer's (cropped to
+                    // the outline too). As the card crops it (thumbSrc, its parallax with it):
+                    // cropped about the centre instead, it ended a little off the card's and
+                    // snapped to it (told so). The same part, widened or narrowed to the
+                    // outline's shape about its centre while the two differ.
+                    val k = maxOf(box.width / thumbSrc.width(), box.height / thumbSrc.height())
+                    val sw = (box.width / k).coerceIn(1f, img.width.toFloat())
+                    val sh = (box.height / k).coerceIn(1f, img.height.toFloat())
+                    val sx = (thumbSrc.centerX() - sw / 2f).coerceIn(0f, img.width - sw)
+                    val sy = (thumbSrc.centerY() - sh / 2f).coerceIn(0f, img.height - sh)
+                    drawImage(
+                        img,
+                        srcOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(sx).toInt(), kotlin.math.round(sy).toInt()),
+                        srcSize = androidx.compose.ui.unit.IntSize(sw.toInt(), sh.toInt()),
+                        dstOffset = androidx.compose.ui.unit.IntOffset(kotlin.math.round(box.left).toInt(), kotlin.math.round(box.top).toInt()),
+                        dstSize = androidx.compose.ui.unit.IntSize(kotlin.math.round(box.width).toInt().coerceAtLeast(1), kotlin.math.round(box.height).toInt().coerceAtLeast(1)),
+                        alpha = a * viewerCut.value,
+                        filterQuality = androidx.compose.ui.graphics.FilterQuality.Low,
+                    )
                 }
             }
         }
@@ -1679,6 +1801,8 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPi
     p: Float,
     growing: Boolean,
     floor: NavFloor,
+    hole: androidx.compose.ui.graphics.Path,
+    layerBounds: androidx.compose.ui.geometry.Rect? = null,
     draw: () -> Unit,
 ) {
     val pill = com.comfort.app.ui.viewer.ViewerOrigin.navPill
@@ -1690,28 +1814,45 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPi
     // sliding away with it: moving from the start, it slid off the pill early and the picture
     // cut across the pill's top, the Home button gone under it (recorded).
     val dy = (size.height - pill.top) * (1f - viewerChromeHidden(p))
-    val r = androidx.compose.ui.geometry.CornerRadius(pill.height / 2f)
-    val hole = androidx.compose.ui.graphics.Path().apply {
-        addRoundRect(androidx.compose.ui.geometry.RoundRect(pill.translate(0f, dy), r))
-    }
+    // Match the pill's exact ContinuousCapsuleShape contour (inset 1px into its solid interior
+    // so ClipOp.Difference never leaves a dark crescent or anti-aliasing seam along the curve).
+    com.comfort.app.theme.ContinuousCapsuleShape.writeToPath(
+        pill.translate(0f, dy),
+        hole,
+        insetPx = NAV_PILL_CUTOUT_INSET_PX,
+    )
     // Under the pill the page fades into its colour (the soft floor behind the pill): the picture
     // too, as the card it goes into is, or the part below the pill showed bright until the card
     // took over, then went dark at once (recorded). Gone as the viewer's background comes in.
     val floorTop = size.height - floor.height
     val fade = viewerChromeHidden(p)
-    if (floor.height <= 0f || fade <= 0f) {
+    if (floor.height <= 0f || fade <= 0f || (layerBounds != null && layerBounds.bottom <= floorTop)) {
         clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
         return
     }
-    drawContext.canvas.saveLayer(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height), androidx.compose.ui.graphics.Paint())
+    val saveRect = if (layerBounds != null) {
+        androidx.compose.ui.geometry.Rect(
+            (layerBounds.left - 4f).coerceIn(0f, size.width),
+            (layerBounds.top - 4f).coerceIn(0f, size.height),
+            (layerBounds.right + 4f).coerceIn(0f, size.width),
+            (layerBounds.bottom + 4f).coerceIn(0f, size.height),
+        )
+    } else {
+        androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height)
+    }
+    if (saveRect.width <= 0f || saveRect.height <= 0f) {
+        clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
+        return
+    }
+    drawContext.canvas.saveLayer(saveRect, androidx.compose.ui.graphics.Paint())
     clipPath(hole, androidx.compose.ui.graphics.ClipOp.Difference) { draw() }
     drawRect(
         androidx.compose.ui.graphics.Brush.verticalGradient(
             listOf(Color.Transparent, floor.color.copy(alpha = floor.color.alpha * fade)),
             startY = floorTop, endY = size.height,
         ),
-        topLeft = androidx.compose.ui.geometry.Offset(0f, floorTop),
-        size = androidx.compose.ui.geometry.Size(size.width, floor.height),
+        topLeft = androidx.compose.ui.geometry.Offset(saveRect.left, floorTop),
+        size = androidx.compose.ui.geometry.Size(saveRect.width, floor.height),
         blendMode = androidx.compose.ui.graphics.BlendMode.SrcAtop,
     )
     drawContext.canvas.restore()
@@ -1719,6 +1860,9 @@ private inline fun androidx.compose.ui.graphics.drawscope.DrawScope.withoutNavPi
 
 /** The soft floor behind the nav pill: its height on the screen and the colour it fades into. */
 internal class NavFloor(val height: Float, val color: Color)
+
+/** Tiny inward inset on the nav-pill cutout so anti-aliased edges blend onto solid pill pixels. */
+private const val NAV_PILL_CUTOUT_INSET_PX = 1f
 
 /** How long the viewer takes to grow out of its thumbnail, and to shrink back into it. */
 private const val VIEWER_GROW_MS = 450
@@ -1785,24 +1929,75 @@ private fun viewerFrame(
     )
 }
 
-/** How far into the growth the thumbnail's own picture is gone (shrinking: where it comes back). */
-private const val VIEWER_COPY_FADE = 0.6f
+/** How far into the growth the thumbnail's own picture is gone (shrinking: where it comes back).
+ * Kept crisp so the viewer and the thumbnail copy don't double-draw for most of the zoom; even
+ * shorter when the card already holds the exact same picture as the viewer. */
+private const val VIEWER_COPY_FADE = 0.28f
+private const val VIEWER_COPY_FADE_MATCH = 0.16f
+
+/** How far into the lift-off the List card's uneven arch relaxes into equal rounded corners, so
+ * the remaining ~72% of opening and closing runs on a single fast hardware RoundRect clip. */
+private const val VIEWER_ARCH_RELAX_AT = 0.28f
 
 /**
  * The growing outline's top and bottom corner radii, on the screen, for a box [boxWidth] wide at
- * [p] (0 the thumbnail, 1 the whole screen): the thumbnail's own, in proportion to the box, so
- * the arch keeps its shape as it starts to grow, flattening out evenly as it grows.
+ * [p] (0 the thumbnail, 1 the whole screen): starts as the exact arch on the list card, relaxes
+ * smoothly into uniform rounded corners over the first [VIEWER_ARCH_RELAX_AT] of lift-off, and
+ * flattens evenly to square as it reaches the screen's edges.
  */
-private fun viewerArchRadii(
+internal fun viewerArchRadii(
     look: com.comfort.app.ui.viewer.ViewerOrigin.Look,
     origin: androidx.compose.ui.geometry.Rect,
     boxWidth: Float,
     p: Float,
 ): Pair<Float, Float> {
-    // Flattened all along the growth, in step with how far its sides still have to go: square
-    // only as they reach the screen's edges. (Kept whole to ~2/3, the half-round top went square
-    // in the last few frames; eased off, it was a square-cornered box well short of the edges.)
-    val keep = 1f - p.coerceIn(0f, 1f)
+    val t = p.coerceIn(0f, 1f)
+    val keep = 1f - t
     val perPx = boxWidth / origin.width * keep
-    return look.topRadius * perPx to look.bottomRadius * perPx
+    val u = (t / VIEWER_ARCH_RELAX_AT).coerceIn(0f, 1f)
+    val relax = u * u * (3f - 2f * u)
+    val effectiveTop = look.bottomRadius + (look.topRadius - look.bottomRadius) * (1f - relax)
+    return effectiveTop * perPx to look.bottomRadius * perPx
+}
+
+/** Clamps asymmetric top/bottom arch radii to match Skia's RoundRect scaling for [rect], so
+ * decomposing an arch into two overlapping uniform-radius hardware `Outline.setRoundRect` clips
+ * is geometrically identical to `RoundRect(rect, top, top, bottom, bottom)`. */
+internal fun clampedArchRadii(
+    rect: androidx.compose.ui.geometry.Rect,
+    topRadius: Float,
+    bottomRadius: Float,
+): Pair<Float, Float> {
+    val halfW = (rect.width / 2f).coerceAtLeast(0f)
+    val h = rect.height.coerceAtLeast(0f)
+    var rt = topRadius.coerceIn(0f, halfW)
+    var rb = bottomRadius.coerceIn(0f, halfW)
+    val sum = rt + rb
+    if (sum > h && sum > 0f) {
+        val k = h / sum
+        rt *= k
+        rb *= k
+    }
+    return rt to rb
+}
+
+/** Uniform-radius RoundRect shape hitting Android's hardware `Outline.setRoundRect` fast-path
+ * instead of `Outline.setPath` stencil masks and per-frame GPU path-atlas tessellation. */
+internal data class UniformRoundRectShape(
+    private val left: Float,
+    private val top: Float,
+    private val right: Float,
+    private val bottom: Float,
+    private val radius: Float,
+) : androidx.compose.ui.graphics.Shape {
+    override fun createOutline(
+        size: androidx.compose.ui.geometry.Size,
+        layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+        density: androidx.compose.ui.unit.Density,
+    ) = androidx.compose.ui.graphics.Outline.Rounded(
+        androidx.compose.ui.geometry.RoundRect(
+            left, top, right, bottom,
+            androidx.compose.ui.geometry.CornerRadius(radius),
+        ),
+    )
 }

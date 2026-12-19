@@ -15,9 +15,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Path
@@ -228,9 +226,11 @@ internal fun CoverFlightOverlay() {
                         val backdrop = openBackdropAlpha(p)
                         val slideOut = ((backdrop - 0.55f) / 0.45f).coerceIn(0f, 1f)
                         val dy = (size.height - pill.top) * slideOut
-                        val r = CornerRadius(pill.height / 2f)
-                        pillHole.reset()
-                        pillHole.addRoundRect(RoundRect(pill.translate(0f, dy), r))
+                        com.comfort.app.theme.ContinuousCapsuleShape.writeToPath(
+                            pill.translate(0f, dy),
+                            pillHole,
+                            insetPx = 1f,
+                        )
                         clipPath(pillHole, ClipOp.Difference) {
                             this@drawWithContent.drawContent()
                         }

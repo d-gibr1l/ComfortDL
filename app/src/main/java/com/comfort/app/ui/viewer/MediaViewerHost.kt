@@ -182,20 +182,24 @@ fun MediaViewerHost(
         if (history.isEmpty()) request.downloads.associateBy { it.id }
         else history.associateBy { it.id }
     }
-    // Everything at once when that's quick (~70 ms for a 100-item Library): the tapped item's
-    // thumbnail shows meanwhile (below). Opening on the tapped download alone and adding the rest
-    // after shifted the page for a frame as they arrived (a flicker), so that's only the fallback
-    // for a Library slow to look up. The pager keys its pages, so the page on screen stays put.
-    val resolved by produceState<List<GalleryItem>?>(null, request) {
+    // Reuse the resolved GalleryItem list when the Library hasn't changed since the last open
+    // (within a short window): skips the 50–100 ms Room + MediaStore round-trip and avoids
+    // double-composing the placeholder and then tearing it down for MediaViewerScreen.
+    val cachedItems = remember(request) { ViewerItemsCache.get(request.downloads) }
+    val resolved by produceState<List<GalleryItem>?>(cachedItems, request) {
+        if (cachedItems != null) return@produceState
         val dao = com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao()
         val tapped = request.downloads.firstOrNull { it.id == request.startId }
         val all = async(Dispatchers.IO) { galleryItemsFor(context, dao, request.downloads) }
         val quick = kotlinx.coroutines.withTimeoutOrNull(600) { all.await() }
         if (quick != null) {
+            ViewerItemsCache.put(request.downloads, quick)
             value = quick
         } else {
             if (tapped != null) value = withContext(Dispatchers.IO) { galleryItemsFor(context, dao, listOf(tapped)) }
-            value = all.await()
+            val full = all.await()
+            ViewerItemsCache.put(request.downloads, full)
+            value = full
         }
     }
 
@@ -208,6 +212,7 @@ fun MediaViewerHost(
     // The file is gone: its record, and the download's count and size follow; its card's
     // picture, if it was this file, becomes [next]'s.
     suspend fun forgetFile(item: GalleryItem, next: GalleryItem) = withContext(Dispatchers.IO) {
+        ViewerItemsCache.invalidate()
         val id = downloadIdOf(item)
         val dao = com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao()
         val uri = item.uri.toString()
@@ -331,6 +336,7 @@ fun MediaViewerHost(
                         // download's file list (LibrarySheet's bin) deletes one.
                         requestDeleteFile(item, others.first())
                     } else {
+                        ViewerItemsCache.invalidate()
                         val ids = setOf(id)
                         if (com.comfort.app.data.LibrarySettings.deleteFromPhone.value) requestDeleteFromPhone(ids) else requestDelete(ids)
                     }
@@ -525,6 +531,12 @@ class ViewerDismissPose {
     var panY by androidx.compose.runtime.mutableFloatStateOf(0f)
     /** Shrinking back into its card from a pinch: the host turns it (its outline with it), not the viewer. */
     var hostTurns by androidx.compose.runtime.mutableStateOf(false)
+    /** True while MainScreen's outer grow/shrink clip is actively clipping the viewer; skips
+     * redundant inner full-screen rounded-rect clips without changing a single pixel. */
+    var hostShrinking by androidx.compose.runtime.mutableStateOf(false)
+    /** True once the viewer's opening transition has settled and before closing begins; allows
+     * off-screen neighbor pages and prefetches to stay idle during open/close animations. */
+    var viewerSettled by androidx.compose.runtime.mutableStateOf(false)
     val pinched: Boolean get() = pinchScale < 1f || turn != 0f || panX != 0f || panY != 0f
     /** Springing back to the viewer after a pinch: how much of the way back it still has to go
      * (1 at the let-go, 0 there), or -1. The background, bars and square corners come back over
@@ -571,4 +583,54 @@ class ViewerDismissPose {
     /** Where the full-screen viewer's top left is now, on the screen (scaled about its centre). */
     fun left(width: Float, density: Float) = width / 2f * (1f - scale(density)) + x.value + panX
     fun top(height: Float, density: Float) = height / 2f * (1f - scale(density)) + down() + panY
+}
+
+/** Short-lived in-memory cache of resolved [GalleryItem]s keyed by the Library download snapshot's
+ * fingerprint, avoiding redundant Room + MediaStore queries on back-to-back opens. */
+internal object ViewerItemsCache {
+    private const val TTL_MS = 30_000L
+    private var fingerprint: Long = 0L
+    private var count: Int = -1
+    private var storedAtMs: Long = 0L
+    private var items: List<GalleryItem>? = null
+
+    private fun fingerprintOf(downloads: List<DownloadEntity>): Long {
+        var h = 1125899906842597L
+        for (d in downloads) {
+            h = 31L * h + d.id.hashCode()
+            h = 31L * h + (d.mediaUri?.hashCode() ?: 0)
+            h = 31L * h + (d.thumbnailPath?.hashCode() ?: 0)
+            h = 31L * h + d.downloadedItems
+            h = 31L * h + d.status.ordinal
+            h = 31L * h + if (d.isAudio) 1 else 0
+            h = 31L * h + d.title.hashCode()
+            h = 31L * h + d.totalBytes.hashCode()
+        }
+        return h
+    }
+
+    @Synchronized
+    fun get(downloads: List<DownloadEntity>): List<GalleryItem>? {
+        val cached = items ?: return null
+        if (android.os.SystemClock.elapsedRealtime() - storedAtMs > TTL_MS) {
+            items = null
+            return null
+        }
+        if (downloads.size != count || fingerprintOf(downloads) != fingerprint) return null
+        return cached
+    }
+
+    @Synchronized
+    fun put(downloads: List<DownloadEntity>, resolved: List<GalleryItem>) {
+        fingerprint = fingerprintOf(downloads)
+        count = downloads.size
+        storedAtMs = android.os.SystemClock.elapsedRealtime()
+        items = resolved
+    }
+
+    @Synchronized
+    fun invalidate() {
+        items = null
+        count = -1
+    }
 }

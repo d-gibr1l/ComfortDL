@@ -446,6 +446,14 @@ fun VideoPlayerItemWithResolvedUri(
                     },
                     contentDescription = null,
                     contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    onSuccess = { state ->
+                        if (videoAspectRatio == null) {
+                            val sz = state.painter.intrinsicSize
+                            if (sz.width > 0f && sz.height > 0f && sz.width.isFinite() && sz.height.isFinite()) {
+                                videoAspectRatio = sz.width / sz.height
+                            }
+                        }
+                    },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
