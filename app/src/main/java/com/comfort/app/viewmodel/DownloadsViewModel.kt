@@ -108,7 +108,9 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 }.toMap()
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+        // Start warming tile dimensions on Dispatchers.IO as soon as Room emits history on launch,
+        // so Library's grid already has every tile's shape on frame 0 instead of re-laying out after open.
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
 
     // Private ones only while private downloads are unlocked, as in historyFlow: a private download
     // deleted from the phone showed its title and picture under Deleted with them locked.
