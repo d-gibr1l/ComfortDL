@@ -68,6 +68,34 @@ class NetSpeedTest {
         assertEquals(0f, NetSpeed.report("a", 8 * mb, receiving = true)!!, 0.001f)
     }
 
+    @Test fun idleDownloadStopsClaimingUnrelatedAppTraffic() {
+        NetSpeed.report("a", 0, receiving = true)
+        tick(2 * mb)
+        assertEquals(2f, NetSpeed.report("a", 2 * mb, receiving = true)!!, 0.01f)
+        // Tick 1 idle: short grace for buffered disk flushes.
+        tick(5 * mb)
+        NetSpeed.report("a", 2 * mb, receiving = true)
+        // Tick 2 idle: download is stalled/merging, must not show unrelated browser traffic.
+        tick(5 * mb)
+        assertEquals(0f, NetSpeed.report("a", 2 * mb, receiving = true)!!, 0.001f)
+    }
+
+    @Test fun unrelatedBrowserTrafficDoesNotSpikeSteadySlowDownload() {
+        NetSpeed.report("a", 0, receiving = true)
+        var own = 0L
+        val chunk = (0.3 * mb).toLong()
+        repeat(3) {
+            tick(chunk)
+            own += chunk
+            NetSpeed.report("a", own, receiving = true)
+        }
+        // Heavy unrelated in-app browsing traffic arrives while download stays at 0.3 MB/s.
+        tick(10 * mb)
+        own += chunk
+        val reported = NetSpeed.report("a", own, receiving = true)!!
+        assert(reported < 0.7f) { "expected capped speed near 0.3-0.55 MB/s, got $reported" }
+    }
+
     @Test fun burstyConcurrentDownloadKeepsShareAcrossOffTicks() {
         NetSpeed.report("a", 0, receiving = true)
         NetSpeed.report("b", 0, receiving = true)
