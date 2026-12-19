@@ -307,6 +307,7 @@ internal data class LibraryRowModel(
     val durationText: String?,
     /** A video's quality ("1080p"), from its file's short side as on the grid's tiles. */
     val qualityText: String? = null,
+    val isCbz: Boolean = false,
     val deletedCount: Int,
     val selected: Boolean,
     val selectionMode: Boolean,
@@ -404,6 +405,7 @@ internal fun LibraryRecyclerList(
                 sizeText = context.getString(R.string.size_x, formatFileSize(item.totalBytes)),
                 durationText = durMs?.let { formatGridDuration(it) },
                 qualityText = shapes[item.id]?.takeIf { !item.isAudio && it.durationMs != null }?.shortSide?.let { qualityLabel(it) },
+                isCbz = isCbzDownload(item),
                 deletedCount = deletedCounts[item.id] ?: 0,
                 selected = item.id in selectedIds,
                 selectionMode = selectionMode,
@@ -1037,6 +1039,7 @@ private class CardIconBitmaps(
 
     val play = rasterize(R.drawable.ic_widget_play_dark, 12f, AndroidColor.WHITE)
     val music = rasterize(R.drawable.ic_widget_music, 12f, AndroidColor.WHITE)
+    val comic = rasterize(R.drawable.ic_ms_menu_book, 12f, AndroidColor.WHITE)
     val layers = rasterize(R.drawable.ic_ms_layers, 12f, AndroidColor.WHITE)
     val warnSmall = rasterize(R.drawable.ic_ms_warning, 12f, 0xFFFFB74D.toInt())
     val date = rasterize(R.drawable.ic_ms_calendar_month, 13f, colors.onSurfaceVariant)
@@ -1161,7 +1164,7 @@ private class CardViewHolder(
     private var lastAppliedCardBg: Int = 0
     private var lastAppliedTwoColumns: Boolean? = null
     private var lastThumbKey: String? = null
-    private var lastDurationAudio: Boolean? = null
+    private var lastBadgeKind: Int = -1
     private var lastCountIncomplete: Boolean? = null
     private var lastMenuOpen: Boolean? = null
 
@@ -1575,7 +1578,7 @@ private class CardViewHolder(
 
         if (lastAppliedColors != colors || lastAppliedIcons !== icons) {
             applyThemeColors(colors, icons)
-            lastDurationAudio = null
+            lastBadgeKind = -1
             lastCountIncomplete = null
         }
 
@@ -1642,15 +1645,27 @@ private class CardViewHolder(
             )
         }
 
-        // Duration badge
-        if (model.durationText != null || item.isAudio) {
+        // Duration / CBZ badge
+        val showCbzBadge = model.isCbz && model.durationText == null && !item.isAudio && item.status != DownloadStatus.DELETED
+        if (model.durationText != null || item.isAudio || showCbzBadge) {
             durationBadge.visibility = View.VISIBLE
-            if (lastDurationAudio != item.isAudio) {
-                lastDurationAudio = item.isAudio
-                durationBadge.setCompoundDrawablesRelative(if (item.isAudio) icons.music else icons.play, null, null, null)
+            val badgeKind = when {
+                item.isAudio -> 1
+                model.durationText != null -> 0
+                else -> 2
             }
-            durationBadge.compoundDrawablePadding = if (model.durationText != null) dp(2f) else 0
-            durationBadge.text = model.durationText ?: ""
+            if (lastBadgeKind != badgeKind) {
+                lastBadgeKind = badgeKind
+                val icon = when (badgeKind) {
+                    1 -> icons.music
+                    0 -> icons.play
+                    else -> icons.comic
+                }
+                durationBadge.setCompoundDrawablesRelative(icon, null, null, null)
+            }
+            val badgeText = if (badgeKind == 2) "CBZ" else (model.durationText ?: "")
+            durationBadge.compoundDrawablePadding = if (badgeText.isNotEmpty()) dp(2f) else 0
+            durationBadge.text = badgeText
         } else {
             durationBadge.visibility = View.GONE
         }
