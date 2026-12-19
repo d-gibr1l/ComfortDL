@@ -996,7 +996,7 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                         )
                     } else if (item.speedMbs > 0f) {
                         Text(
-                            com.comfort.app.util.LocalFormat.measure(item.speedMbs.toDouble(), android.icu.util.MeasureUnit.MEGABYTE, 2, perSecond = true),
+                            com.comfort.app.util.LocalFormat.speed(item.speedMbs, 2),
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
