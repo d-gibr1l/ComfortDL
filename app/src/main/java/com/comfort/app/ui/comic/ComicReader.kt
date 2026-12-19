@@ -1,3 +1,4 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.comfort.app.ui.comic
 
 import androidx.activity.BackEventCompat
@@ -714,7 +715,15 @@ fun ComicReader(
 @Composable
 private fun TopBar(title: String, pageText: String, onClose: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.6f)).statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.6f))
+            .windowInsetsPadding(
+                WindowInsets.displayCutout
+                    .union(WindowInsets.statusBarsIgnoringVisibility)
+                    .only(WindowInsetsSides.Top),
+            )
+            .padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White) }
@@ -766,7 +775,10 @@ private fun BoxScope.BottomBar(
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
         var dragging by remember { mutableStateOf<Float?>(null) }
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))
+                .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
@@ -883,29 +895,36 @@ private fun VerticalBoundaryCard(
     pageCount: Int,
     background: ReaderBackground,
 ) {
-    val isLightBg = background == ReaderBackground.WHITE
-    val cardColor = if (isLightBg) Color(0xFFF0F0F3) else Color.White.copy(alpha = 0.08f)
-    val borderColor = if (isLightBg) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
-    val primaryText = if (isLightBg) Color(0xFF141417) else Color.White
-    val secondaryText = if (isLightBg) Color(0xFF5A5A64) else Color.White.copy(alpha = 0.68f)
-    val accentText = if (isLightBg) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f)
+    val borderColor = Color.White.copy(alpha = 0.14f)
+    val primaryText = Color.White
+    val secondaryText = Color.White.copy(alpha = 0.68f)
+    val accentText = Color.White.copy(alpha = 0.85f)
     val pageSummary = androidx.compose.ui.res.pluralStringResource(R.plurals.comic_page_count, pageCount, pageCount)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (isStart) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
+            .background(Color.Black)
+            .windowInsetsPadding(
+                if (isStart) {
+                    WindowInsets.displayCutout
+                        .union(WindowInsets.statusBarsIgnoringVisibility)
+                        .only(WindowInsetsSides.Top)
+                } else {
+                    WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)
+                },
+            )
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = if (isStart) 8.dp else 16.dp,
-                bottom = if (isStart) 10.dp else 28.dp,
+                top = if (isStart) 36.dp else 12.dp,
+                bottom = if (isStart) 12.dp else 48.dp,
             ),
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(16.dp),
-            color = cardColor,
+            color = Color.Black,
             border = BorderStroke(1.dp, borderColor),
         ) {
             Column(
