@@ -317,17 +317,6 @@ fun MainScreen(
     var keepQueue by remember { mutableStateOf(false) }
     val shouldKeepLibrary = keepLibrary && activeDownloadsCount == 0
     val shouldKeepQueue = queueInNav && keepQueue && activeDownloadsCount == 0
-    LaunchedEffect(Unit) {
-        // Cold start displays Home immediately; pre-warm Library first (~250ms after launch) so
-        // moving straight to Library right after opening the app doesn't build it on the spot,
-        // then stagger Queue and Settings separately so they never pile onto the same frame.
-        kotlinx.coroutines.delay(250)
-        keepLibrary = true
-        kotlinx.coroutines.delay(850)
-        keepQueue = true
-        kotlinx.coroutines.delay(450)
-        keepSettings = true
-    }
     // The Library's scroll position, held here: the Library itself is rebuilt each visit while
     // something's downloading (above), and its place in the list went with it.
     val libraryListState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -361,6 +350,31 @@ fun MainScreen(
     )
     val swipeNeighborTab = pageSwipe.neighbor?.let { tabOrder.getOrNull(it) }
     val swipeLandingTab = pageSwipe.landing?.let { tabOrder.getOrNull(it) }
+    suspend fun awaitIdleForPrewarm() {
+        androidx.compose.runtime.snapshotFlow {
+            outgoingTab == null &&
+                preparingTab == null &&
+                pageSwipe.neighbor == null &&
+                !tabBack.busy &&
+                !queueBack.busy &&
+                !libraryGridState.isScrollInProgress &&
+                !libraryListState.isScrollInProgress
+        }.first { it }
+    }
+    LaunchedEffect(Unit) {
+        // Cold start displays Home immediately; pre-warm Library first (~250ms after launch) so
+        // moving straight to Library right after opening the app doesn't build it on the spot,
+        // then stagger Queue and Settings only when idle (never mid-swipe or mid-scroll).
+        kotlinx.coroutines.delay(250)
+        awaitIdleForPrewarm()
+        keepLibrary = true
+        kotlinx.coroutines.delay(850)
+        awaitIdleForPrewarm()
+        keepQueue = true
+        kotlinx.coroutines.delay(450)
+        awaitIdleForPrewarm()
+        keepSettings = true
+    }
     // Home as the nav bar's open tab from the moment it's tapped: selectedTab only becomes 0 once
     // the page before it has faded out (~150 ms), and the bar waited for it, showing only the
     // tap's ripple. The other tabs open in two frames (enterTab) — moved at the tap, the highlight
@@ -1610,17 +1624,19 @@ fun MainScreen(
     // a short idle delay so cold startup on Home stays fast) and kept warm while hidden — opening
     // then skips the ~100ms composition/lyrics/SmallBlur stall and slides up smoothly from rest.
     var playerPrewarmed by remember { mutableStateOf(false) }
-    // Also with no song yet, once the Library is open (or briefly after Home settles): built empty
-    // and hidden so tapping the first song from Library or Home has NowPlayingScreen pre-warmed.
-    LaunchedEffect(music.song != null || selectedTab == 1) {
-        if ((music.song != null || selectedTab == 1) && !playerPrewarmed) {
-            kotlinx.coroutines.delay(450)
+    // Pre-warm NowPlayingScreen once a song is loaded, or once the app is idle after launch,
+    // waiting until no tab switch or Library scroll is in flight so it never stalls Library.
+    LaunchedEffect(music.song != null) {
+        if (music.song != null && !playerPrewarmed) {
+            kotlinx.coroutines.delay(350)
+            awaitIdleForPrewarm()
             playerPrewarmed = true
         }
     }
     LaunchedEffect(Unit) {
         if (!playerPrewarmed) {
-            kotlinx.coroutines.delay(900)
+            kotlinx.coroutines.delay(1_300)
+            awaitIdleForPrewarm()
             playerPrewarmed = true
         }
     }
