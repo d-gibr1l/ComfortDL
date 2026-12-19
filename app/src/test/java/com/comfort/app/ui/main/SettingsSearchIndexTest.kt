@@ -24,7 +24,6 @@ class SettingsSearchIndexTest {
         "backup_part_history" to "a choice in the Back up dialog",
         "backup_part_settings" to "a choice in the Back up dialog",
         "backup_part_subscriptions" to "a choice in the Back up dialog",
-        "browser_route_instagram" to "only shown with developer features on",
     )
 
     private val uiDir = File("src/main/java/com/comfort/app/ui/main")
