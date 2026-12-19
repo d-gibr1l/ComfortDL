@@ -824,3 +824,95 @@ private fun Modifier.sortCardEntrance(index: Int, reducedMotion: Boolean): Modif
         translationY = (1f - shown.value) * 12.dp.toPx()
     }
 }
+
+/**
+ * Coordinates the non-focusable sort popup's outside-touch dismissal with library cards underneath.
+ * Suppresses tap/press highlights and clicks on the single dismiss gesture while leaving
+ * first-contact scrolling untouched.
+ *
+ * WindowManager can deliver the popup's `ACTION_OUTSIDE` ([onPopupDismissedByOutsideTouch]) either
+ * just before or just after the main window's `ACTION_DOWN` ([onCardTouchDown]). Both orderings
+ * are absorbed into a single suppressed gesture so an immediate follow-up tap still works.
+ */
+internal class SortMenuTouchGuard(
+    private val clockMs: () -> Long = { android.os.SystemClock.uptimeMillis() },
+) {
+    var menuExpanded by mutableStateOf(false)
+        private set
+
+    private var outsideDismissAtMs: Long = Long.MIN_VALUE
+    private var outsideDismissPending by mutableStateOf(false)
+    var outsideDismissTick by mutableIntStateOf(0)
+        private set
+
+    private var lastSuppressedDownAtMs: Long = Long.MIN_VALUE
+    var gestureSuppressed by mutableStateOf(false)
+        private set
+
+    /** True while Compose grid tiles should suppress tap/press ripples and clicks. */
+    val suppressComposeCardPress: Boolean
+        get() = menuExpanded || gestureSuppressed || outsideDismissPending
+
+    fun updateMenuExpanded(expanded: Boolean) {
+        menuExpanded = expanded
+        if (expanded) {
+            outsideDismissPending = false
+            gestureSuppressed = false
+        }
+    }
+
+    fun onPopupDismissedByOutsideTouch() {
+        val now = clockMs()
+        menuExpanded = false
+        if (now - lastSuppressedDownAtMs in 0L..SAME_TOUCH_WINDOW_MS) {
+            // ACTION_DOWN arrived first and already suppressed this gesture.
+            outsideDismissPending = false
+        } else {
+            outsideDismissAtMs = now
+            outsideDismissPending = true
+            outsideDismissTick++
+        }
+    }
+
+    /** Clears an unconsumed outside-dismiss arming if the dismiss touch landed outside the list/grid. */
+    fun expireOutsideDismiss() {
+        if (outsideDismissPending && clockMs() - outsideDismissAtMs >= OUTSIDE_WINDOW_MS) {
+            outsideDismissPending = false
+        }
+    }
+
+    /** Called on `ACTION_DOWN` over library items. Returns `true` iff this gesture should suppress
+     * card press highlights and clicks while still allowing scrolling on first contact. */
+    fun onCardTouchDown(): Boolean {
+        val now = clockMs()
+        val shouldSuppress = menuExpanded || isOutsideDismissPending(now)
+        outsideDismissPending = false
+        gestureSuppressed = shouldSuppress
+        if (shouldSuppress) {
+            lastSuppressedDownAtMs = now
+        }
+        return shouldSuppress
+    }
+
+    /** Called when the touch gesture finishes (`ACTION_UP` / `ACTION_CANCEL`). */
+    fun onCardTouchEnd() {
+        gestureSuppressed = false
+    }
+
+    /** Fallback click guard for any card click fired during or right after the dismiss touch. */
+    fun isClosingTap(): Boolean {
+        val now = clockMs()
+        return menuExpanded || gestureSuppressed ||
+            isOutsideDismissPending(now) ||
+            (now - lastSuppressedDownAtMs in 0L..CLICK_GUARD_WINDOW_MS)
+    }
+
+    private fun isOutsideDismissPending(now: Long): Boolean =
+        outsideDismissPending && (now - outsideDismissAtMs in 0L..OUTSIDE_WINDOW_MS)
+
+    companion object {
+        internal const val OUTSIDE_WINDOW_MS = 150L
+        internal const val SAME_TOUCH_WINDOW_MS = 80L
+        internal const val CLICK_GUARD_WINDOW_MS = 120L
+    }
+}

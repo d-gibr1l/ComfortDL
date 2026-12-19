@@ -342,6 +342,8 @@ internal fun LibraryRecyclerList(
     onOpenBatch: (DownloadEntity) -> Unit,
     onOpenMenu: (item: DownloadEntity, anchorOffset: IntOffset) -> Unit,
     onSwipeDelete: (DownloadEntity) -> Unit,
+    onCardTouchDown: () -> Boolean = { false },
+    onCardTouchEnd: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
@@ -417,6 +419,8 @@ internal fun LibraryRecyclerList(
     callbacks.onOpenBatch = onOpenBatch
     callbacks.onOpenMenu = onOpenMenu
     callbacks.onSwipeDelete = onSwipeDelete
+    callbacks.onCardTouchDown = onCardTouchDown
+    callbacks.onCardTouchEnd = onCardTouchEnd
     // A card swiped away for a delete that was then called off (Cancel on the question, or
     // Android's OK refused) slides back. It stayed swiped off, only the red delete backdrop
     // where it was.
@@ -461,7 +465,7 @@ internal fun LibraryRecyclerList(
     AndroidView(
         modifier = modifier,
         factory = { context ->
-            val rv = RecyclerView(context).apply {
+            val rv = LibraryRecyclerView(context, callbacks).apply {
                 clipToPadding = false
                 overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
                 // Instant, but for cards leaving because their files were deleted outside the
@@ -605,6 +609,39 @@ private fun LibraryHiddenCard(state: LibraryRecyclerState) {
     }
 }
 
+private class LibraryRecyclerView(
+    context: Context,
+    private val callbacks: LibraryAdapterCallbacks,
+) : RecyclerView(context) {
+    private var suppressCardPress = false
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) {
+            val child = findChildViewUnder(ev.x, ev.y)
+            val isCard = child != null && getChildViewHolder(child) is CardViewHolder
+            suppressCardPress = isCard && callbacks.onCardTouchDown()
+        }
+        val handled = super.dispatchTouchEvent(ev)
+        if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (suppressCardPress) {
+                suppressCardPress = false
+                callbacks.onCardTouchEnd()
+            }
+        }
+        return handled
+    }
+
+    override fun onInterceptTouchEvent(e: MotionEvent): Boolean {
+        val intercepted = super.onInterceptTouchEvent(e)
+        if (e.actionMasked == MotionEvent.ACTION_DOWN && suppressCardPress) {
+            // Keep child cards from receiving ACTION_DOWN so card/button press ripples never flash,
+            // while RecyclerView.onTouchEvent still receives ACTION_DOWN and scrolls on first drag.
+            return true
+        }
+        return intercepted
+    }
+}
+
 private class LibraryGridLayoutManager(context: Context, spanCount: Int) : GridLayoutManager(context, spanCount) {
     var scrollEnabled = true
     override fun canScrollVertically(): Boolean = scrollEnabled && super.canScrollVertically()
@@ -617,6 +654,8 @@ private class LibraryAdapterCallbacks {
     var onOpenBatch: (DownloadEntity) -> Unit = {}
     var onOpenMenu: (DownloadEntity, IntOffset) -> Unit = { _, _ -> }
     var onSwipeDelete: (DownloadEntity) -> Unit = {}
+    var onCardTouchDown: () -> Boolean = { false }
+    var onCardTouchEnd: () -> Unit = {}
     var onScrollDelta: (Int, Float) -> Unit = { _, _ -> }
     var headerContentState = androidx.compose.runtime.mutableStateOf<@Composable () -> Unit>({})
     var densityState = androidx.compose.runtime.mutableStateOf<androidx.compose.ui.unit.Density?>(null)

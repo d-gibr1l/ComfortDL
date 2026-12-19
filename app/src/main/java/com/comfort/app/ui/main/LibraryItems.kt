@@ -230,6 +230,7 @@ internal fun HistoryGridItem(
     onTogglePrivate: (() -> Unit)? = null,
     requestWidthPx: Int = 0,
     requestHeightPx: Int = 0,
+    suppressPress: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -263,6 +264,7 @@ internal fun HistoryGridItem(
                 } else Modifier
             )
             .combinedClickable(
+                enabled = !suppressPress,
                 onClick = {
                     if (selectionMode) {
                         onTap()

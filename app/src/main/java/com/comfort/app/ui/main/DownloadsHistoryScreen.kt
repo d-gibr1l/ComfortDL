@@ -254,11 +254,16 @@ fun DownloadsHistoryScreen(
     var searchExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(openSearchSignal) { if (openSearchSignal > 0) searchExpanded = true }
     var sortOption by remember { mutableStateOf(LibrarySort.DATE_NEWEST) }
-    var sortMenuExpanded by remember { mutableStateOf(false) }
-    // When a touch outside the sort card closed it: that touch also reaches the list, and a tap
-    // that only meant to close the card shouldn't open the item under it.
-    var sortClosedByTouchAt by remember { mutableLongStateOf(0L) }
-    fun closingTap() = android.os.SystemClock.uptimeMillis() - sortClosedByTouchAt < 600L
+    // Coordinates the non-focusable sort popup's outside touch so first-contact scrolling stays
+    // untouched while library cards suppress tap/press highlights and accidental opens.
+    val sortTouchGuard = remember { SortMenuTouchGuard() }
+    LaunchedEffect(sortTouchGuard.outsideDismissTick) {
+        if (sortTouchGuard.outsideDismissTick > 0) {
+            delay(SortMenuTouchGuard.OUTSIDE_WINDOW_MS)
+            sortTouchGuard.expireOutsideDismiss()
+        }
+    }
+    fun closingTap() = sortTouchGuard.isClosingTap()
     var gridView by remember { mutableStateOf(GalleryDlPreferences.isLibraryGridView(context)) }
     // Tile size, changed by pinching the grid.
     var gridSize by remember { mutableStateOf(GalleryDlPreferences.getLibraryGridSize(context)) }
@@ -533,7 +538,7 @@ fun DownloadsHistoryScreen(
             searchQuery = ""
             searchExpanded = false
             sortOption = LibrarySort.DATE_NEWEST
-            sortMenuExpanded = false
+            sortTouchGuard.updateMenuExpanded(false)
             if (listChanges) {
                 recyclerState.scrollToTop(smooth = false)
                 gridState.scrollToItem(0)
@@ -670,9 +675,9 @@ fun DownloadsHistoryScreen(
                     activeDownloadsCount = activeDownloadsCount,
                     onOpenQueue = onOpenQueue,
                     reducedMotion = reducedMotion,
-                    sortMenuExpanded = sortMenuExpanded,
-                    onSortMenuExpandedChange = { sortMenuExpanded = it },
-                    onSortMenuClosedByTouch = { sortClosedByTouchAt = android.os.SystemClock.uptimeMillis() },
+                    sortMenuExpanded = sortTouchGuard.menuExpanded,
+                    onSortMenuExpandedChange = { sortTouchGuard.updateMenuExpanded(it) },
+                    onSortMenuClosedByTouch = { sortTouchGuard.onPopupDismissedByOutsideTouch() },
                     sortOption = sortOption,
                     onSortOptionChange = { sortOption = it },
                     showDeletedOnly = showDeletedOnly,
@@ -899,7 +904,20 @@ fun DownloadsHistoryScreen(
                 // Pinch out for bigger tiles, in for smaller — one step per pinch, remembered.
                 // While a drag selects, the grid doesn't scroll by the finger (DragSelect.kt).
                 userScrollEnabled = !dragSelect.active,
-                modifier = Modifier.fillMaxSize().onGloballyPositioned { gridBounds = it.boundsInRoot() }.dragToSelect(
+                modifier = Modifier.fillMaxSize().onGloballyPositioned { gridBounds = it.boundsInRoot() }.pointerInput(sortTouchGuard) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                            val changes = event.changes
+                            if (changes.any { it.pressed && !it.previousPressed }) {
+                                sortTouchGuard.onCardTouchDown()
+                            }
+                            if (changes.none { it.pressed } && sortTouchGuard.gestureSuppressed) {
+                                sortTouchGuard.onCardTouchEnd()
+                            }
+                        }
+                    }
+                }.dragToSelect(
                     dragSelect, visibleIds,
                     itemAt = { gridState.idAt(it) },
                     scrollBy = { gridState.scrollBy(it) },
@@ -964,15 +982,18 @@ fun DownloadsHistoryScreen(
                         selectionMode = selectionMode,
                         requestWidthPx = thumbW,
                         requestHeightPx = thumbH,
+                        suppressPress = sortTouchGuard.suppressComposeCardPress,
                         onTap = {
-                            if (selectionMode) {
+                            if (selectionMode && !closingTap()) {
                                 selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
                             }
                         },
-                        onLongPress = { selectedIds = dragSelect.start(item.id, selectedIds) },
+                        onLongPress = { if (!closingTap()) selectedIds = dragSelect.start(item.id, selectedIds) },
                         onOpen = {
-                            tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, tileLook(item.id, wholeInRoot(it))) }
-                            openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id))
+                            if (!closingTap()) {
+                                tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, tileLook(item.id, wholeInRoot(it))) }
+                                openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id))
+                            }
                         },
                         onDelete = { requestDelete(setOf(item.id)) },
                         onDeleteFromPhone = { requestDeleteFromPhone(setOf(item.id)) },
@@ -1024,16 +1045,18 @@ fun DownloadsHistoryScreen(
                     onLibraryScrollDelta(dy.toFloat(), current)
                 },
                 onTap = { item ->
-                    if (selectionMode) {
+                    if (selectionMode && !closingTap()) {
                         selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
                     }
                 },
                 onLongPress = { item ->
-                    selectedIds = dragSelect.start(item.id, selectedIds)
+                    if (!closingTap()) selectedIds = dragSelect.start(item.id, selectedIds)
                 },
                 onOpen = { item -> if (!closingTap()) openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
                 onOpenBatch = { item -> if (!closingTap()) BatchViewRequest.download = item },
                 onOpenMenu = { item, anchor -> if (!closingTap()) activeMenuItem = item to anchor },
+                onCardTouchDown = { sortTouchGuard.onCardTouchDown() },
+                onCardTouchEnd = { sortTouchGuard.onCardTouchEnd() },
                 onSwipeDelete = { item ->
                     if (item.status == DownloadStatus.DELETED) requestDelete(setOf(item.id))
                     else requestDeleteAsSet(setOf(item.id))
