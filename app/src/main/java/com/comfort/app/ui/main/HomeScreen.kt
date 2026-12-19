@@ -773,6 +773,13 @@ fun HomeScreen(
                         if (com.comfort.app.ui.viewer.ViewerOrigin.homeLocator === recentLook) com.comfort.app.ui.viewer.ViewerOrigin.homeLocator = null
                     }
                 }
+                // Pass the full non-private download history (not just the 10-item Home strip) so
+                // tapping a song or media item from Recently downloaded plays/pages through all
+                // downloads in the library.
+                val allViewable = remember(historyItems, recentDownloads) {
+                    val source = if (historyItems.isNotEmpty()) historyItems else recentDownloads
+                    source.filter { !it.isPrivate && it.status != com.comfort.app.data.DownloadStatus.DELETED }
+                }
                 LazyRow(
                     state = recentListState,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -801,10 +808,9 @@ fun HomeScreen(
                         RecentDownloadThumbnail(
                             item = item,
                             onClick = {
-                                val viewable = recentDownloads.filter { it.status != com.comfort.app.data.DownloadStatus.DELETED }
-                                if (item in viewable) {
+                                if (allViewable.any { it.id == item.id }) {
                                     recentLook(item.id)?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, it) }
-                                    openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(viewable, item.id))
+                                    openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(allViewable, item.id))
                                 } else {
                                     onOpenLibrary()
                                 }
