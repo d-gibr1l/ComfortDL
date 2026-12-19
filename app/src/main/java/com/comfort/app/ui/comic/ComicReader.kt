@@ -398,6 +398,8 @@ fun ComicReader(
         value = runCatching { openComic(context, request.uri) }.onFailure { failed = true }.getOrNull()
     }
     val progressKey = "page:${request.uri}"
+    val verticalIndexKey = "vindex:${request.uri}"
+    val verticalOffsetKey = "voffset:${request.uri}"
     if (handleBack) {
         BackHandler(onBack = onClose)
     }
@@ -427,7 +429,7 @@ fun ComicReader(
                 val file = loaded.file
                 val pages = loaded.pages
                 val aspectRatios = loaded.aspectRatios
-                val start = prefs.getInt(progressKey, 0).coerceIn(0, pages.lastIndex)
+                val start = remember(progressKey, pages.size) { prefs.getInt(progressKey, 0).coerceIn(0, pages.lastIndex) }
                 var current by remember { mutableIntStateOf(start) }
                 LaunchedEffect(current) { prefs.edit().putInt(progressKey, current).apply() }
                 val scope = rememberCoroutineScope()
@@ -437,10 +439,40 @@ fun ComicReader(
                 }
                 if (mode == ReadingMode.VERTICAL) {
                     // Index 0 is the compact Starting card (so opening at page 1 starts with it at
-                    // the top and page 1 visible below); resuming a later page jumps straight to
-                    // page index + 1. Index pages.size + 1 is the compact Ending card.
-                    val initialItemIndex = if (start == 0) 0 else start + 1
-                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
+                    // the top and page 1 visible below); resuming restores the exact saved vertical
+                    // item index and pixel offset (including partway down Page 1 or a tall strip).
+                    val savedVerticalIndex = remember(verticalIndexKey) { prefs.getInt(verticalIndexKey, -1) }
+                    val savedVerticalOffset = remember(verticalOffsetKey) { prefs.getInt(verticalOffsetKey, 0).coerceAtLeast(0) }
+                    val initialItemIndex = when {
+                        savedVerticalIndex >= 0 -> savedVerticalIndex.coerceIn(0, pages.size + 1)
+                        start == 0 -> 0
+                        else -> start + 1
+                    }
+                    val initialItemOffset = if (savedVerticalIndex >= 0) savedVerticalOffset else 0
+                    val listState = rememberLazyListState(
+                        initialFirstVisibleItemIndex = initialItemIndex,
+                        initialFirstVisibleItemScrollOffset = initialItemOffset,
+                    )
+                    DisposableEffect(listState, verticalIndexKey, verticalOffsetKey) {
+                        onDispose {
+                            prefs.edit()
+                                .putInt(verticalIndexKey, listState.firstVisibleItemIndex)
+                                .putInt(verticalOffsetKey, listState.firstVisibleItemScrollOffset)
+                                .apply()
+                        }
+                    }
+                    LaunchedEffect(listState, verticalIndexKey, verticalOffsetKey) {
+                        snapshotFlow {
+                            listState.isScrollInProgress to (listState.firstVisibleItemIndex to listState.firstVisibleItemScrollOffset)
+                        }.collect { (scrolling, pos) ->
+                            if (!scrolling) {
+                                prefs.edit()
+                                    .putInt(verticalIndexKey, pos.first)
+                                    .putInt(verticalOffsetKey, pos.second)
+                                    .apply()
+                            }
+                        }
+                    }
                     val webtoonScale = remember { mutableFloatStateOf(1f) }
                     val rubberBandRawPull = remember { Animatable(0f) }
                     var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -654,9 +686,14 @@ fun ComicReader(
                     )
                 } else {
                     val rtl = mode == ReadingMode.RIGHT_TO_LEFT
-                    val pager = rememberPagerState(initialPage = start) { pages.size }
+                    val pager = rememberPagerState(initialPage = current) { pages.size }
                     var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-                    LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { current = it } }
+                    LaunchedEffect(pager) {
+                        snapshotFlow { pager.currentPage }.collect { page ->
+                            current = page
+                            prefs.edit().remove(verticalIndexKey).remove(verticalOffsetKey).apply()
+                        }
+                    }
                     LaunchedEffect(file, pages, current, displayMaxPx) {
                         val loader = Coil.imageLoader(context)
                         for (idx in listOf(current - 1, current + 1, current + 2)) {
