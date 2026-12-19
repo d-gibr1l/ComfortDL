@@ -40,14 +40,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import coil.Coil
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.decode.ImageSource
@@ -55,10 +58,15 @@ import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.fetch.SourceResult
 import coil.key.Keyer
+import coil.request.CachePolicy
+import coil.request.ImageRequest
 import coil.request.Options
+import coil.size.Dimension
+import coil.size.Size
 import com.comfort.app.R
 import com.comfort.app.theme.HeaderFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okio.buffer
@@ -107,6 +115,48 @@ enum class ReadingMode { RIGHT_TO_LEFT, LEFT_TO_RIGHT, VERTICAL }
 
 /** How long a double-tap zoom takes. */
 private const val ZOOM_MS = 320
+
+/** Zoom threshold above which a comic page upgrades from native screen fit to full Size.ORIGINAL. */
+internal const val COMIC_FULL_RES_ZOOM_THRESHOLD = 1.25f
+
+/** Builds a Coil [ImageRequest] for a comic page:
+ * - In vertical (webtoon) mode at 1x, requests exact rendered pixel width with [Dimension.Undefined]
+ *   height so tall vertical strips are never squashed down to the screen height and stretched back up.
+ * - In paged modes at 1x, requests the native screen longest edge ([displayMaxPx]).
+ * - When [loadFullRes] is true (zoomed in past [COMIC_FULL_RES_ZOOM_THRESHOLD] or Original scale),
+ *   upgrades seamlessly to [Size.ORIGINAL] using the 1x cache entry as a zero-flicker placeholder. */
+internal fun buildComicPageRequest(
+    context: Context,
+    page: ComicPage,
+    fitWidthPx: Int,
+    displayMaxPx: Int,
+    isVertical: Boolean,
+    loadFullRes: Boolean,
+): ImageRequest {
+    val baseKey = "comic:${page.file.name}:${page.entry}"
+    val fitKey = if (isVertical) "comic-vfit:$fitWidthPx:$baseKey" else "comic-pfit:$displayMaxPx:$baseKey"
+    val origKey = "comic-orig:$baseKey"
+    return ImageRequest.Builder(context)
+        .data(page)
+        .memoryCachePolicy(CachePolicy.ENABLED)
+        .diskCachePolicy(CachePolicy.DISABLED)
+        .crossfade(false)
+        .apply {
+            if (loadFullRes) {
+                size(Size.ORIGINAL)
+                memoryCacheKey(origKey)
+                placeholderMemoryCacheKey(fitKey)
+            } else {
+                if (isVertical) {
+                    size(Size(Dimension.Pixels(fitWidthPx.coerceAtLeast(360)), Dimension.Undefined))
+                } else {
+                    size(displayMaxPx.coerceAtLeast(1080))
+                }
+                memoryCacheKey(fitKey)
+            }
+        }
+        .build()
+}
 
 private const val PREFS = "comic_reader"
 private val IMAGE = Regex("""\.(jpe?g|png|webp|gif|avif|bmp)$""", RegexOption.IGNORE_CASE)
@@ -198,8 +248,13 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                 var current by remember { mutableIntStateOf(start) }
                 LaunchedEffect(current) { prefs.edit().putInt(progressKey, current).apply() }
                 val scope = rememberCoroutineScope()
+                val displayMaxPx = remember(context) {
+                    val dm = context.resources.displayMetrics
+                    maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1080)
+                }
                 if (mode == ReadingMode.VERTICAL) {
                     val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
+                    val webtoonScale = remember { mutableFloatStateOf(1f) }
                     var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     LaunchedEffect(listState) {
                         snapshotFlow { listState.firstVisibleItemIndex }.collect { current = it }
@@ -207,16 +262,56 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                     volumeStep = { step -> scope.launch { listState.animateScrollBy(step * listState.layoutInfo.viewportSize.height * 0.85f) } }
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val margin = maxWidth * (settings.sidePadding / 100f)
+                    val density = LocalDensity.current
+                    val fitWidthPx = remember(maxWidth, margin, density) {
+                        with(density) { (maxWidth - margin * 2).roundToPx() }.coerceAtLeast(360)
+                    }
+                    LaunchedEffect(file, pages, current, fitWidthPx) {
+                        val loader = Coil.imageLoader(context)
+                        for (idx in listOf(current - 1, current + 1, current + 2)) {
+                            if (idx in pages.indices) {
+                                loader.enqueue(
+                                    buildComicPageRequest(
+                                        context = context,
+                                        page = ComicPage(file, pages[idx]),
+                                        fitWidthPx = fitWidthPx,
+                                        displayMaxPx = displayMaxPx,
+                                        isVertical = true,
+                                        loadFullRes = false,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(horizontal = margin),
-                        modifier = Modifier.fillMaxSize().webtoonZoom(listState, onTap = { bars = !bars }),
+                        modifier = Modifier.fillMaxSize().webtoonZoom(listState, scaleState = webtoonScale, onTap = { bars = !bars }),
                     ) {
                         items(pages.size) { i ->
+                            val page = remember(file, pages[i]) { ComicPage(file, pages[i]) }
+                            var loadFullRes by remember(file, pages[i]) { mutableStateOf(webtoonScale.floatValue > COMIC_FULL_RES_ZOOM_THRESHOLD) }
+                            LaunchedEffect(file, pages[i]) {
+                                if (!loadFullRes) {
+                                    snapshotFlow { webtoonScale.floatValue > COMIC_FULL_RES_ZOOM_THRESHOLD }.first { it }
+                                    loadFullRes = true
+                                }
+                            }
+                            val pageRequest = remember(page, fitWidthPx, displayMaxPx, loadFullRes) {
+                                buildComicPageRequest(
+                                    context = context,
+                                    page = page,
+                                    fitWidthPx = fitWidthPx,
+                                    displayMaxPx = displayMaxPx,
+                                    isVertical = true,
+                                    loadFullRes = loadFullRes,
+                                )
+                            }
                             coil.compose.AsyncImage(
-                                model = ComicPage(file, pages[i]),
+                                model = pageRequest,
                                 contentDescription = null,
                                 contentScale = ContentScale.FillWidth,
+                                filterQuality = FilterQuality.High,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                             )
                         }
@@ -255,6 +350,23 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                     val pager = rememberPagerState(initialPage = start) { pages.size }
                     var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { current = it } }
+                    LaunchedEffect(file, pages, current, displayMaxPx) {
+                        val loader = Coil.imageLoader(context)
+                        for (idx in listOf(current - 1, current + 1, current + 2)) {
+                            if (idx in pages.indices) {
+                                loader.enqueue(
+                                    buildComicPageRequest(
+                                        context = context,
+                                        page = ComicPage(file, pages[idx]),
+                                        fitWidthPx = displayMaxPx,
+                                        displayMaxPx = displayMaxPx,
+                                        isVertical = false,
+                                        loadFullRes = false,
+                                    ),
+                                )
+                            }
+                        }
+                    }
                     // To the next (+1) or previous (-1) page in reading order, animated or not.
                     fun turn(step: Int) {
                         val target = (pager.currentPage + step).coerceIn(0, pages.lastIndex)
@@ -267,7 +379,11 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                         beyondViewportPageCount = 1,
                         modifier = Modifier.fillMaxSize(),
                     ) { i ->
-                        ZoomablePage(ComicPage(file, pages[i]), settings.scale.contentScale, onTap = { x, width ->
+                        ZoomablePage(
+                            page = ComicPage(file, pages[i]),
+                            contentScale = settings.scale.contentScale,
+                            displayMaxPx = displayMaxPx,
+                            onTap = { x, width ->
                             // Tap zones: a page's left or right third turns it (on screen, which way
                             // is "next" follows the reading direction, flipped with Invert taps).
                             val third = when {
@@ -423,10 +539,35 @@ private fun BoxScope.BottomBar(
 /** One page, fitted to the screen: pinch to zoom, drag to move while zoomed (the pager swipes at
  * normal size), double-tap to zoom in where tapped and back out. */
 @Composable
-private fun ZoomablePage(page: ComicPage, contentScale: ContentScale, onTap: (x: Float, width: Float) -> Unit) {
+private fun ZoomablePage(
+    page: ComicPage,
+    contentScale: ContentScale,
+    displayMaxPx: Int,
+    onTap: (x: Float, width: Float) -> Unit,
+) {
+    val context = LocalContext.current
     val zoomScope = rememberCoroutineScope()
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
+    var loadFullRes by remember(page, contentScale) {
+        mutableStateOf(contentScale == ContentScale.None)
+    }
+    LaunchedEffect(page, contentScale) {
+        if (!loadFullRes) {
+            snapshotFlow { scale > COMIC_FULL_RES_ZOOM_THRESHOLD }.first { it }
+            loadFullRes = true
+        }
+    }
+    val pageRequest = remember(page, displayMaxPx, loadFullRes) {
+        buildComicPageRequest(
+            context = context,
+            page = page,
+            fitWidthPx = displayMaxPx,
+            displayMaxPx = displayMaxPx,
+            isVertical = false,
+            loadFullRes = loadFullRes,
+        )
+    }
     val state = rememberTransformableState { zoom, pan, _ ->
         scale = (scale * zoom).coerceIn(1f, 5f)
         offset = if (scale == 1f) Offset.Zero else offset + pan
@@ -455,9 +596,10 @@ private fun ZoomablePage(page: ComicPage, contentScale: ContentScale, onTap: (x:
         contentAlignment = Alignment.Center,
     ) {
         coil.compose.AsyncImage(
-            model = page,
+            model = pageRequest,
             contentDescription = null,
             contentScale = contentScale,
+            filterQuality = FilterQuality.High,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = scale; scaleY = scale
                 translationX = offset.x; translationY = offset.y
@@ -473,8 +615,12 @@ private fun ZoomablePage(page: ComicPage, contentScale: ContentScale, onTap: (x:
  * fingers are, and the zoomed strip also moves up and down by itself ([offsetY]) where the list
  * can't scroll further: the first page's top and the last page's bottom (zoomed around the middle,
  * they were off the screen with no way to reach them). */
-private fun Modifier.webtoonZoom(listState: androidx.compose.foundation.lazy.LazyListState, onTap: () -> Unit): Modifier = composed {
-    var scale by remember { mutableFloatStateOf(1f) }
+private fun Modifier.webtoonZoom(
+    listState: androidx.compose.foundation.lazy.LazyListState,
+    scaleState: MutableFloatState,
+    onTap: () -> Unit,
+): Modifier = composed {
+    var scale by scaleState
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableIntStateOf(0) }
