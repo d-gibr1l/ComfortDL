@@ -135,6 +135,8 @@ internal fun LibraryHeader(
     onSortMenuClosedByTouch: () -> Unit = {},
     sortOption: LibrarySort,
     onSortOptionChange: (LibrarySort) -> Unit,
+    fileTypePicks: List<LibraryFileType> = emptyList(),
+    onToggleFileTypePick: (LibraryFileType) -> Unit = {},
     showDeletedOnly: Boolean,
     onToggleShowDeletedOnly: () -> Unit,
     showDuplicatesOnly: Boolean,
@@ -352,7 +354,9 @@ internal fun LibraryHeader(
                         ) {
                             LibrarySortCard(
                                 sortOption = sortOption,
-                                onPick = { onSortOptionChange(it); onSortMenuExpandedChange(false) },
+                                fileTypePicks = fileTypePicks,
+                                onPick = { onSortOptionChange(it) },
+                                onToggleFileTypePick = onToggleFileTypePick,
                                 onReverse = { onSortOptionChange(LibrarySort.of(sortOption.key, !sortOption.reversed)) },
                                 reducedMotion = reducedMotion,
                             )
@@ -710,13 +714,22 @@ private fun LibraryToolbarChip(
 }
 
 
-/** The Library's Sort card: Date, Name and Size as one connected group, each saying which way it
- * sorts. A tap picks one in its usual order and closes the card; the picked one's own button
- * turns the order round (oldest first, Z to A, smallest first) and leaves the card open. */
+/** Next sort state when tapping [tappedKey] in [LibrarySortCard]: switches to [tappedKey] in its
+ * default order, or flips the current order when tapping the already-selected row. */
+internal fun nextLibrarySortOnPick(current: LibrarySort, tappedKey: LibrarySortKey): LibrarySort =
+    if (current.key == tappedKey) LibrarySort.of(tappedKey, !current.reversed)
+    else LibrarySort.of(tappedKey)
+
+/** The Library's Sort card: Date, Name, Size and File type as one connected group, each saying
+ * which way it sorts. A tap picks one in its usual order and keeps the card open so the list
+ * reorders right away; tapping the already-selected row — or its reverse button — turns the order
+ * round and leaves the card open too. */
 @Composable
 private fun LibrarySortCard(
     sortOption: LibrarySort,
+    fileTypePicks: List<LibraryFileType>,
     onPick: (LibrarySort) -> Unit,
+    onToggleFileTypePick: (LibraryFileType) -> Unit,
     onReverse: () -> Unit,
     reducedMotion: Boolean = false,
 ) {
@@ -741,65 +754,157 @@ private fun LibrarySortCard(
                     label = "sortRow",
                 )
                 val content = if (picked) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+                val effectiveTypeOrder = if (key == LibrarySortKey.FILE_TYPE) {
+                    resolvedPrimaryFileTypeOrder(fileTypePicks, reversed)
+                } else {
+                    emptyList()
+                }
+                val subtitleText = if (key == LibrarySortKey.FILE_TYPE) {
+                    effectiveTypeOrder.mapIndexed { idx, t ->
+                        val raw = stringResource(t.labelRes)
+                        if (idx == 0) raw else raw.lowercase(Locale.getDefault())
+                    }.joinToString(", ")
+                } else {
+                    stringResource(if (reversed) key.reverseOrder else key.usualOrder)
+                }
+                Column(
                     modifier = Modifier
                         .sortCardEntrance(i + 1, reducedMotion)
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(container)
-                        .clickable(role = Role.RadioButton) { onPick(LibrarySort.of(key)) }
-                        .semantics { selected = picked }
-                        .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                        .background(container),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
+                            .fillMaxWidth()
+                            .clickable(role = Role.RadioButton) { onPick(nextLibrarySortOnPick(sortOption, key)) }
+                            .semantics { selected = picked }
+                            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     ) {
-                        Icon(
-                            key.icon,
-                            contentDescription = null,
-                            tint = if (picked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(key.label),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = content,
-                        )
-                        AnimatedContent(targetState = reversed, label = "sortOrder") { rev ->
-                            Text(
-                                text = stringResource(if (rev) key.reverseOrder else key.usualOrder),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (picked) content.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (picked) {
-                        val turn by animateFloatAsState(if (reversed) 180f else 0f, label = "sortTurn")
-                        FilledTonalIconButton(
-                            onClick = onReverse,
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
-                                contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-                            ),
-                            modifier = Modifier.size(36.dp),
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(if (picked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest),
                         ) {
                             Icon(
-                                Icons.Outlined.SwapVert,
-                                contentDescription = stringResource(R.string.sort_reverse),
-                                modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+                                key.icon,
+                                contentDescription = null,
+                                tint = if (picked) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                    } else {
-                        Spacer(Modifier.size(36.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(key.label),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = content,
+                            )
+                            AnimatedContent(targetState = subtitleText, label = "sortOrder") { text ->
+                                Text(
+                                    text = text,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (picked) content.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (picked) {
+                            val turn by animateFloatAsState(if (reversed) 180f else 0f, label = "sortTurn")
+                            FilledTonalIconButton(
+                                onClick = onReverse,
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.6f),
+                                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                ),
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.SwapVert,
+                                    contentDescription = stringResource(R.string.sort_reverse),
+                                    modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = turn },
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.size(36.dp))
+                        }
+                    }
+                    if (key == LibrarySortKey.FILE_TYPE) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp),
+                        ) {
+                            FILE_TYPE_SORT_CHOICES.forEach { choice ->
+                                val slotNumber = if (!picked || fileTypePicks.isEmpty()) {
+                                    null
+                                } else if (reversed) {
+                                    effectiveTypeOrder.indexOf(choice).takeIf { it >= 0 }?.plus(1)
+                                } else {
+                                    fileTypePicks.indexOf(choice).takeIf { it >= 0 }?.plus(1)
+                                }
+                                val activeChoice = slotNumber != null
+                                val pillBg by animateColorAsState(
+                                    when {
+                                        activeChoice -> MaterialTheme.colorScheme.primary
+                                        picked -> MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = 0.65f)
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    },
+                                    label = "fileTypePill",
+                                )
+                                val pillFg = when {
+                                    activeChoice -> MaterialTheme.colorScheme.onPrimary
+                                    picked -> MaterialTheme.colorScheme.onSecondaryContainer
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(CircleShape)
+                                        .background(pillBg)
+                                        .clickable(role = Role.Checkbox) { onToggleFileTypePick(choice) }
+                                        .semantics { selected = activeChoice }
+                                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                                ) {
+                                    if (slotNumber != null) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.22f)),
+                                        ) {
+                                            Text(
+                                                text = slotNumber.toString(),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = HeaderFontFamily,
+                                                    fontSize = 10.sp,
+                                                    lineHeight = 10.sp,
+                                                ),
+                                                fontWeight = FontWeight.Bold,
+                                                color = pillFg,
+                                            )
+                                        }
+                                        Spacer(Modifier.width(4.dp))
+                                    }
+                                    Text(
+                                        text = stringResource(choice.labelRes),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = HeaderFontFamily),
+                                        fontWeight = if (activeChoice) FontWeight.SemiBold else FontWeight.Medium,
+                                        color = pillFg,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

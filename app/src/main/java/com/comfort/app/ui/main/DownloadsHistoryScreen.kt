@@ -97,6 +97,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
+import com.comfort.app.util.MediaShape
 import com.comfort.app.util.thumbnailModel
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
@@ -125,6 +126,7 @@ internal enum class LibrarySortKey(
     DATE(R.string.sort_date, Icons.Outlined.CalendarMonth, R.string.sort_newest_first, R.string.sort_oldest_first),
     NAME(R.string.sort_name, Icons.Outlined.SortByAlpha, R.string.sort_a_to_z, R.string.sort_z_to_a),
     SIZE(R.string.sort_size, Icons.Outlined.Storage, R.string.sort_largest_first, R.string.sort_smallest_first),
+    FILE_TYPE(R.string.sort_file_type, Icons.Outlined.PermMedia, R.string.sort_type_default, R.string.sort_type_reverse),
 }
 
 internal enum class LibrarySort(val key: LibrarySortKey, val reversed: Boolean) {
@@ -133,12 +135,173 @@ internal enum class LibrarySort(val key: LibrarySortKey, val reversed: Boolean) 
     NAME(LibrarySortKey.NAME, false),
     NAME_DESC(LibrarySortKey.NAME, true),
     SIZE(LibrarySortKey.SIZE, false),
-    SIZE_SMALLEST(LibrarySortKey.SIZE, true);
+    SIZE_SMALLEST(LibrarySortKey.SIZE, true),
+    FILE_TYPE(LibrarySortKey.FILE_TYPE, false),
+    FILE_TYPE_DESC(LibrarySortKey.FILE_TYPE, true);
 
     companion object {
         fun of(key: LibrarySortKey, reversed: Boolean = false): LibrarySort = entries.first { it.key == key && it.reversed == reversed }
     }
 }
+
+/** High-level file category for Library "File type" sorting and fast-scroll labels. */
+internal enum class LibraryFileType(@androidx.annotation.StringRes val labelRes: Int) {
+    VIDEO(R.string.file_type_video),
+    PHOTO(R.string.file_type_photo),
+    AUDIO(R.string.file_type_audio),
+    COMIC(R.string.file_type_comic),
+    OTHER(R.string.file_type_other),
+}
+
+private val LIBRARY_VIDEO_EXTENSIONS = setOf("mp4", "mkv", "webm", "mov", "m4v", "avi", "flv", "ts", "3gp")
+private val LIBRARY_IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "gif", "avif", "heic", "heif", "bmp")
+private val LIBRARY_VIDEO_OUTPUT_FORMATS = setOf("mp4", "mkv", "webm", "mov")
+
+private fun cleanLibraryPath(raw: String?): String? =
+    raw?.trim()?.substringBefore('?')?.substringBefore('#')?.takeIf { it.isNotBlank() }
+
+private fun libraryPathExtension(raw: String?): String? {
+    val clean = cleanLibraryPath(raw) ?: return null
+    val segment = clean.substringAfterLast('/').substringAfterLast('\\')
+    val dot = segment.lastIndexOf('.')
+    if (dot <= 0 || dot == segment.lastIndex) return null
+    return segment.substring(dot + 1).lowercase(Locale.ROOT)
+}
+
+internal fun classifyLibraryFileType(item: DownloadEntity, shape: MediaShape?): LibraryFileType {
+    if (item.isAudio) return LibraryFileType.AUDIO
+
+    val mediaPath = cleanLibraryPath(item.mediaUri)
+    val thumbPath = cleanLibraryPath(item.thumbnailPath)
+    val downloadPath = cleanLibraryPath(item.downloadPath)
+
+    if (com.comfort.app.data.ComicSites.isComicFile(mediaPath, null) ||
+        com.comfort.app.data.ComicSites.isComicFile(thumbPath, null) ||
+        com.comfort.app.data.ComicSites.isComicFile(downloadPath, null)
+    ) {
+        return LibraryFileType.COMIC
+    }
+
+    val mediaExt = libraryPathExtension(mediaPath)
+    val thumbExt = libraryPathExtension(thumbPath)
+    val isMediaStoreVideoUri = mediaPath?.lowercase(Locale.ROOT)?.contains("/video/") == true ||
+        thumbPath?.lowercase(Locale.ROOT)?.contains("/video/") == true
+
+    if (shape?.durationMs != null ||
+        mediaExt in LIBRARY_VIDEO_EXTENSIONS ||
+        thumbExt in LIBRARY_VIDEO_EXTENSIONS ||
+        isMediaStoreVideoUri
+    ) {
+        return LibraryFileType.VIDEO
+    }
+
+    val outputFmt = item.outputFormat?.trim()?.lowercase(Locale.ROOT)
+    val isMediaStoreImageUri = mediaPath?.lowercase(Locale.ROOT)?.contains("/images/") == true ||
+        thumbPath?.lowercase(Locale.ROOT)?.contains("/images/") == true
+
+    if (mediaExt in LIBRARY_IMAGE_EXTENSIONS ||
+        thumbExt in LIBRARY_IMAGE_EXTENSIONS ||
+        isMediaStoreImageUri ||
+        outputFmt == "gif" ||
+        shape != null
+    ) {
+        return LibraryFileType.PHOTO
+    }
+
+    if (outputFmt != null && outputFmt in LIBRARY_VIDEO_OUTPUT_FORMATS) {
+        return LibraryFileType.VIDEO
+    }
+
+    if ((mediaPath != null && mediaExt == null) || (thumbPath != null && thumbExt == null)) {
+        return LibraryFileType.PHOTO
+    }
+
+    return LibraryFileType.OTHER
+}
+
+/** User-selectable primary types shown under the Library "File type" sort option. */
+internal val FILE_TYPE_SORT_CHOICES: List<LibraryFileType> = listOf(
+    LibraryFileType.PHOTO,
+    LibraryFileType.VIDEO,
+    LibraryFileType.AUDIO,
+)
+
+private val DEFAULT_PRIMARY_FILE_TYPE_ORDER: List<LibraryFileType> = listOf(
+    LibraryFileType.VIDEO,
+    LibraryFileType.PHOTO,
+    LibraryFileType.AUDIO,
+)
+
+/** Updates the ordered File type picks when the user taps [tapped]:
+ * - If File type sort wasn't active yet, starts fresh with `[tapped]` as #1.
+ * - If all 3 chips were already numbered, starts fresh with `[tapped]` as #1.
+ * - If [tapped] is already numbered (< 3 picks), unpicks it and shifts remaining slots up.
+ * - Otherwise appends [tapped] into the next slot (1 → 2 → 3). */
+internal fun toggleFileTypePick(
+    currentPicks: List<LibraryFileType>,
+    tapped: LibraryFileType,
+    isFileTypeSortActive: Boolean,
+): List<LibraryFileType> {
+    if (!isFileTypeSortActive) return listOf(tapped)
+    if (currentPicks.size >= FILE_TYPE_SORT_CHOICES.size) return listOf(tapped)
+    return if (tapped in currentPicks) currentPicks - tapped else currentPicks + tapped
+}
+
+/** Resolves the effective order of the 3 primary types (Videos, Photos, Audio) from user [picks]
+ * and [reversed]. Unpicked types follow in default order (Videos, Photos, Audio). */
+internal fun resolvedPrimaryFileTypeOrder(
+    picks: List<LibraryFileType>,
+    reversed: Boolean = false,
+): List<LibraryFileType> {
+    val validPicks = picks.filter { it in DEFAULT_PRIMARY_FILE_TYPE_ORDER }.distinct()
+    val base = validPicks + DEFAULT_PRIMARY_FILE_TYPE_ORDER.filterNot { it in validPicks }
+    return if (reversed) base.reversed() else base
+}
+
+/** Rank of [type] when sorting by File type with user [picks] and [reversed]. Comics and Other
+ * always follow the 3 primary media categories so the first item matches the subtitle. */
+internal fun fileTypeSortRank(
+    type: LibraryFileType,
+    picks: List<LibraryFileType>,
+    reversed: Boolean = false,
+): Int {
+    val primary = resolvedPrimaryFileTypeOrder(picks, reversed)
+    val idx = primary.indexOf(type)
+    if (idx >= 0) return idx
+    return when (type) {
+        LibraryFileType.COMIC -> primary.size
+        else -> primary.size + 1
+    }
+}
+
+internal fun sortLibraryItems(
+    items: List<DownloadEntity>,
+    sortOption: LibrarySort,
+    shapes: Map<String, MediaShape> = emptyMap(),
+    fileTypePicks: List<LibraryFileType> = emptyList(),
+): List<DownloadEntity> = when (sortOption) {
+    // By when each finished (DownloadEntity.libraryDate), not when it started.
+    LibrarySort.DATE_NEWEST -> items.sortedByDescending { it.libraryDate }
+    LibrarySort.DATE_OLDEST -> items.sortedBy { it.libraryDate }
+    LibrarySort.NAME -> items.sortedBy { it.title.ifBlank { it.url }.lowercase() }
+    LibrarySort.NAME_DESC -> items.sortedByDescending { it.title.ifBlank { it.url }.lowercase() }
+    LibrarySort.SIZE -> items.sortedByDescending { it.totalBytes }
+    LibrarySort.SIZE_SMALLEST -> items.sortedBy { it.totalBytes }
+    LibrarySort.FILE_TYPE -> items.sortedWith(
+        compareBy<DownloadEntity> { fileTypeSortRank(classifyLibraryFileType(it, shapes[it.id]), fileTypePicks, reversed = false) }
+            .thenByDescending { it.libraryDate },
+    )
+    LibrarySort.FILE_TYPE_DESC -> items.sortedWith(
+        compareBy<DownloadEntity> { fileTypeSortRank(classifyLibraryFileType(it, shapes[it.id]), fileTypePicks, reversed = true) }
+            .thenByDescending { it.libraryDate },
+    )
+}
+
+internal fun isAllLibraryItemsSelected(selectedIds: Set<String>, visibleIds: Collection<String>): Boolean =
+    visibleIds.isNotEmpty() && visibleIds.all { it in selectedIds }
+
+internal fun toggleSelectAllLibraryIds(selectedIds: Set<String>, visibleIds: Collection<String>): Set<String> =
+    if (isAllLibraryItemsSelected(selectedIds, visibleIds)) emptySet() else visibleIds.toSet()
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -254,6 +417,7 @@ fun DownloadsHistoryScreen(
     var searchExpanded by remember { mutableStateOf(false) }
     LaunchedEffect(openSearchSignal) { if (openSearchSignal > 0) searchExpanded = true }
     var sortOption by remember { mutableStateOf(LibrarySort.DATE_NEWEST) }
+    var fileTypePicks by remember { mutableStateOf<List<LibraryFileType>>(emptyList()) }
     // Coordinates the non-focusable sort popup's outside touch so first-contact scrolling stays
     // untouched while library cards suppress tap/press highlights and accidental opens.
     val sortTouchGuard = remember { SortMenuTouchGuard() }
@@ -267,7 +431,14 @@ fun DownloadsHistoryScreen(
     var gridView by remember { mutableStateOf(GalleryDlPreferences.isLibraryGridView(context)) }
     // Tile size, changed by pinching the grid.
     var gridSize by remember { mutableStateOf(GalleryDlPreferences.getLibraryGridSize(context)) }
-    val selectionMode = selectedIds.isNotEmpty()
+    // Kept separate from selectedIds.isNotEmpty() so unselecting all items (via Deselect all or
+    // tapping the last selected card) clears the selection without exiting multi-select mode.
+    var inSelectionMode by remember { mutableStateOf(false) }
+    val selectionMode = inSelectionMode || selectedIds.isNotEmpty()
+    fun exitSelection() {
+        inSelectionMode = false
+        selectedIds = emptySet()
+    }
     // Long-press a download and drag: every one to the finger gets picked (DragSelect.kt).
     val dragSelect = rememberDragSelectState()
 
@@ -511,7 +682,7 @@ fun DownloadsHistoryScreen(
         favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false; audioOnly = false
         if (privateOnly) setPrivateOnly(false)
     }
-    BackHandler(enabled = isVisible && selectionMode && !isViewerOpen) { selectedIds = emptySet() }
+    BackHandler(enabled = isVisible && selectionMode && !isViewerOpen) { exitSelection() }
     // While selecting, sideways swipes stay on the cards instead of turning the page.
     val pageSwipe = LocalPageSwipe.current
     DisposableEffect(pageSwipe, selectionMode, isVisible) {
@@ -532,12 +703,13 @@ fun DownloadsHistoryScreen(
             // sort put back); otherwise the next visit picks up where this one was scrolled to.
             val listChanges = favoritesOnly || showDeletedOnly || showDuplicatesOnly || audioOnly || privateOnly ||
                 searchQuery.isNotEmpty() || sortOption != LibrarySort.DATE_NEWEST
-            selectedIds = emptySet()
+            exitSelection()
             favoritesOnly = false; showDeletedOnly = false; showDuplicatesOnly = false; audioOnly = false
             if (privateOnly) setPrivateOnly(false)
             searchQuery = ""
             searchExpanded = false
             sortOption = LibrarySort.DATE_NEWEST
+            fileTypePicks = emptyList()
             sortTouchGuard.updateMenuExpanded(false)
             if (listChanges) {
                 recyclerState.scrollToTop(smooth = false)
@@ -553,6 +725,7 @@ fun DownloadsHistoryScreen(
     val openViewer = com.comfort.app.ui.viewer.LocalOpenMediaViewer.current
     // A multi-item card's stack button: its items (BatchViewHost, in MainScreen, so the Queue's
     // cards have it too).
+    val sortShapes = if (sortOption.key == LibrarySortKey.FILE_TYPE) shapes else null
     val visibleItems = remember(
         showDeletedOnly,
         deletedItems,
@@ -562,6 +735,8 @@ fun DownloadsHistoryScreen(
         privateOnly,
         searchQuery,
         sortOption,
+        fileTypePicks,
+        sortShapes,
     ) {
         (if (showDeletedOnly) deletedItems else historyItems)
             .filter { it.isPrivate == privateOnly }
@@ -573,18 +748,9 @@ fun DownloadsHistoryScreen(
                     it.title.contains(searchQuery, ignoreCase = true) || it.url.contains(searchQuery, ignoreCase = true)
                 }
             }
-            .let { list ->
-                when (sortOption) {
-                    // By when each finished (DownloadEntity.libraryDate), not when it started.
-                    LibrarySort.DATE_NEWEST -> list.sortedByDescending { it.libraryDate }
-                    LibrarySort.DATE_OLDEST -> list.sortedBy { it.libraryDate }
-                    LibrarySort.NAME -> list.sortedBy { it.title.ifBlank { it.url }.lowercase() }
-                    LibrarySort.NAME_DESC -> list.sortedByDescending { it.title.ifBlank { it.url }.lowercase() }
-                    LibrarySort.SIZE -> list.sortedByDescending { it.totalBytes }
-                    LibrarySort.SIZE_SMALLEST -> list.sortedBy { it.totalBytes }
-                }
-            }
+            .let { list -> sortLibraryItems(list, sortOption, sortShapes.orEmpty(), fileTypePicks) }
     }
+    val visibleIds = remember(visibleItems) { visibleItems.map { it.id } }
     // Both the "duplicates, but none right now" and "nothing matches the current filter" branches
     // below render fullHeaderContent() unconditionally at the top of a plain Column — not as a
     // real list item behind a scroll-position-driven compact bar. Toggling a filter (e.g. tapping
@@ -680,6 +846,15 @@ fun DownloadsHistoryScreen(
                     onSortMenuClosedByTouch = { sortTouchGuard.onPopupDismissedByOutsideTouch() },
                     sortOption = sortOption,
                     onSortOptionChange = { sortOption = it },
+                    fileTypePicks = fileTypePicks,
+                    onToggleFileTypePick = { tapped ->
+                        fileTypePicks = toggleFileTypePick(
+                            currentPicks = fileTypePicks,
+                            tapped = tapped,
+                            isFileTypeSortActive = sortOption.key == LibrarySortKey.FILE_TYPE,
+                        )
+                        sortOption = LibrarySort.FILE_TYPE
+                    },
                     showDeletedOnly = showDeletedOnly,
                     onToggleShowDeletedOnly = {
                         showDeletedOnly = !showDeletedOnly
@@ -742,7 +917,6 @@ fun DownloadsHistoryScreen(
             if (selectionMode) selectionBarHeightPx.toDp() else 0.dp
         }
         val topPaddingWhileSelecting = 0.dp
-        val visibleIds = remember(visibleItems) { visibleItems.map { it.id } }
         if (showDuplicatesOnly) {
             if (duplicateAttempts.isEmpty()) {
                 Column(modifier = Modifier.fillMaxSize().padding(top = topPaddingWhileSelecting)) {
@@ -988,7 +1162,12 @@ fun DownloadsHistoryScreen(
                                 selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
                             }
                         },
-                        onLongPress = { if (!closingTap()) selectedIds = dragSelect.start(item.id, selectedIds) },
+                        onLongPress = {
+                            if (!closingTap()) {
+                                inSelectionMode = true
+                                selectedIds = dragSelect.start(item.id, selectedIds)
+                            }
+                        },
                         onOpen = {
                             if (!closingTap()) {
                                 tilePlace[0]?.takeIf { it.isAttached }?.let { com.comfort.app.ui.viewer.ViewerOrigin.set(item.id, tileLook(item.id, wholeInRoot(it))) }
@@ -1050,7 +1229,10 @@ fun DownloadsHistoryScreen(
                     }
                 },
                 onLongPress = { item ->
-                    if (!closingTap()) selectedIds = dragSelect.start(item.id, selectedIds)
+                    if (!closingTap()) {
+                        inSelectionMode = true
+                        selectedIds = dragSelect.start(item.id, selectedIds)
+                    }
                 },
                 onOpen = { item -> if (!closingTap()) openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(visibleItems, item.id)) },
                 onOpenBatch = { item -> if (!closingTap()) BatchViewRequest.download = item },
@@ -1129,6 +1311,28 @@ fun DownloadsHistoryScreen(
         val fallbackHeaderPx = remember(density) { with(density) { 240.dp.toPx() } }
         val scrubJobRef = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
         val scrubNowMs = remember(visibleItems.size, sortOption) { System.currentTimeMillis() }
+        val videoTypeLabel = stringResource(LibraryFileType.VIDEO.labelRes)
+        val photoTypeLabel = stringResource(LibraryFileType.PHOTO.labelRes)
+        val audioTypeLabel = stringResource(LibraryFileType.AUDIO.labelRes)
+        val comicTypeLabel = stringResource(LibraryFileType.COMIC.labelRes)
+        val otherTypeLabel = stringResource(LibraryFileType.OTHER.labelRes)
+        val fileTypeLabel: (LibraryFileType) -> String = remember(
+            videoTypeLabel,
+            photoTypeLabel,
+            audioTypeLabel,
+            comicTypeLabel,
+            otherTypeLabel,
+        ) {
+            { type ->
+                when (type) {
+                    LibraryFileType.VIDEO -> videoTypeLabel
+                    LibraryFileType.PHOTO -> photoTypeLabel
+                    LibraryFileType.AUDIO -> audioTypeLabel
+                    LibraryFileType.COMIC -> comicTypeLabel
+                    LibraryFileType.OTHER -> otherTypeLabel
+                }
+            }
+        }
         FastScroller(
             fraction = {
                 if (gridView) {
@@ -1217,7 +1421,15 @@ fun DownloadsHistoryScreen(
                         (frac * (visibleItems.size - 1)).toInt().coerceIn(0, visibleItems.lastIndex)
                     }
                     visibleItems.getOrNull(idx)?.let { item ->
-                        formatLibraryFastScrollLabel(item, sortOption, scrubNowMs, todayLabel, yesterdayLabel)
+                        formatLibraryFastScrollLabel(
+                            item = item,
+                            sort = sortOption,
+                            nowMs = scrubNowMs,
+                            todayLabel = todayLabel,
+                            yesterdayLabel = yesterdayLabel,
+                            shape = shapes[item.id],
+                            fileTypeLabel = fileTypeLabel,
+                        )
                     }
                 }
             },
@@ -1293,14 +1505,29 @@ fun DownloadsHistoryScreen(
 
         if (selectionMode) {
             TopAppBar(
-                title = { Text(stringResource(R.string.x_selected, selectedIds.size), fontWeight = FontWeight.Bold) },
+                title = {
+                    Text(
+                        stringResource(R.string.x_selected, selectedIds.size),
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
                 navigationIcon = {
-                    IconButton(onClick = { selectedIds = emptySet() }) {
+                    IconButton(onClick = { exitSelection() }) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.cancel_selection))
                     }
                 },
                 actions = {
-                    IconButton(onClick = {
+                    val hasSelection = selectedIds.isNotEmpty()
+                    val allSelected = isAllLibraryItemsSelected(selectedIds, visibleIds)
+                    IconButton(onClick = { selectedIds = toggleSelectAllLibraryIds(selectedIds, visibleIds) }) {
+                        Icon(
+                            if (allSelected) Icons.Outlined.Deselect else Icons.Outlined.SelectAll,
+                            contentDescription = stringResource(if (allSelected) R.string.deselect_all else R.string.select_all),
+                        )
+                    }
+                    IconButton(enabled = hasSelection, onClick = {
                         val candidateItems = (historyItems + deletedItems).filter { it.id in selectedIds && it.status != DownloadStatus.DELETED }
                         val uris = candidateItems.mapNotNull {
                             (it.mediaUri ?: it.thumbnailPath)?.takeIf { p -> p.isNotBlank() }?.let { p -> Uri.parse(p) }
@@ -1334,12 +1561,12 @@ fun DownloadsHistoryScreen(
                     }
                     // Every one selected a favourite already: out of favourites instead (it only ever
                     // added, so there was no taking them out again here, reported).
-                    val allFavorites = selectedIds.isNotEmpty() && visibleItems.filter { it.id in selectedIds }.let { picked ->
+                    val allFavorites = hasSelection && visibleItems.filter { it.id in selectedIds }.let { picked ->
                         picked.size == selectedIds.size && picked.all { it.isFavorite }
                     }
-                    IconButton(onClick = {
+                    IconButton(enabled = hasSelection, onClick = {
                         selectedIds.forEach { viewModel.setFavorite(it, !allFavorites) }
-                        selectedIds = emptySet()
+                        exitSelection()
                     }) {
                         Icon(
                             if (allFavorites) Icons.Filled.Favorite else ImageVector.vectorResource(R.drawable.ic_ms_favorite),
@@ -1347,10 +1574,10 @@ fun DownloadsHistoryScreen(
                         )
                     }
                     // Into the private folder, or (in the Private filter) back out of it.
-                    IconButton(onClick = {
+                    IconButton(enabled = hasSelection, onClick = {
                         val ids = selectedIds
                         // Kept selected when it can't go (no screen lock), so nothing seems to have happened to it.
-                        if (privateOnly || com.comfort.app.data.PrivateVault.canLock(context)) selectedIds = emptySet()
+                        if (privateOnly || com.comfort.app.data.PrivateVault.canLock(context)) exitSelection()
                         movePrivate(ids, !privateOnly)
                     }) {
                         Icon(
@@ -1358,11 +1585,15 @@ fun DownloadsHistoryScreen(
                             contentDescription = stringResource(if (privateOnly) R.string.unhide else R.string.move_to_private),
                         )
                     }
-                    IconButton(onClick = {
+                    IconButton(enabled = hasSelection, onClick = {
                         requestDeleteAsSet(selectedIds)
-                        selectedIds = emptySet()
+                        exitSelection()
                     }) {
-                        Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete), tint = MaterialTheme.colorScheme.error)
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = stringResource(R.string.delete),
+                            tint = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

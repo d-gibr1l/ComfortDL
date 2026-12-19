@@ -924,6 +924,14 @@
     <string name="sort_largest_first">Largest first</string>
     <string name="sort_smallest_first">Smallest first</string>
     <string name="sort_reverse">Reverse the order</string>
+    <string name="sort_file_type">File type</string>
+    <string name="sort_type_default">Videos, photos, audio</string>
+    <string name="sort_type_reverse">Audio, photos, videos</string>
+    <string name="file_type_video">Videos</string>
+    <string name="file_type_photo">Photos</string>
+    <string name="file_type_audio">Audio</string>
+    <string name="file_type_comic">Comics</string>
+    <string name="file_type_other">Other</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d duplicate</item>
         <item quantity="other">%d duplicates</item>
