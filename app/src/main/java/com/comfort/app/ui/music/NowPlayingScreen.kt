@@ -983,12 +983,22 @@ private fun LyricsFullButton(full: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
-/** A song's cover for Coil (its Library thumbnail shown at once), or a music note without one. */
+/** A song's cover for Coil (its Library thumbnail shown at once), or a music note without one.
+ * When [fixedSizePx] is set, Coil decodes at a fixed size independent of layout constraints so
+ * resizing the cover (e.g. when synced lyrics expand/collapse) never invalidates the cache or
+ * triggers an async reload flicker, and preloaded neighbor covers hit the cache on frame 0. */
 @Composable
-internal fun CoverImage(song: Song?, blurred: Boolean, modifier: Modifier = Modifier, priorId: String? = null) {
+internal fun CoverImage(
+    song: Song?,
+    blurred: Boolean,
+    modifier: Modifier = Modifier,
+    priorId: String? = null,
+    fixedSizePx: Int? = null,
+    onLoaded: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     var failed by remember(song?.id) { mutableStateOf(false) }
-    val request = remember(song?.id, blurred) {
+    val request = remember(song?.id, blurred, fixedSizePx) {
         coil.request.ImageRequest.Builder(context).data(song?.cover)
             .apply {
                 if (blurred) {
@@ -1001,6 +1011,11 @@ internal fun CoverImage(song: Song?, blurred: Boolean, modifier: Modifier = Modi
                         crossfade(350)
                     }
                 } else {
+                    if (fixedSizePx != null) {
+                        size(fixedSizePx)
+                        precision(coil.size.Precision.INEXACT)
+                        song?.id?.let { memoryCacheKey("cover:$it:$fixedSizePx") }
+                    }
                     placeholderMemoryCacheKey(song?.placeholderKey)
                 }
             }
@@ -1011,10 +1026,12 @@ internal fun CoverImage(song: Song?, blurred: Boolean, modifier: Modifier = Modi
             model = request,
             contentDescription = if (blurred) null else song.title,
             contentScale = ContentScale.Crop,
-            onError = { failed = true },
+            onSuccess = { onLoaded?.invoke() },
+            onError = { failed = true; onLoaded?.invoke() },
             modifier = modifier,
         )
     } else if (!blurred) {
+        androidx.compose.runtime.LaunchedEffect(song?.id, failed) { onLoaded?.invoke() }
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
             Icon(Icons.Outlined.MusicNote, contentDescription = null, tint = Ink.copy(alpha = 0.5f), modifier = Modifier.size(96.dp))
         }

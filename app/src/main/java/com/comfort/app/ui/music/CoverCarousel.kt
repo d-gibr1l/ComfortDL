@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -45,11 +46,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.Player
 import coil.imageLoader
+import coil.memory.MemoryCache
+import coil.size.Precision
 import com.comfort.app.music.MusicPlayer
 import com.comfort.app.music.MusicState
 import com.comfort.app.music.Song
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
 
 /** Pure play-order neighbor lookup for `(previous, next)` items, honoring shuffle order and
@@ -110,6 +115,10 @@ private val CoverMaxElevation = 24.dp
 private val CoverMaxNudge = 42.dp
 private val CoverBlockedNudge = 14.dp
 private const val CrossfadeDurationMs = 240
+private const val CoverDecodeSizePx = 1024
+// Opaque dark backing inside the rounded cover card so synced lyric lines reaching up behind the
+// cover can never bleed through during a decode or resize.
+private val CoverCardBacking = Color(0xFF141418)
 
 /** Stable visual card entry so crossfading keeps each [CoverImage] composable and GPU texture
  * alive without reloading mid-fade, even when two adjacent queue entries are copies of one song. */
@@ -153,6 +162,9 @@ internal fun CoverCarousel(
             loader.enqueue(
                 coil.request.ImageRequest.Builder(context)
                     .data(coverData)
+                    .size(CoverDecodeSizePx)
+                    .precision(Precision.INEXACT)
+                    .memoryCacheKey("cover:${neighbor.id}:$CoverDecodeSizePx")
                     .placeholderMemoryCacheKey(neighbor.placeholderKey)
                     .build(),
             )
@@ -177,6 +189,9 @@ internal fun CoverCarousel(
     // When a swipe pre-promotes the neighbor cover before Media3 finishes emitting the new state,
     // remember that target so LaunchedEffect syncs silently instead of double-fading.
     var swipeTargetSongId by remember { mutableStateOf<String?>(null) }
+    // Completed once the incoming centerCard's image is ready to draw, so outgoingCard never clears
+    // before the new cover is painted (preventing blank/lyrics bleed-through on uncached skips).
+    var centerReady by remember { mutableStateOf(CompletableDeferred(Unit)) }
 
     val nudgePx = remember { Animatable(0f) }
     // Replaced synchronously with Animatable(0f) on each crossfade so frame 0 of a new cover
@@ -205,11 +220,18 @@ internal fun CoverCarousel(
                 outgoingCard = prev
             }
             centerCard = newCard(toSong)
+            val cached = toSong?.cover == null ||
+                context.imageLoader.memoryCache?.get(MemoryCache.Key("cover:${toSong.id}:$CoverDecodeSizePx")) != null
+            val ready = if (cached) CompletableDeferred(Unit) else CompletableDeferred()
+            centerReady = ready
             val anim = Animatable(0f)
             crossfadeAlpha = anim
             fadeJob?.cancel()
             fadeJob = scope.launch {
                 try {
+                    if (!ready.isCompleted) {
+                        withTimeoutOrNull(180L) { ready.await() }
+                    }
                     anim.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(durationMillis = CrossfadeDurationMs, easing = FastOutSlowInEasing),
@@ -425,22 +447,34 @@ internal fun CoverCarousel(
                 modifier = Modifier
                     .fillMaxSize()
                     .clip(CoverCornerShape)
-                    .background(Ink.copy(alpha = 0.08f)),
+                    .background(CoverCardBacking),
             ) {
                 // Outgoing cover stays solidly behind at alpha 1f while the incoming cover
-                // crossfades smoothly on top (zero background bleed-through mid-fade).
+                // crossfades smoothly on top (zero background or lyrics bleed-through mid-fade).
                 outgoingCard?.let { out ->
                     key(out.id) {
-                        CoverImage(out.song, blurred = false, modifier = Modifier.fillMaxSize())
+                        CoverImage(
+                            out.song,
+                            blurred = false,
+                            fixedSizePx = CoverDecodeSizePx,
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
+                val activeReady = centerReady
                 key(centerCard.id) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .graphicsLayer { alpha = crossfadeAlpha.value },
                     ) {
-                        CoverImage(centerCard.song, blurred = false, modifier = Modifier.fillMaxSize())
+                        CoverImage(
+                            centerCard.song,
+                            blurred = false,
+                            fixedSizePx = CoverDecodeSizePx,
+                            onLoaded = { activeReady.complete(Unit) },
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     }
                 }
             }
