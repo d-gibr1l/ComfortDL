@@ -1248,9 +1248,19 @@ class DownloadWorker(
                     if (folderPerPlaylist) collectionName.get() else null,
                 )
 
+                val imageSaveFormat = com.comfort.app.data.ImageSaveFormat.fromStored(entity?.outputFormat)
+
                 // [firstOfDownload]: the download's first file, whose thumbnail is the Library's.
                 suspend fun saveFile(original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0) {
-                    var candidate = if (GalleryDlPreferences.isWebpToJpg(applicationContext)) ImageConverter.webpToJpg(original) else original
+                    var candidate = when (imageSaveFormat) {
+                        com.comfort.app.data.ImageSaveFormat.JPG,
+                        com.comfort.app.data.ImageSaveFormat.PNG,
+                        com.comfort.app.data.ImageSaveFormat.WEBP,
+                        -> ImageConverter.convertImage(original, imageSaveFormat)
+                        com.comfort.app.data.ImageSaveFormat.CBZ -> original
+                        com.comfort.app.data.ImageSaveFormat.ORIGINAL ->
+                            if (GalleryDlPreferences.isWebpToJpg(applicationContext)) ImageConverter.webpToJpg(original) else original
+                    }
                     // Saved under its longer name when the engine's was shortened (savedNames); put
                     // back if it doesn't make it to the gallery, for the sweep's second try.
                     val shortNamed = candidate
@@ -1386,9 +1396,11 @@ class DownloadWorker(
                     }
                 }
 
-                // A manga / comic site's chapter (Settings › Processing › Comics): its pages are held
-                // to the end and saved as one .cbz (packComic), not as loose pictures.
-                val comicMode = engine == DownloadEngine.GALLERY_DL && com.comfort.app.data.ComicSites.packs(applicationContext, url)
+                // A manga / comic site's chapter (Settings › Processing › Comics) or a user who
+                // picked "Save as CBZ" on the picture picker: its pages are held to the end and
+                // saved as one .cbz (packComic), not as loose pictures.
+                val comicMode = imageSaveFormat == com.comfort.app.data.ImageSaveFormat.CBZ ||
+                    (engine == DownloadEngine.GALLERY_DL && com.comfort.app.data.ComicSites.packs(applicationContext, url))
                 // A song's lyrics and details: looked up now, while it downloads (see
                 // startLyricsPrefetch), or once the engine has named it (its Artist and Track).
                 // [named]: called as the engine names the song (its Artist and Track). Checked by

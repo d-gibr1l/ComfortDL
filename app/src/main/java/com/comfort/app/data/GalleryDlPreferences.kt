@@ -66,6 +66,23 @@ enum class AudioFormat(val label: String, val codec: String) {
     FLAC("FLAC", "flac"),
 }
 
+/** Per-download "Save as" choice on the multiple-picture Configure sheet. Stored in
+ * [DownloadEntity.outputFormat] using a distinct prefix (`IMAGE_*`) so [EngineCommands] ignores it
+ * and keeps the user's normal video container on mixed photo+video posts while [DownloadWorker]
+ * converts still pictures or packs them into a `.cbz` comic archive. */
+enum class ImageSaveFormat(val label: String, val storedValue: String?) {
+    ORIGINAL("Original", null),
+    JPG("JPG", "IMAGE_JPG"),
+    PNG("PNG", "IMAGE_PNG"),
+    WEBP("WebP", "IMAGE_WEBP"),
+    CBZ("CBZ", "IMAGE_CBZ");
+
+    companion object {
+        fun fromStored(value: String?): ImageSaveFormat =
+            entries.firstOrNull { it.storedValue != null && it.storedValue == value } ?: ORIGINAL
+    }
+}
+
 /** What a link shared to Comfort does: open the picker/preview sheet, download right away, or ask
  * which in a small sheet (ShareActivity's AskShareModeHandler). */
 enum class ShareMode(val label: String) {

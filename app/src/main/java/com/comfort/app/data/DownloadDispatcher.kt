@@ -249,6 +249,7 @@ object DownloadDispatcher {
         clipRange: String? = null,
         extraCommands: String? = null,
         outputFormat: OutputFormat? = null,
+        imageSaveFormat: ImageSaveFormat? = null,
         filenameTemplate: String? = null,
         saveThumbnail: Boolean? = null,
         // The song preview sheet's own editable title/artist (SongPreviewCard) — see
@@ -355,7 +356,7 @@ object DownloadDispatcher {
                 videoQuality = videoQuality?.name ?: if (VideoSiteRouter.isSongSource(trimmedUrl)) VideoQuality.AUDIO_ONLY.name else null,
                 clipRange = clipRange,
                 extraCommands = extraCommands,
-                outputFormat = outputFormat?.name,
+                outputFormat = outputFormat?.name ?: imageSaveFormat?.storedValue,
                 filenameTemplate = filenameTemplate,
                 saveThumbnail = saveThumbnail,
                 overrideTitle = overrideTitle?.trim()?.ifBlank { null },
