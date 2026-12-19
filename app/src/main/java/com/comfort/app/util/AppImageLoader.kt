@@ -288,9 +288,16 @@ private class AudioCoverFetcher(
     }
 }
 
-/** [inner] for full-size requests (Size.ORIGINAL) only; anything smaller goes on to Coil's still
- * decoder. */
+/** [inner] for viewer-sized requests (Size.ORIGINAL or larger than thumbnail MAX_PX) only;
+ * small thumbnails (filmstrip, Library tiles, minimap) go on to Coil's still decoder. */
+internal fun shouldAnimateRequest(size: coil.size.Size): Boolean {
+    if (size == coil.size.Size.ORIGINAL) return true
+    val w = size.width.pxOrElse { Int.MAX_VALUE }
+    val h = size.height.pxOrElse { Int.MAX_VALUE }
+    return w > 1024 || h > 1024
+}
+
 private class FullSizeOnly(private val inner: coil.decode.Decoder.Factory) : coil.decode.Decoder.Factory {
     override fun create(result: coil.fetch.SourceResult, options: Options, imageLoader: ImageLoader): coil.decode.Decoder? =
-        if (options.size == coil.size.Size.ORIGINAL) inner.create(result, options, imageLoader) else null
+        if (shouldAnimateRequest(options.size)) inner.create(result, options, imageLoader) else null
 }
