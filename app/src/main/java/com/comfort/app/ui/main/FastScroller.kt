@@ -89,6 +89,9 @@ internal fun FastScroller(
     onScrub: (Float) -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    /** When true (e.g. Library scroll-to-top FAB), freezes the thumb where it is and fades it out
+     * cleanly in place without rocketing upward or popping back in when the jump finishes. */
+    fadeOutQuietly: Boolean = false,
     reducedMotion: Boolean = false,
     topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
@@ -113,33 +116,63 @@ internal fun FastScroller(
     var visible by remember { mutableStateOf(false) }
     var isDragging by remember { mutableStateOf(false) }
     var dragFraction by remember { mutableFloatStateOf(0f) }
+    var frozenFraction by remember { mutableStateOf<Float?>(null) }
+    var quietFading by remember { mutableStateOf(false) }
     var trackHeightPx by remember { mutableIntStateOf(0) }
     var lastHapticBucket by remember { mutableStateOf<Any?>(null) }
 
+    // Freeze the thumb in place synchronously on the very frame fadeOutQuietly engages so it never
+    // chases a programmatic scroll-to-top while fading out.
+    if (fadeOutQuietly && frozenFraction == null && (visible || isDragging)) {
+        frozenFraction = (if (isDragging) dragFraction else currentFraction()).coerceIn(0f, 1f)
+        quietFading = true
+    }
+
     // Track scroll activity without recomposing the host screen: show immediately on scroll,
     // keep visible while scrolling or dragging, then fade out after 1.5 s of idle.
-    LaunchedEffect(enabled) {
+    LaunchedEffect(enabled, fadeOutQuietly) {
         if (!enabled) {
             visible = false
+            isDragging = false
             return@LaunchedEffect
         }
+        if (fadeOutQuietly) {
+            visible = false
+            isDragging = false
+            return@LaunchedEffect
+        }
+        // After a quiet fade (scroll-to-top FAB), give the list a beat to finish settling so a
+        // trailing scroll-state tick at the top never pops the scroller back into view.
+        if (quietFading) {
+            delay(180L)
+        }
         var seenInitial = false
+        var initialKey: Any? = null
         snapshotFlow { Triple(currentIsScrolling(), currentActivityKey(), currentScrollable()) }
             .distinctUntilChanged()
-            .collect { (scrolling, _, canScroll) ->
+            .collect { (scrolling, key, canScroll) ->
                 if (!canScroll) {
                     if (!isDragging) visible = false
                     return@collect
                 }
-                if (scrolling || seenInitial) {
+                if (!seenInitial) {
+                    seenInitial = true
+                    initialKey = key
+                    if (scrolling && !quietFading) {
+                        visible = true
+                    }
+                    return@collect
+                }
+                if (scrolling || key != initialKey) {
+                    frozenFraction = null
+                    quietFading = false
                     visible = true
                 }
-                seenInitial = true
             }
     }
 
-    LaunchedEffect(visible, isDragging, enabled) {
-        if (!enabled || !visible || isDragging) return@LaunchedEffect
+    LaunchedEffect(visible, isDragging, enabled, fadeOutQuietly) {
+        if (!enabled || fadeOutQuietly || !visible || isDragging) return@LaunchedEffect
         snapshotFlow { Pair(currentIsScrolling(), currentActivityKey()) }
             .distinctUntilChanged()
             .collectLatest { (scrolling, _) ->
@@ -152,12 +185,17 @@ internal fun FastScroller(
             }
     }
 
-    val shown = enabled && (visible || isDragging)
+    val shown = enabled && !fadeOutQuietly && (visible || isDragging)
     val showProgress by animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
-        animationSpec = tween(durationMillis = if (shown) 140 else 260),
+        animationSpec = tween(durationMillis = if (shown) 140 else if (quietFading) 220 else 260),
         label = "fast-scroller-visibility",
     )
+    LaunchedEffect(showProgress, fadeOutQuietly) {
+        if (!fadeOutQuietly && showProgress <= 0.001f && frozenFraction != null) {
+            frozenFraction = null
+        }
+    }
     val bubbleProgress by animateFloatAsState(
         targetValue = if (isDragging && enabled) 1f else 0f,
         animationSpec = tween(durationMillis = if (isDragging) 130 else 180),
@@ -206,7 +244,7 @@ internal fun FastScroller(
     val exclusionHalfHeightPx = with(density) { 40.dp.toPx() }
 
     fun displayedFraction(): Float =
-        (if (isDragging) dragFraction else currentFraction()).coerceIn(0f, 1f)
+        (frozenFraction ?: if (isDragging) dragFraction else currentFraction()).coerceIn(0f, 1f)
 
     fun thumbTopPx(availableHeightPx: Float): Float {
         val travel = (availableHeightPx - baseThumbHeightPx).coerceAtLeast(0f)
@@ -314,7 +352,7 @@ internal fun FastScroller(
                             val centerY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
                             translationY = centerY - size.height / 2f
                             alpha = showProgress
-                            if (!reducedMotion) {
+                            if (!reducedMotion && !quietFading) {
                                 translationX = (1f - showProgress) * (size.width + 4.dp.toPx())
                             }
                         },

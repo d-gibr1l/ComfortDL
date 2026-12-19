@@ -1393,7 +1393,8 @@ fun DownloadsHistoryScreen(
                     nearTopTransformActive = false
                 }
             },
-            enabled = !showEmptyState && !showDuplicatesOnly && !dragSelect.active && !isScrollingToTop && visibleItems.isNotEmpty(),
+            enabled = !showEmptyState && !showDuplicatesOnly && !dragSelect.active && visibleItems.isNotEmpty(),
+            fadeOutQuietly = isScrollingToTop,
             reducedMotion = reducedMotion,
             topPadding = if (selectionMode) {
                 with(density) { selectionBarHeightPx.toDp() } + 8.dp
