@@ -1446,6 +1446,12 @@
     <string name="comic_site_add_hint">Add a site or paste a link</string>
     <string name="comic_cant_open">Couldn\'t open this comic</string>
     <string name="comic_no_pages">No pages in this comic</string>
+    <string name="comic_starting">Starting</string>
+    <string name="comic_ending">Ending</string>
+    <plurals name="comic_page_count">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
     <string name="reading_mode">Reading mode</string>
     <string name="reading_right_to_left">Right to left (manga)</string>
     <string name="reading_left_to_right">Left to right</string>

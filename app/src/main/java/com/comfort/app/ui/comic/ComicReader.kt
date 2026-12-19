@@ -1,8 +1,16 @@
 package com.comfort.app.ui.comic
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.positionChange
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
@@ -118,6 +126,24 @@ private const val ZOOM_MS = 320
 
 /** Zoom threshold above which a comic page upgrades from native screen fit to full Size.ORIGINAL. */
 internal const val COMIC_FULL_RES_ZOOM_THRESHOLD = 1.25f
+
+/** Maps a vertical-mode [LazyColumn] position (where index `0` is the Starting card, `1..totalPages`
+ * are comic pages, and `totalPages + 1` is the Ending card) to a 0-based comic page index in
+ * `0 until totalPages`, excluding both boundary cards from `N` and clamping to `0` (`1 / N`) at the
+ * start and `totalPages - 1` (`N / N`) at the bottom/end. */
+internal fun verticalComicPageIndex(firstVisibleIndex: Int, atBottom: Boolean, totalPages: Int): Int {
+    if (totalPages <= 0) return 0
+    if (atBottom) return totalPages - 1
+    return (firstVisibleIndex - 1).coerceIn(0, totalPages - 1)
+}
+
+/** Asymptotic rubber-band displacement for vertical comic overscroll (bounce-only, no action). */
+internal fun rubberBandDisplacement(rawPullPx: Float, maxDisplacementPx: Float): Float {
+    if (rawPullPx == 0f || maxDisplacementPx <= 0f) return 0f
+    val absPull = kotlin.math.abs(rawPullPx)
+    val displaced = maxDisplacementPx * (1f - 1f / (1f + absPull / (maxDisplacementPx * 1.6f)))
+    return if (rawPullPx >= 0f) displaced else -displaced
+}
 
 /** Builds a Coil [ImageRequest] for a comic page:
  * - In vertical (webtoon) mode at 1x, requests exact rendered pixel width with [Dimension.Undefined]
@@ -253,18 +279,96 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                     maxOf(dm.widthPixels, dm.heightPixels).coerceAtLeast(1080)
                 }
                 if (mode == ReadingMode.VERTICAL) {
-                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = start)
+                    // Index 0 is the compact Starting card (so opening at page 1 starts with it at
+                    // the top and page 1 visible below); resuming a later page jumps straight to
+                    // page index + 1. Index pages.size + 1 is the compact Ending card.
+                    val initialItemIndex = if (start == 0) 0 else start + 1
+                    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialItemIndex)
                     val webtoonScale = remember { mutableFloatStateOf(1f) }
+                    val rubberBandRawPull = remember { Animatable(0f) }
                     var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-                    LaunchedEffect(listState) {
-                        snapshotFlow { listState.firstVisibleItemIndex }.collect { current = it }
+                    LaunchedEffect(listState, pages.size) {
+                        snapshotFlow {
+                            val info = listState.layoutInfo
+                            val atBottom = !listState.canScrollForward &&
+                                info.visibleItemsInfo.any { it.index >= pages.size }
+                            verticalComicPageIndex(
+                                firstVisibleIndex = listState.firstVisibleItemIndex,
+                                atBottom = atBottom,
+                                totalPages = pages.size,
+                            )
+                        }.collect { current = it }
                     }
                     volumeStep = { step -> scope.launch { listState.animateScrollBy(step * listState.layoutInfo.viewportSize.height * 0.85f) } }
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val margin = maxWidth * (settings.sidePadding / 100f)
                     val density = LocalDensity.current
+                    val maxBouncePx = remember(density) { with(density) { 96.dp.toPx() } }
                     val fitWidthPx = remember(maxWidth, margin, density) {
                         with(density) { (maxWidth - margin * 2).roundToPx() }.coerceAtLeast(360)
+                    }
+                    val bounceConnection = remember(scope, maxBouncePx) {
+                        object : NestedScrollConnection {
+                            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                                if (source != NestedScrollSource.UserInput || webtoonScale.floatValue > 1.01f) return Offset.Zero
+                                val currentPull = rubberBandRawPull.value
+                                // Pulling back toward neutral while overscrolled consumes delta first.
+                                if (currentPull != 0f && (currentPull > 0f) != (available.y > 0f)) {
+                                    val next = if (currentPull > 0f) {
+                                        (currentPull + available.y).coerceAtLeast(0f)
+                                    } else {
+                                        (currentPull + available.y).coerceAtMost(0f)
+                                    }
+                                    val consumedY = next - currentPull
+                                    scope.launch { rubberBandRawPull.snapTo(next) }
+                                    return Offset(0f, consumedY)
+                                }
+                                return Offset.Zero
+                            }
+
+                            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                                if (source != NestedScrollSource.UserInput || webtoonScale.floatValue > 1.01f) return Offset.Zero
+                                if (available.y != 0f) {
+                                    val next = (rubberBandRawPull.value + available.y)
+                                        .coerceIn(-maxBouncePx * 6f, maxBouncePx * 6f)
+                                    scope.launch { rubberBandRawPull.snapTo(next) }
+                                    return Offset(0f, available.y)
+                                }
+                                return Offset.Zero
+                            }
+
+                            override suspend fun onPreFling(available: Velocity): Velocity {
+                                val pulled = rubberBandRawPull.value
+                                if (pulled != 0f) {
+                                    scope.launch {
+                                        rubberBandRawPull.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                    return Velocity(0f, available.y)
+                                }
+                                return Velocity.Zero
+                            }
+
+                            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                                if (rubberBandRawPull.value != 0f) {
+                                    scope.launch {
+                                        rubberBandRawPull.animateTo(
+                                            targetValue = 0f,
+                                            animationSpec = spring(
+                                                dampingRatio = Spring.DampingRatioNoBouncy,
+                                                stiffness = Spring.StiffnessMediumLow,
+                                            ),
+                                        )
+                                    }
+                                }
+                                return Velocity.Zero
+                            }
+                        }
                     }
                     LaunchedEffect(file, pages, current, fitWidthPx) {
                         val loader = Coil.imageLoader(context)
@@ -285,10 +389,27 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                     }
                     LazyColumn(
                         state = listState,
+                        overscrollEffect = null,
                         contentPadding = PaddingValues(horizontal = margin),
-                        modifier = Modifier.fillMaxSize().webtoonZoom(listState, scaleState = webtoonScale, onTap = { bars = !bars }),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .nestedScroll(bounceConnection)
+                            .webtoonZoom(
+                                listState = listState,
+                                scaleState = webtoonScale,
+                                extraTranslationY = { rubberBandDisplacement(rubberBandRawPull.value, maxBouncePx) },
+                                onTap = { bars = !bars },
+                            ),
                     ) {
-                        items(pages.size) { i ->
+                        item(key = "comic-start-card") {
+                            VerticalBoundaryCard(
+                                isStart = true,
+                                title = request.title,
+                                pageCount = pages.size,
+                                background = settings.background,
+                            )
+                        }
+                        items(pages.size, key = { "page-$it-${pages[it]}" }) { i ->
                             val page = remember(file, pages[i]) { ComicPage(file, pages[i]) }
                             var loadFullRes by remember(file, pages[i]) { mutableStateOf(webtoonScale.floatValue > COMIC_FULL_RES_ZOOM_THRESHOLD) }
                             LaunchedEffect(file, pages[i]) {
@@ -315,6 +436,14 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
                             )
                         }
+                        item(key = "comic-end-card") {
+                            VerticalBoundaryCard(
+                                isStart = false,
+                                title = request.title,
+                                pageCount = pages.size,
+                                background = settings.background,
+                            )
+                        }
                     }
                     }
                     BottomBar(
@@ -331,18 +460,21 @@ fun ComicReader(request: ComicRequest, onClose: () -> Unit) {
                             current = Math.round(clamped).coerceIn(0, pages.lastIndex)
                             scrubJob?.cancel()
                             scrubJob = scope.launch {
+                                val itemIndex = page + 1
                                 val visible = listState.layoutInfo.visibleItemsInfo
-                                val pageHeight = visible.firstOrNull { it.index == page }?.size
-                                    ?: visible.takeIf { it.isNotEmpty() }?.let { items -> items.sumOf { it.size } / items.size }
+                                val pageHeight = visible.firstOrNull { it.index == itemIndex }?.size
+                                    ?: visible.filter { it.index in 1..pages.size }
+                                        .takeIf { it.isNotEmpty() }
+                                        ?.let { items -> items.sumOf { it.size } / items.size }
                                     ?: 0
                                 val offsetPx = if (page < pages.lastIndex) (frac * pageHeight).toInt() else 0
-                                listState.scrollToItem(page, offsetPx)
+                                listState.scrollToItem(itemIndex, offsetPx)
                             }
                         },
                         onJump = { target ->
                             scrubJob?.cancel()
                             current = target
-                            scope.launch { listState.scrollToItem(target, 0) }
+                            scope.launch { listState.scrollToItem(target + 1, 0) }
                         },
                     )
                 } else {
@@ -608,6 +740,69 @@ private fun ZoomablePage(
     }
 }
 
+/** Compact Starting / Ending boundary card for vertical (webtoon) reading mode only. Kept
+ * short at the top so page 1 stays visible right underneath; lives inside the LazyColumn so users
+ * can rest on it, tap it to toggle the HUD, and pinch-zoom it alongside the comic pages. */
+@Composable
+private fun VerticalBoundaryCard(
+    isStart: Boolean,
+    title: String,
+    pageCount: Int,
+    background: ReaderBackground,
+) {
+    val isLightBg = background == ReaderBackground.WHITE
+    val cardColor = if (isLightBg) Color(0xFFF0F0F3) else Color.White.copy(alpha = 0.08f)
+    val borderColor = if (isLightBg) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.14f)
+    val primaryText = if (isLightBg) Color(0xFF141417) else Color.White
+    val secondaryText = if (isLightBg) Color(0xFF5A5A64) else Color.White.copy(alpha = 0.68f)
+    val accentText = if (isLightBg) MaterialTheme.colorScheme.primary else Color.White.copy(alpha = 0.85f)
+    val pageSummary = androidx.compose.ui.res.pluralStringResource(R.plurals.comic_page_count, pageCount, pageCount)
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (isStart) Modifier.statusBarsPadding() else Modifier.navigationBarsPadding())
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = if (isStart) 8.dp else 16.dp,
+                bottom = if (isStart) 10.dp else 28.dp,
+            ),
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = cardColor,
+            border = BorderStroke(1.dp, borderColor),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(if (isStart) R.string.comic_starting else R.string.comic_ending),
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = HeaderFontFamily),
+                    fontWeight = FontWeight.SemiBold,
+                    color = accentText,
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily),
+                    fontWeight = FontWeight.SemiBold,
+                    color = primaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pageSummary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = secondaryText,
+                )
+            }
+        }
+    }
+}
+
 /** Zoom for the vertical (webtoon) strip: pinch or double-tap to zoom the whole strip, then drag
  * to move sideways and scroll; at normal size the list scrolls and flings as usual. Zoomed, one
  * finger's drag is taken here so the strip follows the finger (the list alone would move a zoomed
@@ -618,6 +813,7 @@ private fun ZoomablePage(
 private fun Modifier.webtoonZoom(
     listState: androidx.compose.foundation.lazy.LazyListState,
     scaleState: MutableFloatState,
+    extraTranslationY: () -> Float = { 0f },
     onTap: () -> Unit,
 ): Modifier = composed {
     var scale by scaleState
@@ -709,5 +905,10 @@ private fun Modifier.webtoonZoom(
                 }
             }
         }
-        .graphicsLayer { scaleX = scale; scaleY = scale; translationX = offsetX; translationY = offsetY }
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            translationX = offsetX
+            translationY = offsetY + extraTranslationY()
+        }
 }
