@@ -599,16 +599,32 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     /** The Queue's "Start at…": [id] starts at [at] (epoch millis), or with null waits for the
      * schedule window again — see DownloadDispatcher.scheduleAt. */
-    fun scheduleAt(id: String, at: Long?) {
-        viewModelScope.launch {
-            DownloadDispatcher.scheduleAt(getApplication(), id, at)
-        }
-    }
+    fun scheduleAt(id: String, at: Long?) = scheduleAt(listOf(id), at)
 
     /** [scheduleAt] for several at once (a selection in the Queue), in the order they're listed:
      * all at [at], or none timed (null). */
     fun scheduleAt(ids: Collection<String>, at: Long?) {
-        val order = queueFlow.value.map { it.id }.filter { it in ids }
+        val rows = queuedRows(ids)
+        val futureAt = at?.takeIf { it > System.currentTimeMillis() }
+        if (futureAt != null) {
+            // A running download stops through PAUSED before becoming SCHEDULED
+            // (DownloadDispatcher.scheduleAt); bridge PAUSED so it moves straight to Scheduled.
+            val moving = setOf(DownloadStatus.RUNNING, DownloadStatus.QUEUED, DownloadStatus.PAUSED)
+            val dbStatus = rawQueueFlow.value.associate { it.id to it.status }
+            showPendingMoves(rows.filter { it.status in moving }.associate { entity ->
+                val actual = dbStatus[entity.id]
+                val bridge = when {
+                    entity.status == DownloadStatus.RUNNING || actual == DownloadStatus.RUNNING -> DownloadStatus.PAUSED
+                    actual != null && actual != entity.status && actual in moving -> actual
+                    else -> null
+                }
+                entity.id to PendingMove(
+                    from = entity.status,
+                    bridge = bridge,
+                ) { it.copy(status = DownloadStatus.SCHEDULED, scheduledAt = futureAt, speedMbs = 0f) }
+            })
+        }
+        val order = rows.map { it.id }
         viewModelScope.launch {
             for (id in order + (ids - order.toSet())) DownloadDispatcher.scheduleAt(getApplication(), id, at)
         }
