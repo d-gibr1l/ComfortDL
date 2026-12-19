@@ -37,8 +37,6 @@ import androidx.compose.ui.input.key.type
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -863,8 +861,9 @@ private fun BoxScope.BottomBar(
     }
 }
 
-/** One page, fitted to the screen: pinch to zoom, drag to move while zoomed (the pager swipes at
- * normal size), double-tap to zoom in where tapped and back out. */
+/** One page, fitted to the screen: pinch to zoom around the fingers, drag and flick with
+ * momentum in both X and Y while zoomed (the pager swipes at normal size), double-tap to zoom in
+ * where tapped and back out. */
 @Composable
 private fun ZoomablePage(
     page: ComicPage,
@@ -874,8 +873,15 @@ private fun ZoomablePage(
 ) {
     val context = LocalContext.current
     val zoomScope = rememberCoroutineScope()
+    val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
     var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    var offsetX by remember { mutableFloatStateOf(0f) }
+    var offsetY by remember { mutableFloatStateOf(0f) }
+    var width by remember { mutableIntStateOf(0) }
+    var height by remember { mutableIntStateOf(0) }
+    var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    fun clampX(x: Float) = (width * (scale - 1f) / 2f).let { max -> x.coerceIn(-max, max) }
+    fun clampY(y: Float) = (height * (scale - 1f) / 2f).let { max -> y.coerceIn(-max, max) }
     var loadFullRes by remember(page, contentScale) {
         mutableStateOf(contentScale == ContentScale.None)
     }
@@ -895,31 +901,100 @@ private fun ZoomablePage(
             loadFullRes = loadFullRes,
         )
     }
-    val state = rememberTransformableState { zoom, pan, _ ->
-        scale = (scale * zoom).coerceIn(1f, 5f)
-        offset = if (scale == 1f) Offset.Zero else offset + pan
-    }
     Box(
         Modifier
             .fillMaxSize()
+            .onSizeChanged { width = it.width; height = it.height }
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = { at -> onTap(at.x, size.width.toFloat()) },
                     onDoubleTap = { at ->
+                        flingJob?.cancel()
                         // Eased in (or out) toward where it was tapped, not snapped there.
-                        val s0 = scale; val o0 = offset
+                        val s0 = scale; val x0 = offsetX; val y0 = offsetY
                         val s1 = if (scale > 1f) 1f else 2.5f
-                        val o1 = if (s1 == 1f) Offset.Zero else Offset((size.width / 2f - at.x) * (s1 - 1f), (size.height / 2f - at.y) * (s1 - 1f))
+                        val x1 = if (s1 == 1f) 0f else ((size.width / 2f - at.x) * (s1 - 1f)).coerceIn(-size.width * (s1 - 1f) / 2f, size.width * (s1 - 1f) / 2f)
+                        val y1 = if (s1 == 1f) 0f else ((size.height / 2f - at.y) * (s1 - 1f)).coerceIn(-size.height * (s1 - 1f) / 2f, size.height * (s1 - 1f) / 2f)
                         zoomScope.launch {
                             androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(ZOOM_MS)) { t, _ ->
                                 scale = s0 + (s1 - s0) * t
-                                offset = o0 + (o1 - o0) * t
+                                offsetX = x0 + (x1 - x0) * t
+                                offsetY = y0 + (y1 - y0) * t
                             }
                         }
                     },
                 )
             }
-            .transformable(state, canPan = { scale > 1f }),
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    flingJob?.cancel()
+                    val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                    tracker.addPosition(down.uptimeMillis, down.position)
+                    val slop = viewConfiguration.touchSlop
+                    var dragDist = 0f
+                    var dragged = false
+                    do {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val pressed = event.changes.count { it.pressed }
+                        if (pressed >= 2) {
+                            flingJob?.cancel()
+                            val newScale = (scale * event.calculateZoom()).coerceIn(1f, 5f)
+                            val z = newScale / scale
+                            val c = event.calculateCentroid()
+                            if (c != Offset.Unspecified) {
+                                offsetX = c.x - width / 2f - (c.x - width / 2f - offsetX) * z
+                                offsetY = c.y - height / 2f - (c.y - height / 2f - offsetY) * z
+                            }
+                            scale = newScale
+                            val pan = event.calculatePan()
+                            offsetX = clampX(offsetX + pan.x)
+                            offsetY = clampY(offsetY + pan.y)
+                            if (scale == 1f) { offsetX = 0f; offsetY = 0f }
+                            event.changes.forEach { it.consume() }
+                            dragged = false
+                        } else if (scale > 1f && pressed == 1) {
+                            val change = event.changes.first { it.pressed }
+                            tracker.addPosition(change.uptimeMillis, change.position)
+                            val d = change.positionChange()
+                            if (d != Offset.Zero) {
+                                dragDist += d.getDistance()
+                                if (dragged || dragDist > slop) {
+                                    dragged = true
+                                    offsetX = clampX(offsetX + d.x)
+                                    offsetY = clampY(offsetY + d.y)
+                                    change.consume()
+                                }
+                            }
+                        }
+                    } while (event.changes.any { it.pressed })
+                    if (dragged && scale > 1f) {
+                        val velocity = tracker.calculateVelocity()
+                        val vx = velocity.x
+                        val vy = velocity.y
+                        flingJob = zoomScope.launch {
+                            if (kotlin.math.abs(vx) > 20f) {
+                                launch {
+                                    androidx.compose.animation.core.AnimationState(offsetX, vx).animateDecay(decay) {
+                                        val clamped = clampX(value)
+                                        offsetX = clamped
+                                        if (clamped != value) cancelAnimation()
+                                    }
+                                }
+                            }
+                            if (kotlin.math.abs(vy) > 20f) {
+                                launch {
+                                    androidx.compose.animation.core.AnimationState(offsetY, vy).animateDecay(decay) {
+                                        val clamped = clampY(value)
+                                        offsetY = clamped
+                                        if (clamped != value) cancelAnimation()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
         contentAlignment = Alignment.Center,
     ) {
         coil.compose.AsyncImage(
@@ -929,7 +1004,7 @@ private fun ZoomablePage(
             filterQuality = FilterQuality.High,
             modifier = Modifier.fillMaxSize().graphicsLayer {
                 scaleX = scale; scaleY = scale
-                translationX = offset.x; translationY = offset.y
+                translationX = offsetX; translationY = offsetY
             },
         )
     }
@@ -983,6 +1058,7 @@ private fun Modifier.webtoonZoom(
     var offsetY by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableIntStateOf(0) }
     var height by remember { mutableIntStateOf(0) }
+    var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val scope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
     fun clampX(x: Float) = (width * (scale - 1f) / 2f).let { max -> x.coerceIn(-max, max) }
@@ -1002,6 +1078,7 @@ private fun Modifier.webtoonZoom(
             detectTapGestures(
                 onTap = { onTap() },
                 onDoubleTap = { at ->
+                    flingJob?.cancel()
                     // Eased in (or out) toward where it was tapped, not snapped there.
                     val s0 = scale; val x0 = offsetX; val y0 = offsetY
                     val s1 = if (scale > 1f) 1f else 2.5f
@@ -1019,13 +1096,18 @@ private fun Modifier.webtoonZoom(
         }
         .pointerInput(Unit) {
             awaitEachGesture {
-                awaitFirstDown(requireUnconsumed = false)
+                val down = awaitFirstDown(requireUnconsumed = false)
+                flingJob?.cancel()
                 val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                tracker.addPosition(down.uptimeMillis, down.position)
+                val slop = viewConfiguration.touchSlop
+                var dragDist = 0f
                 var dragged = false
                 do {
                     val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     val pressed = event.changes.count { it.pressed }
                     if (pressed >= 2) {
+                        flingJob?.cancel()
                         // Zoomed around the fingers: the point between them stays under them.
                         val newScale = (scale * event.calculateZoom()).coerceIn(1f, 5f)
                         val z = newScale / scale
@@ -1047,20 +1129,50 @@ private fun Modifier.webtoonZoom(
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val d = change.positionChange()
                         if (d != Offset.Zero) {
-                            dragged = true
-                            offsetX = clampX(offsetX + d.x)
-                            moveY(d.y)
-                            change.consume()
+                            dragDist += d.getDistance()
+                            if (dragged || dragDist > slop) {
+                                dragged = true
+                                offsetX = clampX(offsetX + d.x)
+                                moveY(d.y)
+                                change.consume()
+                            }
                         }
                     }
                 } while (event.changes.any { it.pressed })
                 if (dragged && scale > 1f) {
-                    val vy = tracker.calculateVelocity().y / scale
-                    scope.launch {
-                        listState.scroll {
-                            var last = 0f
-                            androidx.compose.animation.core.AnimationState(0f, -vy).animateDecay(decay) {
-                                scrollBy(value - last); last = value
+                    val velocity = tracker.calculateVelocity()
+                    val vx = velocity.x
+                    val vy = velocity.y
+                    flingJob = scope.launch {
+                        if (kotlin.math.abs(vx) > 20f) {
+                            launch {
+                                androidx.compose.animation.core.AnimationState(offsetX, vx).animateDecay(decay) {
+                                    val clamped = clampX(value)
+                                    offsetX = clamped
+                                    if (clamped != value) cancelAnimation()
+                                }
+                            }
+                        }
+                        if (kotlin.math.abs(vy) > 20f) {
+                            launch {
+                                val maxY = height * (scale - 1f) / 2f
+                                var last = 0f
+                                androidx.compose.animation.core.AnimationState(0f, vy).animateDecay(decay) {
+                                    val dy = value - last
+                                    last = value
+                                    val prevOffY = offsetY
+                                    val prevIdx = listState.firstVisibleItemIndex
+                                    val prevOff = listState.firstVisibleItemScrollOffset
+                                    moveY(dy)
+                                    if (offsetY == prevOffY &&
+                                        listState.firstVisibleItemIndex == prevIdx &&
+                                        listState.firstVisibleItemScrollOffset == prevOff &&
+                                        kotlin.math.abs(dy) > 0.5f &&
+                                        kotlin.math.abs(offsetY) >= maxY - 1f
+                                    ) {
+                                        cancelAnimation()
+                                    }
+                                }
                             }
                         }
                     }
