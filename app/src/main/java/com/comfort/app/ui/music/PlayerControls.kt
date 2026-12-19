@@ -53,12 +53,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.graphics.graphicsLayer
 
+/** Progress bar fraction in `0..1`. Returns `0f` while [duration] is still unknown (`<= 0`) so
+ * switching songs never divides the previous track's position by `1 ms` and slams the handle to
+ * the far right end before resetting. */
+internal fun seekBarFraction(position: Long, duration: Long): Float =
+    if (duration <= 0L) 0f else (position.toFloat() / duration).coerceIn(0f, 1f)
+
 @Composable
 internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDrag: (Float) -> Unit, onDragEnd: () -> Unit, compact: Boolean = false) {
     // Landscape (compact): a shorter handle, for the shorter screen.
     val thumbHeight = if (compact) SEEK_THUMB_HEIGHT * 0.75f else SEEK_THUMB_HEIGHT
-    val total = duration.coerceAtLeast(1L)
-    val fraction = (position.toFloat() / total).coerceIn(0f, 1f)
+    val fraction = seekBarFraction(position, duration)
     val amplitude by animateFloatAsState(if (playing) 1f else 0f, label = "waveAmplitude")
     com.comfort.app.ui.MediaLtr {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 40.dp)) {

@@ -68,14 +68,64 @@ object OnlineLyrics {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { LyricsCache.write(songId, asked, lines) }
     }
 
+    /** Instant in-memory lookup for [songId] (user pick or already-loaded session cache),
+     * avoiding a 1-frame null gap when returning to a song whose lyrics are already known. */
+    fun peek(songId: String, preferred: String = ""): Lyrics? {
+        synchronized(picks) { picks[songId] }?.let { return it.lyrics }
+        if (preferred == com.comfort.app.music.MusicSettings.LYRICS_IN_SONG) return null
+        val cached = synchronized(statuses) { statuses[songId] } ?: return null
+        val first = LyricsSource.offered.firstOrNull { it.name == preferred }
+        if (first != null) cached.found[first]?.let { return it }
+        return bestOf(cached)?.second
+    }
+
+    /** Fast local-only check (in-memory picks + disk [LyricsCache]) that runs before waiting for
+     * ExoPlayer duration or network lookup, so cached synced lyrics appear without a layout bounce. */
+    suspend fun warmCached(song: Song, own: Lyrics?, lookUp: Boolean, preferred: String = ""): Lyrics? {
+        _own.value = song.id to own
+        synchronized(picks) { picks[song.id] }?.let {
+            _shown.value = it
+            _status.value = statusOf(song.id)
+            return it.lyrics
+        }
+        if (lookUp) loadKept(song.id)
+        if (preferred == com.comfort.app.music.MusicSettings.LYRICS_IN_SONG && own != null) {
+            _shown.value = Shown(song.id, own, null)
+            _status.value = statusOf(song.id)
+            return own
+        }
+        val status = statusOf(song.id)
+        if (lookUp) {
+            val first = LyricsSource.offered.firstOrNull { it.name == preferred }
+            val preferredHit = first?.let { src -> status.found[src]?.let { src to it } }
+            if (preferredHit != null) {
+                _shown.value = Shown(song.id, preferredHit.second, preferredHit.first)
+                _status.value = status
+                return preferredHit.second
+            }
+            val best = bestOf(status)
+            if (best != null && (own == null || best.second.wordSynced || (best.second.synced && !own.synced))) {
+                _shown.value = Shown(song.id, best.second, best.first)
+                _status.value = status
+                return best.second
+            }
+        }
+        if (own != null) {
+            _shown.value = Shown(song.id, own, null)
+        }
+        return own
+    }
+
     /** [song]'s lyrics to show: [own] (its own, from its tags) unless a source's are better (timed
      * where they aren't, or word by word), or the one picked in the sheet. [durationMs]: the
      * song's length, which the sources match on; [lookUp] off: its own only. */
     suspend fun settle(song: Song, own: Lyrics?, durationMs: Long, lookUp: Boolean, preferred: String = "") {
         _own.value = song.id to own
         synchronized(picks) { picks[song.id] }?.let { _shown.value = it; _status.value = statusOf(song.id); return }
-        _shown.value = Shown(song.id, own, null)
         if (lookUp) loadKept(song.id)
+        if (_shown.value?.songId != song.id) {
+            _shown.value = Shown(song.id, own, null)
+        }
         // The default provider (Settings): its lyrics first, whatever they are; none, the best.
         if (preferred == com.comfort.app.music.MusicSettings.LYRICS_IN_SONG && own != null) {
             _status.value = statusOf(song.id)

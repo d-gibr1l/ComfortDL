@@ -193,10 +193,11 @@ fun SongTransition(
                 return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
             }
             val forward = state.forward
-            (androidx.compose.animation.slideInHorizontally(spring(stiffness = 400f)) { if (forward) it else -it } +
-                androidx.compose.animation.fadeIn()) togetherWith
-                (androidx.compose.animation.slideOutHorizontally(spring(stiffness = 400f)) { if (forward) -it else it } +
-                    androidx.compose.animation.fadeOut())
+            val slideSpec = spring<androidx.compose.ui.unit.IntOffset>(dampingRatio = 0.90f, stiffness = 420f)
+            (androidx.compose.animation.slideInHorizontally(slideSpec) { (it * 0.28f).toInt().let { d -> if (forward) d else -d } } +
+                androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220))) togetherWith
+                (androidx.compose.animation.slideOutHorizontally(slideSpec) { (it * 0.28f).toInt().let { d -> if (forward) -d else d } } +
+                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(140)))
         },
         label = "song",
         modifier = modifier,

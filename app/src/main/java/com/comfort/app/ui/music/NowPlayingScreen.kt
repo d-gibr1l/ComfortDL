@@ -174,6 +174,9 @@ private fun NowPlayingContent(
     // Lyrics source sheet (OnlineLyrics): looked up once the song's length is known.
     var ownLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
     val lyricsProvider by com.comfort.app.music.MusicSettings.lyricsProvider.value.collectAsState()
+    // Song id whose fast local + disk-cached lyrics check has finished, so an open lyrics bar stays
+    // steady during song switches instead of collapsing & re-expanding the cover above it.
+    var lyricsCheckedId by remember { mutableStateOf<String?>(null) }
     // Reset only when the song changes (not when closing/reopening the same song).
     LaunchedEffect(song?.uri) { ownLyrics = null }
     // Defer lyrics I/O and OnlineLyrics lookup until the opening animation settles so synced lyric
@@ -181,13 +184,19 @@ private fun NowPlayingContent(
     LaunchedEffect(song?.uri, lyricsProvider, settled) {
         val current = song ?: return@LaunchedEffect
         if (!settled) return@LaunchedEffect
+        val lookUp = com.comfort.app.music.MusicSettings.onlineLyrics.value.value
         val own = com.comfort.app.music.Lyrics.load(context, current.uri)
         ownLyrics = own
+        com.comfort.app.music.lyrics.OnlineLyrics.warmCached(current, own, lookUp, lyricsProvider)
+        lyricsCheckedId = current.id
         val length = MusicPlayer.state.first { it.duration > 0 }.duration
-        com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, com.comfort.app.music.MusicSettings.onlineLyrics.value.value, lyricsProvider)
+        com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, lookUp, lyricsProvider)
     }
     val pickedLyrics by com.comfort.app.music.lyrics.OnlineLyrics.shown.collectAsState()
-    val lyrics = pickedLyrics?.takeIf { it.songId == song?.id }?.lyrics ?: ownLyrics
+    val peekedLyrics = remember(song?.id, lyricsProvider, settled) {
+        if (!settled) null else song?.id?.let { com.comfort.app.music.lyrics.OnlineLyrics.peek(it, lyricsProvider) }
+    }
+    val lyrics = pickedLyrics?.takeIf { it.songId == song?.id }?.lyrics ?: ownLyrics ?: peekedLyrics
     var showLyrics by remember { mutableStateOf(false) }
     // The two lyric lines under the cover, on or off (the top bar's lyrics button), kept.
     val playerPrefs = androidx.compose.ui.platform.LocalContext.current.let { remember { it.getSharedPreferences("music_player", android.content.Context.MODE_PRIVATE) } }
@@ -215,16 +224,21 @@ private fun NowPlayingContent(
     if (!lyricsShown || lyricsTiming) lyricsFull = false
 
     var position by remember { mutableLongStateOf(MusicPlayer.position()) }
+    var positionPlayId by remember { mutableIntStateOf(state.playId) }
     // What the bar shows: glides to [position] as the player opens or the app comes back, instead
     // of jumping there. The lyrics follow [position] itself, settling on its line.
     val shownPosition by rememberGlidingPosition { position }
+    // While switching to a new track (before its duration & fresh position arrive), show 0 so the
+    // seek bar and elapsed timestamp never flash the previous song's timestamp on the new song.
+    val displayPosition = if (positionPlayId == state.playId && state.duration > 0L) shownPosition else 0L
     var dragPosition by remember { mutableStateOf<Float?>(null) }
     // Synced lyrics move on line by line (the full view, or the two lines under the cover), so
     // the position is read more often for them.
     val followLyrics = lyrics?.synced == true
-    LaunchedEffect(active, settled, state.isPlaying, song?.id, followLyrics, state.seekId) {
+    LaunchedEffect(active, settled, state.isPlaying, state.playId, song?.id, followLyrics, state.seekId) {
         if (!active) return@LaunchedEffect
         position = MusicPlayer.position()
+        positionPlayId = state.playId
         if (!settled) return@LaunchedEffect
         while (state.isPlaying) {
             delay(if (followLyrics) 100 else 250)
@@ -234,6 +248,27 @@ private fun NowPlayingContent(
     // The cover eases back a little while paused, as in most music players. Keep at 1f while
     // opening so a brief buffering state on the first song never shrinks the landing cover mid-flight.
     val coverScale by animateFloatAsState(if (state.isPlaying || (showing && !settled)) 1f else 0.9f, label = "coverScale")
+
+    var heldPreviewLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
+    var wasLyricsBarOpen by remember { mutableStateOf(false) }
+    val syncedLyrics = lyrics?.takeIf { it.synced }
+    if (syncedLyrics != null) heldPreviewLyrics = syncedLyrics
+    val lyricsLoading = settled && song != null && lyricsCheckedId != song.id
+    val lyricsBarVisible = shouldShowLyricsPreviewBar(
+        hasSyncedLyrics = syncedLyrics != null,
+        lyricsShown = lyricsShown,
+        lyricLineEnabled = lyricLine,
+        linesHidden = linesHidden,
+        wasOpen = wasLyricsBarOpen,
+        lyricsLoading = lyricsLoading,
+        hasHeldLyrics = heldPreviewLyrics != null,
+    )
+    LaunchedEffect(lyricsBarVisible) { wasLyricsBarOpen = lyricsBarVisible }
+    val lyricTextAlpha by animateFloatAsState(
+        targetValue = if (syncedLyrics != null) 1f else 0f,
+        animationSpec = androidx.compose.animation.core.tween(140),
+        label = "lyricTextAlpha",
+    )
 
     // Swipe down: the screen follows and, far enough, closes to the mini player. Swipe up: the queue.
     var showQueue by remember { mutableStateOf(false) }
@@ -252,6 +287,9 @@ private fun NowPlayingContent(
             showQueue = false
             showLyrics = false
             lyricsTiming = false
+            wasLyricsBarOpen = false
+            heldPreviewLyrics = null
+            lyricsCheckedId = null
             if (dragY.value != 0f) dragY.snapTo(0f)
         }
     }
@@ -297,8 +335,6 @@ private fun NowPlayingContent(
     }
     closeToMiniRef[0] = closeToMini
 
-    // A swipe on the cover changes song with its own slide (see SwipeSkipState).
-    val coverSkip = rememberSwipeSkipState()
     // Landscape: the cover on the left, the controls (or the queue, in their place) on the right.
     val landscapeLayout = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
     // Back: the queue first, then the full lyrics, then the player (the last one declared runs first).
@@ -526,14 +562,17 @@ private fun NowPlayingContent(
                     // Spotify's lyric line under the cover, as two (the line and the next);
                     // a tap opens the full lyrics. Not while those are up.
                     val lyricLines: @Composable () -> Unit = {
-                        val previewLyrics = lyrics
                         androidx.compose.animation.AnimatedVisibility(
-                            visible = previewLyrics?.synced == true && !lyricsShown && lyricLine && !linesHidden,
+                            visible = lyricsBarVisible,
                             // Unclipped: the lines reach up behind the cover, and a clip here cut
                             // a leaving line along a hard edge just under the cover.
                             enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(clip = false),
                             exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(clip = false),
                         ) {
+                            // Keep the last synced LyricsPreview mounted throughout exit so
+                            // shrinkVertically animates smoothly instead of collapsing to 0 dp in
+                            // one frame and snapping the album cover above it.
+                            val previewLyrics = syncedLyrics ?: heldPreviewLyrics
                             if (previewLyrics != null) {
                                 LyricsPreview(
                                     lyrics = previewLyrics,
@@ -547,7 +586,10 @@ private fun NowPlayingContent(
                                     // cover slot's 12 dp and the 4 dp below).
                                     gapAbove = if (landscape) 0.dp else 16.dp,
                                     // Clear of the cover above and the title below.
-                                    modifier = Modifier.fillMaxWidth().padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp)
+                                        .graphicsLayer { alpha = lyricTextAlpha },
                                 )
                             }
                         }
@@ -559,10 +601,11 @@ private fun NowPlayingContent(
                         androidx.compose.animation.AnimatedContent(
                             targetState = lyricsShown,
                             transitionSpec = {
-                                (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250, delayMillis = 50)) +
+                                ((androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(250, delayMillis = 50)) +
                                     androidx.compose.animation.scaleIn(initialScale = 0.94f, animationSpec = androidx.compose.animation.core.tween(250, delayMillis = 50))) togetherWith
                                     (androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                                        androidx.compose.animation.scaleOut(targetScale = 0.94f, animationSpec = androidx.compose.animation.core.tween(150)))
+                                        androidx.compose.animation.scaleOut(targetScale = 0.94f, animationSpec = androidx.compose.animation.core.tween(150)))) using
+                                    androidx.compose.animation.SizeTransform(clip = false)
                             },
                             contentAlignment = Alignment.Center,
                             label = "coverOrLyrics",
@@ -570,10 +613,14 @@ private fun NowPlayingContent(
                         val shownLyrics = lyrics
                         if (showingLyrics && shownLyrics != null) {
                             Box(
-                                Modifier.widthIn(max = 560.dp).fillMaxSize().onGloballyPositioned {
-                                    val bounds = it.boundsInRoot()
-                                    if (bounds != lyricsInPlace) lyricsInPlace = bounds
-                                },
+                                Modifier
+                                    .padding(horizontal = if (landscape) 0.dp else 24.dp)
+                                    .widthIn(max = 560.dp)
+                                    .fillMaxSize()
+                                    .onGloballyPositioned {
+                                        val bounds = it.boundsInRoot()
+                                        if (bounds != lyricsInPlace) lyricsInPlace = bounds
+                                    },
                             ) {
                                 // Full-screen lyrics stand in for these from the first frame they
                                 // grow out of here to the last they're back (one copy, not two).
@@ -606,44 +653,29 @@ private fun NowPlayingContent(
                             LaunchedEffect(settled, openInPlace, active) {
                                 if (settled || (active && openInPlace)) coverCoords?.let { recordSheetCover(it) }
                             }
-                            Box(
-                            modifier = Modifier
-                                .widthIn(max = 520.dp)
-                                // As big as fits: the full width, or less when the height is short (the
-                                // lyric lines under it on a short screen). fillMaxWidth() forced the width,
-                                // and a square too tall for its room ran over the top bar and the lines.
-                                .aspectRatio(1f)
-                                .sharedElement(rememberSharedContentState("cover"), anim)
-                                .scale(coverScale)
-                                // Where the cover is (paused, dragged down and all), for its flight
-                                // into the mini player as the player closes (CoverFlight) and as the
-                                // destination for the first-song cover-flight open (openInPlace).
-                                // Recorded only when wrapper translationY == 0f (settled or openInPlace)
-                                // so a mid-slide Y offset never leaks into CoverFlight.sheetCover.
-                                .onGloballyPositioned {
+                            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { CoverFlight.sheetCover = null } }
+                            CoverCarousel(
+                                coverScale = coverScale,
+                                settled = settled,
+                                coverBackdrop = coverBackdrop,
+                                horizontalPadding = if (landscape) 0.dp else 24.dp,
+                                clipHorizontallyToBounds = landscape,
+                                coverModifier = Modifier.sharedElement(rememberSharedContentState("cover"), anim),
+                                onCoverPositioned = {
                                     coverCoords = it
                                     if (settled || (active && openInPlace)) recordSheetCover(it)
-                                }
-                                // Gone from here while its copy is out (one cover, not two).
-                                .graphicsLayer { alpha = if (CoverFlight.coverOut) 0f else 1f },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            androidx.compose.runtime.DisposableEffect(Unit) { onDispose { CoverFlight.sheetCover = null } }
-                            Box(Modifier.fillMaxSize().shadow(24.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp))) {
-                                Box(Modifier.fillMaxSize().background(Ink.copy(alpha = 0.08f)))
-                                SongTransition(modifier = Modifier.fillMaxSize(), skip = coverSkip) { shown ->
-                                    CoverImage(shown, blurred = false, modifier = Modifier.fillMaxSize())
-                                }
-                            }
-                        }
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
                         }
                         }
                     }
                     if (!landscape) {
                         Box(
                             // Drawn over the lyric lines below: lines leaving the top go behind the
-                            // cover instead of showing through it.
-                            modifier = Modifier.weight(1f).fillMaxWidth().zIndex(1f).padding(horizontal = 24.dp, vertical = 12.dp).swipeToSkip(coverSkip),
+                            // cover instead of showing through it. Full-width so neighboring album
+                            // covers glide smoothly off the screen edges with unclipped drop shadows.
+                            modifier = Modifier.weight(1f).fillMaxWidth().zIndex(1f).padding(vertical = 12.dp),
                             contentAlignment = Alignment.Center,
                         ) { coverContent() }
                     } else {
@@ -651,7 +683,7 @@ private fun NowPlayingContent(
                         androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxHeight().padding(start = 24.dp, end = 8.dp, top = 4.dp, bottom = 8.dp)) {
                             val side = (maxHeight - LANDSCAPE_LYRICS_SPACE).coerceAtLeast(120.dp)
                             Column(Modifier.width(side)) {
-                                Box(Modifier.size(side).zIndex(1f).swipeToSkip(coverSkip), contentAlignment = Alignment.Center) { coverContent() }
+                                Box(Modifier.size(side).zIndex(1f), contentAlignment = Alignment.Center) { coverContent() }
                                 // Cut off along the cover's full-size bottom edge: lines leaving the top
                                 // reach up behind the cover, and showed past its rounded corners, and
                                 // more as the cover eased back while paused. Only the top: the lines'
@@ -726,7 +758,7 @@ private fun NowPlayingContent(
 
                         Spacer(Modifier.height(16.dp))
                         WavySeekBar(
-                            position = dragPosition?.let { (it * state.duration).toLong() } ?: shownPosition,
+                            position = dragPosition?.let { (it * state.duration).toLong() } ?: displayPosition,
                             duration = state.duration,
                             playing = active && settled && state.isPlaying && !lyricsFull,
                             onDrag = { dragPosition = it },
@@ -808,7 +840,7 @@ private fun NowPlayingContent(
                             if (inQueue) {
                                 QueueLayout(
                                     state = state,
-                                    position = shownPosition,
+                                    position = displayPosition,
                                     onCloseQueue = { showQueue = false },
                                     coverModifier = Modifier,
                                     titleModifier = Modifier,
@@ -825,7 +857,7 @@ private fun NowPlayingContent(
                     } else {
                         QueueLayout(
                             state = state,
-                            position = shownPosition,
+                            position = displayPosition,
                             onCloseQueue = { showQueue = false },
                             coverModifier = Modifier.sharedElement(rememberSharedContentState("cover"), anim),
                             titleModifier = Modifier.sharedBounds(rememberSharedContentState("title"), anim),
@@ -961,9 +993,13 @@ internal fun CoverImage(song: Song?, blurred: Boolean, modifier: Modifier = Modi
             .apply {
                 if (blurred) {
                     transformations(SmallBlur)
-                    // Its own key, so the next song's backdrop can show this one while it loads.
+                    // Its own key, so the next song's backdrop can show this one while it loads
+                    // and melt smoothly from the old song's color mood into the new one.
                     song?.id?.let { memoryCacheKey("backdrop:$it") }
-                    priorId?.let { placeholderMemoryCacheKey("backdrop:$it") }
+                    priorId?.let {
+                        placeholderMemoryCacheKey("backdrop:$it")
+                        crossfade(350)
+                    }
                 } else {
                     placeholderMemoryCacheKey(song?.placeholderKey)
                 }
@@ -1285,7 +1321,7 @@ private const val KEY_LYRIC_LINE_HIDDEN = "lyric_line_hidden"
 /** A cover blurred for the player's backdrop: shrunk to 48 px and box-blurred there (three passes,
  * close to a Gaussian), then drawn scaled up, which smooths it further. Done once per cover, not
  * on every frame as a blur on the layer was. */
-private object SmallBlur : coil.transform.Transformation {
+internal object SmallBlur : coil.transform.Transformation {
     override val cacheKey = "player-backdrop-blur-1"
 
     override suspend fun transform(input: android.graphics.Bitmap, size: coil.size.Size): android.graphics.Bitmap {
@@ -1345,3 +1381,20 @@ private fun ColumnScope.PortraitOrSideBySide(
 
 /** Landscape: the room under the cover for the two lyric lines. */
 private val LANDSCAPE_LYRICS_SPACE = 100.dp
+
+/** Whether the compact synced-lyrics bar under the cover should occupy space. Holds an already-open
+ * bar steady while the next song's local/cached lyrics check is still running so switching between
+ * songs with lyrics never collapses and re-expands the album cover above it. */
+internal fun shouldShowLyricsPreviewBar(
+    hasSyncedLyrics: Boolean,
+    lyricsShown: Boolean,
+    lyricLineEnabled: Boolean,
+    linesHidden: Boolean,
+    wasOpen: Boolean,
+    lyricsLoading: Boolean,
+    hasHeldLyrics: Boolean,
+): Boolean {
+    if (lyricsShown || !lyricLineEnabled || linesHidden) return false
+    if (hasSyncedLyrics) return true
+    return wasOpen && lyricsLoading && hasHeldLyrics
+}
