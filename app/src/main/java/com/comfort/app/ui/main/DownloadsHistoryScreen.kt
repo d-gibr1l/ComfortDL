@@ -343,7 +343,13 @@ fun DownloadsHistoryScreen(
     val multiItemKey = remember(historyItems) {
         historyItems.filter { it.downloadedItems > 1 }.joinToString(",") { "${it.id}:${it.downloadedItems}" }
     }
-    LaunchedEffect(isVisible, multiItemKey) { if (isVisible) viewModel.refreshDeleted() }
+    // Defer past the opening transition & initial thumbnail load so SQLite/MediaStore checks
+    // don't compete with the first visible frames when moving straight into Library.
+    LaunchedEffect(isVisible, multiItemKey) {
+        if (!isVisible) return@LaunchedEffect
+        delay(600)
+        viewModel.refreshDeleted()
+    }
     val deletedLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val currentlyVisible by androidx.compose.runtime.rememberUpdatedState(isVisible)
     DisposableEffect(deletedLifecycle) {
