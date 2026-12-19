@@ -1226,7 +1226,7 @@ class DownloadWorker(
                 // whether this run already sent the download back to wait for it (once only).
                 val networkInterrupted = AtomicBoolean(false)
                 val networkWaitRequested = AtomicBoolean(false)
-                val lastDataAt = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
+                val lastDataAt = java.util.concurrent.atomic.AtomicLong(0L)
                 val lastProgressLineAt = java.util.concurrent.atomic.AtomicLong(0L)
                 // That monitor's measured speed (MB/s), so a file landing doesn't overwrite it with a
                 // whole-download average.
@@ -1715,12 +1715,17 @@ class DownloadWorker(
                         }
                         is EngineEvent.Progress -> {
                             DownloadNotes.clear(downloadId)
-                            lastDataAt.set(System.currentTimeMillis())
-                            lastProgressLineAt.set(System.currentTimeMillis())
+                            val nowMs = System.currentTimeMillis()
+                            lastProgressLineAt.set(nowMs)
                             // The speed is the network's (the watchdog's NetSpeed) where Android counts
                             // it; yt-dlp's own estimate jumps from line to line.
                             val speedMbs = if (netCounted) measuredSpeedMbs.get() else event.speedBytesPerSecond / (1024f * 1024f)
                             val prevBytes = currentFileBytesRef.getAndSet(event.downloadedBytes)
+                            // Only mark data as arriving when downloadedBytes actually moved,
+                            // so a 0-byte startup event or stalled ticker doesn't look active.
+                            if (event.downloadedBytes > 0L && event.downloadedBytes != prevBytes) {
+                                lastDataAt.set(nowMs)
+                            }
                             // In a whole-sized multi-item download, yt-dlp downloading a video's
                             // audio stream after its video stream resets downloadedBytes to 0 before
                             // emitting File. Keep the finished stream's bytes until File arrives.
@@ -2035,8 +2040,8 @@ class DownloadWorker(
                     val stallWatchdog = launch {
                         // When the network went away (0: it's there), for the check below.
                         var networkLostAt = 0L
-                        var previousTotal = -1L
-                        var previousAt = 0L
+                        var previousTotal = bytesSoFar.get()
+                        var previousAt = System.currentTimeMillis()
                         var smoothed = 0f
                         var zeroed = false
                         while (true) {
@@ -2073,11 +2078,14 @@ class DownloadWorker(
                                 stagingDir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
                             }.getOrDefault(0L)
                             val total = bytesSoFar.get() + staged
-                            if (previousTotal >= 0 && total > previousTotal) lastDataAt.set(now)
+                            if (total > previousTotal) lastDataAt.set(now)
                             // The real speed (NetSpeed): what the app is receiving, this download's
                             // part of it. Null where Android doesn't count it: the engine's own
-                            // numbers then, as before.
-                            val receiving = total > 0L && now - lastDataAt.get() <= STALL_AFTER_MS
+                            // numbers then, as before. Only counts as receiving once this run has
+                            // actually seen new bytes (lastDataAt > 0), so a resumed download
+                            // doesn't borrow another download's speed while still fetching info.
+                            val lastData = lastDataAt.get()
+                            val receiving = lastData > 0L && now - lastData <= STALL_AFTER_MS
                             val netSpeed = com.comfort.app.data.NetSpeed.report(downloadId, total, receiving)
                             if (netSpeed != null) {
                                 measuredSpeedMbs.set(netSpeed)
@@ -2089,16 +2097,16 @@ class DownloadWorker(
                                 }
                                 if (receiving) {
                                     DownloadNotifications.updateProgress(
-                                        applicationContext, downloadId, liveTitle.get(), savedCount.get(), computeProgressPercent(),
+                                        applicationContext, downloadId, liveTitle.get(), savedCount.get() + countAhead.get(), computeProgressPercent(),
                                         speedMbs = netSpeed, currentBytes = total, expectedBytes = expectedBytesRef.get(),
                                     )
                                 }
-                            } else if (previousTotal >= 0 && !engineReporting) {
+                            } else if (!engineReporting) {
                                 val seconds = ((now - previousAt) / 1000f).coerceAtLeast(0.2f)
                                 // A saved file leaves staging a moment before bytesSoFar counts it,
                                 // which reads as a dip; never negative.
                                 val instant = ((total - previousTotal).coerceAtLeast(0L) / (1024f * 1024f)) / seconds
-                                smoothed = if (smoothed == 0f) instant else smoothed * 0.6f + instant * 0.4f
+                                smoothed = if (instant <= 0f) 0f else if (smoothed == 0f) instant else smoothed * 0.6f + instant * 0.4f
                                 // Progress too, not just speed: these engines only announce a file once
                                 // it's complete (Instaloader streams it into a ".temp" file here), so the
                                 // bar sat at 0 and jumped to done — reported on an 11 MB Instagram reel.
@@ -2107,22 +2115,22 @@ class DownloadWorker(
                                     currentFileBytesRef.set(staged)
                                     com.comfort.app.data.LiveProgress.bytes(dao, liveRun, staged, smoothed)
                                 }
-                                if (now - lastDataAt.get() > STALL_AFTER_MS) {
+                                if (lastData == 0L || now - lastData > STALL_AFTER_MS || smoothed <= 0f) {
                                     smoothed = 0f
                                     measuredSpeedMbs.set(0f)
                                     if (!zeroed) com.comfort.app.data.LiveProgress.speed(liveRun, 0f)
                                     zeroed = true
-                                } else if (smoothed > 0f) {
+                                } else {
                                     zeroed = false
                                     measuredSpeedMbs.set(smoothed)
                                     com.comfort.app.data.LiveProgress.speed(liveRun, smoothed)
                                     DownloadNotifications.updateProgress(
-                                        applicationContext, downloadId, liveTitle.get(), savedCount.get(), computeProgressPercent(),
+                                        applicationContext, downloadId, liveTitle.get(), savedCount.get() + countAhead.get(), computeProgressPercent(),
                                         speedMbs = smoothed, currentBytes = total, expectedBytes = expectedBytesRef.get(),
                                     )
                                 }
                             } else if (engineReporting) {
-                                val stalled = now - lastDataAt.get() > STALL_AFTER_MS
+                                val stalled = lastData == 0L || now - lastData > STALL_AFTER_MS
                                 if (stalled && !zeroed) com.comfort.app.data.LiveProgress.speed(liveRun, 0f)
                                 zeroed = stalled
                             }
