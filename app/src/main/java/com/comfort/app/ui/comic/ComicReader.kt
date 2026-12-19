@@ -52,10 +52,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -441,6 +443,28 @@ fun ComicReader(
                     val fitWidthPx = remember(maxWidth, margin, density) {
                         with(density) { (maxWidth - margin * 2).roundToPx() }.coerceAtLeast(360)
                     }
+                    // Keep the exposed rubber-band overscroll gap pure black so the reader
+                    // background never peeks out as gray behind the header or footer.
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                val bounceY = rubberBandDisplacement(rubberBandRawPull.value, maxBouncePx)
+                                if (bounceY > 0f) {
+                                    drawRect(
+                                        color = Color.Black,
+                                        topLeft = Offset.Zero,
+                                        size = androidx.compose.ui.geometry.Size(size.width, bounceY + 12f),
+                                    )
+                                } else if (bounceY < 0f) {
+                                    drawRect(
+                                        color = Color.Black,
+                                        topLeft = Offset(0f, size.height + bounceY - 12f),
+                                        size = androidx.compose.ui.geometry.Size(size.width, -bounceY + 12f),
+                                    )
+                                }
+                            },
+                    ) {
                     val bounceConnection = remember(scope, maxBouncePx) {
                         object : NestedScrollConnection {
                             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -580,6 +604,7 @@ fun ComicReader(
                         }
                     }
                     }
+                    }
                     BottomBar(
                         current = current,
                         count = pages.size,
@@ -686,9 +711,9 @@ fun ComicReader(
                         },
                     )
                 }
-                // Page count, top.
+                // Title pill, top.
                 AnimatedVisibility(bars, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
-                    TopBar(request.title, "${current + 1} / ${pages.size}", onClose = onClose)
+                    TopBar(request.title, onClose = onClose)
                 }
                 // Bars hidden: the page number, small, at the bottom (Show page number).
                 AnimatedVisibility(!bars && settings.showPageNumber, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
@@ -705,31 +730,67 @@ fun ComicReader(
         }
         if (settingsOpen) ReaderSettingsSheet(settings, onChange = { update(it) }, onDismiss = { settingsOpen = false })
         if (comic == null || failed) {
-            IconButton(onClick = onClose, modifier = Modifier.statusBarsPadding().padding(8.dp)) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White)
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .windowInsetsPadding(
+                        WindowInsets.displayCutout
+                            .union(WindowInsets.statusBarsIgnoringVisibility)
+                            .only(WindowInsetsSides.Top),
+                    )
+                    .padding(12.dp),
+            ) {
+                Icon(
+                    ImageVector.vectorResource(R.drawable.ic_undo),
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TopBar(title: String, pageText: String, onClose: () -> Unit) {
-    Row(
-        Modifier
+private fun TopBar(title: String, onClose: () -> Unit) {
+    Box(
+        modifier = Modifier
             .fillMaxWidth()
-            .background(Color.Black.copy(alpha = 0.6f))
             .windowInsetsPadding(
                 WindowInsets.displayCutout
                     .union(WindowInsets.statusBarsIgnoringVisibility)
                     .only(WindowInsetsSides.Top),
             )
-            .padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        contentAlignment = Alignment.CenterStart,
     ) {
-        IconButton(onClick = onClose) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = stringResource(R.string.action_back), tint = Color.White) }
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, style = MaterialTheme.typography.titleMedium.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(pageText, color = Color.White.copy(alpha = 0.7f), style = MaterialTheme.typography.labelMedium.copy(fontFamily = HeaderFontFamily))
+        Surface(
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
+            color = Color.Black.copy(alpha = 0.72f),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        ) {
+            Row(
+                modifier = Modifier.padding(start = 6.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = ImageVector.vectorResource(R.drawable.ic_undo),
+                        contentDescription = stringResource(R.string.action_back),
+                        tint = Color.White,
+                        modifier = Modifier.size(24.dp),
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    text = title,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = HeaderFontFamily),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -917,8 +978,8 @@ private fun VerticalBoundaryCard(
             .padding(
                 start = 16.dp,
                 end = 16.dp,
-                top = if (isStart) 36.dp else 12.dp,
-                bottom = if (isStart) 12.dp else 48.dp,
+                top = if (isStart) 64.dp else 20.dp,
+                bottom = if (isStart) 20.dp else 76.dp,
             ),
     ) {
         Surface(
