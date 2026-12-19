@@ -560,12 +560,7 @@ fun ComicReader(
                             ),
                     ) {
                         item(key = "comic-start-card") {
-                            VerticalBoundaryCard(
-                                isStart = true,
-                                title = request.title,
-                                pageCount = pages.size,
-                                background = settings.background,
-                            )
+                            VerticalBoundaryCard(isStart = true)
                         }
                         items(pages.size, key = { "page-$it-${pages[it]}" }) { i ->
                             val page = remember(file, pages[i]) { ComicPage(file, pages[i]) }
@@ -595,12 +590,7 @@ fun ComicReader(
                             )
                         }
                         item(key = "comic-end-card") {
-                            VerticalBoundaryCard(
-                                isStart = false,
-                                title = request.title,
-                                pageCount = pages.size,
-                                background = settings.background,
-                            )
+                            VerticalBoundaryCard(isStart = false)
                         }
                     }
                     }
@@ -950,18 +940,7 @@ private fun ZoomablePage(
  * short at the top so page 1 stays visible right underneath; lives inside the LazyColumn so users
  * can rest on it, tap it to toggle the HUD, and pinch-zoom it alongside the comic pages. */
 @Composable
-private fun VerticalBoundaryCard(
-    isStart: Boolean,
-    title: String,
-    pageCount: Int,
-    background: ReaderBackground,
-) {
-    val borderColor = Color.White.copy(alpha = 0.14f)
-    val primaryText = Color.White
-    val secondaryText = Color.White.copy(alpha = 0.68f)
-    val accentText = Color.White.copy(alpha = 0.85f)
-    val pageSummary = androidx.compose.ui.res.pluralStringResource(R.plurals.comic_page_count, pageCount, pageCount)
-
+private fun VerticalBoundaryCard(isStart: Boolean) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -975,44 +954,15 @@ private fun VerticalBoundaryCard(
                     WindowInsets.navigationBarsIgnoringVisibility.only(WindowInsetsSides.Bottom)
                 },
             )
-            .padding(
-                start = 16.dp,
-                end = 16.dp,
-                top = if (isStart) 64.dp else 20.dp,
-                bottom = if (isStart) 20.dp else 76.dp,
-            ),
+            .height(220.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = Color.Black,
-            border = BorderStroke(1.dp, borderColor),
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = stringResource(if (isStart) R.string.comic_starting else R.string.comic_ending),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = HeaderFontFamily),
-                    fontWeight = FontWeight.SemiBold,
-                    color = accentText,
-                )
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily),
-                    fontWeight = FontWeight.SemiBold,
-                    color = primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = pageSummary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = secondaryText,
-                )
-            }
-        }
+        Text(
+            text = stringResource(if (isStart) R.string.comic_starting else R.string.comic_ending),
+            style = MaterialTheme.typography.titleMedium.copy(fontFamily = HeaderFontFamily),
+            fontWeight = FontWeight.SemiBold,
+            color = Color.White.copy(alpha = 0.85f),
+        )
     }
 }
 
