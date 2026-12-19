@@ -136,11 +136,61 @@ data class ListingResult(val items: List<GalleryItem>, val errorMessage: String?
  * tile (reported live). Unless the listing failed: the picker is what explains that. */
 fun ListingResult.shouldUsePreviewSheet(url: String): Boolean {
     if (VideoSiteRouter.isSongSource(url) && errorMessage == null) return true
+    if (items.isEmpty()) return false
     val videoItemCount = items.count { it.filename?.let(VideoSiteRouter::isVideoFilename) == true }
+    val imageItemCount = items.size - videoItemCount
+    // Photos at or above half (including exact 50/50 ties like 4+4) open the multiple-picture
+    // picker grid; the video configure sheet only wins when videos are the strict majority (4+)
+    // or the entire post is video.
+    if (imageItemCount * 2 >= items.size) return false
     // Only videos: the preview from one up, as before the four. Four was meant for videos among
     // pictures; two or three videos alone went to the grid too, without the trim and format controls.
     val onlyVideos = videoItemCount == items.size
-    return items.isNotEmpty() && ((onlyVideos && videoItemCount >= 1) || videoItemCount >= 4)
+    return (onlyVideos && videoItemCount >= 1) || videoItemCount >= 4
+}
+
+/** True when this listing contains at least one photo and at least one video — the posts where
+ * both configure sheets offer a one-tap switch between the photo grid and the video sheet. */
+fun ListingResult.isMixedPhotoVideo(): Boolean {
+    if (items.size < 2) return false
+    val videoItemCount = items.count { it.filename?.let(VideoSiteRouter::isVideoFilename) == true }
+    return videoItemCount in 1 until items.size
+}
+
+/** Builds a [PreviewInfo] synchronously from an already-fetched [ListingResult] so switching from
+ * the photo picker to the video configure sheet needs no extra network or engine round trip. */
+fun ListingResult.toPreviewInfo(): PreviewInfo? {
+    if (items.isEmpty()) return null
+    if (items.size == 1) {
+        val only = items[0]
+        return PreviewInfo(
+            title = only.title, uploader = only.uploader, thumbnail = only.url, filesizeBytes = only.sizeBytes,
+            sizesByQuality = only.sizesByQuality, durationMs = only.durationMs, streamUrls = only.streamUrls,
+        )
+    }
+    val tracks = items.map { item ->
+        TrackPreview(
+            num = item.num,
+            title = item.title,
+            artist = null,
+            durationMs = item.durationMs,
+            streamUrl = item.streamUrls.singleOrNull(),
+            thumbnail = item.url,
+            isVideo = item.filename?.let(VideoSiteRouter::isVideoFilename),
+            sizeBytes = item.sizeBytes,
+        )
+    }
+    val first = items.first()
+    return PreviewInfo(
+        title = first.title,
+        uploader = first.uploader,
+        thumbnail = first.url,
+        // The whole post, only when every item's size is known (a partial sum would read as the total).
+        filesizeBytes = items.takeIf { all -> all.all { it.sizeBytes != null } }?.sumOf { it.sizeBytes!! },
+        durationMs = null,
+        streamUrls = emptyList(),
+        tracks = tracks,
+    )
 }
 
 object GalleryDlListing {
@@ -954,30 +1004,8 @@ object GalleryDlListing {
      * Single-item listings (nothing to check between) fall back to the plain single-item VIDEO/
      * SONG_SINGLE card as before — this only ever returns a non-empty [PreviewInfo.tracks] when
      * there's a real multi-item choice to make. */
-    private suspend fun fetchGalleryDlPreviewInfo(context: Context, url: String): PreviewInfo? {
-        val result = listItems(context, url)
-        val items = result.items
-        if (items.isEmpty()) return null
-        if (items.size == 1) {
-            val only = items[0]
-            return PreviewInfo(
-                title = only.title, uploader = only.uploader, thumbnail = only.url, filesizeBytes = only.sizeBytes,
-                sizesByQuality = only.sizesByQuality, durationMs = only.durationMs, streamUrls = only.streamUrls,
-            )
-        }
-        val tracks = items.map { item -> TrackPreview(num = item.num, title = item.title, artist = null, durationMs = item.durationMs, streamUrl = item.streamUrls.singleOrNull(), thumbnail = item.url, isVideo = item.filename?.let(VideoSiteRouter::isVideoFilename), sizeBytes = item.sizeBytes) }
-        val first = items.first()
-        return PreviewInfo(
-            title = first.title,
-            uploader = first.uploader,
-            thumbnail = first.url,
-            // The whole post, only when every item's size is known (a partial sum would read as the total).
-            filesizeBytes = items.takeIf { all -> all.all { it.sizeBytes != null } }?.sumOf { it.sizeBytes!! },
-            durationMs = null,
-            streamUrls = emptyList(),
-            tracks = tracks,
-        )
-    }
+    private suspend fun fetchGalleryDlPreviewInfo(context: Context, url: String): PreviewInfo? =
+        listItems(context, url).toPreviewInfo()
 
     private suspend fun runYtDlpListInfo(context: Context, url: String, onStatus: ((String) -> Unit)? = null, limit: Int? = null): JSONObject? {
         val cacheKey = url + "|" + (limit ?: 0)

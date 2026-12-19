@@ -278,6 +278,8 @@ fun DownloadPreviewSheet(
     onDownload: (DownloadOptions) -> Unit,
     // Shown as-is instead of fetched — see LinkRoute.Preview.preloaded.
     preloadedPreview: com.comfort.app.util.PreviewInfo? = null,
+    // Mixed photo+video posts: jumps straight to the photo grid configure sheet without re-listing.
+    onSwitchToPhotoSheet: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -845,6 +847,7 @@ fun DownloadPreviewSheet(
                 ).show()
                 onDismiss()
             },
+            onSwitchToPhotoSheet = onSwitchToPhotoSheet,
         )
     }
 }

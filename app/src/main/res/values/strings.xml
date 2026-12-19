@@ -943,6 +943,8 @@
     <string name="save_as_png_hint">Lossless quality</string>
     <string name="save_as_webp_hint">Smaller file size</string>
     <string name="save_as_cbz_hint">Pack pictures into a comic archive</string>
+    <string name="switch_to_video_sheet">Video options</string>
+    <string name="switch_to_photo_grid">Photo grid</string>
     <plurals name="duplicate_count">
         <item quantity="one">%d duplicate</item>
         <item quantity="other">%d duplicates</item>

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.res.stringResource
 import com.comfort.app.viewmodel.LinkRouterViewModel
 import com.comfort.app.viewmodel.LinkRoute
+import com.comfort.app.util.isMixedPhotoVideo
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -1012,6 +1013,7 @@ fun MainScreen(
                     router.download(preview.url, options) { appSnackbars.showAdded(it, snackbarContext) }
                     router.close()
                 },
+                onSwitchToPhotoSheet = if (preview.listing != null) ({ router.switchSheet() }) else null,
             )
         }
 
@@ -1079,6 +1081,7 @@ fun MainScreen(
                         onHeightChange = { sheetHeight = it },
                         preloadedResult = picker.listing,
                         onRetry = { router.open(picker.url) },
+                        onSwitchToVideoSheet = if (picker.listing.isMixedPhotoVideo()) ({ router.switchSheet() }) else null,
                     )
                 }
             }

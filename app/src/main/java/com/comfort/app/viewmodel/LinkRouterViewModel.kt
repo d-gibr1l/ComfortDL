@@ -11,7 +11,9 @@ import com.comfort.app.ui.main.DownloadOptions
 import com.comfort.app.util.GalleryDlListing
 import com.comfort.app.util.ListingResult
 import com.comfort.app.util.PreviewInfo
+import com.comfort.app.util.isMixedPhotoVideo
 import com.comfort.app.util.shouldUsePreviewSheet
+import com.comfort.app.util.toPreviewInfo
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,8 +28,10 @@ sealed interface LinkRoute {
     val url: String
     data class Listing(override val url: String) : LinkRoute
     /** [preloaded]: the preview, when the router already had to fetch it (yt-dlp, after the
-     * gallery-dl listing timed out) — the sheet shows it instead of fetching again. */
-    data class Preview(override val url: String, val preloaded: PreviewInfo? = null) : LinkRoute
+     * gallery-dl listing timed out) or converted it synchronously from [listing] during a sheet
+     * switch — the sheet shows it instead of fetching again. [listing] is retained on mixed
+     * photo+video posts so switching back to [Picker] needs no reload. */
+    data class Preview(override val url: String, val preloaded: PreviewInfo? = null, val listing: ListingResult? = null) : LinkRoute
     data class Picker(override val url: String, val listing: ListingResult) : LinkRoute
     data class Browse(override val url: String) : LinkRoute
     /** [site] is blocked: nothing is looked up or downloaded (MainScreen and the share sheet say so). */
@@ -89,11 +93,36 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
                     _route.value = if (preview?.hasContent() == true) LinkRoute.Preview(trimmed, preview) else LinkRoute.Picker(trimmed, result)
                     return@launch
                 }
-                _route.value = if (result.shouldUsePreviewSheet(trimmed)) LinkRoute.Preview(trimmed) else LinkRoute.Picker(trimmed, result)
+                _route.value = if (result.shouldUsePreviewSheet(trimmed)) {
+                    LinkRoute.Preview(trimmed, listing = result.takeIf { it.isMixedPhotoVideo() })
+                } else {
+                    LinkRoute.Picker(trimmed, result)
+                }
             } catch (e: Exception) {
                 if (e is kotlinx.coroutines.CancellationException) throw e
                 _route.value = LinkRoute.Picker(trimmed, ListingResult(items = emptyList(), errorMessage = e.message ?: getApplication<Application>().getString(com.comfort.app.R.string.failed_to_load_link), timedOut = false))
             }
+        }
+    }
+
+    /** Flips a mixed photo+video post between the photo grid ([LinkRoute.Picker]) and the video
+     * configure sheet ([LinkRoute.Preview]) without re-listing the link. */
+    fun switchSheet() {
+        when (val current = _route.value) {
+            is LinkRoute.Picker -> if (current.listing.isMixedPhotoVideo()) {
+                _route.value = LinkRoute.Preview(
+                    url = current.url,
+                    preloaded = current.listing.toPreviewInfo(),
+                    listing = current.listing,
+                )
+            }
+            is LinkRoute.Preview -> {
+                val listing = current.listing
+                if (listing != null && listing.isMixedPhotoVideo()) {
+                    _route.value = LinkRoute.Picker(current.url, listing)
+                }
+            }
+            else -> {}
         }
     }
 

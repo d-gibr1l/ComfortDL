@@ -165,6 +165,8 @@ fun SharePickerScreen(
     // belongs in the preview sheet (with Trim); retrying in place left it as a "1 of 1 selected"
     // picker. Null retries in place.
     onRetry: (() -> Unit)? = null,
+    // Mixed photo+video posts: jumps straight to the video configure sheet without re-listing.
+    onSwitchToVideoSheet: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     // The listing, the selection and the duplicate check live in SharePickerViewModel, scoped to
@@ -383,8 +385,15 @@ fun SharePickerScreen(
                             Text(if (allSelected) stringResource(R.string.deselect_all) else stringResource(R.string.select_all))
                         }
                     }
-                    FilledTonalIconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
-                        Icon(Icons.Outlined.HighlightOff, contentDescription = stringResource(R.string.action_cancel))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (state == ListingState.LOADED && onSwitchToVideoSheet != null) {
+                            FilledTonalIconButton(onClick = onSwitchToVideoSheet, modifier = Modifier.size(44.dp)) {
+                                Icon(Icons.AutoMirrored.Outlined.List, contentDescription = stringResource(R.string.switch_to_video_sheet))
+                            }
+                        }
+                        FilledTonalIconButton(onClick = onDismiss, modifier = Modifier.size(44.dp)) {
+                            Icon(Icons.Outlined.HighlightOff, contentDescription = stringResource(R.string.action_cancel))
+                        }
                     }
                 }
                 // Selection count + Photos/Videos quick-select chips on mixed posts.

@@ -76,6 +76,7 @@ import com.comfort.app.ui.main.DownloadPreviewSheet
 import com.comfort.app.ui.main.SharePickerScreen
 import com.comfort.app.ui.main.groupedChipShape
 import com.comfort.app.util.ListingResult
+import com.comfort.app.util.isMixedPhotoVideo
 import com.comfort.app.util.shouldUsePreviewSheet
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
@@ -561,8 +562,15 @@ private fun ShareRouter(url: String, router: LinkRouterViewModel, onFinished: ()
                 }
                 onFinished()
             },
+            onSwitchToPhotoSheet = if (current.listing != null) ({ router.switchSheet() }) else null,
         )
-        is LinkRoute.Picker -> SharePickerSheet(url = url, preloadedResult = current.listing, router = router, onFinished = onFinished)
+        is LinkRoute.Picker -> SharePickerSheet(
+            url = url,
+            preloadedResult = current.listing,
+            router = router,
+            onSwitchToVideoSheet = if (current.listing.isMixedPhotoVideo()) ({ router.switchSheet() }) else null,
+            onFinished = onFinished,
+        )
         // Neither engine knows the site: the in-app browser, to find the media on the page.
         is LinkRoute.Browse -> com.comfort.app.ui.main.WebBrowser(startUrl = url, onDismiss = onFinished)
         // A blocked site: said so, and the share closes.
@@ -671,6 +679,7 @@ private fun SharePickerSheet(
     url: String,
     preloadedResult: ListingResult? = null,
     router: LinkRouterViewModel,
+    onSwitchToVideoSheet: (() -> Unit)? = null,
     onFinished: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -759,6 +768,7 @@ private fun SharePickerSheet(
                     onHeightChange = { sheetHeight = it },
                     preloadedResult = preloadedResult,
                     onRetry = { router.open(url) },
+                    onSwitchToVideoSheet = onSwitchToVideoSheet,
                 )
             }
         }
