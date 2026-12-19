@@ -26,8 +26,10 @@ import java.util.concurrent.ConcurrentHashMap
  * run takes over at [begin], and the old one's late lines, [flush] and [end] are ignored — before,
  * its clean-up wiped the new run's values and wrote its older bytes over the new run's. */
 object LiveProgress {
-    /** [bytes] null: only the speed is known yet this run (the card keeps the database's bytes). */
-    data class Live(val bytes: Long?, val speedMbs: Float)
+    /** [bytes] null: only the speed is known yet this run (the card keeps the database's bytes).
+     * [committedTotalBytes] carries the post-save totalBytes atomically alongside [bytes] so the UI
+     * never sees totalBytes + liveBytes spike or dip while a saved file is moving into the DB. */
+    data class Live(val bytes: Long?, val speedMbs: Float, val committedTotalBytes: Long? = null)
 
     /** One worker run of download [id]; only the latest one for an id is listened to. */
     class Run internal constructor(val id: String)
@@ -59,7 +61,7 @@ object LiveProgress {
     suspend fun bytes(dao: DownloadDao, run: Run, bytes: Long, speedMbs: Float) {
         if (!run.current()) return
         val before = _live.value[run.id]?.bytes
-        _live.update { it + (run.id to Live(bytes, speedMbs)) }
+        _live.update { it + (run.id to Live(bytes, speedMbs, committedTotalBytes = it[run.id]?.committedTotalBytes)) }
         // Decided atomically: the engine's lines and the watchdog can report at the same moment.
         val now = clock()
         var due = false
@@ -69,9 +71,29 @@ object LiveProgress {
         if (due) dao.setLiveBytes(run.id, bytes)
     }
 
+    /** Moves a just-saved file's bytes into totalBytes while dropping them from liveBytes in one
+     * coordinated update, so the card's totalBytes + liveBytes sum stays continuous without a spike
+     * or dip between two separate DB/flow updates. */
+    suspend fun commitSaved(
+        dao: DownloadDao,
+        run: Run,
+        addedBytes: Long,
+        newTotalBytes: Long,
+        remainingLiveBytes: Long,
+        speedMbs: Float,
+    ) {
+        if (!run.current()) return
+        _live.update { it + (run.id to Live(remainingLiveBytes, speedMbs, committedTotalBytes = newTotalBytes)) }
+        persistedAt[run.id] = clock()
+        dao.commitSavedBytes(run.id, addedBytes, remainingLiveBytes)
+    }
+
     fun speed(run: Run, speedMbs: Float) {
         if (!run.current()) return
-        _live.update { it + (run.id to Live(it[run.id]?.bytes, speedMbs)) }
+        _live.update {
+            val prev = it[run.id]
+            it + (run.id to Live(prev?.bytes, speedMbs, committedTotalBytes = prev?.committedTotalBytes))
+        }
     }
 
     /** Writes the latest bytes to the database: the run is ending. */
@@ -95,7 +117,11 @@ object LiveProgress {
         return items.map { item ->
             val l = live[item.id]
             if (l == null || item.status != DownloadStatus.RUNNING) item
-            else item.copy(liveBytes = l.bytes ?: item.liveBytes, speedMbs = l.speedMbs)
+            else item.copy(
+                totalBytes = l.committedTotalBytes?.let { maxOf(item.totalBytes, it) } ?: item.totalBytes,
+                liveBytes = l.bytes ?: item.liveBytes,
+                speedMbs = l.speedMbs,
+            )
         }
     }
 }

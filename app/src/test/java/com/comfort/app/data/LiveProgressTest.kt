@@ -23,20 +23,24 @@ class LiveProgressTest {
 
     private fun begin(id: String) = LiveProgress.begin(id).also { runs += it }
 
-    /** A DownloadDao that only records setLiveBytes (id to bytes); anything else fails the test. */
+    /** A DownloadDao that records setLiveBytes and commitSavedBytes; anything else fails the test. */
     private class RecordingDao {
         val writes = mutableListOf<Pair<String, Long>>()
+        val commits = mutableListOf<Triple<String, Long, Long>>()
         val dao = Proxy.newProxyInstance(DownloadDao::class.java.classLoader, arrayOf(DownloadDao::class.java)) { _, method, args ->
-            check(method.name == "setLiveBytes") { "unexpected ${method.name}" }
-            writes += args[0] as String to args[1] as Long
+            when (method.name) {
+                "setLiveBytes" -> writes += args[0] as String to args[1] as Long
+                "commitSavedBytes" -> commits += Triple(args[0] as String, args[1] as Long, args[2] as Long)
+                else -> error("unexpected ${method.name}")
+            }
             Unit
         } as DownloadDao
     }
 
-    private fun row(id: String, status: DownloadStatus, liveBytes: Long = 0, speed: Float = 0f) = DownloadEntity(
+    private fun row(id: String, status: DownloadStatus, totalBytes: Long = 0, liveBytes: Long = 0, speed: Float = 0f) = DownloadEntity(
         id = id, url = "https://example.com/$id", title = id, thumbnailPath = null, status = status, progress = 0f,
         downloadedItems = 0, totalItems = 0, speedMbs = speed, etaSeconds = 0, errorMessage = null, dateAdded = 0,
-        liveBytes = liveBytes,
+        totalBytes = totalBytes, liveBytes = liveBytes,
     )
 
     @Test fun overlayOnlyChangesRunningRowsWithLiveValues() = runTest {
@@ -115,5 +119,24 @@ class LiveProgressTest {
         assertEquals(LiveProgress.Live(10, 2f), LiveProgress.live.value["a"])
         LiveProgress.end(new)
         assertEquals(null, LiveProgress.live.value["a"])
+    }
+
+    @Test fun commitSavedMovesBytesAtomicallyWithoutSpikeOrDip() = runTest {
+        val rec = RecordingDao()
+        val run = begin("a")
+        LiveProgress.bytes(rec.dao, run, 1500, 2f)
+        // Before DB updates totalBytes from 1000 to 1500, commitSaved already presents 1500 + 1000 = 2500.
+        LiveProgress.commitSaved(rec.dao, run, addedBytes = 500, newTotalBytes = 1500, remainingLiveBytes = 1000, speedMbs = 2f)
+        val staleDbRow = row("a", DownloadStatus.RUNNING, totalBytes = 1000, liveBytes = 1500)
+        val overlaidStale = LiveProgress.overlay(listOf(staleDbRow), LiveProgress.live.value)[0]
+        assertEquals(1500L, overlaidStale.totalBytes)
+        assertEquals(1000L, overlaidStale.liveBytes)
+        assertEquals(2500L, overlaidStale.totalBytes + overlaidStale.liveBytes)
+        assertEquals(listOf(Triple("a", 500L, 1000L)), rec.commits)
+
+        // Once DB catches up to totalBytes=1500, sum remains 2500.
+        val freshDbRow = row("a", DownloadStatus.RUNNING, totalBytes = 1500, liveBytes = 1000)
+        val overlaidFresh = LiveProgress.overlay(listOf(freshDbRow), LiveProgress.live.value)[0]
+        assertEquals(2500L, overlaidFresh.totalBytes + overlaidFresh.liveBytes)
     }
 }

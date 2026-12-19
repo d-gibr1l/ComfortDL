@@ -233,6 +233,11 @@ interface DownloadDao {
     @Query("UPDATE downloads SET totalBytes = totalBytes + :bytes WHERE id = :id")
     suspend fun addBytes(id: String, bytes: Long)
 
+    /** Atomically moves a saved file's bytes from liveBytes into totalBytes in a single row write,
+     * so totalBytes + liveBytes never temporarily double-counts the file while saving. */
+    @Query("UPDATE downloads SET totalBytes = totalBytes + :addedBytes, liveBytes = :liveBytes WHERE id = :id")
+    suspend fun commitSavedBytes(id: String, addedBytes: Long, liveBytes: Long)
+
     @Query("UPDATE downloads SET isFavorite = :isFavorite WHERE id = :id")
     suspend fun setFavorite(id: String, isFavorite: Boolean)
 

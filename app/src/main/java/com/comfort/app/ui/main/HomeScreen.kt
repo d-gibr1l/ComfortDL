@@ -884,10 +884,21 @@ fun HomeScreen(
 @Composable
 private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClick: () -> Unit) {
     val reducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
-    val progress = when {
-        item.totalItems > 1 -> (item.downloadedItems.toFloat() / item.totalItems).coerceIn(0f, 1f)
-        item.expectedBytes > 0 -> ((item.totalBytes + item.liveBytes).toFloat() / item.expectedBytes).coerceIn(0f, 1f)
-        else -> null
+    val sizedWhole = item.expectedBytes > 0 &&
+        item.id in com.comfort.app.data.DownloadNotes.sizedWhole.collectAsState().value
+    val currentItemName = com.comfort.app.data.DownloadNotes.items.collectAsState().value[item.id]
+    val heldNow = com.comfort.app.data.DownloadNotes.held.collectAsState().value[item.id] ?: 0L
+    val progressState = computeRunningCardProgress(item, currentItemName, sizedWhole, heldNow)
+    val clampMonotonic = !progressState.songProgress && (item.totalItems > 1 || sizedWhole)
+    var peakProgress by remember(item.id) { mutableFloatStateOf(0f) }
+    if (item.downloadedItems == 0 && item.totalBytes == 0L && item.liveBytes == 0L) {
+        peakProgress = 0f
+    }
+    val progress = progressState.rawProgress?.let { value ->
+        if (clampMonotonic) {
+            if (value > peakProgress) peakProgress = value
+            maxOf(value, peakProgress)
+        } else value
     }
     Surface(
         onClick = onClick,

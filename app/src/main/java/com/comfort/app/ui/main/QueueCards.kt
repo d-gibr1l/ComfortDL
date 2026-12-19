@@ -340,8 +340,8 @@ internal fun StoppedRow(
             // gallery, bytes for a single file): a paused download keeps a thin bar where it stopped.
             val savedBytes = item.totalBytes + item.liveBytes
             val stoppedProgress = when {
-                item.totalItems > 1 -> (item.downloadedItems.toFloat() / item.totalItems).coerceIn(0f, 1f)
-                item.expectedBytes > 0 -> (savedBytes.toFloat() / item.expectedBytes).coerceIn(0f, 1f)
+                item.totalItems > 1 -> (item.downloadedItems.toFloat() / maxOf(item.totalItems, item.downloadedItems)).coerceIn(0f, 1f)
+                item.expectedBytes > 0 && item.downloadedItems == 0 -> (savedBytes.toFloat() / item.expectedBytes).coerceIn(0f, 1f)
                 else -> null
             }
             if (isPaused && stoppedProgress != null) {
@@ -353,7 +353,7 @@ internal fun StoppedRow(
                 Spacer(Modifier.height(6.dp))
             }
             val progressText = when {
-                item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems)) +
+                item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(maxOf(item.totalItems, item.downloadedItems))) +
                     savedBytes.takeIf { it > 0 }?.let { " · " + stringResource(R.string.x_of_x, formatFileSize(it), if (item.expectedBytes > 0) formatFileSize(maxOf(item.expectedBytes, it)) else stringResource(R.string.size_not_known)) }.orEmpty()
                 // Never less than what's come (see the running card's).
                 item.expectedBytes > 0 && savedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(savedBytes), formatFileSize(maxOf(item.expectedBytes, savedBytes)))
@@ -643,23 +643,25 @@ fun QueueItemCard(
                 // A playlist (its song downloading now is known): the bar is that song's own
                 // progress, filling once per song — "4 of 47" beside it says how far the whole
                 // run is. Asked for: the run's bar barely moved, 47 songs long.
-                val currentSong = currentItemName
-                val songProgress = currentSong != null && item.expectedBytes > 0
                 // Sized as a whole (DownloadNotes.sizedWhole): by bytes, the count beside it.
                 val sizedWhole = item.expectedBytes > 0 &&
                     item.id in com.comfort.app.data.DownloadNotes.sizedWhole.collectAsStateWithLifecycle().value
                 val heldNow = com.comfort.app.data.DownloadNotes.held.collectAsStateWithLifecycle().value[item.id] ?: 0L
-                val itemProgress = if (item.totalItems > 1 && !songProgress && !sizedWhole) {
-                    (item.downloadedItems.toFloat() / item.totalItems).coerceIn(0f, 1f)
-                } else null
-                val byteProgress = if (itemProgress == null && item.expectedBytes > 0) {
-                    // The song's own bytes only: the ones saved before it are other songs', and so
-                    // are those done and held till the end (DownloadNotes.held), counted in the
-                    // live bytes: with them, the bar was full from the second song on.
-                    val bytes = if (songProgress) (item.liveBytes - heldNow).coerceAtLeast(0L) else item.totalBytes + item.liveBytes
-                    (bytes.toFloat() / item.expectedBytes).coerceIn(0f, 1f)
-                } else null
-                val rawProgress = itemProgress ?: byteProgress
+                val progressState = computeRunningCardProgress(item, currentItemName, sizedWhole, heldNow)
+                val songProgress = progressState.songProgress
+                val byteProgressRaw = progressState.byteProgress
+                val clampMonotonic = !songProgress && (item.totalItems > 1 || sizedWhole)
+                var peakProgress by remember(item.id) { mutableFloatStateOf(0f) }
+                if (item.downloadedItems == 0 && item.totalBytes == 0L && item.liveBytes == 0L) {
+                    peakProgress = 0f
+                }
+                val rawProgress = progressState.rawProgress?.let { value ->
+                    if (clampMonotonic) {
+                        if (value > peakProgress) peakProgress = value
+                        maxOf(value, peakProgress)
+                    } else value
+                }
+                val byteProgress = if (byteProgressRaw != null) rawProgress else null
 
                 if (rawProgress != null) {
                     // tween-smoothed so a jump from (say) one file finishing to the next eases
@@ -719,22 +721,23 @@ fun QueueItemCard(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     val unknownSize = stringResource(R.string.size_not_known)
+                    val shownTotalItems = maxOf(item.totalItems, item.downloadedItems)
                     val leadingText = when {
                         sizedWhole && item.totalItems > 1 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes),
                             // Never less than what's come: a listing's sizes can fall short of what the
                             // engines fetch (a video merged with its sound).
                             formatFileSize(maxOf(item.expectedBytes, item.totalBytes + item.liveBytes))) +
-                            " · " + stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems))
+                            " · " + stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(shownTotalItems))
                         // The whole's size unknown (a YouTube list gives none): what's come so far.
-                        item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(item.totalItems)) +
+                        item.totalItems > 1 -> stringResource(R.string.x_of_x, "%d".format(item.downloadedItems), "%d".format(shownTotalItems)) +
                             (item.totalBytes + item.liveBytes).takeIf { it > 0 }?.let { " · " + stringResource(R.string.x_of_x, formatFileSize(it), unknownSize) }.orEmpty()
                         // Never less than what's come either: a file can grow after its download,
                         // converted (a SoundCloud song's 1.7 MB of AAC made a 2.9 MB Opus, and the
                         // card said "2.9 MB of 1.9 MB", reported) or given its cover and tags.
-                        item.expectedBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes),
+                        item.expectedBytes > 0 && (item.downloadedItems == 0 || sizedWhole) -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes),
                             formatFileSize(maxOf(item.expectedBytes, item.totalBytes + item.liveBytes)))
-                        // A single item with no known size: what's come, of a total not known yet
-                        // ("1.9 MB of N/A", asked for; it was left blank). Blank till anything comes.
+                        // A single item with no known size (or a multi-item download whose total
+                        // wasn't known upfront): what's come, of a total not known yet.
                         item.totalBytes + item.liveBytes > 0 -> stringResource(R.string.x_of_x, formatFileSize(item.totalBytes + item.liveBytes), unknownSize)
                         else -> ""
                     }
@@ -830,7 +833,11 @@ fun QueueItemCard(
                     // The link this download came from, in the space the pills leave free (QueueLink).
                     QueueLink(item.url, modifier = Modifier.weight(1f).padding(horizontal = 8.dp), selecting = selecting, onSelectionTap = onToggleSelect)
                     if (byteProgress != null && item.speedMbs > 0f) {
-                        val remainingBytes = item.expectedBytes - (item.totalBytes + item.liveBytes)
+                        val remainingBytes = if (songProgress) {
+                            item.expectedBytes - (item.liveBytes - heldNow).coerceAtLeast(0L)
+                        } else {
+                            item.expectedBytes - (item.totalBytes + item.liveBytes)
+                        }
                         val remainingSeconds = (remainingBytes / (item.speedMbs * 1024f * 1024f)).toInt()
                         if (remainingSeconds > 0) {
                             Text(
@@ -1203,6 +1210,33 @@ internal fun QueueLink(
         )
     }
     }
+}
+
+internal data class RunningCardProgress(
+    val itemProgress: Float?,
+    val byteProgress: Float?,
+    val songProgress: Boolean,
+) {
+    val rawProgress: Float? get() = itemProgress ?: byteProgress
+}
+
+internal fun computeRunningCardProgress(
+    item: DownloadEntity,
+    currentItemName: String?,
+    sizedWhole: Boolean,
+    heldNow: Long,
+): RunningCardProgress {
+    val effectiveSizedWhole = sizedWhole && item.expectedBytes > 0
+    val songProgress = !effectiveSizedWhole && currentItemName != null && item.expectedBytes > 0
+    val itemProgress = if (item.totalItems > 1 && !songProgress && !effectiveSizedWhole) {
+        (item.downloadedItems.toFloat() / maxOf(item.totalItems, item.downloadedItems)).coerceIn(0f, 1f)
+    } else null
+    val unknownMultiTotal = !effectiveSizedWhole && !songProgress && item.totalItems <= 1 && item.downloadedItems >= 1
+    val byteProgress = if (itemProgress == null && !unknownMultiTotal && item.expectedBytes > 0) {
+        val bytes = if (songProgress) (item.liveBytes - heldNow).coerceAtLeast(0L) else item.totalBytes + item.liveBytes
+        (bytes.toFloat() / item.expectedBytes).coerceIn(0f, 1f)
+    } else null
+    return RunningCardProgress(itemProgress = itemProgress, byteProgress = byteProgress, songProgress = songProgress)
 }
 
 /** [url] without the scheme, "www." and the share-tracking parameters ("?si=", "?igsh=", "utm_..."),
