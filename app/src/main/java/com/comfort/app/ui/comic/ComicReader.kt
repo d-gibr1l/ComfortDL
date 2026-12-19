@@ -147,22 +147,29 @@ fun ComicReaderHost() {
         }
     }
 
-    PredictiveBackHandler(enabled = shown != null && !closing && !settingsOpen) { progressFlow ->
+    val current = shown ?: return
+    // Registered only while a comic is open so it always sits above MainScreen's tabBack/queueBack
+    // in OnBackPressedDispatcher. Stays enabled while closing so a rapid second swipe can't leak
+    // through and pop Library back to Home.
+    PredictiveBackHandler(enabled = !settingsOpen) { progressFlow ->
         try {
             progressFlow.collect { event ->
-                backFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
-                backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                if (!closing) {
+                    backFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                    backProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                }
             }
             requestClose()
         } catch (_: kotlinx.coroutines.CancellationException) {
-            backProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
-            )
+            if (!closing) {
+                backProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                )
+            }
         }
     }
 
-    val current = shown ?: return
     val density = LocalDensity.current
     val enter = enterProgress.value.coerceIn(0f, 1f)
     val back = backProgress.value.coerceIn(0f, 1f)
