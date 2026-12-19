@@ -755,23 +755,22 @@ private fun TopBar(title: String, onClose: () -> Unit) {
         contentAlignment = Alignment.CenterStart,
     ) {
         Surface(
+            onClick = onClose,
             shape = com.comfort.app.theme.ContinuousCapsuleShape,
             color = Color.Black.copy(alpha = 0.72f),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
         ) {
             Row(
-                modifier = Modifier.padding(start = 6.dp, end = 18.dp, top = 4.dp, bottom = 4.dp),
+                modifier = Modifier.padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_undo),
-                        contentDescription = stringResource(R.string.action_back),
-                        tint = Color.White,
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-                Spacer(Modifier.width(4.dp))
+                Icon(
+                    imageVector = ImageVector.vectorResource(R.drawable.ic_undo),
+                    contentDescription = stringResource(R.string.action_back),
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(Modifier.width(10.dp))
                 Text(
                     text = title,
                     color = Color.White,
