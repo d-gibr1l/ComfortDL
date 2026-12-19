@@ -175,7 +175,8 @@ internal fun classifyLibraryFileType(item: DownloadEntity, shape: MediaShape?): 
     val thumbPath = cleanLibraryPath(item.thumbnailPath)
     val downloadPath = cleanLibraryPath(item.downloadPath)
 
-    if (com.comfort.app.data.ComicSites.isComicFile(mediaPath, null) ||
+    if (isCbzDownload(item) ||
+        com.comfort.app.data.ComicSites.isComicFile(mediaPath, null) ||
         com.comfort.app.data.ComicSites.isComicFile(thumbPath, null) ||
         com.comfort.app.data.ComicSites.isComicFile(downloadPath, null)
     ) {

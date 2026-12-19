@@ -298,15 +298,18 @@ internal fun HistoryGridItem(
             Box(modifier = Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
         }
 
-        // Bottom-left: what kind of file it is (a play icon on a video, a note on audio — icon only,
-        // durations are in the list view) and, on a multi-item download, how many items. White on
-        // a dark translucent pill, readable on any thumbnail.
+        // Bottom-left: what kind of file it is (a play icon on a video, a note on audio, a CBZ
+        // badge on a comic archive) and, on a multi-item download, how many items. White on a dark
+        // translucent pill, readable on any thumbnail.
         val isVideo = !item.isAudio && shape?.durationMs != null
+        val isCbz = isCbzDownload(item)
         val typeIcon = when {
             item.isAudio -> Icons.Outlined.MusicNote
             isVideo -> Icons.Filled.PlayArrow
+            isCbz -> Icons.Outlined.MenuBook
             else -> null
         }
+        val typeText = if (!item.isAudio && !isVideo && isCbz) "CBZ" else null
         // Files deleted from the phone since: counted out, and it reads as incomplete.
         val deleted = deletedFilesCount
         val left = (item.downloadedItems - deleted).coerceAtLeast(0)
@@ -316,7 +319,7 @@ internal fun HistoryGridItem(
                 modifier = Modifier.align(Alignment.BottomStart).padding(6.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                if (typeIcon != null) MediaBadge(icon = typeIcon, text = null)
+                if (typeIcon != null) MediaBadge(icon = typeIcon, text = typeText)
                 if (incomplete) {
                     MediaBadge(icon = Icons.Outlined.Warning, text = "$left/${maxOf(item.totalItems, item.downloadedItems)}", tint = Color(0xFFFFB74D))
                 } else if (item.downloadedItems > 1) {
@@ -455,6 +458,13 @@ internal fun qualityLabel(shortSide: Int): String {
 }
 
 private val QUALITY_STEPS = listOf(144, 240, 360, 480, 540, 720, 1080, 1440, 2160)
+
+/** Whether [item] is a saved `.cbz` comic archive (from a manga site or "Save as CBZ"). */
+internal fun isCbzDownload(item: DownloadEntity): Boolean =
+    item.outputFormat == com.comfort.app.data.ImageSaveFormat.CBZ.storedValue ||
+        item.thumbnailPath?.contains("/comic_covers/") == true ||
+        com.comfort.app.data.ComicSites.isComicFile(item.mediaUri, null) ||
+        com.comfort.app.data.ComicSites.isComicFile(item.downloadPath, null)
 
 /** "0:13", "1:21", "1:02:05" — a thumbnail's duration badge. */
 internal fun formatGridDuration(ms: Long): String {
@@ -599,10 +609,10 @@ internal fun HistoryRow(
                     }
                 }
 
-                // A video's length ("▶ 0:13") or a song's ("♪ 4:14",
-                // a note, so a song is told from a video at a glance) sits in the bottom-left corner,
-                // inside the thumbnail; a song whose length isn't known yet still gets its note.
-                if (durationMs != null || item.isAudio) {
+                // A video's length ("▶ 0:13"), a song's ("♪ 4:14"), or a comic archive's ("CBZ")
+                // sits in the bottom-left corner, inside the thumbnail.
+                val isCbz = isCbzDownload(item)
+                if (durationMs != null || item.isAudio || (isCbz && item.status != DownloadStatus.DELETED)) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -613,15 +623,24 @@ internal fun HistoryRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            if (item.isAudio) Icons.Outlined.MusicNote else Icons.Filled.PlayArrow,
+                            when {
+                                item.isAudio -> Icons.Outlined.MusicNote
+                                durationMs != null -> Icons.Filled.PlayArrow
+                                else -> Icons.Outlined.MenuBook
+                            },
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(12.dp),
                         )
-                        if (durationMs != null) {
+                        val badgeLabel = when {
+                            durationMs != null -> formatGridDuration(durationMs)
+                            !item.isAudio && isCbz -> "CBZ"
+                            else -> null
+                        }
+                        if (badgeLabel != null) {
                             Spacer(Modifier.width(2.dp))
                             Text(
-                                formatGridDuration(durationMs),
+                                badgeLabel,
                                 color = Color.White,
                                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                 fontWeight = FontWeight.SemiBold,
