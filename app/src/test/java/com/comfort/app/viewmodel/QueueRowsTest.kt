@@ -103,4 +103,78 @@ class QueueRowsTest {
         val queue = listOf(row("a", DownloadStatus.RUNNING, 1), row("b", DownloadStatus.RUNNING, 2))
         assertSame(queue, runningInStartOrder(queue, listOf("a")).first)
     }
+
+    @Test fun bridgedPendingMoveHoldsRunningAcrossQueuedHandoff() {
+        val move = PendingMove(from = DownloadStatus.PAUSED, bridge = DownloadStatus.QUEUED) {
+            it.copy(status = DownloadStatus.RUNNING)
+        }
+        // Still PAUSED in DB -> shown as RUNNING immediately.
+        assertEquals(DownloadStatus.RUNNING, queueRows(listOf(row("a", DownloadStatus.PAUSED)), emptySet(), mapOf("a" to move), emptyMap()).single().status)
+        // DB passes through QUEUED while worker wakes -> still shown as RUNNING (no hop to In Queue).
+        assertEquals(DownloadStatus.RUNNING, queueRows(listOf(row("a", DownloadStatus.QUEUED)), emptySet(), mapOf("a" to move), emptyMap()).single().status)
+        // Worker reaches RUNNING -> move ends cleanly; terminal ERRORED isn't masked either.
+        assertEquals(DownloadStatus.ERRORED, queueRows(listOf(row("a", DownloadStatus.ERRORED)), emptySet(), mapOf("a" to move), emptyMap()).single().status)
+    }
+
+    @Test fun predictImmediateRunRespectsFreeSlotsAndQueuedAhead() {
+        val candidates = listOf(row("a", DownloadStatus.PAUSED), row("b", DownloadStatus.PAUSED), row("c", DownloadStatus.PAUSED))
+        // Limit 3, 1 running, 0 queued -> first 2 jump straight to Running, 3rd goes to In Queue.
+        assertEquals(
+            setOf("a", "b"),
+            predictImmediateRunIds(candidates, running = listOf(row("r1", DownloadStatus.RUNNING)), existingQueuedCount = 0, concurrencyLimit = 3, networkOk = true),
+        )
+        // Limit 3, 1 running, 1 already queued ahead -> only 1 slot left.
+        assertEquals(
+            setOf("a"),
+            predictImmediateRunIds(candidates, running = listOf(row("r1", DownloadStatus.RUNNING)), existingQueuedCount = 1, concurrencyLimit = 3, networkOk = true),
+        )
+        // Offline -> none go straight to Running.
+        assertEquals(
+            emptySet<String>(),
+            predictImmediateRunIds(candidates, running = emptyList(), existingQueuedCount = 0, concurrencyLimit = 3, networkOk = false),
+        )
+    }
+
+    @Test fun predictImmediateRunRespectsSingleLaneAndPacingAndStartNowBump() {
+        val ig1 = row("ig1", DownloadStatus.PAUSED)
+        val ig2 = row("ig2", DownloadStatus.PAUSED)
+        val other = row("yt1", DownloadStatus.PAUSED)
+        // Signed-in Instagram lane allows at most 1 Instagram download at a time, while other sites fill remaining slots.
+        assertEquals(
+            setOf("ig1", "yt1"),
+            predictImmediateRunIds(
+                candidates = listOf(ig1, ig2, other),
+                running = emptyList(),
+                existingQueuedCount = 0,
+                concurrencyLimit = 3,
+                networkOk = true,
+                laneOf = { if (it.id.startsWith("ig")) "instagram" else null },
+            ),
+        )
+        // Start now with full slots bumps the running download, freeing its lane too.
+        assertEquals(
+            setOf("ig2"),
+            predictImmediateRunIds(
+                candidates = listOf(ig2),
+                running = listOf(row("igRunning", DownloadStatus.RUNNING)),
+                existingQueuedCount = 0,
+                concurrencyLimit = 1,
+                networkOk = true,
+                canBumpRunning = true,
+                laneOf = { if (it.id.startsWith("ig")) "instagram" else null },
+            ),
+        )
+        // Paced downloads wait in In Queue instead of jumping straight to Running.
+        assertEquals(
+            setOf("yt1"),
+            predictImmediateRunIds(
+                candidates = listOf(ig1, other),
+                running = emptyList(),
+                existingQueuedCount = 0,
+                concurrencyLimit = 3,
+                networkOk = true,
+                isPaced = { it.id == "ig1" },
+            ),
+        )
+    }
 }

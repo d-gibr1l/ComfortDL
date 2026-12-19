@@ -151,7 +151,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     init {
-        // Ends each pending move once its row has left the status it was made from. Only watches
+        // Ends each pending move once its row has left the status(es) it bridges. Only watches
         // the queue while there are any.
         @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
         viewModelScope.launch {
@@ -159,7 +159,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 .flatMapLatest { pending -> if (pending.isEmpty()) emptyFlow() else rawQueueFlow }
                 .collect { queue ->
                     val status = queue.associate { it.id to it.status }
-                    _pendingMoves.update { pending -> pending.filter { (id, move) -> status[id] == move.from } }
+                    _pendingMoves.update { pending -> pending.filter { (id, move) -> move.matches(status[id]) } }
                 }
         }
     }
@@ -172,10 +172,53 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     private fun showPendingMoves(moves: Map<String, PendingMove>) {
         if (moves.isEmpty()) return
         _pendingMoves.update { it + moves }
-        viewModelScope.launch {
-            kotlinx.coroutines.delay(PENDING_MOVE_TIMEOUT_MS)
-            endPendingMoves(moves)
+        val bridged = moves.filterValues { it.bridge != null }
+        val plain = moves.filterValues { it.bridge == null }
+        if (bridged.isNotEmpty()) {
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(BRIDGE_RUNNING_TIMEOUT_MS)
+                endPendingMoves(bridged)
+            }
         }
+        if (plain.isNotEmpty()) {
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(PENDING_MOVE_TIMEOUT_MS)
+                endPendingMoves(plain)
+            }
+        }
+    }
+
+    /** Which of [candidates] (already known to dispatch immediately rather than pause/schedule)
+     * will acquire a concurrency slot right away and jump straight to RUNNING. */
+    private fun immediateRunIds(
+        candidates: List<DownloadEntity>,
+        excludeIds: Set<String>,
+        canBumpRunning: Boolean = false,
+        forced: (DownloadEntity) -> Boolean = { it.forceStart },
+    ): Set<String> {
+        if (candidates.isEmpty()) return emptySet()
+        val context = getApplication<Application>()
+        val networkOk = com.comfort.app.util.downloadNetwork(context) == com.comfort.app.util.DownloadNetwork.OK
+        val snapshot = queueFlow.value
+        val running = snapshot.filter { it.status == DownloadStatus.RUNNING }
+        val existingQueued = snapshot.count { it.status == DownloadStatus.QUEUED && it.id !in excludeIds }
+        val limit = GalleryDlPreferences.getEffectiveConcurrentDownloads(context).coerceAtLeast(1)
+        return predictImmediateRunIds(
+            candidates = candidates,
+            running = running,
+            existingQueuedCount = existingQueued,
+            concurrencyLimit = limit,
+            networkOk = networkOk,
+            canBumpRunning = canBumpRunning,
+            isPaced = { entity ->
+                com.comfort.app.worker.PacingGate.groupFor(
+                    context, entity.id, forced(entity), entity.scheduledAt,
+                ) != null
+            },
+            laneOf = { entity ->
+                com.comfort.app.worker.instagramAccountLane(context, entity.url, entity.engineOverride)
+            },
+        )
     }
 
     /** Runs the bulk [action] behind [moves]; it returns the ids it changed, and the moves for the
@@ -331,9 +374,21 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 // order (reported live). enqueueWorkMany() sets the actual QUEUED/SCHEDULED status
                 // once it knows the delay. Only an explicit "Up next" (forceStart) skips the schedule
                 // window, same as DownloadDispatcher.repairIfJobDead treats it.
-                val moves = held.filter { it.status == DownloadStatus.PAUSED }.associate { entity ->
-                    val status = DownloadDispatcher.predictedDispatchStatus(context, forceImmediate = entity.forceStart)
-                    entity.id to PendingMove(entity.status) { it.copy(status = status) }
+                val paused = held.filter { it.status == DownloadStatus.PAUSED }
+                val predicted = paused.associate { entity ->
+                    entity.id to DownloadDispatcher.predictedDispatchStatus(context, forceImmediate = entity.forceStart)
+                }
+                val directRun = immediateRunIds(
+                    candidates = paused.filter { predicted[it.id] == DownloadStatus.QUEUED },
+                    excludeIds = held.mapTo(HashSet()) { it.id },
+                )
+                val moves = paused.associate { entity ->
+                    val runNow = entity.id in directRun
+                    val status = if (runNow) DownloadStatus.RUNNING else predicted.getValue(entity.id)
+                    entity.id to PendingMove(
+                        from = entity.status,
+                        bridge = if (runNow) DownloadStatus.QUEUED else null,
+                    ) { it.copy(status = status) }
                 }
                 showPendingMoves(moves)
                 settlePendingMoves(moves) {
@@ -361,9 +416,16 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private fun pauseMoves(rows: List<DownloadEntity>): Map<String, PendingMove> =
-        rows.filter { it.status in PAUSABLE }
-            .associate { entity -> entity.id to PendingMove(entity.status) { it.copy(status = DownloadStatus.PAUSED, speedMbs = 0f) } }
+    private fun pauseMoves(rows: List<DownloadEntity>): Map<String, PendingMove> {
+        val dbStatus = rawQueueFlow.value.associate { it.id to it.status }
+        return rows.filter { it.status in PAUSABLE }.associate { entity ->
+            val actual = dbStatus[entity.id]
+            entity.id to PendingMove(
+                from = entity.status,
+                bridge = actual?.takeIf { it != entity.status && it in PAUSABLE },
+            ) { it.copy(status = DownloadStatus.PAUSED, speedMbs = 0f) }
+        }
+    }
 
     fun cancelDownload(id: String) {
         // A comic chapter downloading: the first Cancel stops it and packs the pages already here
@@ -382,8 +444,15 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     /** A card's Cancel, or the selection bar's for every selected download. */
     fun cancelDownloads(ids: Collection<String>) {
         val rows = queuedRows(ids)
+        val dbStatus = rawQueueFlow.value.associate { it.id to it.status }
         val moves = rows.filter { it.status in PAUSABLE || it.status == DownloadStatus.PAUSED }
-            .associate { entity -> entity.id to PendingMove(entity.status) { it.copy(status = DownloadStatus.CANCELLED, speedMbs = 0f, erroredAt = System.currentTimeMillis()) } }
+            .associate { entity ->
+                val actual = dbStatus[entity.id]
+                entity.id to PendingMove(
+                    from = entity.status,
+                    bridge = actual?.takeIf { it != entity.status && (it in PAUSABLE || it == DownloadStatus.PAUSED) },
+                ) { it.copy(status = DownloadStatus.CANCELLED, speedMbs = 0f, erroredAt = System.currentTimeMillis()) }
+            }
         showPendingMoves(moves)
         viewModelScope.launch {
             settlePendingMoves(moves) { DownloadDispatcher.cancelDownloads(getApplication(), rows.map { it.id }) }
@@ -505,9 +574,22 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         // it before leaving for In Queue (reported live).
         val order = -(System.currentTimeMillis() / 1000L).toInt()
         val waiting = setOf(DownloadStatus.SCHEDULED, DownloadStatus.PAUSED, DownloadStatus.QUEUED)
-        showPendingMoves(queueFlow.value.filter { it.id in ids && it.status in waiting }.associate { entity ->
-            entity.id to PendingMove(entity.status) {
-                it.copy(status = DownloadStatus.QUEUED, queueOrder = order, forceStart = true)
+        val byId = queueFlow.value.filter { it.id in ids && it.status in waiting }.associateBy { it.id }
+        val targets = ids.mapNotNull { byId[it] }
+        val directRun = immediateRunIds(
+            candidates = targets,
+            excludeIds = targets.mapTo(HashSet()) { it.id },
+            canBumpRunning = true,
+            forced = { true },
+        )
+        showPendingMoves(targets.associate { entity ->
+            val runNow = entity.id in directRun
+            val targetStatus = if (runNow) DownloadStatus.RUNNING else DownloadStatus.QUEUED
+            entity.id to PendingMove(
+                from = entity.status,
+                bridge = if (runNow) DownloadStatus.QUEUED else null,
+            ) {
+                it.copy(status = targetStatus, queueOrder = order, forceStart = true)
             }
         })
         viewModelScope.launch {
@@ -558,10 +640,22 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 moveToQueueEndAt = if (entity.status == DownloadStatus.ERRORED) now + index else null,
             )
         }
+        val predicted = rows.zip(dispatches).associate { (entity, dispatch) ->
+            entity.id to DownloadDispatcher.predictedDispatchStatus(context, forceImmediate = dispatch.forceImmediate, userInitiated = userInitiated)
+        }
+        val directRun = immediateRunIds(
+            candidates = rows.filter { predicted[it.id] == DownloadStatus.QUEUED },
+            excludeIds = rows.mapTo(HashSet()) { it.id },
+            forced = ::forced,
+        )
         val moves = rows.zip(dispatches).associate { (entity, dispatch) ->
             val queueEnd = dispatch.moveToQueueEndAt
-            val status = DownloadDispatcher.predictedDispatchStatus(context, forceImmediate = dispatch.forceImmediate, userInitiated = userInitiated)
-            entity.id to PendingMove(entity.status) { row ->
+            val runNow = entity.id in directRun
+            val status = if (runNow) DownloadStatus.RUNNING else predicted.getValue(entity.id)
+            entity.id to PendingMove(
+                from = entity.status,
+                bridge = if (runNow) DownloadStatus.QUEUED else null,
+            ) { row ->
                 if (queueEnd == null) row.copy(status = status)
                 else row.copy(status = status, queueOrder = 0, forceStart = false, dateAdded = queueEnd)
             }
@@ -832,11 +926,58 @@ private const val LIST_UPDATE_MS = 150L
 
 private const val PENDING_MOVE_TIMEOUT_MS = 15_000L
 
+/** Safety timeout for a move bridged across QUEUED straight to RUNNING: if the worker doesn't
+ * claim a slot within this window (e.g. network drop or unexpected hold), reveal real QUEUED. */
+private const val BRIDGE_RUNNING_TIMEOUT_MS = 4_000L
+
 private val PAUSABLE = setOf(DownloadStatus.RUNNING, DownloadStatus.QUEUED, DownloadStatus.SCHEDULED)
 
 /** A change the user just asked for, shown before the database has it: [apply] turns the row
- * into what it will be, for as long as the row is still in status [from]. */
-internal class PendingMove(val from: DownloadStatus, val apply: (DownloadEntity) -> DownloadEntity)
+ * into what it will be while the database is still in [from] (or passing through [bridge], such
+ * as QUEUED on the way from PAUSED straight to RUNNING). */
+internal class PendingMove(
+    val from: DownloadStatus,
+    val bridge: DownloadStatus? = null,
+    val apply: (DownloadEntity) -> DownloadEntity,
+) {
+    fun matches(status: DownloadStatus?): Boolean =
+        status == from || (bridge != null && status == bridge)
+}
+
+/** Which of [candidates] will start running immediately rather than wait in In Queue. */
+internal fun predictImmediateRunIds(
+    candidates: List<DownloadEntity>,
+    running: List<DownloadEntity>,
+    existingQueuedCount: Int,
+    concurrencyLimit: Int,
+    networkOk: Boolean,
+    canBumpRunning: Boolean = false,
+    isPaced: (DownloadEntity) -> Boolean = { false },
+    laneOf: (DownloadEntity) -> String? = { null },
+): Set<String> {
+    if (!networkOk || candidates.isEmpty()) return emptySet()
+    val limit = concurrencyLimit.coerceAtLeast(1)
+    var slots = if (canBumpRunning) limit else (limit - running.size - existingQueuedCount).coerceAtLeast(0)
+    if (slots <= 0) return emptySet()
+    val keptRunning = if (canBumpRunning && running.size >= limit) {
+        val keep = (limit - candidates.size).coerceAtLeast(0)
+        running.sortedBy { it.downloadStartTime }.take(keep)
+    } else {
+        running
+    }
+    val busyLanes = keptRunning.mapNotNullTo(HashSet()) { laneOf(it) }
+    val started = LinkedHashSet<String>()
+    for (item in candidates) {
+        if (slots <= 0) break
+        if (isPaced(item)) continue
+        val lane = laneOf(item)
+        if (lane != null && lane in busyLanes) continue
+        started += item.id
+        if (lane != null) busyLanes += lane
+        slots--
+    }
+    return started
+}
 
 /** What the Queue shows, from the database's [queue] (in getQueueFlow's order): without the rows
  * being deleted ([deleting], waiting for Undo), with [pending] moves applied to the rows still in
@@ -851,7 +992,7 @@ internal fun queueRows(
 ): List<DownloadEntity> {
     val shown = if (deleting.isEmpty()) queue else queue.filterNot { it.id in deleting }
     val moved = if (pending.isEmpty()) shown
-    else shown.map { item -> pending[item.id]?.takeIf { it.from == item.status }?.apply?.invoke(item) ?: item }
+    else shown.map { item -> pending[item.id]?.takeIf { it.matches(item.status) }?.apply?.invoke(item) ?: item }
         .sortedWith(QUEUE_ORDER)
     return com.comfort.app.data.LiveProgress.overlay(moved, live)
 }

@@ -210,7 +210,7 @@ internal object DownloadConcurrencyGate {
  * background browser (dev builds, the route on, no engine picked for it) while an account is
  * signed in: in the app's browser (its cookies are the background browser's) or in the cookies
  * saved in Settings (the engines' when it falls back to them). Null otherwise. */
-private fun instagramAccountLane(context: Context, url: String, engineOverride: String?): String? {
+internal fun instagramAccountLane(context: Context, url: String, engineOverride: String?): String? {
     if (engineOverride != null || !VideoSiteRouter.isInstagramPost(url)) return null
     if (!GalleryDlPreferences.isBrowserRouteInstagram(context)) return null
     val browser = runCatching { android.webkit.CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull().orEmpty()
