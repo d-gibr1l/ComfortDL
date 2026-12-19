@@ -1328,6 +1328,8 @@ class DownloadWorker(
                         saveFailures[original.name] = position
                         lastErrorLine.compareAndSet(null, "Couldn't save ${original.name} to the gallery")
                         dao.forgetDownloadedFile(downloadId, original.name)
+                        if (heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.updateAndGet { (it - originalSize).coerceAtLeast(0L) })
+                        dao.setDownloadedItems(downloadId, savedCount.get() + countAhead.get())
                     } else {
                         // A song's cover read from the downloaded file itself, before it's
                         // deleted: the gallery copy can be read back as another row's on older
@@ -1365,7 +1367,7 @@ class DownloadWorker(
                         val elapsedSeconds = ((System.currentTimeMillis() - startTime) / 1000f).coerceAtLeast(0.5f)
                         val speedMbs = if (netCounted) measuredSpeedMbs.get() else measuredSpeedMbs.get().takeIf { it > 0f }
                             ?: ((totalBytes / (1024f * 1024f)) / elapsedSeconds)
-                        dao.setDownloadedItems(downloadId, count)
+                        dao.setDownloadedItems(downloadId, count + countAhead.get())
                         com.comfort.app.data.LiveProgress.speed(liveRun, speedMbs)
                         // An audio file's own Uri has no frame Coil can decode, so its
                         // embedded cover art is pulled out to its own file when there
@@ -1413,7 +1415,7 @@ class DownloadWorker(
                         if (overrideTitle.isNotBlank()) updateTitle(overrideTitle)
                         if (overrideArtist.isNotBlank()) dao.setArtist(downloadId, overrideArtist)
                         DownloadNotifications.updateProgress(
-                            applicationContext, downloadId, liveTitle.get(), count, computeProgressPercent(),
+                            applicationContext, downloadId, liveTitle.get(), count + countAhead.get(), computeProgressPercent(),
                             speedMbs = speedMbs, currentBytes = totalBytes, expectedBytes = expectedBytesRef.get(),
                         )
                     }
@@ -1439,15 +1441,18 @@ class DownloadWorker(
                 // Last file first: galleries put the newest first, so a carousel's first picture ends
                 // up first in the gallery too. Saved last, the first file still sets the thumbnail.
                 val firstBatchSaved = java.util.concurrent.atomic.AtomicBoolean(false)
-                // The pictures this download has saved: their size and contents' hash. A second
-                // engine's copy of the same picture is dropped (samePictureSaved): yt-dlp first,
-                // then gallery-dl for the pictures it may have missed, and both saved a Wikimedia
-                // file (found testing new sites).
-                val savedPictures = HashSet<Pair<Long, String>>()
-                /** Whether [file], a picture, is one this download already saved (same size, same
-                 * contents); else it's remembered. Videos and songs aren't looked at. */
-                fun samePictureSaved(file: File): Boolean {
-                    if (file.extension.lowercase() !in SWEEP_IMAGE_EXTENSIONS) return false
+                // Media files this download has saved: their size and contents' hash. A second
+                // engine's copy of the same picture (or video when multiple engines ran) is
+                // dropped so neither is saved or counted twice.
+                val savedMediaHashes = HashSet<Pair<Long, String>>()
+                /** Whether [file] is one this download already saved (same size, same contents);
+                 * else it's remembered. Always checks images; checks videos too when multiple
+                 * engines ran on the same post. */
+                fun sameMediaSaved(file: File): Boolean {
+                    val ext = file.extension.lowercase()
+                    val checkable = ext in SWEEP_IMAGE_EXTENSIONS ||
+                        (attemptedEngines.size > 1 && ext in SWEEP_MEDIA_EXTENSIONS && ext !in AUDIO_EXTENSIONS)
+                    if (!checkable) return false
                     val hash = runCatching {
                         val digest = java.security.MessageDigest.getInstance("SHA-256")
                         file.inputStream().use { input ->
@@ -1460,7 +1465,7 @@ class DownloadWorker(
                         }
                         digest.digest().joinToString("") { "%02x".format(it) }
                     }.getOrNull() ?: return false
-                    return !savedPictures.add(file.length() to hash)
+                    return !savedMediaHashes.add(file.length() to hash)
                 }
 
                 suspend fun saveHeldFiles() {
@@ -1470,17 +1475,18 @@ class DownloadWorker(
                     // Under the staging lock: a cancel waits for these copies to finish before it
                     // deletes the staging dir (DownloadDispatcher.withStagingLock).
                     DownloadDispatcher.withStagingLock(downloadId) {
-                    // A second engine's copy of a picture already saved: worked out in the files'
+                    // A second engine's copy of a file already saved: worked out in the files'
                     // own order, so the later copy is the one dropped. Saved last-first, the check
                     // dropped the first file, and with it the download's link to its file
                     // (mediaUri): the finished notification shared its cover's path instead, which
                     // Android refuses (FileUriExposedException).
-                    val repeats = batch.filter { (f, isAudio, _) -> f.isFile && !isAudio && samePictureSaved(f) }.toSet()
+                    val repeats = batch.filter { (f, isAudio, _) -> f.isFile && !isAudio && sameMediaSaved(f) }.toSet()
                     // A web page saved under a media file's name: not saved. Giphy's page came out
                     // as an .mp4 that wouldn't play (yt-dlp's generic extractor followed a link in
                     // it back to the page; found testing new sites).
                     val webPages = batch.filter { (f, _, _) -> f.isFile && isWebPageNamedAsMedia(f) }.toSet()
                     val ordered = batch.withIndex().reversed()
+                    var countDecremented = false
                     for ((n, entry) in ordered.withIndex()) {
                         val (index, held) = entry
                         // Stopped (pause, Start now, the window or the network) between two files:
@@ -1495,15 +1501,21 @@ class DownloadWorker(
                         val (file, isAudio, position) = held
                         if (held in webPages) {
                             DownloadLog.line(applicationContext, downloadId, "a web page, not the file, skipped: ${file.name}")
+                            val skippedSize = file.length()
                             savedCount.decrementAndGet()
+                            countDecremented = true
+                            if (heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.updateAndGet { (it - skippedSize).coerceAtLeast(0L) })
                             runCatching { dao.forgetDownloadedFile(downloadId, file.name) }
                             lastErrorLine.compareAndSet(null, "No video formats found: the site sent a web page instead of the file")
                             file.delete()
                             continue
                         }
                         if (held in repeats) {
-                            DownloadLog.line(applicationContext, downloadId, "same picture already saved, skipped: ${file.name}")
+                            DownloadLog.line(applicationContext, downloadId, "same file already saved, skipped: ${file.name}")
+                            val skippedSize = file.length()
                             savedCount.decrementAndGet()
+                            countDecremented = true
+                            if (heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(downloadId, heldBytes.updateAndGet { (it - skippedSize).coerceAtLeast(0L) })
                             runCatching { dao.forgetDownloadedFile(downloadId, file.name) }
                             file.delete()
                             continue
@@ -1512,15 +1524,28 @@ class DownloadWorker(
                             // One file is saved whole (gallery copy and its record together): a
                             // stop part-way left a file in the gallery with no record of it.
                             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                                if (file.isFile) saveFile(file, isAudio, firstOfDownload = firstBatch && index == 0, position = position) else savedCount.decrementAndGet()
+                                if (file.isFile) {
+                                    saveFile(file, isAudio, firstOfDownload = firstBatch && index == 0, position = position)
+                                } else {
+                                    savedCount.decrementAndGet()
+                                    countDecremented = true
+                                }
                             }
                         } catch (e: Exception) {
                             if (e is CancellationException) throw e
                             savedCount.decrementAndGet()
+                            countDecremented = true
                             saveFailures[file.name] = position
                             lastErrorLine.compareAndSet(null, "Couldn't save ${file.name} to the gallery")
                             runCatching { dao.forgetDownloadedFile(downloadId, file.name) }
                             android.util.Log.e("DownloadEngine", "Failed to save ${file.name}", e)
+                        }
+                    }
+                    // Always sync the DB count if any held file was skipped or failed to save,
+                    // even if it was the last file in the batch.
+                    if (countDecremented) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            dao.setDownloadedItems(downloadId, savedCount.get() + countAhead.get())
                         }
                     }
                     }
@@ -1666,11 +1691,13 @@ class DownloadWorker(
                                 expectedBytesRef.set(wholeBytes)
                             }
                         }
-                        // instaloader_wrapper.py's item count (after the picker's filter), known
-                        // before the first file lands — the upfront gallery-dl listing pass that
-                        // normally provides this is skipped for Instaloader-routed downloads.
+                        // Engine-reported item count (Instaloader, browser carousel, yt-dlp playlist).
+                        // Also replaces an earlier upfront listing count if that listing saw fewer
+                        // items than the engine actually found (e.g. gallery-dl saw 1 cover slide
+                        // of a 5-slide Instagram carousel).
                         is EngineEvent.Total -> {
-                            if (totalItemsRef.get() <= 0) {
+                            val currentTotal = totalItemsRef.get()
+                            if (currentTotal <= 0 || (entity?.itemFilter == null && event.count > currentTotal)) {
                                 dao.setTotalItems(downloadId, event.count)
                                 totalItemsRef.set(event.count)
                             }
@@ -1862,7 +1889,12 @@ class DownloadWorker(
                                     }
                                     // An album's songs are looked up as they come in, not when it ends.
                                     if (isAudioFile && engine != DownloadEngine.GALLERY_DL) songArrived(downloadId, candidate)
-                                    dao.setDownloadedItems(downloadId, count + countAhead.get())
+                                    val doneNow = count + countAhead.get()
+                                    if (totalItemsRef.get() > 0 && doneNow > totalItemsRef.get()) {
+                                        dao.setTotalItems(downloadId, doneNow)
+                                        totalItemsRef.set(doneNow)
+                                    }
+                                    dao.setDownloadedItems(downloadId, doneNow)
                                     // A list's video saved, more to come: the engine reads the next
                                     // one's page and waits on its server, seconds the card sat on
                                     // the last one's full bar in. Cleared by its first bytes, so only
@@ -2243,6 +2275,7 @@ class DownloadWorker(
                                         reportLock.withLock { sizeKnown(idx, bytes) }
                                     }
                                 }
+                                val alreadyDownloaded = dao.downloadedFileNames(downloadId).toSet()
                                 slides.forEachIndexed { idx, slide -> launch { gate.withPermit { CAROUSEL_SLOTS.withPermit {
                                     if (isStopped) return@withPermit
                                     val ext = if (slide.isVideo) "mp4" else {
@@ -2254,6 +2287,13 @@ class DownloadWorker(
                                         }
                                     }
                                     val outFile = File(stagingDir, "${safeBase}_${String.format(java.util.Locale.US, "%02d", idx + 1)}.$ext")
+                                    // On resume, skip slides already saved by an earlier run so
+                                    // they aren't re-downloaded or temporarily double-counted.
+                                    if (outFile.name in alreadyDownloaded) {
+                                        finished[idx] = true
+                                        reportReady()
+                                        return@withPermit
+                                    }
                                     var ok = false
                                     var lastWhy = ""
                                     val slideStart = android.os.SystemClock.elapsedRealtime()
@@ -2331,6 +2371,14 @@ class DownloadWorker(
                                 } } } } } } finally {
                                     ticker.cancel()
                                     parallelInFlightBytes.set(0L)
+                                    // If paused/cancelled while out-of-order slides were still
+                                    // waiting in countAhead (never handed over or saved), roll
+                                    // the DB count back to what was actually saved.
+                                    if (countAhead.getAndSet(0) > 0) {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                            dao.setDownloadedItems(downloadId, savedCount.get())
+                                        }
+                                    }
                                 }
                                 cb(emit(org.json.JSONObject().put("type", "exit").put("status", "Done")))
                             } else {
@@ -2381,14 +2429,25 @@ class DownloadWorker(
                     // up here as a second item of a one-video download.
                     val ytDlpRan = "yt-dlp" in attemptedEngines || "Spotify" in attemptedEngines
                     val galleryDlRan = "gallery-dl" in attemptedEngines
-                    // With gallery-dl's pictures beside them (a mixed post), only the ones named
-                    // after one of the download's videos or songs.
-                    val mediaStems = dao.downloadedFileNames(downloadId)
-                        .filter { it.substringAfterLast('.', "").lowercase() !in SWEEP_IMAGE_EXTENSIONS }
-                        .map { it.substringBeforeLast('.') }
-                        .toSet()
+                    // With gallery-dl's pictures beside them (a mixed post), exclude thumbnails
+                    // named after any downloaded video/audio (including videos converted to GIF or
+                    // renamed via savedNames, or sharing the same bracketed [id] token).
+                    val recordedNames = dao.downloadedFileNames(downloadId)
+                    val nonImageNames = recordedNames.filter {
+                        val ext = it.substringAfterLast('.', "").lowercase()
+                        ext !in SWEEP_IMAGE_EXTENSIONS || ext == "gif"
+                    }
+                    val nonImageStems = nonImageNames.map { it.substringBeforeLast('.') }.toSet()
+                    val mediaStems = buildSet {
+                        addAll(nonImageStems)
+                        nonImageStems.forEach { stem -> savedNames[stem]?.let(::add) }
+                    }
+                    val bracketIdRe = Regex("""\[([^\]\s]{4,})]""")
+                    val mediaIds = nonImageNames.flatMap { name -> bracketIdRe.findAll(name).map { it.groupValues[1] } }.toSet()
                     val leftovers = stagingDir.walkTopDown().filter { f ->
                         val ext = f.extension.lowercase()
+                        val matchesMediaThumb = f.nameWithoutExtension in mediaStems ||
+                            (mediaIds.isNotEmpty() && bracketIdRe.findAll(f.nameWithoutExtension).any { it.groupValues[1] in mediaIds })
                         f.isFile && ext in SWEEP_MEDIA_EXTENSIONS &&
                             // yt-dlp's own images are thumbnails (embedded, or the sidecar sweep's).
                             // Spotify's too: it downloads through yt-dlp, which leaves the matched
@@ -2396,7 +2455,7 @@ class DownloadWorker(
                             // second file, another release's cover the Library then showed for
                             // the song in place of Spotify's.
                             !((engine == DownloadEngine.YT_DLP || engine == DownloadEngine.SPOTIFY) && ext in SWEEP_IMAGE_EXTENSIONS) &&
-                            !(ytDlpRan && ext in SWEEP_IMAGE_EXTENSIONS && (!galleryDlRan || f.nameWithoutExtension in mediaStems)) &&
+                            !(ytDlpRan && ext in SWEEP_IMAGE_EXTENSIONS && (!galleryDlRan || matchesMediaThumb)) &&
                             // A stream still to be merged, or a file being written.
                             !YTDLP_PART_STREAM.containsMatchIn(f.name) && ".temp." !in f.name && ".part" !in f.name
                     }.toList()

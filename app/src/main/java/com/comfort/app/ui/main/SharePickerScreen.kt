@@ -747,7 +747,9 @@ fun SharePickerScreen(
                                         url,
                                         SharePickerOptions(
                                             itemFilter = itemFilter,
-                                            totalItems = selectedCount,
+                                            // If all items are selected on a listing truncated at
+                                            // MAX_ITEMS (200), the true gallery total is unknown.
+                                            totalItems = if (itemFilter == null && items.size >= com.comfort.app.util.GalleryDlListing.MAX_ITEMS) 0 else selectedCount,
                                             videoQuality = if (hasVideoItems) selectedQuality else null,
                                             forceDuplicate = isDuplicate,
                                             startAt = startAt?.takeIf { it > System.currentTimeMillis() },
@@ -1232,7 +1234,7 @@ fun SharePickerScreen(
                                         incognito = incognito,
                                         privateDownload = privateDownload,
                                         itemFilter = itemFilter,
-                                        totalItems = selectedCount,
+                                        totalItems = if (itemFilter == null && items.size >= com.comfort.app.util.GalleryDlListing.MAX_ITEMS) 0 else selectedCount,
                                     ),
                                     commands = commands,
                                     onCommandsChange = { commands = it },
