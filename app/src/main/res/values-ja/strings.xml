@@ -1720,4 +1720,27 @@
     <string name="clues_route_subscriptions">チャンネル フォロー 登録</string>
     <string name="clues_route_browser">ウェブ 広告ブロック</string>
     <string name="clues_route_about">バージョン ライセンス</string>
+    <string name="sort_file_type">ファイル形式</string>
+    <string name="sort_type_default">動画、写真、音声</string>
+    <string name="sort_type_reverse">音声、写真、動画</string>
+    <string name="file_type_video">動画</string>
+    <string name="file_type_photo">写真</string>
+    <string name="file_type_audio">音声</string>
+    <string name="file_type_comic">コミック</string>
+    <string name="file_type_other">その他</string>
+    <string name="picker_options">オプション</string>
+    <string name="picker_options_count">オプション · %d</string>
+    <string name="save_as">保存形式</string>
+    <string name="save_as_x">%1$s で保存</string>
+    <string name="save_pictures_as">画像の保存形式</string>
+    <string name="save_as_original">オリジナル</string>
+    <string name="save_as_original_hint">サイトから送信された形式のまま保存</string>
+    <string name="save_as_jpg_hint">どこでも開ける高い互換性</string>
+    <string name="save_as_png_hint">劣化なしの高画質</string>
+    <string name="save_as_webp_hint">ファイルサイズを小さく</string>
+    <string name="save_as_cbz_hint">画像をコミックアーカイブにまとめる</string>
+    <string name="switch_to_video_sheet">動画オプション</string>
+    <string name="switch_to_photo_grid">写真グリッド</string>
+    <string name="comic_starting">開始</string>
+    <string name="comic_ending">終了</string>
 </resources>

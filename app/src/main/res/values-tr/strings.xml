@@ -1763,4 +1763,27 @@
     <string name="clues_route_subscriptions">kanallar takip et abonelik</string>
     <string name="clues_route_browser">web reklam engelleyici</string>
     <string name="clues_route_about">sürüm lisanslar</string>
+    <string name="sort_file_type">Dosya türü</string>
+    <string name="sort_type_default">Videolar, fotoğraflar, ses</string>
+    <string name="sort_type_reverse">Ses, fotoğraflar, videolar</string>
+    <string name="file_type_video">Videolar</string>
+    <string name="file_type_photo">Fotoğraflar</string>
+    <string name="file_type_audio">Ses</string>
+    <string name="file_type_comic">Çizgi roman</string>
+    <string name="file_type_other">Diğer</string>
+    <string name="picker_options">Seçenekler</string>
+    <string name="picker_options_count">Seçenekler · %d</string>
+    <string name="save_as">Farklı kaydet</string>
+    <string name="save_as_x">%1$s olarak kaydet</string>
+    <string name="save_pictures_as">Resimleri şu biçimde kaydet</string>
+    <string name="save_as_original">Orijinal</string>
+    <string name="save_as_original_hint">Sitenin gönderdiği biçimi koru</string>
+    <string name="save_as_jpg_hint">Her yerde uyumlu</string>
+    <string name="save_as_png_hint">Kayıpsız kalite</string>
+    <string name="save_as_webp_hint">Daha küçük dosya boyutu</string>
+    <string name="save_as_cbz_hint">Resimleri çizgi roman arşivinde paketle</string>
+    <string name="switch_to_video_sheet">Video seçenekleri</string>
+    <string name="switch_to_photo_grid">Fotoğraf ızgarası</string>
+    <string name="comic_starting">Başlangıç</string>
+    <string name="comic_ending">Bitiş</string>
 </resources>

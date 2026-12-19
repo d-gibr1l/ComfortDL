@@ -1939,4 +1939,27 @@
     <string name="clues_route_subscriptions">قنوات متابعة اشتراك</string>
     <string name="clues_route_browser">ويب حاجب إعلانات</string>
     <string name="clues_route_about">إصدار تراخيص</string>
+    <string name="sort_file_type">نوع الملف</string>
+    <string name="sort_type_default">فيديوهات، صور، صوت</string>
+    <string name="sort_type_reverse">صوت، صور، فيديوهات</string>
+    <string name="file_type_video">فيديوهات</string>
+    <string name="file_type_photo">صور</string>
+    <string name="file_type_audio">صوت</string>
+    <string name="file_type_comic">قصص مصورة</string>
+    <string name="file_type_other">أخرى</string>
+    <string name="picker_options">خيارات</string>
+    <string name="picker_options_count">خيارات · %d</string>
+    <string name="save_as">حفظ باسم</string>
+    <string name="save_as_x">حفظ كـ %1$s</string>
+    <string name="save_pictures_as">حفظ الصور بصيغة</string>
+    <string name="save_as_original">الأصلي</string>
+    <string name="save_as_original_hint">الاحتفاظ بما يرسله الموقع</string>
+    <string name="save_as_jpg_hint">متوافق في كل مكان</string>
+    <string name="save_as_png_hint">جودة بدون فقدان</string>
+    <string name="save_as_webp_hint">حجم ملف أصغر</string>
+    <string name="save_as_cbz_hint">حزم الصور في أرشيف قصص مصورة</string>
+    <string name="switch_to_video_sheet">خيارات الفيديو</string>
+    <string name="switch_to_photo_grid">شبكة الصور</string>
+    <string name="comic_starting">البداية</string>
+    <string name="comic_ending">النهاية</string>
 </resources>

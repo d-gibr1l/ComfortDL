@@ -1807,4 +1807,27 @@
     <string name="clues_route_subscriptions">ערוצים מעקב מינוי</string>
     <string name="clues_route_browser">אינטרנט חוסם פרסומות</string>
     <string name="clues_route_about">גרסה רישיונות</string>
+    <string name="sort_file_type">סוג קובץ</string>
+    <string name="sort_type_default">סרטונים, תמונות, שמע</string>
+    <string name="sort_type_reverse">שמע, תמונות, סרטונים</string>
+    <string name="file_type_video">סרטונים</string>
+    <string name="file_type_photo">תמונות</string>
+    <string name="file_type_audio">שמע</string>
+    <string name="file_type_comic">קומיקס</string>
+    <string name="file_type_other">אחר</string>
+    <string name="picker_options">אפשרויות</string>
+    <string name="picker_options_count">אפשרויות · %d</string>
+    <string name="save_as">שמירה בשם</string>
+    <string name="save_as_x">שמירה כ-%1$s</string>
+    <string name="save_pictures_as">שמירת תמונות בתור</string>
+    <string name="save_as_original">מקורי</string>
+    <string name="save_as_original_hint">שמירת מה שהאתר שולח</string>
+    <string name="save_as_jpg_hint">תואם בכל מקום</string>
+    <string name="save_as_png_hint">איכות ללא אובדן</string>
+    <string name="save_as_webp_hint">גודל קובץ קטן יותר</string>
+    <string name="save_as_cbz_hint">אריזת תמונות לארכיון קומיקס</string>
+    <string name="switch_to_video_sheet">אפשרויות וידאו</string>
+    <string name="switch_to_photo_grid">רשת תמונות</string>
+    <string name="comic_starting">התחלה</string>
+    <string name="comic_ending">סיום</string>
 </resources>

@@ -1851,4 +1851,27 @@
     <string name="clues_route_subscriptions">каналы подписка</string>
     <string name="clues_route_browser">веб блокировщик</string>
     <string name="clues_route_about">версия лицензии</string>
+    <string name="sort_file_type">Тип файла</string>
+    <string name="sort_type_default">Видео, фото, аудио</string>
+    <string name="sort_type_reverse">Аудио, фото, видео</string>
+    <string name="file_type_video">Видео</string>
+    <string name="file_type_photo">Фото</string>
+    <string name="file_type_audio">Аудио</string>
+    <string name="file_type_comic">Комиксы</string>
+    <string name="file_type_other">Другое</string>
+    <string name="picker_options">Параметры</string>
+    <string name="picker_options_count">Параметры · %d</string>
+    <string name="save_as">Сохранить как</string>
+    <string name="save_as_x">Сохранить как %1$s</string>
+    <string name="save_pictures_as">Сохранить изображения как</string>
+    <string name="save_as_original">Оригинал</string>
+    <string name="save_as_original_hint">Оставить формат сайта</string>
+    <string name="save_as_jpg_hint">Совместимо везде</string>
+    <string name="save_as_png_hint">Качество без потерь</string>
+    <string name="save_as_webp_hint">Меньший размер файла</string>
+    <string name="save_as_cbz_hint">Упаковать изображения в архив комикса</string>
+    <string name="switch_to_video_sheet">Параметры видео</string>
+    <string name="switch_to_photo_grid">Сетка фото</string>
+    <string name="comic_starting">Начало</string>
+    <string name="comic_ending">Конец</string>
 </resources>

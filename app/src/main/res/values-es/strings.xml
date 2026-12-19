@@ -1807,4 +1807,27 @@
     <string name="clues_route_subscriptions">canales seguir suscripción</string>
     <string name="clues_route_browser">web bloqueador</string>
     <string name="clues_route_about">versión licencias</string>
+    <string name="sort_file_type">Tipo de archivo</string>
+    <string name="sort_type_default">Videos, fotos, audio</string>
+    <string name="sort_type_reverse">Audio, fotos, videos</string>
+    <string name="file_type_video">Videos</string>
+    <string name="file_type_photo">Fotos</string>
+    <string name="file_type_audio">Audio</string>
+    <string name="file_type_comic">Cómics</string>
+    <string name="file_type_other">Otros</string>
+    <string name="picker_options">Opciones</string>
+    <string name="picker_options_count">Opciones · %d</string>
+    <string name="save_as">Guardar como</string>
+    <string name="save_as_x">Guardar como %1$s</string>
+    <string name="save_pictures_as">Guardar imágenes como</string>
+    <string name="save_as_original">Original</string>
+    <string name="save_as_original_hint">Conservar lo que envía el sitio</string>
+    <string name="save_as_jpg_hint">Compatible en todas partes</string>
+    <string name="save_as_png_hint">Calidad sin pérdida</string>
+    <string name="save_as_webp_hint">Menor tamaño de archivo</string>
+    <string name="save_as_cbz_hint">Empaquetar imágenes en un archivo de cómic</string>
+    <string name="switch_to_video_sheet">Opciones de video</string>
+    <string name="switch_to_photo_grid">Cuadrícula de fotos</string>
+    <string name="comic_starting">Inicio</string>
+    <string name="comic_ending">Fin</string>
 </resources>

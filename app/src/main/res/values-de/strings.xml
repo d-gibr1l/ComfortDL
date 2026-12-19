@@ -1763,4 +1763,27 @@
     <string name="clues_route_subscriptions">kanäle folgen abo</string>
     <string name="clues_route_browser">web werbeblocker</string>
     <string name="clues_route_about">version lizenzen</string>
+    <string name="sort_file_type">Dateityp</string>
+    <string name="sort_type_default">Videos, Fotos, Audio</string>
+    <string name="sort_type_reverse">Audio, Fotos, Videos</string>
+    <string name="file_type_video">Videos</string>
+    <string name="file_type_photo">Fotos</string>
+    <string name="file_type_audio">Audio</string>
+    <string name="file_type_comic">Comics</string>
+    <string name="file_type_other">Sonstige</string>
+    <string name="picker_options">Optionen</string>
+    <string name="picker_options_count">Optionen · %d</string>
+    <string name="save_as">Speichern als</string>
+    <string name="save_as_x">Speichern als %1$s</string>
+    <string name="save_pictures_as">Bilder speichern als</string>
+    <string name="save_as_original">Original</string>
+    <string name="save_as_original_hint">Format der Website behalten</string>
+    <string name="save_as_jpg_hint">Überall kompatibel</string>
+    <string name="save_as_png_hint">Verlustfreie Qualität</string>
+    <string name="save_as_webp_hint">Kleinere Dateigröße</string>
+    <string name="save_as_cbz_hint">Bilder in ein Comic-Archiv packen</string>
+    <string name="switch_to_video_sheet">Videooptionen</string>
+    <string name="switch_to_photo_grid">Fotoraster</string>
+    <string name="comic_starting">Anfang</string>
+    <string name="comic_ending">Ende</string>
 </resources>

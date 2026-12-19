@@ -1776,4 +1776,27 @@
     <string name="clues_route_subscriptions">canali segui iscrizione</string>
     <string name="clues_route_browser">web blocco pubblicità</string>
     <string name="clues_route_about">versione licenze</string>
+    <string name="sort_file_type">Tipo di file</string>
+    <string name="sort_type_default">Video, foto, audio</string>
+    <string name="sort_type_reverse">Audio, foto, video</string>
+    <string name="file_type_video">Video</string>
+    <string name="file_type_photo">Foto</string>
+    <string name="file_type_audio">Audio</string>
+    <string name="file_type_comic">Fumetti</string>
+    <string name="file_type_other">Altro</string>
+    <string name="picker_options">Opzioni</string>
+    <string name="picker_options_count">Opzioni · %d</string>
+    <string name="save_as">Salva come</string>
+    <string name="save_as_x">Salva come %1$s</string>
+    <string name="save_pictures_as">Salva immagini come</string>
+    <string name="save_as_original">Originale</string>
+    <string name="save_as_original_hint">Mantieni il formato del sito</string>
+    <string name="save_as_jpg_hint">Compatibile ovunque</string>
+    <string name="save_as_png_hint">Qualità senza perdite</string>
+    <string name="save_as_webp_hint">File più leggero</string>
+    <string name="save_as_cbz_hint">Raccogli le immagini in un archivio fumetto</string>
+    <string name="switch_to_video_sheet">Opzioni video</string>
+    <string name="switch_to_photo_grid">Griglia foto</string>
+    <string name="comic_starting">Inizio</string>
+    <string name="comic_ending">Fine</string>
 </resources>

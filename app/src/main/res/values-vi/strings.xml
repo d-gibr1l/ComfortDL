@@ -1720,4 +1720,27 @@
     <string name="clues_route_subscriptions">kênh theo dõi đăng ký</string>
     <string name="clues_route_browser">web chặn quảng cáo</string>
     <string name="clues_route_about">phiên bản giấy phép</string>
+    <string name="sort_file_type">Loại tệp</string>
+    <string name="sort_type_default">Video, ảnh, âm thanh</string>
+    <string name="sort_type_reverse">Âm thanh, ảnh, video</string>
+    <string name="file_type_video">Video</string>
+    <string name="file_type_photo">Ảnh</string>
+    <string name="file_type_audio">Âm thanh</string>
+    <string name="file_type_comic">Truyện tranh</string>
+    <string name="file_type_other">Khác</string>
+    <string name="picker_options">Tùy chọn</string>
+    <string name="picker_options_count">Tùy chọn · %d</string>
+    <string name="save_as">Lưu dưới dạng</string>
+    <string name="save_as_x">Lưu dạng %1$s</string>
+    <string name="save_pictures_as">Lưu ảnh dưới dạng</string>
+    <string name="save_as_original">Bản gốc</string>
+    <string name="save_as_original_hint">Giữ nguyên định dạng trang web gửi</string>
+    <string name="save_as_jpg_hint">Tương thích mọi nơi</string>
+    <string name="save_as_png_hint">Chất lượng không nén</string>
+    <string name="save_as_webp_hint">Dung lượng nhỏ hơn</string>
+    <string name="save_as_cbz_hint">Đóng gói ảnh thành tệp truyện tranh</string>
+    <string name="switch_to_video_sheet">Tùy chọn video</string>
+    <string name="switch_to_photo_grid">Lưới ảnh</string>
+    <string name="comic_starting">Bắt đầu</string>
+    <string name="comic_ending">Kết thúc</string>
 </resources>

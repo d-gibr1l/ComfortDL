@@ -1763,4 +1763,27 @@
     <string name="clues_route_subscriptions">کانال‌ها دنبال کردن اشتراک</string>
     <string name="clues_route_browser">وب مسدودکننده تبلیغ</string>
     <string name="clues_route_about">نسخه مجوزها</string>
+    <string name="sort_file_type">نوع فایل</string>
+    <string name="sort_type_default">ویدیوها، عکس‌ها، صدا</string>
+    <string name="sort_type_reverse">صدا، عکس‌ها، ویدیوها</string>
+    <string name="file_type_video">ویدیوها</string>
+    <string name="file_type_photo">عکس‌ها</string>
+    <string name="file_type_audio">صدا</string>
+    <string name="file_type_comic">کمیک‌ها</string>
+    <string name="file_type_other">سایر</string>
+    <string name="picker_options">گزینه‌ها</string>
+    <string name="picker_options_count">گزینه‌ها · %d</string>
+    <string name="save_as">ذخیره به عنوان</string>
+    <string name="save_as_x">ذخیره به عنوان %1$s</string>
+    <string name="save_pictures_as">ذخیره تصاویر با فرمت</string>
+    <string name="save_as_original">اصلی</string>
+    <string name="save_as_original_hint">حفظ فرمت ارسالی سایت</string>
+    <string name="save_as_jpg_hint">سازگار در همه‌جا</string>
+    <string name="save_as_png_hint">کیفیت بدون افت</string>
+    <string name="save_as_webp_hint">حجم فایل کمتر</string>
+    <string name="save_as_cbz_hint">بسته‌بندی تصاویر در آرشیو کمیک</string>
+    <string name="switch_to_video_sheet">گزینه‌های ویدیو</string>
+    <string name="switch_to_photo_grid">شبکه عکس‌ها</string>
+    <string name="comic_starting">شروع</string>
+    <string name="comic_ending">پایان</string>
 </resources>

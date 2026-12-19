@@ -1763,4 +1763,27 @@
     <string name="clues_route_subscriptions">चैनल फ़ॉलो सदस्यता</string>
     <string name="clues_route_browser">वेब विज्ञापन ब्लॉकर</string>
     <string name="clues_route_about">वर्शन लाइसेंस</string>
+    <string name="sort_file_type">फ़ाइल प्रकार</string>
+    <string name="sort_type_default">वीडियो, फ़ोटो, ऑडियो</string>
+    <string name="sort_type_reverse">ऑडियो, फ़ोटो, वीडियो</string>
+    <string name="file_type_video">वीडियो</string>
+    <string name="file_type_photo">फ़ोटो</string>
+    <string name="file_type_audio">ऑडियो</string>
+    <string name="file_type_comic">कॉमिक्स</string>
+    <string name="file_type_other">अन्य</string>
+    <string name="picker_options">विकल्प</string>
+    <string name="picker_options_count">विकल्प · %d</string>
+    <string name="save_as">इस रूप में सहेजें</string>
+    <string name="save_as_x">%1$s के रूप में सहेजें</string>
+    <string name="save_pictures_as">तस्वीरें इस रूप में सहेजें</string>
+    <string name="save_as_original">मूल</string>
+    <string name="save_as_original_hint">साइट जैसा भेजती है वैसा ही रखें</string>
+    <string name="save_as_jpg_hint">हर जगह संगत</string>
+    <string name="save_as_png_hint">बिना गुणवत्ता हानि</string>
+    <string name="save_as_webp_hint">छोटा फ़ाइल आकार</string>
+    <string name="save_as_cbz_hint">तस्वीरों को कॉमिक आर्काइव में पैक करें</string>
+    <string name="switch_to_video_sheet">वीडियो विकल्प</string>
+    <string name="switch_to_photo_grid">फ़ोटो ग्रिड</string>
+    <string name="comic_starting">शुरुआत</string>
+    <string name="comic_ending">समाप्ति</string>
 </resources>

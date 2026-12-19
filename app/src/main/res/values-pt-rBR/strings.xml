@@ -1807,4 +1807,27 @@
     <string name="clues_route_subscriptions">canais seguir inscrição</string>
     <string name="clues_route_browser">web bloqueador</string>
     <string name="clues_route_about">versão licenças</string>
+    <string name="sort_file_type">Tipo de arquivo</string>
+    <string name="sort_type_default">Vídeos, fotos, áudio</string>
+    <string name="sort_type_reverse">Áudio, fotos, vídeos</string>
+    <string name="file_type_video">Vídeos</string>
+    <string name="file_type_photo">Fotos</string>
+    <string name="file_type_audio">Áudio</string>
+    <string name="file_type_comic">Quadrinhos</string>
+    <string name="file_type_other">Outros</string>
+    <string name="picker_options">Opções</string>
+    <string name="picker_options_count">Opções · %d</string>
+    <string name="save_as">Salvar como</string>
+    <string name="save_as_x">Salvar como %1$s</string>
+    <string name="save_pictures_as">Salvar imagens como</string>
+    <string name="save_as_original">Original</string>
+    <string name="save_as_original_hint">Manter o formato enviado pelo site</string>
+    <string name="save_as_jpg_hint">Compatível em todo lugar</string>
+    <string name="save_as_png_hint">Qualidade sem perdas</string>
+    <string name="save_as_webp_hint">Arquivo menor</string>
+    <string name="save_as_cbz_hint">Agrupar imagens em um arquivo de quadrinhos</string>
+    <string name="switch_to_video_sheet">Opções de vídeo</string>
+    <string name="switch_to_photo_grid">Grade de fotos</string>
+    <string name="comic_starting">Início</string>
+    <string name="comic_ending">Fim</string>
 </resources>

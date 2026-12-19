@@ -1807,4 +1807,27 @@
     <string name="clues_route_subscriptions">chaînes suivre abonnement</string>
     <string name="clues_route_browser">web bloqueur</string>
     <string name="clues_route_about">version licences</string>
+    <string name="sort_file_type">Type de fichier</string>
+    <string name="sort_type_default">Vidéos, photos, audio</string>
+    <string name="sort_type_reverse">Audio, photos, vidéos</string>
+    <string name="file_type_video">Vidéos</string>
+    <string name="file_type_photo">Photos</string>
+    <string name="file_type_audio">Audio</string>
+    <string name="file_type_comic">BD &amp; mangas</string>
+    <string name="file_type_other">Autres</string>
+    <string name="picker_options">Options</string>
+    <string name="picker_options_count">Options · %d</string>
+    <string name="save_as">Enregistrer sous</string>
+    <string name="save_as_x">Enregistrer en %1$s</string>
+    <string name="save_pictures_as">Enregistrer les images en</string>
+    <string name="save_as_original">Original</string>
+    <string name="save_as_original_hint">Conserver le format du site</string>
+    <string name="save_as_jpg_hint">Compatible partout</string>
+    <string name="save_as_png_hint">Qualité sans perte</string>
+    <string name="save_as_webp_hint">Fichier plus léger</string>
+    <string name="save_as_cbz_hint">Regrouper les images en archive BD</string>
+    <string name="switch_to_video_sheet">Options vidéo</string>
+    <string name="switch_to_photo_grid">Grille de photos</string>
+    <string name="comic_starting">Début</string>
+    <string name="comic_ending">Fin</string>
 </resources>

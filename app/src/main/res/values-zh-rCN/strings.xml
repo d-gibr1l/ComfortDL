@@ -1720,4 +1720,27 @@
     <string name="clues_route_subscriptions">频道 关注 订阅</string>
     <string name="clues_route_browser">网页 广告拦截</string>
     <string name="clues_route_about">版本 许可证</string>
+    <string name="sort_file_type">文件类型</string>
+    <string name="sort_type_default">视频、图片、音频</string>
+    <string name="sort_type_reverse">音频、图片、视频</string>
+    <string name="file_type_video">视频</string>
+    <string name="file_type_photo">图片</string>
+    <string name="file_type_audio">音频</string>
+    <string name="file_type_comic">漫画</string>
+    <string name="file_type_other">其他</string>
+    <string name="picker_options">选项</string>
+    <string name="picker_options_count">选项 · %d</string>
+    <string name="save_as">另存为</string>
+    <string name="save_as_x">另存为 %1$s</string>
+    <string name="save_pictures_as">图片保存格式</string>
+    <string name="save_as_original">原始格式</string>
+    <string name="save_as_original_hint">保留网站原始格式</string>
+    <string name="save_as_jpg_hint">通用兼容性最佳</string>
+    <string name="save_as_png_hint">无损画质</string>
+    <string name="save_as_webp_hint">文件体积更小</string>
+    <string name="save_as_cbz_hint">将图片打包为漫画压缩包</string>
+    <string name="switch_to_video_sheet">视频选项</string>
+    <string name="switch_to_photo_grid">图片网格</string>
+    <string name="comic_starting">开始</string>
+    <string name="comic_ending">结束</string>
 </resources>

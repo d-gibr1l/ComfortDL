@@ -1751,4 +1751,27 @@
     <string name="clues_route_subscriptions">kanal ikuti langganan</string>
     <string name="clues_route_browser">web pemblokir iklan</string>
     <string name="clues_route_about">versi lisensi</string>
+    <string name="sort_file_type">Jenis file</string>
+    <string name="sort_type_default">Video, foto, audio</string>
+    <string name="sort_type_reverse">Audio, foto, video</string>
+    <string name="file_type_video">Video</string>
+    <string name="file_type_photo">Foto</string>
+    <string name="file_type_audio">Audio</string>
+    <string name="file_type_comic">Komik</string>
+    <string name="file_type_other">Lainnya</string>
+    <string name="picker_options">Opsi</string>
+    <string name="picker_options_count">Opsi · %d</string>
+    <string name="save_as">Simpan sebagai</string>
+    <string name="save_as_x">Simpan sebagai %1$s</string>
+    <string name="save_pictures_as">Simpan gambar sebagai</string>
+    <string name="save_as_original">Asli</string>
+    <string name="save_as_original_hint">Pertahankan format dari situs</string>
+    <string name="save_as_jpg_hint">Kompatibel di mana saja</string>
+    <string name="save_as_png_hint">Kualitas tanpa kompresi</string>
+    <string name="save_as_webp_hint">Ukuran file lebih kecil</string>
+    <string name="save_as_cbz_hint">Kemas gambar ke arsip komik</string>
+    <string name="switch_to_video_sheet">Opsi video</string>
+    <string name="switch_to_photo_grid">Kisi foto</string>
+    <string name="comic_starting">Mulai</string>
+    <string name="comic_ending">Selesai</string>
 </resources>
