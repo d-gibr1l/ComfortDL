@@ -313,9 +313,16 @@ internal fun buildComicPageRequest(
 private const val PREFS = "comic_reader"
 private val IMAGE = Regex("""\.(jpe?g|png|webp|gif|avif|bmp)$""", RegexOption.IGNORE_CASE)
 
+private data class ComicArchive(
+    val file: File,
+    val pages: List<String>,
+    val aspectRatios: Map<String, Float>,
+)
+
 /** The archive copied into the app's cache (once per comic) so pages can be read from it at random,
- * and its pages, in reading order ("2.jpg" before "10.jpg"). */
-private suspend fun openComic(context: Context, uri: Uri): Pair<File, List<String>> = withContext(Dispatchers.IO) {
+ * its pages in reading order ("2.jpg" before "10.jpg"), and each page's aspect ratio read cheaply
+ * from image headers (inJustDecodeBounds) so vertical mode lays out exact heights on frame 0. */
+private suspend fun openComic(context: Context, uri: Uri): ComicArchive = withContext(Dispatchers.IO) {
     val dir = File(context.cacheDir, "comics").apply { mkdirs() }
     val file = File(dir, "${uri.toString().hashCode().toUInt()}.cbz")
     if (!file.isFile || file.length() == 0L) {
@@ -326,11 +333,25 @@ private suspend fun openComic(context: Context, uri: Uri): Pair<File, List<Strin
     // A few comics kept, not every one ever read.
     dir.listFiles()?.filter { it.name.endsWith(".cbz") && it != file }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.delete() }
     file.setLastModified(System.currentTimeMillis())
+    val aspectRatios = HashMap<String, Float>()
     val pages = ZipFile(file).use { zip ->
-        zip.entries().asSequence().filter { !it.isDirectory && IMAGE.containsMatchIn(it.name) && !it.name.startsWith("__MACOSX") }
-            .map { it.name }.toList()
+        val entries = zip.entries().asSequence()
+            .filter { !it.isDirectory && IMAGE.containsMatchIn(it.name) && !it.name.startsWith("__MACOSX") }
+            .toList()
+        val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        for (entry in entries) {
+            runCatching {
+                boundsOpts.outWidth = 0
+                boundsOpts.outHeight = 0
+                zip.getInputStream(entry).use { android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts) }
+                if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
+                    aspectRatios[entry.name] = (boundsOpts.outWidth.toFloat() / boundsOpts.outHeight.toFloat()).coerceIn(0.1f, 5f)
+                }
+            }
+        }
+        entries.map { it.name }
     }.sortedWith(NaturalOrder)
-    file to pages
+    ComicArchive(file, pages, aspectRatios)
 }
 
 /** "page2" before "page10": numbers compared as numbers. */
@@ -373,7 +394,7 @@ fun ComicReader(
     var bars by remember { mutableStateOf(true) }
     ReaderWindow(settings, bars)
     var failed by remember { mutableStateOf(false) }
-    val comic by produceState<Pair<File, List<String>>?>(null, request.uri) {
+    val comic by produceState<ComicArchive?>(null, request.uri) {
         value = runCatching { openComic(context, request.uri) }.onFailure { failed = true }.getOrNull()
     }
     val progressKey = "page:${request.uri}"
@@ -401,9 +422,11 @@ fun ComicReader(
         when {
             failed -> Text(stringResource(R.string.comic_cant_open), color = Color.White, modifier = Modifier.align(Alignment.Center).padding(24.dp))
             loaded == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-            loaded.second.isEmpty() -> Text(stringResource(R.string.comic_no_pages), color = Color.White, modifier = Modifier.align(Alignment.Center))
+            loaded.pages.isEmpty() -> Text(stringResource(R.string.comic_no_pages), color = Color.White, modifier = Modifier.align(Alignment.Center))
             else -> {
-                val (file, pages) = loaded
+                val file = loaded.file
+                val pages = loaded.pages
+                val aspectRatios = loaded.aspectRatios
                 val start = prefs.getInt(progressKey, 0).coerceIn(0, pages.lastIndex)
                 var current by remember { mutableIntStateOf(start) }
                 LaunchedEffect(current) { prefs.edit().putInt(progressKey, current).apply() }
@@ -579,12 +602,17 @@ fun ComicReader(
                                     loadFullRes = loadFullRes,
                                 )
                             }
+                            val pageAspect = aspectRatios[pages[i]]
                             coil.compose.AsyncImage(
                                 model = pageRequest,
                                 contentDescription = null,
                                 contentScale = ContentScale.FillWidth,
                                 filterQuality = FilterQuality.High,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                                modifier = if (pageAspect != null) {
+                                    Modifier.fillMaxWidth().aspectRatio(pageAspect)
+                                } else {
+                                    Modifier.fillMaxWidth().heightIn(min = 120.dp)
+                                },
                             )
                         }
                         item(key = "comic-end-card") {
