@@ -45,7 +45,13 @@ object NetSpeed {
             lastRx = rx; lastAt = now
         } else if (now - lastAt >= MIN_SAMPLE_MS) {
             val instant = ((rx - lastRx) / (1024f * 1024f)) / ((now - lastAt) / 1000f)
-            rateMbs = if (rateMbs == 0f) instant else rateMbs * 0.5f + instant * 0.5f
+            // Drop straight to 0 when no network bytes arrived in this interval instead of
+            // decaying 50% per second for several seconds after traffic stops.
+            rateMbs = when {
+                instant <= 0f -> 0f
+                rateMbs == 0f -> instant
+                else -> rateMbs * 0.5f + instant * 0.5f
+            }
             lastRx = rx; lastAt = now
         }
         val share = shares.getOrPut(id) { Share() }

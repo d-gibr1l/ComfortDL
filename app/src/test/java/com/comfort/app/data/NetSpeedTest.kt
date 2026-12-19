@@ -59,4 +59,12 @@ class NetSpeedTest {
         NetSpeed.rxBytes = { -1L }
         assertNull(NetSpeed.report("a", 0, receiving = true))
     }
+
+    @Test fun dropsToZeroImmediatelyWhenNetworkStops() {
+        NetSpeed.report("a", 0, receiving = true)
+        tick(8 * mb)
+        assertEquals(8f, NetSpeed.report("a", 8 * mb, receiving = true)!!, 0.01f)
+        tick(0)
+        assertEquals(0f, NetSpeed.report("a", 8 * mb, receiving = true)!!, 0.001f)
+    }
 }
