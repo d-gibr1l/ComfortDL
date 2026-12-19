@@ -128,20 +128,14 @@ internal fun MainPreviewScreen(
         stringResource(R.string.starts_at_x, android.text.format.DateFormat.getTimeFormat(androidx.compose.ui.platform.LocalContext.current).format(java.util.Date(it)))
     } ?: stringResource(R.string.start_at)
     // A plain LazyColumn cannot nest inside a verticalScroll parent (unbounded height), which is
-    // exactly what SONG_LIST's track list needs to host efficiently. The top icon row and the
-    // Download button are fixed siblings *outside* this LazyColumn (in the Column below) rather
-    // than items inside it, so both stay put — visible and tappable — no matter how far the list
-    // itself is scrolled; only the LazyColumn's own weight(1f) fills whatever height is left. The
-    // overlay-panel system (Commands/Trim/Templates) lives in a sibling Box in
-    // PreviewSheetOverlayHost, not inside this composable, so it's unaffected by any of this.
-    //
-    // fillMaxHeight()/weight(1f) only apply in SONG_LIST: that's the one mode whose content can
-    // outgrow the sheet and needs its own internal scroll. VIDEO/SONG_SINGLE render a single card
-    // — forcing the same fillMaxHeight() there left the LazyColumn stretched to fill the whole
-    // sheet regardless of how short its one item was, showing as a large dead gap between the
-    // card and the fixed chips/Download footer (reproduced live, screenshot from the user).
+    // exactly what SONG_LIST's item list needs to host efficiently. The top icon row, quality
+    // picker, bottom chips, and Download button are fixed siblings *outside* this LazyColumn so
+    // they stay visible and tappable while the list scrolls. Using weight(1f, fill = false)
+    // WITHOUT fillMaxHeight() lets short lists (e.g. 2 videos) wrap snugly to their natural
+    // height instead of stretching full-screen with a blank gap, while long lists still cap at
+    // the remaining sheet height and scroll smoothly.
     val isList = song.mode == PreviewMode.SONG_LIST
-    Column(modifier = Modifier.fillMaxWidth().let { if (isList) it.fillMaxHeight() else it }.navigationBarsPadding()) {
+    Column(modifier = Modifier.fillMaxWidth().navigationBarsPadding()) {
         androidx.compose.material3.BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp, bottom = 8.dp),
@@ -211,7 +205,7 @@ internal fun MainPreviewScreen(
         val fadePx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxWidth().let { if (isList) it.weight(1f) else it }
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false)
                 .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
                 .drawWithContent {
                     drawContent()
