@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.comfort.app.data.DownloadEntity
 import com.comfort.app.theme.HeaderFontFamily
+import com.comfort.app.util.MediaShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -202,7 +203,6 @@ internal fun FastScroller(
     )
 
     val baseThumbHeightPx = with(density) { 48.dp.toPx() }
-    val grabHalfHeightPx = with(density) { 48.dp.toPx() }
     val exclusionHalfHeightPx = with(density) { 40.dp.toPx() }
 
     fun displayedFraction(): Float =
@@ -274,8 +274,10 @@ internal fun FastScroller(
             }
         }
 
-        // Right-edge touch & gesture-exclusion strip. Only claims touches near the live thumb
-        // while visible; otherwise passes every gesture cleanly through to the list underneath.
+        // Right-edge track container for measuring height and gesture exclusion. Intentionally has
+        // NO pointerInput of its own: a full-height pointerInput overlay above an AndroidView
+        // (LibraryRecyclerList) wins Compose hit-testing even without consuming events, which
+        // blocked card More (⋮) buttons and scrolling along the right edge.
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
@@ -290,73 +292,6 @@ internal fun FastScroller(
                         val top = (centerY - exclusionHalfHeightPx).coerceAtLeast(0f)
                         val bottom = (centerY + exclusionHalfHeightPx).coerceAtMost(coords.size.height.toFloat())
                         Rect(0f, top, coords.size.width.toFloat(), bottom)
-                    }
-                }
-                .pointerInput(enabled) {
-                    if (!enabled) return@pointerInput
-                    awaitEachGesture {
-                        // Intercept on Initial pass when touching the visible thumb so neither the
-                        // underlying list/RecyclerView nor PageSwipe can steal a slightly diagonal drag.
-                        val down = awaitFirstDown(
-                            requireUnconsumed = false,
-                            pass = PointerEventPass.Initial,
-                        )
-                        val liveShown = visible || isDragging
-                        val trackH = trackHeightPx.toFloat()
-                        if (!liveShown || trackH <= 0f || !currentScrollable()) return@awaitEachGesture
-                        val thumbCenterY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
-                        if (kotlin.math.abs(down.position.y - thumbCenterY) > grabHalfHeightPx) {
-                            return@awaitEachGesture
-                        }
-
-                        down.consume()
-                        val travel = (trackH - baseThumbHeightPx).coerceAtLeast(1f)
-                        // Keep initial grab offset so touching slightly above/below center doesn't jump.
-                        val touchOffsetY = down.position.y - thumbCenterY
-                        var currentY = down.position.y
-                        val initialFrac = ((currentY - touchOffsetY - baseThumbHeightPx / 2f) / travel).coerceIn(0f, 1f)
-
-                        isDragging = true
-                        visible = true
-                        dragFraction = initialFrac
-                        val startLabel = currentBubbleLabel(initialFrac)
-                        if (!startLabel.isNullOrBlank()) activeLabel = startLabel
-                        lastHapticBucket = currentHapticKey(initialFrac, startLabel)
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        currentOnScrubStart()
-                        currentOnScrub(initialFrac)
-
-                        try {
-                            val pointerId = down.id
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                                if (!change.pressed) {
-                                    change.consume()
-                                    break
-                                }
-                                val dy = change.positionChange().y
-                                change.consume()
-                                if (dy != 0f) {
-                                    currentY += dy
-                                    val nextFrac = ((currentY - touchOffsetY - baseThumbHeightPx / 2f) / travel).coerceIn(0f, 1f)
-                                    if (nextFrac != dragFraction) {
-                                        dragFraction = nextFrac
-                                        currentOnScrub(nextFrac)
-                                        val label = currentBubbleLabel(nextFrac)
-                                        if (!label.isNullOrBlank()) activeLabel = label
-                                        val bucket = currentHapticKey(nextFrac, label)
-                                        if (bucket != null && bucket != lastHapticBucket) {
-                                            lastHapticBucket = bucket
-                                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                        }
-                                    }
-                                }
-                            }
-                        } finally {
-                            isDragging = false
-                            currentOnScrubEnd()
-                        }
                     }
                 },
         ) {
@@ -413,6 +348,102 @@ internal fun FastScroller(
                         }
                     }
                 }
+            }
+
+            // Compact hit target mounted ONLY over the visible thumb (and unmounted completely
+            // once hidden) so the rest of the right edge passes every tap and scroll cleanly
+            // through to the underlying RecyclerView / LazyGrid.
+            if (shown) {
+                var placedHitTopPx by remember { mutableFloatStateOf(0f) }
+                var dragAnchorTopPx by remember { mutableFloatStateOf(0f) }
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(width = 48.dp, height = 68.dp)
+                        .layout { measurable, constraints ->
+                            val placeable = measurable.measure(constraints)
+                            val trackH = trackHeightPx.toFloat().coerceAtLeast(baseThumbHeightPx)
+                            val maxTop = (trackH - placeable.height).coerceAtLeast(0f)
+                            val y = if (isDragging) {
+                                dragAnchorTopPx.coerceIn(0f, maxTop)
+                            } else {
+                                val centerY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
+                                (centerY - placeable.height / 2f).coerceIn(0f, maxTop).also {
+                                    placedHitTopPx = it
+                                }
+                            }
+                            layout(placeable.width, placeable.height) {
+                                placeable.placeRelative(0, y.roundToInt())
+                            }
+                        }
+                        .pointerInput(enabled) {
+                            if (!enabled) return@pointerInput
+                            awaitEachGesture {
+                                // Intercept on Initial pass when touching the visible thumb so neither
+                                // the underlying list/RecyclerView nor PageSwipe can steal a drag.
+                                val down = awaitFirstDown(
+                                    requireUnconsumed = false,
+                                    pass = PointerEventPass.Initial,
+                                )
+                                val trackH = trackHeightPx.toFloat()
+                                if (trackH <= 0f || !currentScrollable()) return@awaitEachGesture
+
+                                down.consume()
+                                // Freeze the hit-target's layout Y for the duration of the drag so
+                                // local pointer deltas stay exact while the visual thumb glides.
+                                dragAnchorTopPx = placedHitTopPx
+                                val travel = (trackH - baseThumbHeightPx).coerceAtLeast(1f)
+                                val thumbCenterY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
+                                val downTrackY = dragAnchorTopPx + down.position.y
+                                // Keep initial grab offset so touching slightly above/below center doesn't jump.
+                                val touchOffsetY = downTrackY - thumbCenterY
+                                var currentY = downTrackY
+                                val initialFrac = ((currentY - touchOffsetY - baseThumbHeightPx / 2f) / travel).coerceIn(0f, 1f)
+
+                                isDragging = true
+                                visible = true
+                                dragFraction = initialFrac
+                                val startLabel = currentBubbleLabel(initialFrac)
+                                if (!startLabel.isNullOrBlank()) activeLabel = startLabel
+                                lastHapticBucket = currentHapticKey(initialFrac, startLabel)
+                                view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                currentOnScrubStart()
+                                currentOnScrub(initialFrac)
+
+                                try {
+                                    val pointerId = down.id
+                                    while (true) {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                        if (!change.pressed) {
+                                            change.consume()
+                                            break
+                                        }
+                                        val dy = change.positionChange().y
+                                        change.consume()
+                                        if (dy != 0f) {
+                                            currentY += dy
+                                            val nextFrac = ((currentY - touchOffsetY - baseThumbHeightPx / 2f) / travel).coerceIn(0f, 1f)
+                                            if (nextFrac != dragFraction) {
+                                                dragFraction = nextFrac
+                                                currentOnScrub(nextFrac)
+                                                val label = currentBubbleLabel(nextFrac)
+                                                if (!label.isNullOrBlank()) activeLabel = label
+                                                val bucket = currentHapticKey(nextFrac, label)
+                                                if (bucket != null && bucket != lastHapticBucket) {
+                                                    lastHapticBucket = bucket
+                                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                }
+                                            }
+                                        }
+                                    }
+                                } finally {
+                                    isDragging = false
+                                    currentOnScrubEnd()
+                                }
+                            }
+                        },
+                )
             }
         }
     }
@@ -692,10 +723,13 @@ internal fun formatLibraryFastScrollLabel(
     nowMs: Long,
     todayLabel: String,
     yesterdayLabel: String,
+    shape: MediaShape? = null,
+    fileTypeLabel: (LibraryFileType) -> String = { it.name },
 ): String = when (sort.key) {
     LibrarySortKey.DATE -> formatFastScrollDate(item.libraryDate, nowMs, todayLabel, yesterdayLabel)
     LibrarySortKey.NAME -> formatFastScrollName(item.title, item.url)
     LibrarySortKey.SIZE -> formatFileSize(item.totalBytes)
+    LibrarySortKey.FILE_TYPE -> fileTypeLabel(classifyLibraryFileType(item, shape))
 }
 
 internal fun formatPositionLabel(index: Int, total: Int, locale: Locale = Locale.getDefault()): String {
