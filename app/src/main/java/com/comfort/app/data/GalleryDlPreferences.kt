@@ -263,6 +263,8 @@ object GalleryDlPreferences {
     const val APP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000L
     /** Re-offer an available app update popup at most once a week if the user tapped Later. */
     const val APP_UPDATE_REMINDER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
+    /** Maximum number of times the same app version is prompted/notified before staying quiet. */
+    const val APP_UPDATE_MAX_REMINDERS = 6
     // The naive "{uploader} - {title} - {id}" pattern collapses to the literal string
     // "None - None - None" on sources that don't expose that metadata, which makes every item
     // in the gallery resolve to the same filename — only the first survives, the rest are
@@ -1305,18 +1307,24 @@ object GalleryDlPreferences {
     // last offered, and the engine updates last offered ("yt_dlp=2026.11.16,…").
     private const val KEY_PROMPTED_APP_VERSION = "update_prompted_app_version"
     private const val KEY_PROMPTED_APP_AT_MS = "update_prompted_app_at_ms"
+    private const val KEY_PROMPTED_APP_COUNT = "update_prompted_app_count"
     private const val KEY_NOTIFIED_APP_VERSION = "update_notified_app_version"
     private const val KEY_NOTIFIED_APP_AT_MS = "update_notified_app_at_ms"
+    private const val KEY_NOTIFIED_APP_COUNT = "update_notified_app_count"
     private const val KEY_PROMPTED_ENGINE_VERSIONS = "update_prompted_engine_versions"
 
     fun getPromptedAppVersion(context: Context): String? = prefs(context).getString(KEY_PROMPTED_APP_VERSION, null)
     fun setPromptedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_PROMPTED_APP_VERSION, version).apply()
     fun getPromptedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_PROMPTED_APP_AT_MS, 0L)
     fun setPromptedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_PROMPTED_APP_AT_MS, ms).apply()
+    fun getPromptedAppCount(context: Context): Int = prefs(context).getInt(KEY_PROMPTED_APP_COUNT, 0)
+    fun setPromptedAppCount(context: Context, count: Int) = prefs(context).edit().putInt(KEY_PROMPTED_APP_COUNT, count).apply()
     fun getNotifiedAppVersion(context: Context): String? = prefs(context).getString(KEY_NOTIFIED_APP_VERSION, null)
     fun setNotifiedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_NOTIFIED_APP_VERSION, version).apply()
     fun getNotifiedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_NOTIFIED_APP_AT_MS, 0L)
     fun setNotifiedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_NOTIFIED_APP_AT_MS, ms).apply()
+    fun getNotifiedAppCount(context: Context): Int = prefs(context).getInt(KEY_NOTIFIED_APP_COUNT, 0)
+    fun setNotifiedAppCount(context: Context, count: Int) = prefs(context).edit().putInt(KEY_NOTIFIED_APP_COUNT, count).apply()
     fun getPromptedEngineVersions(context: Context): String? = prefs(context).getString(KEY_PROMPTED_ENGINE_VERSIONS, null)
     fun setPromptedEngineVersions(context: Context, versions: String) = prefs(context).edit().putString(KEY_PROMPTED_ENGINE_VERSIONS, versions).apply()
 

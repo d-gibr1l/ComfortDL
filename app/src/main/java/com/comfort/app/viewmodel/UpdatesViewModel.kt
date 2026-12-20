@@ -166,17 +166,25 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
         val version = status.latestVersion ?: return
         if (!status.updateAvailable || status.downloadUrl == null) return
         val now = System.currentTimeMillis()
+        val lastPromptedVersion = GalleryDlPreferences.getPromptedAppVersion(context)
+        val lastPromptedCount = GalleryDlPreferences.getPromptedAppCount(context)
         if (!shouldRemindAppUpdate(
                 version = version,
-                lastVersion = GalleryDlPreferences.getPromptedAppVersion(context),
+                lastVersion = lastPromptedVersion,
                 lastAtMs = GalleryDlPreferences.getPromptedAppAtMs(context),
+                count = lastPromptedCount,
                 nowMs = now,
             )
         ) return
+        val nextPromptCount = nextAppUpdateReminderCount(version, lastPromptedVersion, lastPromptedCount)
         GalleryDlPreferences.setPromptedAppVersion(context, version)
         GalleryDlPreferences.setPromptedAppAtMs(context, now)
+        GalleryDlPreferences.setPromptedAppCount(context, nextPromptCount)
+        val lastNotifiedVersion = GalleryDlPreferences.getNotifiedAppVersion(context)
+        val nextNotifyCount = nextAppUpdateReminderCount(version, lastNotifiedVersion, GalleryDlPreferences.getNotifiedAppCount(context))
         GalleryDlPreferences.setNotifiedAppVersion(context, version)
         GalleryDlPreferences.setNotifiedAppAtMs(context, now)
+        GalleryDlPreferences.setNotifiedAppCount(context, nextNotifyCount)
         com.comfort.app.worker.DownloadNotifications.cancelAppUpdate(context)
         // Ahead of an engines popup: the app's update may bring newer engines itself.
         _prompts.update { listOf(UpdatePrompt.App(status)) + it.filter { p -> p !is UpdatePrompt.App } }
@@ -367,14 +375,21 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
 }
 
 /** True when an available app update should be offered again: immediately for a newer version, or
- * once [reminderIntervalMs] (default 7 days) has elapsed since the same version was last offered. */
+ * once [reminderIntervalMs] (default 7 days) has elapsed since the same version was last offered,
+ * stopping after [maxReminders] (default 6) reminders for that version. */
 internal fun shouldRemindAppUpdate(
     version: String,
     lastVersion: String?,
     lastAtMs: Long,
+    count: Int,
     nowMs: Long,
     reminderIntervalMs: Long = GalleryDlPreferences.APP_UPDATE_REMINDER_INTERVAL_MS,
+    maxReminders: Int = GalleryDlPreferences.APP_UPDATE_MAX_REMINDERS,
 ): Boolean {
     if (lastVersion != version) return true
+    if (count >= maxReminders) return false
     return nowMs - lastAtMs >= reminderIntervalMs
 }
+
+internal fun nextAppUpdateReminderCount(version: String, lastVersion: String?, lastCount: Int): Int =
+    if (lastVersion == version) lastCount + 1 else 1

@@ -11,6 +11,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.comfort.app.data.GalleryDlPreferences
 import com.comfort.app.util.AppUpdater
+import com.comfort.app.viewmodel.nextAppUpdateReminderCount
 import com.comfort.app.viewmodel.shouldRemindAppUpdate
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
@@ -32,15 +33,19 @@ class AppUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWor
                 return Result.success()
             }
             if (isAppInForeground()) return Result.success()
+            val lastVersion = GalleryDlPreferences.getNotifiedAppVersion(applicationContext)
+            val lastCount = GalleryDlPreferences.getNotifiedAppCount(applicationContext)
             if (shouldRemindAppUpdate(
                     version = version,
-                    lastVersion = GalleryDlPreferences.getNotifiedAppVersion(applicationContext),
+                    lastVersion = lastVersion,
                     lastAtMs = GalleryDlPreferences.getNotifiedAppAtMs(applicationContext),
+                    count = lastCount,
                     nowMs = now,
                 )
             ) {
                 GalleryDlPreferences.setNotifiedAppVersion(applicationContext, version)
                 GalleryDlPreferences.setNotifiedAppAtMs(applicationContext, now)
+                GalleryDlPreferences.setNotifiedAppCount(applicationContext, nextAppUpdateReminderCount(version, lastVersion, lastCount))
                 DownloadNotifications.notifyAppUpdate(applicationContext, version)
             }
             Result.success()
