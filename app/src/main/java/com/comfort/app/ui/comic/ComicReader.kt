@@ -5,6 +5,7 @@ import androidx.activity.BackEventCompat
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -15,6 +16,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -846,6 +849,18 @@ fun ComicReader(
 
 @Composable
 private fun TopBar(title: String, onClose: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val pillColor by animateColorAsState(
+        targetValue = if (pressed) Color(0xFF333333).copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.72f),
+        animationSpec = tween(durationMillis = 90),
+        label = "comicBackPillColor",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (pressed) Color.White.copy(alpha = 0.45f) else Color.White.copy(alpha = 0.14f),
+        animationSpec = tween(durationMillis = 90),
+        label = "comicBackPillBorder",
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -859,9 +874,11 @@ private fun TopBar(title: String, onClose: () -> Unit) {
     ) {
         Surface(
             onClick = onClose,
+            interactionSource = interactionSource,
             shape = com.comfort.app.theme.ContinuousCapsuleShape,
-            color = Color.Black.copy(alpha = 0.72f),
-            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+            color = pillColor,
+            contentColor = Color.White,
+            border = BorderStroke(1.dp, borderColor),
         ) {
             Row(
                 modifier = Modifier.padding(start = 14.dp, end = 18.dp, top = 10.dp, bottom = 10.dp),
