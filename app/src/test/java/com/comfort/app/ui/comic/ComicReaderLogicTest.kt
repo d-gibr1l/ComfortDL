@@ -1,6 +1,7 @@
 package com.comfort.app.ui.comic
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -34,5 +35,23 @@ class ComicReaderLogicTest {
         val smallNeg = rubberBandDisplacement(-40f, maxDisp)
         assertTrue(smallPos > 0f && smallPos < largePos && largePos < maxDisp)
         assertEquals(-smallPos, smallNeg, 0.0001f)
+    }
+
+    @Test
+    fun comicZoomOutHelpers_handleDoubleTapOffsetsAndHapticThreshold() {
+        assertEquals(2.5f, comicDoubleTapTargetScale(1f), 0.0001f)
+        assertEquals(1f, comicDoubleTapTargetScale(0.5f), 0.0001f)
+        assertEquals(1f, comicDoubleTapTargetScale(0.85f), 0.0001f)
+        assertEquals(1f, comicDoubleTapTargetScale(2.5f), 0.0001f)
+
+        assertEquals(0f, comicMaxOffset(1080, 0.5f), 0.0001f)
+        assertEquals(0f, comicMaxOffset(1080, 1f), 0.0001f)
+        assertEquals(540f, comicMaxOffset(1080, 2f), 0.0001f)
+
+        assertTrue(crossedIntoZoomOut(1f, 0.95f))
+        assertTrue(crossedIntoZoomOut(1.5f, 0.9f))
+        assertFalse(crossedIntoZoomOut(0.9f, 0.7f))
+        assertFalse(crossedIntoZoomOut(1.5f, 1.0f))
+        assertFalse(crossedIntoZoomOut(0.8f, 1.0f))
     }
 }

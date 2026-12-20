@@ -56,10 +56,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -252,6 +254,25 @@ private const val ZOOM_MS = 320
 
 /** Zoom threshold above which a comic page upgrades from native screen fit to full Size.ORIGINAL. */
 internal const val COMIC_FULL_RES_ZOOM_THRESHOLD = 1.25f
+
+/** Minimum and maximum pinch-zoom scales in the comic viewer (0.5x lets users zoom out with bars). */
+internal const val COMIC_MIN_ZOOM = 0.5f
+internal const val COMIC_MAX_ZOOM = 5f
+
+/** Scale threshold below which pinching is considered entering zoom-out (triggers a haptic tick). */
+internal const val COMIC_ZOOM_OUT_HAPTIC_THRESHOLD = 0.99f
+
+/** Double-tap target scale: snaps back to 100% if zoomed in or zoomed out, otherwise zooms to 2.5x. */
+internal fun comicDoubleTapTargetScale(currentScale: Float): Float =
+    if (kotlin.math.abs(currentScale - 1f) > 0.01f) 1f else 2.5f
+
+/** Maximum pan offset along an axis for a given viewport size and scale (0 when at or below 100%). */
+internal fun comicMaxOffset(viewportPx: Int, scale: Float): Float =
+    (viewportPx * (scale - 1f) / 2f).coerceAtLeast(0f)
+
+/** True when a pinch gesture crosses from normal/zoomed-in into zoomed-out (< 100%). */
+internal fun crossedIntoZoomOut(previousScale: Float, newScale: Float): Boolean =
+    previousScale >= COMIC_ZOOM_OUT_HAPTIC_THRESHOLD && newScale < COMIC_ZOOM_OUT_HAPTIC_THRESHOLD
 
 /** Maps a vertical-mode [LazyColumn] position (where index `0` is the Starting card, `1..totalPages`
  * are comic pages, and `totalPages + 1` is the Ending card) to a 0-based comic page index in
@@ -496,12 +517,14 @@ fun ComicReader(
                     val fitWidthPx = remember(maxWidth, margin, density) {
                         with(density) { (maxWidth - margin * 2).roundToPx() }.coerceAtLeast(360)
                     }
-                    // Keep the exposed rubber-band overscroll gap pure black so the reader
-                    // background never peeks out as gray behind the header or footer.
+                    // Keep the exposed rubber-band overscroll gap pure black at normal/zoomed-in
+                    // scale so the reader background never peeks out as gray behind the header or
+                    // footer. When zoomed out, the shrunk view sits over settings.background.
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawBehind {
+                                if (webtoonScale.floatValue < COMIC_ZOOM_OUT_HAPTIC_THRESHOLD) return@drawBehind
                                 val bounceY = rubberBandDisplacement(rubberBandRawPull.value, maxBouncePx)
                                 if (bounceY > 0f) {
                                     drawRect(
@@ -687,6 +710,7 @@ fun ComicReader(
                 } else {
                     val rtl = mode == ReadingMode.RIGHT_TO_LEFT
                     val pager = rememberPagerState(initialPage = current) { pages.size }
+                    var pagedZoomOutScale by remember(request.uri) { mutableFloatStateOf(1f) }
                     var scrubJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                     LaunchedEffect(pager) {
                         snapshotFlow { pager.currentPage }.collect { page ->
@@ -727,6 +751,8 @@ fun ComicReader(
                             page = ComicPage(file, pages[i]),
                             contentScale = settings.scale.contentScale,
                             displayMaxPx = displayMaxPx,
+                            sharedZoomOutScale = pagedZoomOutScale,
+                            onZoomOutScaleChange = { pagedZoomOutScale = it.coerceIn(COMIC_MIN_ZOOM, 1f) },
                             onTap = { x, width ->
                             // Tap zones: a page's left or right third turns it (on screen, which way
                             // is "next" follows the reading direction, flipped with Invert taps).
@@ -934,19 +960,29 @@ private fun ZoomablePage(
     page: ComicPage,
     contentScale: ContentScale,
     displayMaxPx: Int,
+    sharedZoomOutScale: Float,
+    onZoomOutScaleChange: (Float) -> Unit,
     onTap: (x: Float, width: Float) -> Unit,
 ) {
     val context = LocalContext.current
+    val haptics = LocalHapticFeedback.current
     val zoomScope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
-    var scale by remember { mutableFloatStateOf(1f) }
+    var scale by remember { mutableFloatStateOf(sharedZoomOutScale) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
     var width by remember { mutableIntStateOf(0) }
     var height by remember { mutableIntStateOf(0) }
     var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    fun clampX(x: Float) = (width * (scale - 1f) / 2f).let { max -> x.coerceIn(-max, max) }
-    fun clampY(y: Float) = (height * (scale - 1f) / 2f).let { max -> y.coerceIn(-max, max) }
+    LaunchedEffect(sharedZoomOutScale) {
+        if (scale <= 1.001f && kotlin.math.abs(scale - sharedZoomOutScale) > 0.001f) {
+            scale = sharedZoomOutScale
+            offsetX = 0f
+            offsetY = 0f
+        }
+    }
+    fun clampX(x: Float) = comicMaxOffset(width, scale).let { max -> x.coerceIn(-max, max) }
+    fun clampY(y: Float) = comicMaxOffset(height, scale).let { max -> y.coerceIn(-max, max) }
     var loadFullRes by remember(page, contentScale) {
         mutableStateOf(contentScale == ContentScale.None)
     }
@@ -977,9 +1013,15 @@ private fun ZoomablePage(
                         flingJob?.cancel()
                         // Eased in (or out) toward where it was tapped, not snapped there.
                         val s0 = scale; val x0 = offsetX; val y0 = offsetY
-                        val s1 = if (scale > 1f) 1f else 2.5f
-                        val x1 = if (s1 == 1f) 0f else ((size.width / 2f - at.x) * (s1 - 1f)).coerceIn(-size.width * (s1 - 1f) / 2f, size.width * (s1 - 1f) / 2f)
-                        val y1 = if (s1 == 1f) 0f else ((size.height / 2f - at.y) * (s1 - 1f)).coerceIn(-size.height * (s1 - 1f) / 2f, size.height * (s1 - 1f) / 2f)
+                        val s1 = comicDoubleTapTargetScale(scale)
+                        if (s1 == 1f) {
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        }
+                        onZoomOutScaleChange(1f)
+                        val maxX1 = comicMaxOffset(size.width, s1)
+                        val maxY1 = comicMaxOffset(size.height, s1)
+                        val x1 = if (s1 <= 1f) 0f else ((size.width / 2f - at.x) * (s1 - 1f)).coerceIn(-maxX1, maxX1)
+                        val y1 = if (s1 <= 1f) 0f else ((size.height / 2f - at.y) * (s1 - 1f)).coerceIn(-maxY1, maxY1)
                         zoomScope.launch {
                             androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(ZOOM_MS)) { t, _ ->
                                 scale = s0 + (s1 - s0) * t
@@ -1004,7 +1046,11 @@ private fun ZoomablePage(
                         val pressed = event.changes.count { it.pressed }
                         if (pressed >= 2) {
                             flingJob?.cancel()
-                            val newScale = (scale * event.calculateZoom()).coerceIn(1f, 5f)
+                            val prevScale = scale
+                            val newScale = (scale * event.calculateZoom()).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM)
+                            if (crossedIntoZoomOut(prevScale, newScale)) {
+                                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                            }
                             val z = newScale / scale
                             val c = event.calculateCentroid()
                             if (c != Offset.Unspecified) {
@@ -1012,10 +1058,11 @@ private fun ZoomablePage(
                                 offsetY = c.y - height / 2f - (c.y - height / 2f - offsetY) * z
                             }
                             scale = newScale
+                            onZoomOutScaleChange(newScale.coerceAtMost(1f))
                             val pan = event.calculatePan()
                             offsetX = clampX(offsetX + pan.x)
                             offsetY = clampY(offsetY + pan.y)
-                            if (scale == 1f) { offsetX = 0f; offsetY = 0f }
+                            if (scale <= 1f) { offsetX = 0f; offsetY = 0f }
                             event.changes.forEach { it.consume() }
                             dragged = false
                         } else if (scale > 1f && pressed == 1) {
@@ -1124,10 +1171,11 @@ private fun Modifier.webtoonZoom(
     var width by remember { mutableIntStateOf(0) }
     var height by remember { mutableIntStateOf(0) }
     var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
-    fun clampX(x: Float) = (width * (scale - 1f) / 2f).let { max -> x.coerceIn(-max, max) }
-    fun clampY(y: Float) = (height * (scale - 1f) / 2f).let { max -> y.coerceIn(-max, max) }
+    fun clampX(x: Float) = comicMaxOffset(width, scale).let { max -> x.coerceIn(-max, max) }
+    fun clampY(y: Float) = comicMaxOffset(height, scale).let { max -> y.coerceIn(-max, max) }
     // A vertical move on the screen (down is positive): the strip's own offset back toward the
     // middle first, then the list, and what the list can't take (at its top or end) the offset.
     fun moveY(dy: Float) {
@@ -1146,9 +1194,14 @@ private fun Modifier.webtoonZoom(
                     flingJob?.cancel()
                     // Eased in (or out) toward where it was tapped, not snapped there.
                     val s0 = scale; val x0 = offsetX; val y0 = offsetY
-                    val s1 = if (scale > 1f) 1f else 2.5f
-                    val x1 = if (s1 == 1f) 0f else ((width / 2f - at.x) * (s1 - 1f)).coerceIn(-width * (s1 - 1f) / 2f, width * (s1 - 1f) / 2f)
-                    val y1 = if (s1 == 1f) 0f else ((height / 2f - at.y) * (s1 - 1f)).coerceIn(-height * (s1 - 1f) / 2f, height * (s1 - 1f) / 2f)
+                    val s1 = comicDoubleTapTargetScale(scale)
+                    if (s1 == 1f) {
+                        haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                    }
+                    val maxX1 = comicMaxOffset(width, s1)
+                    val maxY1 = comicMaxOffset(height, s1)
+                    val x1 = if (s1 <= 1f) 0f else ((width / 2f - at.x) * (s1 - 1f)).coerceIn(-maxX1, maxX1)
+                    val y1 = if (s1 <= 1f) 0f else ((height / 2f - at.y) * (s1 - 1f)).coerceIn(-maxY1, maxY1)
                     scope.launch {
                         androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(ZOOM_MS)) { t, _ ->
                             scale = s0 + (s1 - s0) * t
@@ -1174,7 +1227,11 @@ private fun Modifier.webtoonZoom(
                     if (pressed >= 2) {
                         flingJob?.cancel()
                         // Zoomed around the fingers: the point between them stays under them.
-                        val newScale = (scale * event.calculateZoom()).coerceIn(1f, 5f)
+                        val prevScale = scale
+                        val newScale = (scale * event.calculateZoom()).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM)
+                        if (crossedIntoZoomOut(prevScale, newScale)) {
+                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+                        }
                         val z = newScale / scale
                         val c = event.calculateCentroid()
                         if (c != Offset.Unspecified) {
@@ -1186,10 +1243,10 @@ private fun Modifier.webtoonZoom(
                         offsetX = clampX(offsetX + pan.x)
                         offsetY = clampY(offsetY)
                         moveY(pan.y)
-                        if (scale == 1f) { offsetX = 0f; offsetY = 0f }
+                        if (scale <= 1f) { offsetX = 0f; offsetY = 0f }
                         event.changes.forEach { it.consume() }
                         dragged = false
-                    } else if (scale > 1f && pressed == 1) {
+                    } else if (kotlin.math.abs(scale - 1f) > 0.001f && pressed == 1) {
                         val change = event.changes.first { it.pressed }
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val d = change.positionChange()
@@ -1204,12 +1261,12 @@ private fun Modifier.webtoonZoom(
                         }
                     }
                 } while (event.changes.any { it.pressed })
-                if (dragged && scale > 1f) {
+                if (dragged && kotlin.math.abs(scale - 1f) > 0.001f) {
                     val velocity = tracker.calculateVelocity()
                     val vx = velocity.x
                     val vy = velocity.y
                     flingJob = scope.launch {
-                        if (kotlin.math.abs(vx) > 20f) {
+                        if (scale > 1f && kotlin.math.abs(vx) > 20f) {
                             launch {
                                 androidx.compose.animation.core.AnimationState(offsetX, vx).animateDecay(decay) {
                                     val clamped = clampX(value)
@@ -1220,7 +1277,7 @@ private fun Modifier.webtoonZoom(
                         }
                         if (kotlin.math.abs(vy) > 20f) {
                             launch {
-                                val maxY = height * (scale - 1f) / 2f
+                                val maxY = comicMaxOffset(height, scale)
                                 var last = 0f
                                 androidx.compose.animation.core.AnimationState(0f, vy).animateDecay(decay) {
                                     val dy = value - last
