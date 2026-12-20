@@ -903,6 +903,18 @@ private fun ReaderWindow(settings: ReaderSettings, bars: Boolean) {
         onDispose { if (was != null) activity.requestedOrientation = was }
     }
     val window = activity?.window
+    val lightSystemBars = settings.background == ReaderBackground.WHITE
+    DisposableEffect(window, view, lightSystemBars) {
+        val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
+        val wasLightStatus = controller?.isAppearanceLightStatusBars
+        val wasLightNav = controller?.isAppearanceLightNavigationBars
+        controller?.isAppearanceLightStatusBars = lightSystemBars
+        controller?.isAppearanceLightNavigationBars = lightSystemBars
+        onDispose {
+            if (wasLightStatus != null) controller.isAppearanceLightStatusBars = wasLightStatus
+            if (wasLightNav != null) controller.isAppearanceLightNavigationBars = wasLightNav
+        }
+    }
     DisposableEffect(settings.fullscreen, bars) {
         val controller = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view) }
         controller?.systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
