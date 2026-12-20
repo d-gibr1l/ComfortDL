@@ -27,7 +27,7 @@ object DownloadNotifications {
     // raised once it exists, so this is a channel of its own). Silenced in the system settings
     // separately from progress.
     const val RESULTS_CHANNEL_ID = "download_results"
-    const val UPDATES_CHANNEL_ID = "app_updates"
+    const val UPDATES_CHANNEL_ID = "app_updates_high"
     private const val APP_UPDATE_NOTIFICATION_KEY = "app_update"
 
     /** The finished/failed notice's channel: the quiet one while Comfort is on screen, where the
@@ -98,8 +98,9 @@ object DownloadNotifications {
             )
         }
         if (manager.getNotificationChannel(UPDATES_CHANNEL_ID) == null) {
+            manager.deleteNotificationChannel("app_updates")
             manager.createNotificationChannel(
-                NotificationChannel(UPDATES_CHANNEL_ID, context.getString(R.string.app_update_2), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                NotificationChannel(UPDATES_CHANNEL_ID, context.getString(R.string.app_update_2), NotificationManager.IMPORTANCE_HIGH).apply {
                     description = context.getString(R.string.app_update_available)
                 },
             )
@@ -450,7 +451,7 @@ object DownloadNotifications {
             .setContentText(context.getString(R.string.update_to_v_x, version))
             .setContentIntent(openUpdate)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
         notifySafe(context, APP_UPDATE_NOTIFICATION_KEY, notification)
     }
