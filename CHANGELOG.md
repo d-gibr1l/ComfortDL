@@ -5,6 +5,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 ## Unreleased
 
 ### Added
+- **App update notifications:** Comfort now checks for new app releases once a day in the background and posts a notification on its own **App update** channel when an update is available (tapping it opens the update dialog directly).
 - **Zoom out in the CBZ viewer:** pinch out down to 50% in all reading modes (narrowing only the left and right sides in Vertical mode so the strip stays full-height, and staying zoomed out across page turns in paged modes), with subtle vibration when crossing into zoom-out or double-tapping back to normal size.
 - **Vertical comic viewer Start & End cards:** vertical (webtoon) reading mode now includes compact **Starting** and **Ending** cards with rubber-band bounce overscroll (excluded from the page count, tappable to toggle controls, and included in pinch-to-zoom).
 - **Upgraded multiple-photo configure sheet:** added quick **Copy link** and **Save for later** buttons, **Photos** / **Videos** quick-select chips (tap again to undo), a collapsible **Options** drawer with **Private**, **Incognito**, **Save as** (**Original**, **JPG**, **PNG**, **WebP**, or **CBZ** comic archive), **Filename Templates**, and **Add extra commands** over a soft translucent fade, plus a one-tap button on mixed photo+video posts to flip between the photo grid and video configure sheets without reloading.
@@ -16,6 +17,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Settings for one item of a post or playlist:** in Configure, select just that item and change its format, quality, trim or anything else. It keeps them when you select the others again, and a label on its row shows what's different (tap × to undo). It all still downloads as one. Changes made with several items selected leave it alone.
 
 ### Changed
+- **Weekly app update reminder:** if you tap **Later** on the **App update available** popup, Comfort now reminds you again once a week until you update (or right away when a newer version is released).
 - **Comic viewer back pill highlight:** pressing the top back pill in the comic viewer now lights up with a brighter fill, border, and white ripple.
 - **Subtle nudge & crossfade on Now Playing cover:** both normal drags and fast flicks (as well as Next/Previous taps) now gently nudge the album cover sideways and blend smoothly into the next cover instead of sliding all the way across the screen, with zero flicker or black flash even on songs with lyrics.
 - **Play through your whole library from Home:** tapping any song, photo, or video in Home's **Recently downloaded** strip now plays or pages through all of your downloads instead of stopping after those 10 items.
