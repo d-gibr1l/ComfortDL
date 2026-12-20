@@ -222,20 +222,20 @@ object DownloadDispatcher {
     /** The active or finished download of [url] — by [UrlKey], so the same link shared again with
      * a different tracking token (X's "?a=…&s=09") is still found, and a Reddit post by where its
      * share links are known to lead ([ShareLinks.known]). Never goes online: it answers at once. */
-    private suspend fun findExisting(context: Context, dao: DownloadDao, url: String, itemFilter: String?): DownloadEntity? {
-        dao.findActiveOrFinishedByUrl(url, itemFilter)?.let { return it }
+    private suspend fun findExisting(context: Context, dao: DownloadDao, url: String, itemFilter: String?, excludeId: String? = null): DownloadEntity? {
+        dao.findActiveOrFinishedByUrl(url, itemFilter)?.takeIf { it.id != excludeId }?.let { return it }
         val key = UrlKey.of(url)
-        dao.findActiveOrFinishedLike(UrlKey.likePattern(url), itemFilter).firstOrNull { UrlKey.of(it.url) == key }?.let { return it }
+        dao.findActiveOrFinishedLike(UrlKey.likePattern(url), itemFilter).firstOrNull { it.id != excludeId && UrlKey.of(it.url) == key }?.let { return it }
         val postKey = (if (ShareLinks.isShareLink(url)) ShareLinks.known(context, url) else key) ?: return null
         if (!postKey.startsWith(ShareLinks.REDDIT_POST)) return null
         if (postKey != key) {
             // A share link: the post's own link, saved earlier.
             dao.findActiveOrFinishedLike(UrlKey.likePattern("https://$postKey"), itemFilter)
-                .firstOrNull { UrlKey.of(it.url) == postKey }?.let { return it }
+                .firstOrNull { it.id != excludeId && UrlKey.of(it.url) == postKey }?.let { return it }
         }
         // Another share of the same post, among those whose post is known.
         return dao.findActiveOrFinishedLike(ShareLinks.LIKE_PATTERN, itemFilter).firstOrNull { saved ->
-            UrlKey.of(saved.url) != key && ShareLinks.known(context, saved.url) == postKey
+            saved.id != excludeId && UrlKey.of(saved.url) != key && ShareLinks.known(context, saved.url) == postKey
         }
     }
 
@@ -303,10 +303,8 @@ object DownloadDispatcher {
         // this only ever short-circuits when the user has actually turned it on. Records the skip
         // in duplicate_attempts (see DuplicateAttempt's own doc comment) rather than creating a
         // redundant second downloads row for the same URL.
-        if (!forceDuplicate && GalleryDlPreferences.isPreventDuplicateDownloads(context)) {
-            // A Reddit share link the app hasn't followed yet: which post it is, looked up now,
-            // so a post downloaded before is caught however it was shared.
-            ShareLinks.learnNow(context, trimmedUrl)
+        val preventDuplicates = !forceDuplicate && GalleryDlPreferences.isPreventDuplicateDownloads(context)
+        if (preventDuplicates) {
             findExisting(context, dao, trimmedUrl, itemFilter)?.let { existing ->
                 dao.insertDuplicateAttempt(
                     DuplicateAttempt(
@@ -322,6 +320,10 @@ object DownloadDispatcher {
                 return EnqueueResult.Duplicate(existing.id, inQueue = existing.status != DownloadStatus.FINISHED)
             }
         }
+        // Unresolved Reddit share links are resolved in DownloadWorker before fetching rather than
+        // blocking enqueueDownload on the network (which made ShareActivity time out and close
+        // before its confirmation Toast could post from the foreground).
+        val checkShareDuplicate = preventDuplicates && ShareLinks.isShareLink(trimmedUrl) && ShareLinks.known(context, trimmedUrl) == null
         val id = UUID.randomUUID().toString()
         val globallyPaused = GalleryDlPreferences.isGloballyPaused(context)
         // Downloads already going or waiting their turn, before this one: past the concurrency
@@ -381,7 +383,7 @@ object DownloadDispatcher {
         // While globally paused, new downloads sit undispatched — resumeAll() picks up anything
         // still PAUSED (see above) alongside whatever it un-pauses.
         if (!globallyPaused) {
-            enqueueWork(context, id, trimmedUrl)
+            enqueueWork(context, id, trimmedUrl, checkShareDuplicate = checkShareDuplicate)
         }
         val now = System.currentTimeMillis()
         val windowStart = scheduleDelayMillis(context).takeIf { it > 0 }?.let { now + it }
@@ -408,6 +410,41 @@ object DownloadDispatcher {
      * [userInitiated] marks an explicit tap on this one download (a card's Continue/Retry, the
      * paused notification's Resume, Start now), which starts it even while "Pause All" is on and
      * ends that global hold — see [enqueueWorkMany]. */
+    /** Resolves an unseen Reddit share link in the background worker and, if it turns out to be
+     * a duplicate of an earlier active/finished download, records the duplicate attempt and drops
+     * the newly queued row before anything is downloaded. */
+    suspend fun claimDeferredShareDuplicate(
+        context: Context,
+        downloadId: String,
+        url: String,
+        itemFilter: String?,
+        title: String,
+    ): Boolean {
+        if (!GalleryDlPreferences.isPreventDuplicateDownloads(context)) return false
+        ShareLinks.learnNow(context, url)
+        val claimed = withDownloadLock(downloadId) {
+            val dao = AppDatabase.getDatabase(context).downloadDao()
+            val row = dao.getById(downloadId) ?: return@withDownloadLock false
+            if (row.status !in ACTIVE_STATUSES) return@withDownloadLock false
+            val existing = findExisting(context, dao, url, itemFilter, excludeId = downloadId) ?: return@withDownloadLock false
+            dao.insertDuplicateAttempt(
+                DuplicateAttempt(
+                    id = UUID.randomUUID().toString(),
+                    url = url,
+                    title = title,
+                    thumbnailPath = existing.thumbnailPath,
+                    originalDownloadId = existing.id,
+                    dateAdded = System.currentTimeMillis(),
+                )
+            )
+            SavedLinks.downloaded(context, url)
+            dao.delete(downloadId)
+            true
+        }
+        if (claimed) forgetLock(downloadId)
+        return claimed
+    }
+
     suspend fun enqueueWork(
         context: Context,
         id: String,
@@ -419,8 +456,9 @@ object DownloadDispatcher {
         // since the snapshot isn't resurrected to QUEUED and re-run. null = no check (a single
         // explicit user action).
         expectedStatus: Set<DownloadStatus>? = null,
+        checkShareDuplicate: Boolean = false,
     ) {
-        enqueueWorkMany(context, listOf(Dispatch(id, url, forceImmediate, expectedStatus)), userInitiated)
+        enqueueWorkMany(context, listOf(Dispatch(id, url, forceImmediate, expectedStatus, checkShareDuplicate = checkShareDuplicate)), userInitiated)
     }
 
     /** One download for [enqueueWorkMany]. [moveToQueueEndAt] sends it to the back of the queue
@@ -432,6 +470,7 @@ object DownloadDispatcher {
         val forceImmediate: Boolean = false,
         val expectedStatus: Set<DownloadStatus>? = null,
         val moveToQueueEndAt: Long? = null,
+        val checkShareDuplicate: Boolean = false,
     )
 
     /** The status a download goes to when dispatched right now — what the Queue shows the moment a
@@ -549,7 +588,11 @@ object DownloadDispatcher {
                     if (timing.clearStartAt) dao.clearScheduledAt(dispatch.id)
                     val delayMillis = timing.delayMillis
                     val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
-                        .setInputData(workDataOf("downloadId" to dispatch.id, "url" to dispatch.url))
+                        .setInputData(workDataOf(
+                            "downloadId" to dispatch.id,
+                            "url" to dispatch.url,
+                            "checkShareDuplicate" to dispatch.checkShareDuplicate,
+                        ))
                         .apply {
                             if (delayMillis > 0) {
                                 setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)

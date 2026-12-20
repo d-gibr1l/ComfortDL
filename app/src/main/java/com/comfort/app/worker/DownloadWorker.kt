@@ -612,7 +612,21 @@ class DownloadWorker(
 
     // An engine update put off for this download goes in once the downloads are done.
     override suspend fun doWork(): Result = try {
-        runDownload()
+        val deferredDuplicate = if (inputData.getBoolean("checkShareDuplicate", false)) {
+            val id = inputData.getString("downloadId")
+            val u = inputData.getString("url")
+            if (id != null && u != null && com.comfort.app.data.DownloadDispatcher.isPathSafeId(id)) {
+                val entity = AppDatabase.getDatabase(applicationContext).downloadDao().getById(id)
+                entity != null && com.comfort.app.data.DownloadDispatcher.claimDeferredShareDuplicate(
+                    context = applicationContext,
+                    downloadId = id,
+                    url = u,
+                    itemFilter = entity.itemFilter,
+                    title = entity.title.ifBlank { u },
+                )
+            } else false
+        } else false
+        if (deferredDuplicate) Result.success() else runDownload()
     } finally {
         inputData.getString("downloadId")?.let { com.comfort.app.data.DownloadNotes.setSizedWhole(it, false) }
         runCatching { com.comfort.app.worker.EngineUpdateWorker.afterDownload(applicationContext) }
