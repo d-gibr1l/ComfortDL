@@ -27,6 +27,8 @@ object DownloadNotifications {
     // raised once it exists, so this is a channel of its own). Silenced in the system settings
     // separately from progress.
     const val RESULTS_CHANNEL_ID = "download_results"
+    const val UPDATES_CHANNEL_ID = "app_updates"
+    private const val APP_UPDATE_NOTIFICATION_KEY = "app_update"
 
     /** The finished/failed notice's channel: the quiet one while Comfort is on screen, where the
      * download's card and the Library already show it — a pop-up over the app said it twice. */
@@ -92,6 +94,13 @@ object DownloadNotifications {
             manager.createNotificationChannel(
                 NotificationChannel(RESULTS_CHANNEL_ID, context.getString(R.string.download_results_channel), NotificationManager.IMPORTANCE_HIGH).apply {
                     description = context.getString(R.string.download_results_channel_description)
+                },
+            )
+        }
+        if (manager.getNotificationChannel(UPDATES_CHANNEL_ID) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(UPDATES_CHANNEL_ID, context.getString(R.string.app_update_2), NotificationManager.IMPORTANCE_DEFAULT).apply {
+                    description = context.getString(R.string.app_update_available)
                 },
             )
         }
@@ -422,6 +431,32 @@ object DownloadNotifications {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
         notifySafe(context, "subscription:$subscriptionId", notification)
+    }
+
+    fun notifyAppUpdate(context: Context, version: String) {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_OPEN_APP_UPDATE
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val openUpdate = PendingIntent.getActivity(
+            context,
+            APP_UPDATE_NOTIFICATION_KEY.hashCode(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val notification = NotificationCompat.Builder(context, UPDATES_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_notif_logo)
+            .setContentTitle(context.getString(R.string.app_update_available))
+            .setContentText(context.getString(R.string.update_to_v_x, version))
+            .setContentIntent(openUpdate)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+        notifySafe(context, APP_UPDATE_NOTIFICATION_KEY, notification)
+    }
+
+    fun cancelAppUpdate(context: Context) {
+        cancel(context, APP_UPDATE_NOTIFICATION_KEY)
     }
 
     fun cancel(context: Context, downloadId: String) {

@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
     const val SHORTCUT_SEARCH_LIBRARY = "com.comfort.app.action.SEARCH_LIBRARY"
     // The music notification's tap (music/MusicService): opens Now Playing.
     const val ACTION_OPEN_NOW_PLAYING = "com.comfort.app.action.OPEN_NOW_PLAYING"
+    // The app-update notification's tap (DownloadNotifications): opens the app update sheet.
+    const val ACTION_OPEN_APP_UPDATE = "com.comfort.app.action.OPEN_APP_UPDATE"
     // Tapping a completed download notification or its "Open" action: opens inside Comfort.
     const val ACTION_OPEN_DOWNLOAD = "com.comfort.app.action.OPEN_DOWNLOAD"
     const val EXTRA_OPEN_DOWNLOAD_ID = "open_download_id"
@@ -101,7 +103,7 @@ class MainActivity : ComponentActivity() {
       intent.action = Intent.ACTION_MAIN
     } else if (action == ACTION_OPEN_DOWNLOAD) {
       intent.action = Intent.ACTION_MAIN
-    } else if (action in setOf(SHORTCUT_PASTE_DOWNLOAD, SHORTCUT_OPEN_LIBRARY, SHORTCUT_OPEN_QUEUE, SHORTCUT_SEARCH_LIBRARY, ACTION_OPEN_NOW_PLAYING)) {
+    } else if (action in setOf(SHORTCUT_PASTE_DOWNLOAD, SHORTCUT_OPEN_LIBRARY, SHORTCUT_OPEN_QUEUE, SHORTCUT_SEARCH_LIBRARY, ACTION_OPEN_NOW_PLAYING, ACTION_OPEN_APP_UPDATE)) {
       shortcut.value = com.comfort.app.ui.main.ShortcutRequest(action!!, (shortcut.value?.seq ?: 0) + 1)
       // Handled: a later recreation mustn't act on it again.
       intent.action = Intent.ACTION_MAIN

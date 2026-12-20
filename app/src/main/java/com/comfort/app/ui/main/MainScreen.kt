@@ -461,6 +461,10 @@ fun MainScreen(
                     playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
                     showNowPlaying = true
                 }
+                // The app-update notification's tap.
+                com.comfort.app.MainActivity.ACTION_OPEN_APP_UPDATE -> {
+                    updates.openAppUpdateFromNotification()
+                }
             }
         }
     }

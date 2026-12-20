@@ -175,6 +175,9 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
         ) return
         GalleryDlPreferences.setPromptedAppVersion(context, version)
         GalleryDlPreferences.setPromptedAppAtMs(context, now)
+        GalleryDlPreferences.setNotifiedAppVersion(context, version)
+        GalleryDlPreferences.setNotifiedAppAtMs(context, now)
+        com.comfort.app.worker.DownloadNotifications.cancelAppUpdate(context)
         // Ahead of an engines popup: the app's update may bring newer engines itself.
         _prompts.update { listOf(UpdatePrompt.App(status)) + it.filter { p -> p !is UpdatePrompt.App } }
     }
@@ -195,6 +198,20 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
     fun showAppPrompt(status: AppUpdater.UpdateStatus) {
         if (!status.updateAvailable) return
         _prompts.update { listOf(UpdatePrompt.App(status)) + it.filter { p -> p !is UpdatePrompt.App } }
+    }
+
+    /** Opens the app update dialog when the user taps the app-update notification, fetching fresh
+     * release info if it hasn't been loaded yet in this session. */
+    fun openAppUpdateFromNotification() {
+        com.comfort.app.worker.DownloadNotifications.cancelAppUpdate(context)
+        val cached = _appStatus.value
+        if (cached != null && cached.updateAvailable) {
+            showAppPrompt(cached)
+            return
+        }
+        viewModelScope.launch {
+            runAppCheck()?.takeIf { it.updateAvailable }?.let(::showAppPrompt)
+        }
     }
 
     /** The popup's Update for engines: each one in turn, as a tapped Update on the Updates page. */
@@ -336,7 +353,10 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
         if (_appStatus.value == null) viewModelScope.launch { runAppCheck()?.let(::offerApp) }
     }
 
-    fun startAppDownload(status: AppUpdater.UpdateStatus) = AppUpdater.startDownload(context, status)
+    fun startAppDownload(status: AppUpdater.UpdateStatus) {
+        com.comfort.app.worker.DownloadNotifications.cancelAppUpdate(context)
+        AppUpdater.startDownload(context, status)
+    }
 
     fun cancelAppDownload() = AppUpdater.cancelDownload()
 

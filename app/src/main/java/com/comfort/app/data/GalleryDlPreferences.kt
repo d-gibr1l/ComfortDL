@@ -1305,12 +1305,18 @@ object GalleryDlPreferences {
     // last offered, and the engine updates last offered ("yt_dlp=2026.11.16,…").
     private const val KEY_PROMPTED_APP_VERSION = "update_prompted_app_version"
     private const val KEY_PROMPTED_APP_AT_MS = "update_prompted_app_at_ms"
+    private const val KEY_NOTIFIED_APP_VERSION = "update_notified_app_version"
+    private const val KEY_NOTIFIED_APP_AT_MS = "update_notified_app_at_ms"
     private const val KEY_PROMPTED_ENGINE_VERSIONS = "update_prompted_engine_versions"
 
     fun getPromptedAppVersion(context: Context): String? = prefs(context).getString(KEY_PROMPTED_APP_VERSION, null)
     fun setPromptedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_PROMPTED_APP_VERSION, version).apply()
     fun getPromptedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_PROMPTED_APP_AT_MS, 0L)
     fun setPromptedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_PROMPTED_APP_AT_MS, ms).apply()
+    fun getNotifiedAppVersion(context: Context): String? = prefs(context).getString(KEY_NOTIFIED_APP_VERSION, null)
+    fun setNotifiedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_NOTIFIED_APP_VERSION, version).apply()
+    fun getNotifiedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_NOTIFIED_APP_AT_MS, 0L)
+    fun setNotifiedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_NOTIFIED_APP_AT_MS, ms).apply()
     fun getPromptedEngineVersions(context: Context): String? = prefs(context).getString(KEY_PROMPTED_ENGINE_VERSIONS, null)
     fun setPromptedEngineVersions(context: Context, versions: String) = prefs(context).edit().putString(KEY_PROMPTED_ENGINE_VERSIONS, versions).apply()
 

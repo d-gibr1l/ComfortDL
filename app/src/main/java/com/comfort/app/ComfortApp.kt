@@ -76,6 +76,7 @@ class ComfortApp : Application() {
             removeStaleShortcuts()
             runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCache(this@ComfortApp) }
             runCatching { com.comfort.app.worker.EngineUpdateWorker.schedule(this@ComfortApp) }
+            runCatching { com.comfort.app.worker.AppUpdateWorker.schedule(this@ComfortApp) }
         }
         if (!GalleryDlPreferences.isSavedFilesUnhidden(this)) {
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
