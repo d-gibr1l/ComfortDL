@@ -53,5 +53,10 @@ class ComicReaderLogicTest {
         assertFalse(crossedIntoZoomOut(0.9f, 0.7f))
         assertFalse(crossedIntoZoomOut(1.5f, 1.0f))
         assertFalse(crossedIntoZoomOut(0.8f, 1.0f))
+
+        assertEquals(0f, verticalZoomOutHorizontalPadding(400f, 0f, 1f), 0.0001f)
+        assertEquals(0f, verticalZoomOutHorizontalPadding(400f, 0f, 2.5f), 0.0001f)
+        assertEquals(100f, verticalZoomOutHorizontalPadding(400f, 0f, 0.5f), 0.0001f)
+        assertEquals(120f, verticalZoomOutHorizontalPadding(400f, 40f, 0.5f), 0.0001f)
     }
 }

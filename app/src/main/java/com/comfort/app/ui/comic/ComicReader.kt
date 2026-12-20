@@ -274,6 +274,15 @@ internal fun comicMaxOffset(viewportPx: Int, scale: Float): Float =
 internal fun crossedIntoZoomOut(previousScale: Float, newScale: Float): Boolean =
     previousScale >= COMIC_ZOOM_OUT_HAPTIC_THRESHOLD && newScale < COMIC_ZOOM_OUT_HAPTIC_THRESHOLD
 
+/** Horizontal padding on each side of the vertical comic strip for [scale]: equals [baseMargin]
+ * at 100% or zoomed in, and widens symmetrically when zoomed out (< 100%) so only left/right bars
+ * appear while the strip fills the full screen height. */
+internal fun verticalZoomOutHorizontalPadding(viewportWidth: Float, baseMargin: Float, scale: Float): Float {
+    val contentWidth = (viewportWidth - baseMargin * 2f).coerceAtLeast(0f)
+    val effectiveWidth = contentWidth * scale.coerceIn(COMIC_MIN_ZOOM, 1f)
+    return ((viewportWidth - effectiveWidth) / 2f).coerceAtLeast(baseMargin)
+}
+
 /** Maps a vertical-mode [LazyColumn] position (where index `0` is the Starting card, `1..totalPages`
  * are comic pages, and `totalPages + 1` is the Ending card) to a 0-based comic page index in
  * `0 until totalPages`, excluding both boundary cards from `N` and clamping to `0` (`1 / N`) at the
@@ -512,31 +521,36 @@ fun ComicReader(
                     volumeStep = { step -> scope.launch { listState.animateScrollBy(step * listState.layoutInfo.viewportSize.height * 0.85f) } }
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val margin = maxWidth * (settings.sidePadding / 100f)
+                    val horizontalPadding = verticalZoomOutHorizontalPadding(
+                        viewportWidth = maxWidth.value,
+                        baseMargin = margin.value,
+                        scale = webtoonScale.floatValue,
+                    ).dp
                     val density = LocalDensity.current
                     val maxBouncePx = remember(density) { with(density) { 96.dp.toPx() } }
                     val fitWidthPx = remember(maxWidth, margin, density) {
                         with(density) { (maxWidth - margin * 2).roundToPx() }.coerceAtLeast(360)
                     }
-                    // Keep the exposed rubber-band overscroll gap pure black at normal/zoomed-in
-                    // scale so the reader background never peeks out as gray behind the header or
-                    // footer. When zoomed out, the shrunk view sits over settings.background.
+                    // Keep the exposed rubber-band overscroll gap pure black behind the strip
+                    // (matching the Starting/Ending cards without bleeding into the side bars).
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
                             .drawBehind {
-                                if (webtoonScale.floatValue < COMIC_ZOOM_OUT_HAPTIC_THRESHOLD) return@drawBehind
                                 val bounceY = rubberBandDisplacement(rubberBandRawPull.value, maxBouncePx)
+                                val padPx = horizontalPadding.toPx()
+                                val stripWidth = (size.width - padPx * 2f).coerceAtLeast(0f)
                                 if (bounceY > 0f) {
                                     drawRect(
                                         color = Color.Black,
-                                        topLeft = Offset.Zero,
-                                        size = androidx.compose.ui.geometry.Size(size.width, bounceY + 12f),
+                                        topLeft = Offset(padPx, 0f),
+                                        size = androidx.compose.ui.geometry.Size(stripWidth, bounceY + 12f),
                                     )
                                 } else if (bounceY < 0f) {
                                     drawRect(
                                         color = Color.Black,
-                                        topLeft = Offset(0f, size.height + bounceY - 12f),
-                                        size = androidx.compose.ui.geometry.Size(size.width, -bounceY + 12f),
+                                        topLeft = Offset(padPx, size.height + bounceY - 12f),
+                                        size = androidx.compose.ui.geometry.Size(stripWidth, -bounceY + 12f),
                                     )
                                 }
                             },
@@ -624,7 +638,7 @@ fun ComicReader(
                     LazyColumn(
                         state = listState,
                         overscrollEffect = null,
-                        contentPadding = PaddingValues(horizontal = margin),
+                        contentPadding = PaddingValues(horizontal = horizontalPadding),
                         modifier = Modifier
                             .fillMaxSize()
                             .nestedScroll(bounceConnection)
@@ -1246,7 +1260,7 @@ private fun Modifier.webtoonZoom(
                         if (scale <= 1f) { offsetX = 0f; offsetY = 0f }
                         event.changes.forEach { it.consume() }
                         dragged = false
-                    } else if (kotlin.math.abs(scale - 1f) > 0.001f && pressed == 1) {
+                    } else if (scale > 1f && pressed == 1) {
                         val change = event.changes.first { it.pressed }
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val d = change.positionChange()
@@ -1261,12 +1275,12 @@ private fun Modifier.webtoonZoom(
                         }
                     }
                 } while (event.changes.any { it.pressed })
-                if (dragged && kotlin.math.abs(scale - 1f) > 0.001f) {
+                if (dragged && scale > 1f) {
                     val velocity = tracker.calculateVelocity()
                     val vx = velocity.x
                     val vy = velocity.y
                     flingJob = scope.launch {
-                        if (scale > 1f && kotlin.math.abs(vx) > 20f) {
+                        if (kotlin.math.abs(vx) > 20f) {
                             launch {
                                 androidx.compose.animation.core.AnimationState(offsetX, vx).animateDecay(decay) {
                                     val clamped = clampX(value)
@@ -1302,8 +1316,9 @@ private fun Modifier.webtoonZoom(
             }
         }
         .graphicsLayer {
-            scaleX = scale
-            scaleY = scale
+            val visualScale = scale.coerceAtLeast(1f)
+            scaleX = visualScale
+            scaleY = visualScale
             translationX = offsetX
             translationY = offsetY + extraTranslationY()
         }
