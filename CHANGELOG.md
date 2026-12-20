@@ -5,6 +5,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 ## Unreleased
 
 ### Added
+- **Zoom out in the CBZ viewer:** pinch out down to 50% in all reading modes (narrowing only the left and right sides in Vertical mode so the strip stays full-height, and staying zoomed out across page turns in paged modes), with subtle vibration when crossing into zoom-out or double-tapping back to normal size.
 - **Vertical comic viewer Start & End cards:** vertical (webtoon) reading mode now includes compact **Starting** and **Ending** cards with rubber-band bounce overscroll (excluded from the page count, tappable to toggle controls, and included in pinch-to-zoom).
 - **Upgraded multiple-photo configure sheet:** added quick **Copy link** and **Save for later** buttons, **Photos** / **Videos** quick-select chips (tap again to undo), a collapsible **Options** drawer with **Private**, **Incognito**, **Save as** (**Original**, **JPG**, **PNG**, **WebP**, or **CBZ** comic archive), **Filename Templates**, and **Add extra commands** over a soft translucent fade, plus a one-tap button on mixed photo+video posts to flip between the photo grid and video configure sheets without reloading.
 - **File type sorting & Select all in Library:** added **File type** to the Library sort menu with tap-to-order **Photos**, **Videos**, and **Audio** priority chips (1 → 2 → 3), a **Select all / Deselect all** toggle in multi-select mode (clearing all stays in multi-select), and a **CBZ** badge on comic archive cards in both grid and list views.
@@ -15,6 +16,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Settings for one item of a post or playlist:** in Configure, select just that item and change its format, quality, trim or anything else. It keeps them when you select the others again, and a label on its row shows what's different (tap × to undo). It all still downloads as one. Changes made with several items selected leave it alone.
 
 ### Changed
+- **Comic viewer back pill highlight:** pressing the top back pill in the comic viewer now lights up with a brighter fill, border, and white ripple.
 - **Subtle nudge & crossfade on Now Playing cover:** both normal drags and fast flicks (as well as Next/Previous taps) now gently nudge the album cover sideways and blend smoothly into the next cover instead of sliding all the way across the screen, with zero flicker or black flash even on songs with lyrics.
 - **Play through your whole library from Home:** tapping any song, photo, or video in Home's **Recently downloaded** strip now plays or pages through all of your downloads instead of stopping after those 10 items.
 - **Faster first move to the Library:** Library now pre-warms right after Home opens (ahead of Queue and Settings), starts measuring grid tile sizes in the background on startup, pauses background tab/player pre-warms while you're scrolling or switching tabs, and delays its deleted-file scan until after the opening transition.
@@ -49,6 +51,10 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Songs save sooner:** their details and lyrics are looked up while they download instead of after, also for a link shared straight in, and a song the catalogues don't know isn't searched for twice. A shared SoundCloud song was saved 3 seconds after its download, not 18.
 
 ### Fixed
+- **Animated GIFs play again in the viewer:** GIFs and animated WebP images now animate right away at normal viewing size instead of staying frozen on frame 1 until zoomed in.
+- **CBZ vertical reading position stays put on reopen:** the comic viewer now reads page dimensions upfront and saves your exact vertical scroll offset, so reopening a comic returns right where you left off instead of jumping back to the start.
+- **Reddit share confirmation popup shows reliably:** sharing an unseen Reddit link no longer pauses on a network lookup before queueing, so the confirmation popup appears immediately while duplicate checks still run in the background.
+- **Comic viewer status & navigation bar contrast:** status bar and navigation bar icons now automatically switch to white on Black/Gray backgrounds and dark on White, and restore cleanly when leaving the viewer.
 - **Home Paste button always uses your latest copied link:** tapping the Paste button on Home now reads your live clipboard instead of pasting an older cached link, and the button label refreshes whenever Home comes back into focus.
 - **More accurate, steady download progress bars:** multi-video lists with a known total no longer reset to 0% after every video, Instagram carousels no longer jump backward when slide sizes finish loading or when parallel slides complete, separate video + audio streams keep finished stream progress while merging, and moving saved files into the gallery no longer spikes or dips the bar.
 - **Accurate item counts on multi-item downloads:** paused/cancelled Instagram carousels roll back unsaved out-of-order counts and skip already-downloaded slides on resume, failed saves and duplicate or fake-page files update the saved count in the database, higher engine totals replace smaller initial guesses, 200+ item photo picker galleries no longer cap the total at 200, and leftover video thumbnails aren't swept in as extra items.
