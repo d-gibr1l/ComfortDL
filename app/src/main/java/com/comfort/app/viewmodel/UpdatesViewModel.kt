@@ -165,8 +165,16 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
     private fun offerApp(status: AppUpdater.UpdateStatus) {
         val version = status.latestVersion ?: return
         if (!status.updateAvailable || status.downloadUrl == null) return
-        if (GalleryDlPreferences.getPromptedAppVersion(context) == version) return
+        val now = System.currentTimeMillis()
+        if (!shouldRemindAppUpdate(
+                version = version,
+                lastVersion = GalleryDlPreferences.getPromptedAppVersion(context),
+                lastAtMs = GalleryDlPreferences.getPromptedAppAtMs(context),
+                nowMs = now,
+            )
+        ) return
         GalleryDlPreferences.setPromptedAppVersion(context, version)
+        GalleryDlPreferences.setPromptedAppAtMs(context, now)
         // Ahead of an engines popup: the app's update may bring newer engines itself.
         _prompts.update { listOf(UpdatePrompt.App(status)) + it.filter { p -> p !is UpdatePrompt.App } }
     }
@@ -336,4 +344,17 @@ class UpdatesViewModel(application: Application) : AndroidViewModel(application)
         _engineStatuses.value = statuses
         engineUpdateAvailable.value = statuses.any { it.updateAvailable && EngineUpdater.isOn(context, it.engine) }
     }
+}
+
+/** True when an available app update should be offered again: immediately for a newer version, or
+ * once [reminderIntervalMs] (default 7 days) has elapsed since the same version was last offered. */
+internal fun shouldRemindAppUpdate(
+    version: String,
+    lastVersion: String?,
+    lastAtMs: Long,
+    nowMs: Long,
+    reminderIntervalMs: Long = GalleryDlPreferences.APP_UPDATE_REMINDER_INTERVAL_MS,
+): Boolean {
+    if (lastVersion != version) return true
+    return nowMs - lastAtMs >= reminderIntervalMs
 }

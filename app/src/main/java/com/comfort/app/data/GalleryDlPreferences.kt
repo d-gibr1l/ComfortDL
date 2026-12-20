@@ -261,6 +261,8 @@ object GalleryDlPreferences {
     // APK to build/sign/publish) happens far less often than an extractor fix, so checking GitHub
     // Releases this rarely on launch is already generous, not a compromise.
     const val APP_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000L
+    /** Re-offer an available app update popup at most once a week if the user tapped Later. */
+    const val APP_UPDATE_REMINDER_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
     // The naive "{uploader} - {title} - {id}" pattern collapses to the literal string
     // "None - None - None" on sources that don't expose that metadata, which makes every item
     // in the gallery resolve to the same filename — only the first survives, the rest are
@@ -1302,10 +1304,13 @@ object GalleryDlPreferences {
     // The update popups' "already shown" marks (UpdatesViewModel.UpdatePrompt): the app version
     // last offered, and the engine updates last offered ("yt_dlp=2026.11.16,…").
     private const val KEY_PROMPTED_APP_VERSION = "update_prompted_app_version"
+    private const val KEY_PROMPTED_APP_AT_MS = "update_prompted_app_at_ms"
     private const val KEY_PROMPTED_ENGINE_VERSIONS = "update_prompted_engine_versions"
 
     fun getPromptedAppVersion(context: Context): String? = prefs(context).getString(KEY_PROMPTED_APP_VERSION, null)
     fun setPromptedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_PROMPTED_APP_VERSION, version).apply()
+    fun getPromptedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_PROMPTED_APP_AT_MS, 0L)
+    fun setPromptedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_PROMPTED_APP_AT_MS, ms).apply()
     fun getPromptedEngineVersions(context: Context): String? = prefs(context).getString(KEY_PROMPTED_ENGINE_VERSIONS, null)
     fun setPromptedEngineVersions(context: Context, versions: String) = prefs(context).edit().putString(KEY_PROMPTED_ENGINE_VERSIONS, versions).apply()
 
