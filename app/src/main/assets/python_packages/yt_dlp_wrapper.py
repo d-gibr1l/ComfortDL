@@ -3145,8 +3145,13 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         # signed by known authorities", aria2c's own generic error for "I have literally no CA
         # certificates to check against". cacert.pem sits next to this script itself (copied there
         # by PythonRuntime.ensureProvisioned alongside the wrapper scripts).
+        # Disable aria2c's 16 MB userspace RAM disk cache so downloaded chunks reach the OS file
+        # immediately (still buffered by the kernel page cache) and our st_blocks progress poller
+        # updates smoothly every 0.5 s instead of freezing for several seconds and jumping in bursts.
+        aria2_args = ["--disk-cache=0"]
         if os.path.exists(_CACERT_PATH):
-            ydl_opts["external_downloader_args"] = {"aria2c": [f"--ca-certificate={_CACERT_PATH}"]}
+            aria2_args.append(f"--ca-certificate={_CACERT_PATH}")
+        ydl_opts["external_downloader_args"] = {"aria2c": aria2_args}
         _patch_external_downloader_progress()
     if custom_headers:
         # "Header-Name: value" lines, one per header — merged into (not replacing) yt-dlp's own
