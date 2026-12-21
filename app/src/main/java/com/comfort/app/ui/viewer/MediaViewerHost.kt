@@ -393,8 +393,10 @@ private suspend fun galleryItemsFor(
     dao: com.comfort.app.data.DownloadDao,
     downloads: List<DownloadEntity>,
 ): List<GalleryItem> {
-    // Songs play in the music player (ui/music), not here.
-    val viewable = downloads.filter { it.status != DownloadStatus.DELETED && !it.isAudio }
+    // Songs play in the music player (ui/music) and .cbz comics open in ComicReader, not here.
+    val viewable = downloads.filter {
+        it.status != DownloadStatus.DELETED && !it.isAudio && !com.comfort.app.ui.main.isCbzDownload(it)
+    }
     val saved = viewable.map { it.id }.chunked(500).flatMap { dao.savedFiles(it) }.groupBy { it.downloadId }
     // Older carousels: their files' names, found in MediaStore all at once.
     val older = viewable.filter { (saved[it.id]?.size ?: 0) <= 1 && it.downloadedItems > 1 }
@@ -420,6 +422,8 @@ private suspend fun galleryItemsFor(
             // A carousel's file deleted from the phone since: left out.
             if (files.size > 1 && info == null) return@mapIndexedNotNull null
             val mime = info?.mime ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            // Comic archives (.cbz) open in ComicReader, not the photo/video pager.
+            if (com.comfort.app.data.ComicSites.isComicFile(info?.name ?: uri.lastPathSegment, mime)) return@mapIndexedNotNull null
             // A song among a download's files: the music player's, not a page; lyrics and
             // subtitles aren't pages either.
             if (files.size > 1 && (mime?.startsWith("audio/") == true || com.comfort.app.data.DeletedFiles.isSidecarName(info?.name))) return@mapIndexedNotNull null
