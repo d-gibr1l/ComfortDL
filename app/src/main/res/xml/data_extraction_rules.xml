@@ -8,14 +8,16 @@
         <!-- The in-app browser's logins (its cookie store): like cookies.txt, they never leave the phone. -->
         <exclude domain="root" path="app_webview/"/>
         <exclude domain="file" path="cookies.txt"/>
-        <!-- Private downloads (PrivateVault) stay on this phone. -->
+        <!-- Private downloads (PrivateVault) and its PIN settings stay on this phone. -->
         <exclude domain="file" path="private/"/>
+        <exclude domain="sharedpref" path="private_vault.xml"/>
     </cloud-backup>
     <device-transfer>
         <!-- The in-app browser's logins (its cookie store): like cookies.txt, they never leave the phone. -->
         <exclude domain="root" path="app_webview/"/>
         <exclude domain="file" path="cookies.txt"/>
-        <!-- Private downloads (PrivateVault) stay on this phone. -->
+        <!-- Private downloads (PrivateVault) and its PIN settings stay on this phone. -->
         <exclude domain="file" path="private/"/>
+        <exclude domain="sharedpref" path="private_vault.xml"/>
     </device-transfer>
 </data-extraction-rules>
