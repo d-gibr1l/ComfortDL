@@ -92,6 +92,12 @@ class BackRevealState internal constructor(
      * its page behind shrunk and dimmed, and the whole app's background stayed grey (reported). */
     internal var inBack by androidx.compose.runtime.mutableStateOf(false)
         private set
+    // True once a back gesture or back button has committed and is playing its exit animation.
+    // Disables this layer's PredictiveBackHandler immediately so a quick second back swipe
+    // passes through to the next screen below instead of cancelling this commit and re-dismissing
+    // the same page.
+    internal var committing by androidx.compose.runtime.mutableStateOf(false)
+        private set
     // Which back swipe [inBack] is for: a finish cut short by a new swipe must not end the new one.
     private var backRun = 0
 
@@ -140,9 +146,14 @@ class BackRevealState internal constructor(
     /** An on-screen back button: the same transition as releasing a back swipe, from the start.
      * [slide] false: a plain crossfade, no sideways movement (switching tabs). */
     fun animateBack(slide: Boolean = true) {
+        committing = true
         startExclusive {
-            if (slide && closeInstead()) return@startExclusive
-            if (slide) slideBack() else commit(slide = false)
+            try {
+                if (slide && closeInstead()) return@startExclusive
+                if (slide) slideBack() else commit(slide = false)
+            } finally {
+                committing = false
+            }
         }
     }
 
@@ -179,6 +190,7 @@ class BackRevealState internal constructor(
      * pages that both sit on top of it, e.g. Library to Settings), so only the new page moves.
      * [slide] false: a plain crossfade, no sideways movement (switching tabs). */
     fun animateEnter(behindVisible: Boolean = true, slide: Boolean = true, onFinished: () -> Unit = {}, change: () -> Unit) {
+        committing = false
         startExclusive {
             entering = true
             try {
@@ -247,7 +259,14 @@ class BackRevealState internal constructor(
     /** The gesture was completed: always go back, from wherever the pages are now. Runs in this
      * state's own scope, not the gesture handler's — see [cancelGesture]. */
     internal fun finishFromGesture() {
-        settleBack { if (!closeInstead()) commit() }
+        committing = true
+        settleBack {
+            try {
+                if (!closeInstead()) commit()
+            } finally {
+                committing = false
+            }
+        }
     }
 
     /** The gesture was abandoned: always ease back to rest. This is called from the handler's
@@ -386,7 +405,7 @@ fun rememberBackRevealState(enabled: Boolean, onBack: () -> Unit): BackRevealSta
         onDispose { BackBackdrop.states -= state }
     }
     val view = androidx.compose.ui.platform.LocalView.current
-    PredictiveBackHandler(enabled = enabled) { gestureProgress ->
+    PredictiveBackHandler(enabled = enabled && !state.committing) { gestureProgress ->
         state.cornerPx = screenCornerPx(view)
         try {
             gestureProgress.collect { backEvent -> state.track(backEvent.progress) }
