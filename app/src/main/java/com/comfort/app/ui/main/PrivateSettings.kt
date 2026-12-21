@@ -1,14 +1,18 @@
 package com.comfort.app.ui.main
 
 import android.widget.Toast
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import com.comfort.app.ui.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -33,6 +37,10 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
     val blockScreenshots by PrivateVault.blockScreenshots.collectAsState()
     val chipAlways by PrivateVault.chipAlways.collectAsState()
     val byDefault by PrivateVault.byDefault.collectAsState()
+    val hasCustomPin by PrivateVault.hasCustomPin.collectAsState()
+    // Pin flow state: null (closed), "set_new", "set_confirm", "change_verify", "remove_verify".
+    var pinFlow by remember { mutableStateOf<String?>(null) }
+    var pendingNewPin by remember { mutableStateOf<String?>(null) }
     // The files in the app's private folder, added up off the main thread.
     val bytes by produceState(0L, count) {
         value = withContext(Dispatchers.IO) {
@@ -49,6 +57,58 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
             },
             onDismiss = { warning = false },
         )
+    }
+    when (pinFlow) {
+        "change_verify", "remove_verify" -> {
+            val removing = pinFlow == "remove_verify"
+            PrivatePinSheet(
+                title = stringResource(R.string.private_pin_current_title),
+                subtitle = stringResource(if (removing) R.string.private_pin_remove_subtitle else R.string.private_pin_change_subtitle),
+                onSubmit = { entered ->
+                    val ok = withContext(Dispatchers.Default) { PrivateVault.verifyCustomPin(context, entered) }
+                    if (!ok) return@PrivatePinSheet context.getString(R.string.private_pin_incorrect)
+                    if (removing) {
+                        PrivateVault.clearCustomPin(context)
+                        pinFlow = null
+                        Toast.makeText(context, context.getString(R.string.private_pin_removed), Toast.LENGTH_SHORT).show()
+                    } else {
+                        pendingNewPin = null
+                        pinFlow = "set_new"
+                    }
+                    null
+                },
+                onDismiss = { pinFlow = null },
+            )
+        }
+        "set_new" -> {
+            PrivatePinSheet(
+                title = stringResource(R.string.private_pin_set_title),
+                subtitle = stringResource(R.string.private_pin_length_hint),
+                onSubmit = { entered ->
+                    pendingNewPin = entered
+                    pinFlow = "set_confirm"
+                    null
+                },
+                onDismiss = { pinFlow = null; pendingNewPin = null },
+            )
+        }
+        "set_confirm" -> {
+            PrivatePinSheet(
+                title = stringResource(R.string.private_pin_confirm_title),
+                subtitle = stringResource(R.string.private_pin_confirm_subtitle),
+                onSubmit = { entered ->
+                    if (entered != pendingNewPin) {
+                        return@PrivatePinSheet context.getString(R.string.private_pin_mismatch)
+                    }
+                    withContext(Dispatchers.Default) { PrivateVault.setCustomPin(context, entered) }
+                    pinFlow = null
+                    pendingNewPin = null
+                    Toast.makeText(context, context.getString(R.string.private_pin_saved), Toast.LENGTH_SHORT).show()
+                    null
+                },
+                onDismiss = { pinFlow = null; pendingNewPin = null },
+            )
+        }
     }
 
     SettingsSubScaffold(title = stringResource(R.string.private_settings), topicIcon = Icons.Outlined.Lock, onBack = onBack) {
@@ -77,6 +137,58 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
         }
         item {
             SettingsSection(title = stringResource(R.string.private_locking), icon = Icons.Outlined.LockClock) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable {
+                            pendingNewPin = null
+                            pinFlow = if (hasCustomPin) "change_verify" else "set_new"
+                        }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Outlined.Lock, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Spacer(Modifier.width(16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stringResource(if (hasCustomPin) R.string.private_pin_change else R.string.private_pin_set),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(if (hasCustomPin) R.string.private_pin_active_subtitle else R.string.private_pin_inactive_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (hasCustomPin) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { pinFlow = "remove_verify" }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(Icons.Outlined.LockOpen, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.private_pin_remove),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                            Text(
+                                stringResource(R.string.private_pin_remove_row_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
                 ChoiceRow(
                     title = stringResource(R.string.private_lock_after),
                     subtitle = stringResource(R.string.private_lock_after_subtitle),

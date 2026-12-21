@@ -1830,4 +1830,24 @@
     <string name="switch_to_photo_grid">Grille de photos</string>
     <string name="comic_starting">Début</string>
     <string name="comic_ending">Fin</string>
+    <string name="private_pin_set">Définir un code PIN personnalisé</string>
+    <string name="private_pin_change">Modifier le code PIN</string>
+    <string name="private_pin_remove">Supprimer le code PIN</string>
+    <string name="private_pin_active_subtitle">Code PIN personnalisé activé (séparé du verrouillage du téléphone)</string>
+    <string name="private_pin_inactive_subtitle">Utiliser un code PIN de 4 à 8 chiffres à la place du verrouillage du téléphone</string>
+    <string name="private_pin_remove_row_subtitle">Revenir au verrouillage de l\'écran du téléphone</string>
+    <string name="private_pin_enter_title">Saisir le code PIN privé</string>
+    <string name="private_pin_enter_subtitle">Saisissez votre code PIN pour déverrouiller Privé</string>
+    <string name="private_pin_current_title">Saisir le code PIN actuel</string>
+    <string name="private_pin_change_subtitle">Confirmez votre code actuel avant d\'en définir un nouveau</string>
+    <string name="private_pin_remove_subtitle">Confirmez votre code actuel pour le supprimer</string>
+    <string name="private_pin_set_title">Définir un code PIN privé</string>
+    <string name="private_pin_length_hint">Choisissez de 4 à 8 chiffres</string>
+    <string name="private_pin_confirm_title">Confirmer le code PIN</string>
+    <string name="private_pin_confirm_subtitle">Saisissez de nouveau le même code</string>
+    <string name="private_pin_confirm_action">Confirmer</string>
+    <string name="private_pin_incorrect">Code PIN incorrect</string>
+    <string name="private_pin_mismatch">Les codes ne correspondent pas. Réessayez.</string>
+    <string name="private_pin_saved">Code PIN privé enregistré</string>
+    <string name="private_pin_removed">Code PIN personnalisé supprimé</string>
 </resources>

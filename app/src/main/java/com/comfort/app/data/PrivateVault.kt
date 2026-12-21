@@ -3,11 +3,16 @@ package com.comfort.app.data
 import android.app.KeyguardManager
 import android.content.Context
 import android.net.Uri
+import android.util.Base64
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
+import java.security.MessageDigest
+import java.security.SecureRandom
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
 
 /**
  * Private downloads: saved in the app's own storage (filesDir/private) instead of the gallery, so
@@ -27,6 +32,13 @@ object PrivateVault {
     private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
     private const val KEY_CHIP_ALWAYS = "chip_always"
     private const val KEY_BY_DEFAULT = "private_by_default"
+    private const val KEY_PIN_SALT = "custom_pin_salt"
+    private const val KEY_PIN_HASH = "custom_pin_hash"
+
+    const val MIN_PIN_LENGTH = 4
+    const val MAX_PIN_LENGTH = 8
+    private const val PIN_PBKDF2_ITERATIONS = 100_000
+    private const val PIN_HASH_BITS = 256
 
     /** The choices for [lockAfterSeconds]: right away, after a minute, after five. */
     val LOCK_AFTER_CHOICES = listOf(0, 60, 300)
@@ -57,6 +69,9 @@ object PrivateVault {
     private val _byDefault = MutableStateFlow(false)
     /** New downloads are private unless turned off for one (Configure's Private chip). */
     val byDefault: StateFlow<Boolean> = _byDefault.asStateFlow()
+    private val _hasCustomPin = MutableStateFlow(false)
+    /** True when the user has set Comfort's own 4–8 digit Private PIN (kept separate from the phone's lock). */
+    val hasCustomPin: StateFlow<Boolean> = _hasCustomPin.asStateFlow()
 
     @Volatile private var loaded = false
 
@@ -69,6 +84,8 @@ object PrivateVault {
         _blockScreenshots.value = p.getBoolean(KEY_BLOCK_SCREENSHOTS, !debuggable)
         _chipAlways.value = p.getBoolean(KEY_CHIP_ALWAYS, false)
         _byDefault.value = p.getBoolean(KEY_BY_DEFAULT, false)
+        _hasCustomPin.value = !p.getString(KEY_PIN_HASH, null).isNullOrEmpty() &&
+            !p.getString(KEY_PIN_SALT, null).isNullOrEmpty()
         loaded = true
     }
 
@@ -114,9 +131,60 @@ object PrivateVault {
         if (at > 0L && android.os.SystemClock.elapsedRealtime() - at >= _lockAfterSeconds.value * 1000L) lock()
     }
 
-    /** The phone has a screen lock: without one there's nothing to keep private downloads behind. */
+    /** True when [pin] is a valid 4–8 digit numeric PIN. */
+    fun isValidPin(pin: String): Boolean =
+        pin.length in MIN_PIN_LENGTH..MAX_PIN_LENGTH && pin.all { it.isDigit() }
+
+    internal fun hashPin(pin: String, salt: ByteArray): ByteArray {
+        val spec = PBEKeySpec(pin.toCharArray(), salt, PIN_PBKDF2_ITERATIONS, PIN_HASH_BITS)
+        return try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+    }
+
+    fun hasCustomPin(context: Context): Boolean {
+        init(context)
+        return _hasCustomPin.value
+    }
+
+    fun setCustomPin(context: Context, pin: String) {
+        require(isValidPin(pin)) { "PIN must be $MIN_PIN_LENGTH–$MAX_PIN_LENGTH digits" }
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val hash = hashPin(pin, salt)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
+            .putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+            .apply()
+        _hasCustomPin.value = true
+    }
+
+    fun verifyCustomPin(context: Context, pin: String): Boolean {
+        if (!isValidPin(pin)) return false
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val saltB64 = p.getString(KEY_PIN_SALT, null) ?: return false
+        val hashB64 = p.getString(KEY_PIN_HASH, null) ?: return false
+        return runCatching {
+            val salt = Base64.decode(saltB64, Base64.NO_WRAP)
+            val expected = Base64.decode(hashB64, Base64.NO_WRAP)
+            val actual = hashPin(pin, salt)
+            MessageDigest.isEqual(actual, expected)
+        }.getOrDefault(false)
+    }
+
+    fun clearCustomPin(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_PIN_SALT)
+            .remove(KEY_PIN_HASH)
+            .apply()
+        _hasCustomPin.value = false
+    }
+
+    /** True when either Comfort's own Private PIN is set or the phone has a screen lock. */
     fun canLock(context: Context): Boolean =
-        (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure == true
+        hasCustomPin(context) ||
+            (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isDeviceSecure == true
 
     /** Whether the "kept only in Comfort" warning was seen (once, before the first private download). */
     fun warned(context: Context): Boolean =

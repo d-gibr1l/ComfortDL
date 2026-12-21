@@ -1874,4 +1874,24 @@
     <string name="switch_to_photo_grid">Сетка фото</string>
     <string name="comic_starting">Начало</string>
     <string name="comic_ending">Конец</string>
+    <string name="private_pin_set">Задать свой PIN-код</string>
+    <string name="private_pin_change">Изменить PIN-код</string>
+    <string name="private_pin_remove">Удалить PIN-код</string>
+    <string name="private_pin_active_subtitle">Свой PIN-код включён (отдельно от блокировки телефона)</string>
+    <string name="private_pin_inactive_subtitle">Использовать отдельный PIN из 4–8 цифр вместо блокировки телефона</string>
+    <string name="private_pin_remove_row_subtitle">Вернуться к блокировке экрана телефона</string>
+    <string name="private_pin_enter_title">Введите личный PIN-код</string>
+    <string name="private_pin_enter_subtitle">Введите свой PIN-код, чтобы открыть личный раздел</string>
+    <string name="private_pin_current_title">Введите текущий PIN-код</string>
+    <string name="private_pin_change_subtitle">Подтвердите текущий PIN перед установкой нового</string>
+    <string name="private_pin_remove_subtitle">Подтвердите текущий PIN для удаления</string>
+    <string name="private_pin_set_title">Задать личный PIN-код</string>
+    <string name="private_pin_length_hint">Выберите от 4 до 8 цифр</string>
+    <string name="private_pin_confirm_title">Подтвердите PIN-код</string>
+    <string name="private_pin_confirm_subtitle">Введите тот же PIN-код ещё раз</string>
+    <string name="private_pin_confirm_action">Подтвердить</string>
+    <string name="private_pin_incorrect">Неверный PIN-код</string>
+    <string name="private_pin_mismatch">PIN-коды не совпадают. Попробуйте снова.</string>
+    <string name="private_pin_saved">Личный PIN-код сохранён</string>
+    <string name="private_pin_removed">Свой PIN-код удалён</string>
 </resources>

@@ -1786,4 +1786,24 @@
     <string name="switch_to_photo_grid">फ़ोटो ग्रिड</string>
     <string name="comic_starting">शुरुआत</string>
     <string name="comic_ending">समाप्ति</string>
+    <string name="private_pin_set">कस्टम पिन सेट करें</string>
+    <string name="private_pin_change">कस्टम पिन बदलें</string>
+    <string name="private_pin_remove">कस्टम पिन हटाएं</string>
+    <string name="private_pin_active_subtitle">कस्टम पिन चालू है (फ़ोन लॉक से अलग)</string>
+    <string name="private_pin_inactive_subtitle">फ़ोन लॉक के बजाय अलग 4–8 अंकों का पिन उपयोग करें</string>
+    <string name="private_pin_remove_row_subtitle">फ़ोन के स्क्रीन लॉक पर वापस जाएं</string>
+    <string name="private_pin_enter_title">प्राइवेट पिन दर्ज करें</string>
+    <string name="private_pin_enter_subtitle">प्राइवेट अनलॉक करने के लिए अपना कस्टम पिन दर्ज करें</string>
+    <string name="private_pin_current_title">वर्तमान पिन दर्ज करें</string>
+    <string name="private_pin_change_subtitle">नया पिन सेट करने से पहले वर्तमान पिन की पुष्टि करें</string>
+    <string name="private_pin_remove_subtitle">हटाने के लिए वर्तमान पिन की पुष्टि करें</string>
+    <string name="private_pin_set_title">प्राइवेट पिन सेट करें</string>
+    <string name="private_pin_length_hint">4 से 8 अंक चुनें</string>
+    <string name="private_pin_confirm_title">पिन की पुष्टि करें</string>
+    <string name="private_pin_confirm_subtitle">वही पिन फिर से दर्ज करें</string>
+    <string name="private_pin_confirm_action">पुष्टि करें</string>
+    <string name="private_pin_incorrect">गलत पिन</string>
+    <string name="private_pin_mismatch">पिन मेल नहीं खाते। फिर से प्रयास करें।</string>
+    <string name="private_pin_saved">प्राइवेट पिन सहेजा गया</string>
+    <string name="private_pin_removed">कस्टम पिन हटाया गया</string>
 </resources>

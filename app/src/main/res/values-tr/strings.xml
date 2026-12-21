@@ -1786,4 +1786,24 @@
     <string name="switch_to_photo_grid">Fotoğraf ızgarası</string>
     <string name="comic_starting">Başlangıç</string>
     <string name="comic_ending">Bitiş</string>
+    <string name="private_pin_set">Özel PIN belirle</string>
+    <string name="private_pin_change">Özel PIN\'i değiştir</string>
+    <string name="private_pin_remove">Özel PIN\'i kaldır</string>
+    <string name="private_pin_active_subtitle">Özel PIN açık (telefon kilidinden ayrı)</string>
+    <string name="private_pin_inactive_subtitle">Telefon kilidi yerine ayrı bir 4–8 haneli PIN kullan</string>
+    <string name="private_pin_remove_row_subtitle">Telefonun ekran kilidine geri dön</string>
+    <string name="private_pin_enter_title">Gizli PIN\'i girin</string>
+    <string name="private_pin_enter_subtitle">Gizli bölümü açmak için özel PIN\'inizi girin</string>
+    <string name="private_pin_current_title">Mevcut PIN\'i girin</string>
+    <string name="private_pin_change_subtitle">Yeni bir PIN belirlemeden önce mevcut PIN\'i doğrulayın</string>
+    <string name="private_pin_remove_subtitle">Kaldırmak için mevcut PIN\'i doğrulayın</string>
+    <string name="private_pin_set_title">Gizli PIN belirle</string>
+    <string name="private_pin_length_hint">4 ila 8 rakam seçin</string>
+    <string name="private_pin_confirm_title">PIN\'i doğrula</string>
+    <string name="private_pin_confirm_subtitle">Aynı PIN\'i tekrar girin</string>
+    <string name="private_pin_confirm_action">Onayla</string>
+    <string name="private_pin_incorrect">Yanlış PIN</string>
+    <string name="private_pin_mismatch">PIN\'ler eşleşmiyor. Tekrar deneyin.</string>
+    <string name="private_pin_saved">Gizli PIN kaydedildi</string>
+    <string name="private_pin_removed">Özel PIN kaldırıldı</string>
 </resources>

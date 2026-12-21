@@ -1786,4 +1786,24 @@
     <string name="switch_to_photo_grid">Fotoraster</string>
     <string name="comic_starting">Anfang</string>
     <string name="comic_ending">Ende</string>
+    <string name="private_pin_set">Eigene PIN festlegen</string>
+    <string name="private_pin_change">Eigene PIN ändern</string>
+    <string name="private_pin_remove">Eigene PIN entfernen</string>
+    <string name="private_pin_active_subtitle">Eigene PIN ist aktiv (getrennt von der Gerätesperre)</string>
+    <string name="private_pin_inactive_subtitle">Eine eigene 4–8-stellige PIN statt der Gerätesperre verwenden</string>
+    <string name="private_pin_remove_row_subtitle">Zurück zur Displaysperre wechseln</string>
+    <string name="private_pin_enter_title">Private PIN eingeben</string>
+    <string name="private_pin_enter_subtitle">Eigene PIN eingeben, um Privat zu entsperren</string>
+    <string name="private_pin_current_title">Aktuelle PIN eingeben</string>
+    <string name="private_pin_change_subtitle">Aktuelle PIN bestätigen, bevor du eine neue festlegst</string>
+    <string name="private_pin_remove_subtitle">Aktuelle PIN zum Entfernen bestätigen</string>
+    <string name="private_pin_set_title">Private PIN festlegen</string>
+    <string name="private_pin_length_hint">4 bis 8 Ziffern wählen</string>
+    <string name="private_pin_confirm_title">PIN bestätigen</string>
+    <string name="private_pin_confirm_subtitle">Dieselbe PIN erneut eingeben</string>
+    <string name="private_pin_confirm_action">Bestätigen</string>
+    <string name="private_pin_incorrect">Falsche PIN</string>
+    <string name="private_pin_mismatch">PINs stimmen nicht überein. Erneut versuchen.</string>
+    <string name="private_pin_saved">Private PIN gespeichert</string>
+    <string name="private_pin_removed">Eigene PIN entfernt</string>
 </resources>

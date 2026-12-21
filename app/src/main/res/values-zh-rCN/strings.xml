@@ -1743,4 +1743,24 @@
     <string name="switch_to_photo_grid">图片网格</string>
     <string name="comic_starting">开始</string>
     <string name="comic_ending">结束</string>
+    <string name="private_pin_set">设置自定义 PIN 码</string>
+    <string name="private_pin_change">更改自定义 PIN 码</string>
+    <string name="private_pin_remove">移除自定义 PIN 码</string>
+    <string name="private_pin_active_subtitle">自定义 PIN 码已开启（独立于手机锁屏）</string>
+    <string name="private_pin_inactive_subtitle">使用独立的 4–8 位数字 PIN 码代替手机锁屏</string>
+    <string name="private_pin_remove_row_subtitle">切换回手机锁屏验证</string>
+    <string name="private_pin_enter_title">输入私密 PIN 码</string>
+    <string name="private_pin_enter_subtitle">输入自定义 PIN 码以解锁私密空间</string>
+    <string name="private_pin_current_title">输入当前 PIN 码</string>
+    <string name="private_pin_change_subtitle">设置新 PIN 码前请先验证当前 PIN 码</string>
+    <string name="private_pin_remove_subtitle">验证当前 PIN 码以移除</string>
+    <string name="private_pin_set_title">设置私密 PIN 码</string>
+    <string name="private_pin_length_hint">请选择 4 到 8 位数字</string>
+    <string name="private_pin_confirm_title">确认 PIN 码</string>
+    <string name="private_pin_confirm_subtitle">请再次输入相同的 PIN 码</string>
+    <string name="private_pin_confirm_action">确认</string>
+    <string name="private_pin_incorrect">PIN 码错误</string>
+    <string name="private_pin_mismatch">两次输入的 PIN 码不一致，请重试。</string>
+    <string name="private_pin_saved">私密 PIN 码已保存</string>
+    <string name="private_pin_removed">已移除自定义 PIN 码</string>
 </resources>

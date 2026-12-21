@@ -1743,4 +1743,24 @@
     <string name="switch_to_photo_grid">Lưới ảnh</string>
     <string name="comic_starting">Bắt đầu</string>
     <string name="comic_ending">Kết thúc</string>
+    <string name="private_pin_set">Đặt mã PIN riêng</string>
+    <string name="private_pin_change">Đổi mã PIN riêng</string>
+    <string name="private_pin_remove">Xóa mã PIN riêng</string>
+    <string name="private_pin_active_subtitle">Mã PIN riêng đang bật (tách biệt với khóa điện thoại)</string>
+    <string name="private_pin_inactive_subtitle">Dùng mã PIN 4–8 chữ số riêng thay cho khóa điện thoại</string>
+    <string name="private_pin_remove_row_subtitle">Quay lại dùng khóa màn hình điện thoại</string>
+    <string name="private_pin_enter_title">Nhập mã PIN Riêng tư</string>
+    <string name="private_pin_enter_subtitle">Nhập mã PIN riêng để mở khóa Riêng tư</string>
+    <string name="private_pin_current_title">Nhập mã PIN hiện tại</string>
+    <string name="private_pin_change_subtitle">Xác nhận mã PIN hiện tại trước khi đặt mã mới</string>
+    <string name="private_pin_remove_subtitle">Xác nhận mã PIN hiện tại để xóa</string>
+    <string name="private_pin_set_title">Đặt mã PIN Riêng tư</string>
+    <string name="private_pin_length_hint">Chọn từ 4 đến 8 chữ số</string>
+    <string name="private_pin_confirm_title">Xác nhận mã PIN</string>
+    <string name="private_pin_confirm_subtitle">Nhập lại cùng mã PIN</string>
+    <string name="private_pin_confirm_action">Xác nhận</string>
+    <string name="private_pin_incorrect">Mã PIN không đúng</string>
+    <string name="private_pin_mismatch">Mã PIN không khớp. Hãy thử lại.</string>
+    <string name="private_pin_saved">Đã lưu mã PIN Riêng tư</string>
+    <string name="private_pin_removed">Đã xóa mã PIN riêng</string>
 </resources>

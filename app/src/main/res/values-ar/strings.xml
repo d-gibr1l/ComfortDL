@@ -1962,4 +1962,24 @@
     <string name="switch_to_photo_grid">شبكة الصور</string>
     <string name="comic_starting">البداية</string>
     <string name="comic_ending">النهاية</string>
+    <string name="private_pin_set">تعيين رمز PIN مخصص</string>
+    <string name="private_pin_change">تغيير رمز PIN المخصص</string>
+    <string name="private_pin_remove">إزالة رمز PIN المخصص</string>
+    <string name="private_pin_active_subtitle">رمز PIN المخصص مفعّل (منفصل عن قفل الهاتف)</string>
+    <string name="private_pin_inactive_subtitle">استخدم رمز PIN منفصلًا من 4 إلى 8 أرقام بدل قفل الهاتف</string>
+    <string name="private_pin_remove_row_subtitle">العودة إلى قفل شاشة الهاتف</string>
+    <string name="private_pin_enter_title">أدخل رمز PIN الخاص</string>
+    <string name="private_pin_enter_subtitle">أدخل رمز PIN المخصص لفتح القسم الخاص</string>
+    <string name="private_pin_current_title">أدخل رمز PIN الحالي</string>
+    <string name="private_pin_change_subtitle">أكّد رمز PIN الحالي قبل تعيين رمز جديد</string>
+    <string name="private_pin_remove_subtitle">أكّد رمز PIN الحالي لإزالته</string>
+    <string name="private_pin_set_title">تعيين رمز PIN خاص</string>
+    <string name="private_pin_length_hint">اختر من 4 إلى 8 أرقام</string>
+    <string name="private_pin_confirm_title">تأكيد رمز PIN</string>
+    <string name="private_pin_confirm_subtitle">أعد إدخال نفس الرمز</string>
+    <string name="private_pin_confirm_action">تأكيد</string>
+    <string name="private_pin_incorrect">رمز PIN غير صحيح</string>
+    <string name="private_pin_mismatch">رمزا PIN غير متطابقين. حاول مجددًا.</string>
+    <string name="private_pin_saved">تم حفظ رمز PIN الخاص</string>
+    <string name="private_pin_removed">تمت إزالة رمز PIN المخصص</string>
 </resources>

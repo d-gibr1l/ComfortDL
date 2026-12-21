@@ -1786,4 +1786,24 @@
     <string name="switch_to_photo_grid">شبکه عکس‌ها</string>
     <string name="comic_starting">شروع</string>
     <string name="comic_ending">پایان</string>
+    <string name="private_pin_set">تنظیم پین سفارشی</string>
+    <string name="private_pin_change">تغییر پین سفارشی</string>
+    <string name="private_pin_remove">حذف پین سفارشی</string>
+    <string name="private_pin_active_subtitle">پین سفارشی فعال است (جدا از قفل گوشی)</string>
+    <string name="private_pin_inactive_subtitle">استفاده از پین ۴ تا ۸ رقمی جداگانه به جای قفل گوشی</string>
+    <string name="private_pin_remove_row_subtitle">بازگشت به قفل صفحه گوشی</string>
+    <string name="private_pin_enter_title">پین خصوصی را وارد کنید</string>
+    <string name="private_pin_enter_subtitle">پین سفارشی خود را برای باز کردن بخش خصوصی وارد کنید</string>
+    <string name="private_pin_current_title">پین فعلی را وارد کنید</string>
+    <string name="private_pin_change_subtitle">پیش از تعیین پین جدید، پین فعلی را تأیید کنید</string>
+    <string name="private_pin_remove_subtitle">برای حذف، پین فعلی را تأیید کنید</string>
+    <string name="private_pin_set_title">تنظیم پین خصوصی</string>
+    <string name="private_pin_length_hint">۴ تا ۸ رقم انتخاب کنید</string>
+    <string name="private_pin_confirm_title">تأیید پین</string>
+    <string name="private_pin_confirm_subtitle">همان پین را دوباره وارد کنید</string>
+    <string name="private_pin_confirm_action">تأیید</string>
+    <string name="private_pin_incorrect">پین نادرست است</string>
+    <string name="private_pin_mismatch">پین‌ها مطابقت ندارند. دوباره تلاش کنید.</string>
+    <string name="private_pin_saved">پین خصوصی ذخیره شد</string>
+    <string name="private_pin_removed">پین سفارشی حذف شد</string>
 </resources>

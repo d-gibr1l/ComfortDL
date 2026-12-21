@@ -1830,4 +1830,24 @@
     <string name="switch_to_photo_grid">Grade de fotos</string>
     <string name="comic_starting">Início</string>
     <string name="comic_ending">Fim</string>
+    <string name="private_pin_set">Definir PIN personalizado</string>
+    <string name="private_pin_change">Alterar PIN personalizado</string>
+    <string name="private_pin_remove">Remover PIN personalizado</string>
+    <string name="private_pin_active_subtitle">PIN personalizado ativado (separado do bloqueio do celular)</string>
+    <string name="private_pin_inactive_subtitle">Use um PIN próprio de 4 a 8 dígitos em vez do bloqueio do celular</string>
+    <string name="private_pin_remove_row_subtitle">Voltar ao bloqueio de tela do celular</string>
+    <string name="private_pin_enter_title">Digite o PIN privado</string>
+    <string name="private_pin_enter_subtitle">Digite seu PIN personalizado para desbloquear Privado</string>
+    <string name="private_pin_current_title">Digite o PIN atual</string>
+    <string name="private_pin_change_subtitle">Confirme seu PIN atual antes de definir um novo</string>
+    <string name="private_pin_remove_subtitle">Confirme seu PIN atual para removê-lo</string>
+    <string name="private_pin_set_title">Definir um PIN privado</string>
+    <string name="private_pin_length_hint">Escolha de 4 a 8 dígitos</string>
+    <string name="private_pin_confirm_title">Confirmar PIN</string>
+    <string name="private_pin_confirm_subtitle">Digite o mesmo PIN novamente</string>
+    <string name="private_pin_confirm_action">Confirmar</string>
+    <string name="private_pin_incorrect">PIN incorreto</string>
+    <string name="private_pin_mismatch">Os PINs não coincidem. Tente novamente.</string>
+    <string name="private_pin_saved">PIN privado salvo</string>
+    <string name="private_pin_removed">PIN personalizado removido</string>
 </resources>

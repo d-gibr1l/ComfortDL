@@ -1839,4 +1839,24 @@
     <string name="clues_route_subscriptions"></string>
     <string name="clues_route_browser"></string>
     <string name="clues_route_about"></string>
+    <string name="private_pin_set">Set custom PIN</string>
+    <string name="private_pin_change">Change custom PIN</string>
+    <string name="private_pin_remove">Remove custom PIN</string>
+    <string name="private_pin_active_subtitle">Custom PIN is on (separate from your phone\'s lock)</string>
+    <string name="private_pin_inactive_subtitle">Use a separate 4–8 digit PIN instead of your phone\'s lock</string>
+    <string name="private_pin_remove_row_subtitle">Switch back to your phone\'s screen lock</string>
+    <string name="private_pin_enter_title">Enter Private PIN</string>
+    <string name="private_pin_enter_subtitle">Enter your custom PIN to unlock Private</string>
+    <string name="private_pin_current_title">Enter current PIN</string>
+    <string name="private_pin_change_subtitle">Confirm your current PIN before setting a new one</string>
+    <string name="private_pin_remove_subtitle">Confirm your current PIN to remove it</string>
+    <string name="private_pin_set_title">Set a Private PIN</string>
+    <string name="private_pin_length_hint">Choose 4 to 8 digits</string>
+    <string name="private_pin_confirm_title">Confirm PIN</string>
+    <string name="private_pin_confirm_subtitle">Enter the same PIN again</string>
+    <string name="private_pin_confirm_action">Confirm</string>
+    <string name="private_pin_incorrect">Incorrect PIN</string>
+    <string name="private_pin_mismatch">PINs don\'t match. Try again.</string>
+    <string name="private_pin_saved">Private PIN saved</string>
+    <string name="private_pin_removed">Custom PIN removed</string>
 </resources>

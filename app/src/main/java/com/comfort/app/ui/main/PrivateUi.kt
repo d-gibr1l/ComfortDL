@@ -8,21 +8,62 @@ import android.os.CancellationSignal
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.comfort.app.R
 import com.comfort.app.data.PrivateVault
+import com.comfort.app.theme.AppBottomSheet
+import com.comfort.app.theme.HeaderFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * Moves downloads into private, or (private = false) back out, as the Library's selection bar, a
@@ -97,6 +138,7 @@ private class PendingUnlock { var onDone: (() -> Unit)? = null }
 internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
     val context = LocalContext.current
     val pending = remember { PendingUnlock() }
+    var showCustomPinSheet by remember { mutableStateOf(false) }
     val keyguardLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         PrivateVault.authenticating = false
         if (result.resultCode == Activity.RESULT_OK) {
@@ -105,10 +147,37 @@ internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
         }
         pending.onDone = null
     }
+    if (showCustomPinSheet) {
+        PrivatePinSheet(
+            title = stringResource(R.string.private_pin_enter_title),
+            subtitle = stringResource(R.string.private_pin_enter_subtitle),
+            onSubmit = { pin ->
+                val ok = withContext(Dispatchers.Default) { PrivateVault.verifyCustomPin(context, pin) }
+                if (ok) {
+                    showCustomPinSheet = false
+                    PrivateVault.unlock()
+                    val callback = pending.onDone
+                    pending.onDone = null
+                    callback?.invoke()
+                    null
+                } else {
+                    context.getString(R.string.private_pin_incorrect)
+                }
+            },
+            onDismiss = {
+                showCustomPinSheet = false
+                pending.onDone = null
+            },
+        )
+    }
     return remember(context) {
         { onDone ->
             when {
                 PrivateVault.unlocked.value -> onDone()
+                PrivateVault.hasCustomPin(context) -> {
+                    pending.onDone = onDone
+                    showCustomPinSheet = true
+                }
                 !PrivateVault.canLock(context) ->
                     Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && biometricUnlock(context, onDone) -> Unit
@@ -125,6 +194,212 @@ internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Built-in 4–8 digit PIN pad sheet for unlocking Private or setting/changing/removing the custom
+ * PIN. [onSubmit] returns an error message string to shake and clear, or `null` on success. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PrivatePinSheet(
+    title: String,
+    subtitle: String? = null,
+    onSubmit: suspend (String) -> String?,
+    onDismiss: () -> Unit,
+) {
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    var pin by remember(title) { mutableStateOf("") }
+    var errorText by remember(title) { mutableStateOf<String?>(null) }
+    var verifying by remember(title) { mutableStateOf(false) }
+    val shakeX = remember { Animatable(0f) }
+
+    fun triggerError(message: String) {
+        errorText = message
+        pin = ""
+        haptics.performHapticFeedback(HapticFeedbackType.Reject)
+        scope.launch {
+            for (dx in listOf(-18f, 18f, -12f, 12f, -6f, 6f, 0f)) {
+                shakeX.animateTo(dx, tween(35))
+            }
+        }
+    }
+
+    fun submit() {
+        if (verifying || pin.length < PrivateVault.MIN_PIN_LENGTH) return
+        val entered = pin
+        verifying = true
+        scope.launch {
+            val err = try {
+                onSubmit(entered)
+            } finally {
+                verifying = false
+            }
+            if (err != null) triggerError(err)
+        }
+    }
+
+    AppBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberSturdySheetState(),
+        contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 24.dp)
+                .padding(bottom = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(
+                Icons.Outlined.Lock,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleLarge.copy(fontFamily = HeaderFontFamily),
+                fontWeight = FontWeight.SemiBold,
+                textAlign = TextAlign.Center,
+            )
+            val statusText = errorText ?: subtitle
+            if (!statusText.isNullOrBlank()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (errorText != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            // Dots: always at least 4 slots, growing up to 8 as the user enters a longer PIN.
+            val slots = maxOf(PrivateVault.MIN_PIN_LENGTH, pin.length)
+            Row(
+                modifier = Modifier.offset { IntOffset(shakeX.value.roundToInt(), 0) },
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                repeat(slots) { idx ->
+                    val filled = idx < pin.length
+                    Box(
+                        modifier = Modifier
+                            .size(14.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (filled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            )
+                            .border(
+                                width = 1.5.dp,
+                                color = if (errorText != null) MaterialTheme.colorScheme.error
+                                else if (filled) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.outlineVariant,
+                                shape = CircleShape,
+                            ),
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+            val rows = listOf(
+                listOf("1", "2", "3"),
+                listOf("4", "5", "6"),
+                listOf("7", "8", "9"),
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                rows.forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                        row.forEach { digit ->
+                            PinKeyButton(
+                                enabled = !verifying && pin.length < PrivateVault.MAX_PIN_LENGTH,
+                                onClick = {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    errorText = null
+                                    pin += digit
+                                },
+                            ) {
+                                Text(
+                                    text = digit,
+                                    fontSize = 24.sp,
+                                    fontFamily = HeaderFontFamily,
+                                    fontWeight = FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    PinKeyButton(
+                        enabled = !verifying && pin.isNotEmpty(),
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            errorText = null
+                            pin = pin.dropLast(1)
+                        },
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = stringResource(R.string.action_back),
+                            modifier = Modifier.size(22.dp),
+                        )
+                    }
+                    PinKeyButton(
+                        enabled = !verifying && pin.length < PrivateVault.MAX_PIN_LENGTH,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            errorText = null
+                            pin += "0"
+                        },
+                    ) {
+                        Text(
+                            text = "0",
+                            fontSize = 24.sp,
+                            fontFamily = HeaderFontFamily,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    val canSubmit = !verifying && pin.length >= PrivateVault.MIN_PIN_LENGTH
+                    PinKeyButton(
+                        enabled = canSubmit,
+                        containerColor = if (canSubmit) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        contentColor = if (canSubmit) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                        onClick = ::submit,
+                    ) {
+                        Icon(
+                            Icons.Outlined.Check,
+                            contentDescription = stringResource(R.string.private_pin_confirm_action),
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PinKeyButton(
+    enabled: Boolean,
+    containerColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    contentColor: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
+        modifier = Modifier.size(68.dp),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
         }
     }
 }

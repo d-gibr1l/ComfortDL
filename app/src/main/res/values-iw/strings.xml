@@ -1830,4 +1830,24 @@
     <string name="switch_to_photo_grid">רשת תמונות</string>
     <string name="comic_starting">התחלה</string>
     <string name="comic_ending">סיום</string>
+    <string name="private_pin_set">הגדר קוד PIN מותאם אישית</string>
+    <string name="private_pin_change">שנה קוד PIN מותאם אישית</string>
+    <string name="private_pin_remove">הסר קוד PIN מותאם אישית</string>
+    <string name="private_pin_active_subtitle">קוד PIN מותאם אישית פעיל (נפרד מנעילת הטלפון)</string>
+    <string name="private_pin_inactive_subtitle">השתמש בקוד PIN נפרד בן 4–8 ספרות במקום נעילת הטלפון</string>
+    <string name="private_pin_remove_row_subtitle">חזור לנעילת המסך של הטלפון</string>
+    <string name="private_pin_enter_title">הזן קוד PIN פרטי</string>
+    <string name="private_pin_enter_subtitle">הזן את קוד ה-PIN שלך כדי לפתוח את האזור הפרטי</string>
+    <string name="private_pin_current_title">הזן קוד PIN נוכחי</string>
+    <string name="private_pin_change_subtitle">אמת את הקוד הנוכחי לפני הגדרת קוד חדש</string>
+    <string name="private_pin_remove_subtitle">אמת את הקוד הנוכחי כדי להסיר אותו</string>
+    <string name="private_pin_set_title">הגדר קוד PIN פרטי</string>
+    <string name="private_pin_length_hint">בחר 4 עד 8 ספרות</string>
+    <string name="private_pin_confirm_title">אשר קוד PIN</string>
+    <string name="private_pin_confirm_subtitle">הזן שוב את אותו קוד PIN</string>
+    <string name="private_pin_confirm_action">אישור</string>
+    <string name="private_pin_incorrect">קוד PIN שגוי</string>
+    <string name="private_pin_mismatch">הקודים אינם תואמים. נסה שוב.</string>
+    <string name="private_pin_saved">קוד PIN פרטי נשמר</string>
+    <string name="private_pin_removed">קוד PIN מותאם אישית הוסר</string>
 </resources>

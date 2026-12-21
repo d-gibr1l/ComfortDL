@@ -1799,4 +1799,24 @@
     <string name="switch_to_photo_grid">Griglia foto</string>
     <string name="comic_starting">Inizio</string>
     <string name="comic_ending">Fine</string>
+    <string name="private_pin_set">Imposta PIN personalizzato</string>
+    <string name="private_pin_change">Cambia PIN personalizzato</string>
+    <string name="private_pin_remove">Rimuovi PIN personalizzato</string>
+    <string name="private_pin_active_subtitle">PIN personalizzato attivo (separato dal blocco del telefono)</string>
+    <string name="private_pin_inactive_subtitle">Usa un PIN separato da 4–8 cifre invece del blocco del telefono</string>
+    <string name="private_pin_remove_row_subtitle">Torna al blocco schermo del telefono</string>
+    <string name="private_pin_enter_title">Inserisci PIN privato</string>
+    <string name="private_pin_enter_subtitle">Inserisci il tuo PIN personalizzato per sbloccare Privato</string>
+    <string name="private_pin_current_title">Inserisci PIN attuale</string>
+    <string name="private_pin_change_subtitle">Conferma il PIN attuale prima di impostarne uno nuovo</string>
+    <string name="private_pin_remove_subtitle">Conferma il PIN attuale per rimuoverlo</string>
+    <string name="private_pin_set_title">Imposta un PIN privato</string>
+    <string name="private_pin_length_hint">Scegli da 4 a 8 cifre</string>
+    <string name="private_pin_confirm_title">Conferma PIN</string>
+    <string name="private_pin_confirm_subtitle">Inserisci di nuovo lo stesso PIN</string>
+    <string name="private_pin_confirm_action">Conferma</string>
+    <string name="private_pin_incorrect">PIN errato</string>
+    <string name="private_pin_mismatch">I PIN non corrispondono. Riprova.</string>
+    <string name="private_pin_saved">PIN privato salvato</string>
+    <string name="private_pin_removed">PIN personalizzato rimosso</string>
 </resources>

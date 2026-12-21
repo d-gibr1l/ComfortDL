@@ -1743,4 +1743,24 @@
     <string name="switch_to_photo_grid">写真グリッド</string>
     <string name="comic_starting">開始</string>
     <string name="comic_ending">終了</string>
+    <string name="private_pin_set">カスタムPINを設定</string>
+    <string name="private_pin_change">カスタムPINを変更</string>
+    <string name="private_pin_remove">カスタムPINを削除</string>
+    <string name="private_pin_active_subtitle">カスタムPINが有効です（端末のロックとは別）</string>
+    <string name="private_pin_inactive_subtitle">端末ロックの代わりに4〜8桁の専用PINを使用</string>
+    <string name="private_pin_remove_row_subtitle">端末の画面ロックに戻す</string>
+    <string name="private_pin_enter_title">プライベートPINを入力</string>
+    <string name="private_pin_enter_subtitle">カスタムPINを入力してプライベートを解除</string>
+    <string name="private_pin_current_title">現在のPINを入力</string>
+    <string name="private_pin_change_subtitle">新しいPINを設定する前に現在のPINを確認してください</string>
+    <string name="private_pin_remove_subtitle">削除するには現在のPINを確認してください</string>
+    <string name="private_pin_set_title">プライベートPINを設定</string>
+    <string name="private_pin_length_hint">4〜8桁の数字を選んでください</string>
+    <string name="private_pin_confirm_title">PINを確認</string>
+    <string name="private_pin_confirm_subtitle">同じPINをもう一度入力してください</string>
+    <string name="private_pin_confirm_action">確定</string>
+    <string name="private_pin_incorrect">PINが正しくありません</string>
+    <string name="private_pin_mismatch">PINが一致しません。もう一度お試しください。</string>
+    <string name="private_pin_saved">プライベートPINを保存しました</string>
+    <string name="private_pin_removed">カスタムPINを削除しました</string>
 </resources>
