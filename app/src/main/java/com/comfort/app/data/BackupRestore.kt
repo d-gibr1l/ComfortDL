@@ -66,8 +66,8 @@ object BackupRestore {
      * into memory, rather than the app running out of it. Thousands of downloads fit in a few MB. */
     private const val MAX_BACKUP_BYTES = 64L * 1024 * 1024
 
-    // What counts as history: downloads that finished (not the queue, errors or the bin).
-    private const val HISTORY_WHERE = "status IN ('FINISHED', 'SAVED')"
+    // What counts as history: non-private downloads that finished (not the queue, errors, bin, or PrivateVault).
+    private const val HISTORY_WHERE = "status IN ('FINISHED', 'SAVED') AND isPrivate = 0"
 
     /** What a backup holds, or what was restored from one. */
     data class Contents(val settings: Int, val hasCookies: Boolean, val history: Int, val subscriptions: Int = 0)
