@@ -2899,7 +2899,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                     reported_title[0] = True
                     # Same words as the filename: "Poster - caption", or just whichever exists.
                     title = f"{poster} - {caption}" if poster and caption else (caption or poster)
-                    callback(event("title", title=title[:200]))
+                    callback(event("title", title=title[:2000]))
                 # Same idea, same timing — the extractor already picked a thumbnail URL by now.
                 # Sent from this same one-shot block (guarded by reported_title, not its own flag)
                 # since a title-less video is rare enough not to bother re-checking every tick.
