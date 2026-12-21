@@ -1435,8 +1435,9 @@ fun DownloadsHistoryScreen(
                 val headerDp = with(density) { measuredHeaderHeightPx.toDp() }
                 (if (headerDp > 0.dp) headerDp else libraryStatusBarTop + 176.dp) + 4.dp
             },
-            // Stay cleanly above the bottom-right scroll-to-top FAB (56 dp + 16 dp breathing room).
-            bottomPadding = libraryBottomClearance + 72.dp,
+            // With the scroll-to-top FAB on the bottom-left, the right-edge fast scroller can
+            // extend all the way down above the navigation bar clearance.
+            bottomPadding = libraryBottomClearance + 8.dp,
             bubbleLabel = { frac ->
                 if (visibleItems.isEmpty()) {
                     null
@@ -1482,8 +1483,8 @@ fun DownloadsHistoryScreen(
             enter = fadeIn(tween(200)),
             exit = fadeOut(tween(200)),
             modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(bottom = navBarClearance(), end = 24.dp),
+                .align(Alignment.BottomStart)
+                .padding(bottom = navBarClearance(), start = 24.dp),
         ) {
             FloatingActionButton(
                 onClick = {
