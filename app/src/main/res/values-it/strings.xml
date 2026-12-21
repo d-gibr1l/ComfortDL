@@ -1816,6 +1816,7 @@
     <string name="private_pin_confirm_subtitle">Inserisci di nuovo lo stesso PIN</string>
     <string name="private_pin_confirm_action">Conferma</string>
     <string name="private_pin_incorrect">PIN errato</string>
+    <string name="private_pin_locked_out">Troppi tentativi errati. Attendi %1$d s.</string>
     <string name="private_pin_mismatch">I PIN non corrispondono. Riprova.</string>
     <string name="private_pin_saved">PIN privato salvato</string>
     <string name="private_pin_removed">PIN personalizzato rimosso</string>

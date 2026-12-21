@@ -1,6 +1,7 @@
 package com.comfort.app.data
 
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -32,5 +33,15 @@ class PrivatePinTest {
         assertArrayEquals(h1, h2)
         assertFalse(MessageDigest.isEqual(h1, hWrongPin))
         assertFalse(MessageDigest.isEqual(h1, hOtherSalt))
+    }
+
+    @Test
+    fun pinLockoutDurationMs_escalatesAfterFiveFailedAttempts() {
+        assertEquals(0L, PrivateVault.pinLockoutDurationMs(0))
+        assertEquals(0L, PrivateVault.pinLockoutDurationMs(4))
+        assertEquals(30_000L, PrivateVault.pinLockoutDurationMs(5))
+        assertEquals(60_000L, PrivateVault.pinLockoutDurationMs(6))
+        assertEquals(300_000L, PrivateVault.pinLockoutDurationMs(7))
+        assertEquals(300_000L, PrivateVault.pinLockoutDurationMs(12))
     }
 }

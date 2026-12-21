@@ -1803,6 +1803,7 @@
     <string name="private_pin_confirm_subtitle">همان پین را دوباره وارد کنید</string>
     <string name="private_pin_confirm_action">تأیید</string>
     <string name="private_pin_incorrect">پین نادرست است</string>
+    <string name="private_pin_locked_out">تلاش‌های اشتباه بیش از حد. %1$d ثانیه صبر کنید.</string>
     <string name="private_pin_mismatch">پین‌ها مطابقت ندارند. دوباره تلاش کنید.</string>
     <string name="private_pin_saved">پین خصوصی ذخیره شد</string>
     <string name="private_pin_removed">پین سفارشی حذف شد</string>

@@ -1891,6 +1891,7 @@
     <string name="private_pin_confirm_subtitle">Введите тот же PIN-код ещё раз</string>
     <string name="private_pin_confirm_action">Подтвердить</string>
     <string name="private_pin_incorrect">Неверный PIN-код</string>
+    <string name="private_pin_locked_out">Слишком много неверных попыток. Подождите %1$d с.</string>
     <string name="private_pin_mismatch">PIN-коды не совпадают. Попробуйте снова.</string>
     <string name="private_pin_saved">Личный PIN-код сохранён</string>
     <string name="private_pin_removed">Свой PIN-код удалён</string>

@@ -1979,6 +1979,7 @@
     <string name="private_pin_confirm_subtitle">أعد إدخال نفس الرمز</string>
     <string name="private_pin_confirm_action">تأكيد</string>
     <string name="private_pin_incorrect">رمز PIN غير صحيح</string>
+    <string name="private_pin_locked_out">محاولات خاطئة كثيرة جدًا. انتظر %1$d ثانية.</string>
     <string name="private_pin_mismatch">رمزا PIN غير متطابقين. حاول مجددًا.</string>
     <string name="private_pin_saved">تم حفظ رمز PIN الخاص</string>
     <string name="private_pin_removed">تمت إزالة رمز PIN المخصص</string>

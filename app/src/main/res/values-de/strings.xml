@@ -1803,6 +1803,7 @@
     <string name="private_pin_confirm_subtitle">Dieselbe PIN erneut eingeben</string>
     <string name="private_pin_confirm_action">Bestätigen</string>
     <string name="private_pin_incorrect">Falsche PIN</string>
+    <string name="private_pin_locked_out">Zu viele falsche Versuche. Warte %1$d s.</string>
     <string name="private_pin_mismatch">PINs stimmen nicht überein. Erneut versuchen.</string>
     <string name="private_pin_saved">Private PIN gespeichert</string>
     <string name="private_pin_removed">Eigene PIN entfernt</string>

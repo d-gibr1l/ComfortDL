@@ -1847,6 +1847,7 @@
     <string name="private_pin_confirm_subtitle">Saisissez de nouveau le même code</string>
     <string name="private_pin_confirm_action">Confirmer</string>
     <string name="private_pin_incorrect">Code PIN incorrect</string>
+    <string name="private_pin_locked_out">Trop de tentatives erronées. Attendez %1$d s.</string>
     <string name="private_pin_mismatch">Les codes ne correspondent pas. Réessayez.</string>
     <string name="private_pin_saved">Code PIN privé enregistré</string>
     <string name="private_pin_removed">Code PIN personnalisé supprimé</string>

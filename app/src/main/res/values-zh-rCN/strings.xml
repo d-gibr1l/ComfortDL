@@ -1760,6 +1760,7 @@
     <string name="private_pin_confirm_subtitle">请再次输入相同的 PIN 码</string>
     <string name="private_pin_confirm_action">确认</string>
     <string name="private_pin_incorrect">PIN 码错误</string>
+    <string name="private_pin_locked_out">错误次数过多，请等待 %1$d 秒。</string>
     <string name="private_pin_mismatch">两次输入的 PIN 码不一致，请重试。</string>
     <string name="private_pin_saved">私密 PIN 码已保存</string>
     <string name="private_pin_removed">已移除自定义 PIN 码</string>

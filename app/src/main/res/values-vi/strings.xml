@@ -1760,6 +1760,7 @@
     <string name="private_pin_confirm_subtitle">Nhập lại cùng mã PIN</string>
     <string name="private_pin_confirm_action">Xác nhận</string>
     <string name="private_pin_incorrect">Mã PIN không đúng</string>
+    <string name="private_pin_locked_out">Quá nhiều lần thử sai. Hãy đợi %1$d giây.</string>
     <string name="private_pin_mismatch">Mã PIN không khớp. Hãy thử lại.</string>
     <string name="private_pin_saved">Đã lưu mã PIN Riêng tư</string>
     <string name="private_pin_removed">Đã xóa mã PIN riêng</string>

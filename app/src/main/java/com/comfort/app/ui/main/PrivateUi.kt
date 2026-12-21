@@ -161,7 +161,7 @@ internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
                     callback?.invoke()
                     null
                 } else {
-                    context.getString(R.string.private_pin_incorrect)
+                    formatPinError(context)
                 }
             },
             onDismiss = {
@@ -196,6 +196,15 @@ internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
             }
         }
     }
+}
+
+internal fun formatPinError(context: Context): String {
+    val remainingMs = PrivateVault.pinLockoutRemainingMs(context)
+    if (remainingMs > 0L) {
+        val seconds = ((remainingMs + 999L) / 1000L).toInt().coerceAtLeast(1)
+        return context.getString(R.string.private_pin_locked_out, seconds)
+    }
+    return context.getString(R.string.private_pin_incorrect)
 }
 
 /** Built-in 4–8 digit PIN pad sheet for unlocking Private or setting/changing/removing the custom

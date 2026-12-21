@@ -1803,6 +1803,7 @@
     <string name="private_pin_confirm_subtitle">Aynı PIN\'i tekrar girin</string>
     <string name="private_pin_confirm_action">Onayla</string>
     <string name="private_pin_incorrect">Yanlış PIN</string>
+    <string name="private_pin_locked_out">Çok fazla yanlış deneme. %1$d sn bekleyin.</string>
     <string name="private_pin_mismatch">PIN\'ler eşleşmiyor. Tekrar deneyin.</string>
     <string name="private_pin_saved">Gizli PIN kaydedildi</string>
     <string name="private_pin_removed">Özel PIN kaldırıldı</string>

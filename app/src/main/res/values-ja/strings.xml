@@ -1760,6 +1760,7 @@
     <string name="private_pin_confirm_subtitle">同じPINをもう一度入力してください</string>
     <string name="private_pin_confirm_action">確定</string>
     <string name="private_pin_incorrect">PINが正しくありません</string>
+    <string name="private_pin_locked_out">試行回数が多すぎます。%1$d秒お待ちください。</string>
     <string name="private_pin_mismatch">PINが一致しません。もう一度お試しください。</string>
     <string name="private_pin_saved">プライベートPINを保存しました</string>
     <string name="private_pin_removed">カスタムPINを削除しました</string>

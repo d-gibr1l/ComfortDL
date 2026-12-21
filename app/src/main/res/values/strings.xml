@@ -1856,6 +1856,7 @@
     <string name="private_pin_confirm_subtitle">Enter the same PIN again</string>
     <string name="private_pin_confirm_action">Confirm</string>
     <string name="private_pin_incorrect">Incorrect PIN</string>
+    <string name="private_pin_locked_out">Too many wrong tries. Wait %1$d s.</string>
     <string name="private_pin_mismatch">PINs don\'t match. Try again.</string>
     <string name="private_pin_saved">Private PIN saved</string>
     <string name="private_pin_removed">Custom PIN removed</string>

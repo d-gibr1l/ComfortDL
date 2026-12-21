@@ -1803,6 +1803,7 @@
     <string name="private_pin_confirm_subtitle">वही पिन फिर से दर्ज करें</string>
     <string name="private_pin_confirm_action">पुष्टि करें</string>
     <string name="private_pin_incorrect">गलत पिन</string>
+    <string name="private_pin_locked_out">बहुत अधिक गलत प्रयास। %1$d सेकंड प्रतीक्षा करें।</string>
     <string name="private_pin_mismatch">पिन मेल नहीं खाते। फिर से प्रयास करें।</string>
     <string name="private_pin_saved">प्राइवेट पिन सहेजा गया</string>
     <string name="private_pin_removed">कस्टम पिन हटाया गया</string>

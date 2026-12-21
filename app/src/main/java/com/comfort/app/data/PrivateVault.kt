@@ -34,6 +34,8 @@ object PrivateVault {
     private const val KEY_BY_DEFAULT = "private_by_default"
     private const val KEY_PIN_SALT = "custom_pin_salt"
     private const val KEY_PIN_HASH = "custom_pin_hash"
+    private const val KEY_PIN_FAILED_COUNT = "custom_pin_failed_count"
+    private const val KEY_PIN_LOCKOUT_UNTIL_MS = "custom_pin_lockout_until_ms"
 
     const val MIN_PIN_LENGTH = 4
     const val MAX_PIN_LENGTH = 8
@@ -149,6 +151,21 @@ object PrivateVault {
         return _hasCustomPin.value
     }
 
+    /** Cooldown duration after [failedAttempts] consecutive wrong custom PIN entries. */
+    internal fun pinLockoutDurationMs(failedAttempts: Int): Long = when {
+        failedAttempts < 5 -> 0L
+        failedAttempts == 5 -> 30_000L
+        failedAttempts == 6 -> 60_000L
+        else -> 300_000L
+    }
+
+    /** Remaining cooldown in ms before another custom PIN guess is allowed, or 0 if not locked out. */
+    fun pinLockoutRemainingMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
+        val until = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
+        return (until - nowMs).coerceAtLeast(0L)
+    }
+
     fun setCustomPin(context: Context, pin: String) {
         require(isValidPin(pin)) { "PIN must be $MIN_PIN_LENGTH–$MAX_PIN_LENGTH digits" }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -156,27 +173,47 @@ object PrivateVault {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
             .putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+            .remove(KEY_PIN_FAILED_COUNT)
+            .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
             .apply()
         _hasCustomPin.value = true
     }
 
     fun verifyCustomPin(context: Context, pin: String): Boolean {
+        val now = System.currentTimeMillis()
+        if (pinLockoutRemainingMs(context, now) > 0L) return false
         if (!isValidPin(pin)) return false
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saltB64 = p.getString(KEY_PIN_SALT, null) ?: return false
         val hashB64 = p.getString(KEY_PIN_HASH, null) ?: return false
-        return runCatching {
+        val matched = runCatching {
             val salt = Base64.decode(saltB64, Base64.NO_WRAP)
             val expected = Base64.decode(hashB64, Base64.NO_WRAP)
             val actual = hashPin(pin, salt)
             MessageDigest.isEqual(actual, expected)
         }.getOrDefault(false)
+        if (matched) {
+            p.edit()
+                .remove(KEY_PIN_FAILED_COUNT)
+                .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+                .apply()
+            return true
+        }
+        val failed = p.getInt(KEY_PIN_FAILED_COUNT, 0) + 1
+        val lockoutMs = pinLockoutDurationMs(failed)
+        p.edit().apply {
+            putInt(KEY_PIN_FAILED_COUNT, failed)
+            if (lockoutMs > 0L) putLong(KEY_PIN_LOCKOUT_UNTIL_MS, now + lockoutMs)
+        }.apply()
+        return false
     }
 
     fun clearCustomPin(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_PIN_SALT)
             .remove(KEY_PIN_HASH)
+            .remove(KEY_PIN_FAILED_COUNT)
+            .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
             .apply()
         _hasCustomPin.value = false
     }

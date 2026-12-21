@@ -66,7 +66,7 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
                 subtitle = stringResource(if (removing) R.string.private_pin_remove_subtitle else R.string.private_pin_change_subtitle),
                 onSubmit = { entered ->
                     val ok = withContext(Dispatchers.Default) { PrivateVault.verifyCustomPin(context, entered) }
-                    if (!ok) return@PrivatePinSheet context.getString(R.string.private_pin_incorrect)
+                    if (!ok) return@PrivatePinSheet formatPinError(context)
                     if (removing) {
                         PrivateVault.clearCustomPin(context)
                         pinFlow = null

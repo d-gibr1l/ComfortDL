@@ -1847,6 +1847,7 @@
     <string name="private_pin_confirm_subtitle">הזן שוב את אותו קוד PIN</string>
     <string name="private_pin_confirm_action">אישור</string>
     <string name="private_pin_incorrect">קוד PIN שגוי</string>
+    <string name="private_pin_locked_out">יותר מדי ניסיונות שגויים. המתן %1$d שניות.</string>
     <string name="private_pin_mismatch">הקודים אינם תואמים. נסה שוב.</string>
     <string name="private_pin_saved">קוד PIN פרטי נשמר</string>
     <string name="private_pin_removed">קוד PIN מותאם אישית הוסר</string>
