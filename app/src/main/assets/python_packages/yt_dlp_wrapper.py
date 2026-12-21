@@ -1,4 +1,5 @@
 import hashlib
+import html
 import importlib.util
 import json
 import os
@@ -1544,7 +1545,7 @@ def _caption(info):
     )
     candidates = (info.get("description"), info.get("title")) if prefer_description else (info.get("title"), info.get("description"))
     for raw in candidates:
-        text = re.sub(r"\s+", " ", _URL_RE.sub(" ", str(raw or ""))).strip()
+        text = re.sub(r"\s+", " ", _URL_RE.sub(" ", html.unescape(str(raw or "")))).strip()
         if poster and text.lower().startswith(poster.lower()):
             text = text[len(poster):]
         text = text.strip(" -–—|:·")
