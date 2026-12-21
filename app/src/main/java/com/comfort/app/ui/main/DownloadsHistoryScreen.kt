@@ -1348,7 +1348,9 @@ fun DownloadsHistoryScreen(
             val itemPos = visibleItems.indexOfFirst { it.id == targetId }
             if (itemPos < 0) return@LaunchedEffect
             val listIndex = itemPos + 1
-            val bottomClearancePx = libraryBottomClearancePx
+            // Clear both the floating nav bar and the 56 dp bottom-left scroll-to-top FAB (+16 dp gap)
+            // so the active item lands cleanly above the FAB instead of tucked behind it.
+            val bottomClearancePx = libraryBottomClearancePx + with(density) { 72.dp.toPx() }
             if (gridView) {
                 val info = gridState.layoutInfo
                 val viewportBottom = (info.viewportEndOffset - bottomClearancePx).coerceAtLeast(0f)
