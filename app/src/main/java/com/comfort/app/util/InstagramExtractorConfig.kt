@@ -80,7 +80,6 @@ object InstagramExtractorConfig {
 
     /** Returns the active config (cached remote if valid, otherwise [BUILT_IN]). */
     fun current(context: Context): Config {
-        if (!GalleryDlPreferences.hasDevFeatures(context)) return BUILT_IN
         cached?.let { return it }
         val f = cacheFile(context)
         val loaded = if (f.isFile) runCatching { parseConfig(f.readText(), isRemote = true) }.getOrNull() else null
@@ -98,7 +97,6 @@ object InstagramExtractorConfig {
     /** The daily check, started for a download without holding it up: the download goes on with
      * the config it has, the next one gets a newer one. One check at a time. */
     fun refreshInBackground(context: Context) {
-        if (!GalleryDlPreferences.hasDevFeatures(context)) return
         if (!checking.compareAndSet(false, true)) return
         val app = context.applicationContext
         scope.launch {
@@ -112,9 +110,6 @@ object InstagramExtractorConfig {
      * within [RETRY_AFTER_FAILURE_MS]), or Reset kept the built-in one. [force] (Update) clears that.
      */
     suspend fun ensureFresh(context: Context, force: Boolean = false): UpdateResult = withContext(Dispatchers.IO) {
-        if (!GalleryDlPreferences.hasDevFeatures(context)) {
-            return@withContext UpdateResult.UpToDate(BUILT_IN.version)
-        }
         val meta = readMeta(context)
         val now = System.currentTimeMillis()
         if (!force && (

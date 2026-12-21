@@ -279,10 +279,8 @@ private fun EngineChoiceSection(onOpen: (com.comfort.app.data.DownloadEngine) ->
             movable = false,
         )
 
-        if (GalleryDlPreferences.hasDevFeatures(context)) {
-            Spacer(Modifier.height(8.dp))
-            InstagramBrowserEngineCard()
-        }
+        Spacer(Modifier.height(8.dp))
+        InstagramBrowserEngineCard()
     }
 
     confirmOff?.let { engine ->
