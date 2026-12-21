@@ -45,13 +45,13 @@
 35. ~~**Move Instagram headless browser option to Updates & engines:** Move the Instagram background/headless browser routing toggle from its current debug/settings spot onto the Updates & engines page alongside the other engines.~~ *(done 2026-12-19)*
 36. ~~**Comic viewer live scrubbing:** Move/update the displayed comic pages live while dragging the bottom progress slider (instead of waiting until you lift your finger).~~ *(done 2026-12-19)*
 37. ~~**Comic viewer enter & exit animations:** Add smooth open and close animations when entering and leaving the `.cbz` comic viewer.~~ *(done 2026-12-19)*
-38. Pressing and holding on the left or right edge of the video player and dragging downward locks the playback speed.
+38. ~~Pressing and holding on the left or right edge of the video player and dragging downward locks the playback speed.~~ *(done 2026-12-21)*
 39. ~~While the video player's info sheet is open, dragging down on the video dismisses the player instead of closing the info sheet.~~ *(done 2026-12-21)*
 40. ~~Fix double back-swipe bug in Settings subpages (second swipe re-dismisses the same subpage instead of going back two screens).~~ *(done 2026-12-21)*
 41. ~~Audit video caption saving for truncation or missing text when "Trim filename" is off.~~ *(done 2026-12-21)*
 42. ~~Fix predictive back glitch after closing the video sheet (second back gesture races with sheet teardown/callbacks).~~ *(done 2026-12-21)*
-43. Auto-scroll Library so the active item lands at the bottom of the viewport when off-screen.
-44. Move Library FAB to bottom-left so the fast scroller can extend further down.
+43. ~~Auto-scroll Library so the active item lands at the bottom of the viewport when off-screen.~~ *(done 2026-12-21)*
+44. ~~Move Library FAB to bottom-left so the fast scroller can extend further down.~~ *(done 2026-12-21)*
 
 ## Features & Enhancements
 - [x] **Instagram File Sizes:** *(done in a914351 — sizes come from the media servers in parallel; shown on the picker/preview Download buttons, track rows and the single-item card, and Instaloader downloads report their total up front)* Add HTTP HEAD requests to instaloader_wrapper.py and gallery_dl_wrapper.py to fetch Content-Length of media files prior to downloading. This will allow the app to display file sizes for Instagram/Reddit links on the preview card and during the active download progress bar.
