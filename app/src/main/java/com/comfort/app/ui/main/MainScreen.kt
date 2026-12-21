@@ -520,6 +520,7 @@ fun MainScreen(
     SideEffect { com.comfort.app.ui.music.CoverFlight.miniPlayerNext = miniPlayerNext }
 
     // Completed download notification tap or "Open" action button: open in Comfort.
+    val unlockPrivateForNotification = rememberPrivateUnlock()
     LaunchedEffect(openDownload) {
         val request = openDownload ?: return@LaunchedEffect
         val targetId = request.downloadId
@@ -531,35 +532,43 @@ fun MainScreen(
                 com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao().getById(targetId)
             }
 
-        if (entity != null) {
+        fun openResolved(target: com.comfort.app.data.DownloadEntity) {
             selectedTab = 1
-            if (com.comfort.app.data.PlayerChoice.openExternallyIfChosen(context, entity)) {
+            if (com.comfort.app.data.PlayerChoice.openExternallyIfChosen(context, target)) {
                 // Settings › Look & feel › Players: opened in the phone's player.
-            } else if (entity.isAudio) {
+            } else if (target.isAudio) {
                 mediaViewer = null; com.comfort.app.ui.viewer.ViewerOrigin.closed()
-                val audioList = if (history.any { it.id == entity.id } && !com.comfort.app.music.MusicSettings.playTappedOnly.current) {
-                    history.filter { it.isAudio }
+                val audioList = if (history.any { it.id == target.id } && !com.comfort.app.music.MusicSettings.playTappedOnly.current) {
+                    history.filter { it.isAudio && it.isPrivate == target.isPrivate }
                 } else {
-                    listOf(entity)
+                    listOf(target)
                 }
                 val alreadyPlaying = music.song != null
-                com.comfort.app.music.MusicPlayer.play(context, audioList, entity.id)
+                com.comfort.app.music.MusicPlayer.play(context, audioList, target.id)
                 if (!alreadyPlaying) {
                     playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
                     showNowPlaying = true
                 }
             } else {
                 showNowPlaying = false
-                val viewableList = if (history.any { it.id == entity.id }) {
-                    history.filter { !it.isAudio }
+                val viewableList = if (history.any { it.id == target.id }) {
+                    history.filter { !it.isAudio && it.isPrivate == target.isPrivate }
                 } else {
-                    listOf(entity)
+                    listOf(target)
                 }
                 com.comfort.app.ui.viewer.ViewerOrigin.closed()
                 mediaViewer = com.comfort.app.ui.viewer.MediaViewerRequest(
                     downloads = viewableList,
-                    startId = entity.id,
+                    startId = target.id,
                 )
+            }
+        }
+
+        if (entity != null) {
+            if (entity.isPrivate && !com.comfort.app.data.PrivateVault.unlocked.value) {
+                unlockPrivateForNotification { openResolved(entity) }
+            } else {
+                openResolved(entity)
             }
         } else {
             selectedTab = 1
