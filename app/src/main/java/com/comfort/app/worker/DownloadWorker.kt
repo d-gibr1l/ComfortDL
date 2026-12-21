@@ -1026,8 +1026,11 @@ class DownloadWorker(
                         val uploader = browserExtracted.uploader.trim().ifBlank { "instagram.com" }
                         append(" --parse-metadata ").append(shellQ(metaLit(uploader) + ":#(?P<uploader>.+)"))
                         val shortcode = android.net.Uri.parse(url).pathSegments.lastOrNull { it.isNotBlank() && it != "reel" && it != "reels" && it != "p" }
-                        val cleanTitle = browserExtracted.pageTitle.trim()
-                            .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
+                        val cleanTitle = browserExtracted.description.trim()
+                            .ifBlank {
+                                browserExtracted.pageTitle.trim()
+                                    .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
+                            }
                             .ifBlank { if (shortcode != null) "Instagram $shortcode" else "Instagram" }
                         append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
                         // The post's date (for "Use upload date", and the file's own tags) and its
@@ -2166,18 +2169,19 @@ class DownloadWorker(
                                 // by whole pictures, on a slow network it sat empty for minutes ("0 of
                                 // 4") with a slide or two well on their way.
                                 val uploader = browserExtracted.uploader.ifBlank { "instagram" }
-                                val rawTitle = browserExtracted.pageTitle.ifBlank { "Instagram" }
+                                val rawTitle = browserExtracted.description.ifBlank { browserExtracted.pageTitle }.ifBlank { "Instagram" }
                                 if (browserExtracted.uploader.isNotBlank()) {
                                     cb(emit(org.json.JSONObject().put("type", "artist").put("artist", uploader)))
                                 }
-                                if (browserExtracted.pageTitle.isNotBlank()) {
+                                if (rawTitle.isNotBlank()) {
                                     cb(emit(org.json.JSONObject().put("type", "title").put("title", "$uploader - $rawTitle")))
                                 }
+                                val maxBaseChars = if (GalleryDlPreferences.isTrimFilenames(applicationContext)) 150 else 180
                                 val safeBase = "$uploader - $rawTitle"
                                     .replace(Regex("""[\\/:*?"<>|\r\n]+"""), " ")
                                     .replace(Regex("""\s+"""), " ")
                                     .trim()
-                                    .take(90)
+                                    .take(maxBaseChars)
                                 val cm = android.webkit.CookieManager.getInstance()
                                 fun open(url: String, isVideo: Boolean = false) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
                                     instanceFollowRedirects = true

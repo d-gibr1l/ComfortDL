@@ -1517,14 +1517,33 @@ def _playlist_name(info):
         return f"{uploader} - {title}"
     return title or uploader
 
+# Social post extractors where yt-dlp puts the full post caption in `description` while `title`
+# is either a generic placeholder ("Video by <user>", "TikTok video #...") or truncated to ~100 chars.
+# Reddit is excluded because its `title` is the real post title.
+_CAPTION_FROM_DESCRIPTION_EXTRACTORS = _POST_EXTRACTORS - {"Reddit"}
+_CAPTION_FROM_DESCRIPTION_SITES = {
+    "instagram", "twitter", "x", "tiktok", "facebook", "threads", "bluesky", "bsky", "tumblr",
+    "pinterest", "weibo", "vk",
+}
+_GENERIC_VIDEO_TITLE_RE = re.compile(r"^(video by |tiktok video #|instagram\b)", re.IGNORECASE)
+
+
 def _caption(info):
     """The post's own words for the filename and the queue card: its title (or description when
-    it has none), without the poster's name in front, links or extra spaces. X posts need all
-    three — yt-dlp titles them "<poster> - <text>", and a post that's only a link is titled
-    "<poster> - https://t.co/…" — and music uploads are often "<artist> - <song>" by that same
-    artist. Empty when nothing's left: the name is then just the poster."""
+    it has none — or description first on social post sites where yt-dlp truncates `title` or uses
+    a placeholder like "Video by <user>"), without the poster's name in front, links or extra
+    spaces. Empty when nothing's left: the name is then just the poster."""
     poster = str(info.get("uploader") or info.get("channel") or info.get("creator") or "").strip()
-    for raw in (info.get("title"), info.get("description")):
+    extractor_key = str(info.get("extractor_key") or info.get("extractor") or "").split(":")[0]
+    site = custom_names.site_of(info.get("webpage_url") or info.get("original_url"))
+    raw_title = str(info.get("title") or "").strip()
+    prefer_description = (
+        extractor_key in _CAPTION_FROM_DESCRIPTION_EXTRACTORS
+        or site in _CAPTION_FROM_DESCRIPTION_SITES
+        or bool(_GENERIC_VIDEO_TITLE_RE.match(raw_title))
+    )
+    candidates = (info.get("description"), info.get("title")) if prefer_description else (info.get("title"), info.get("description"))
+    for raw in candidates:
         text = re.sub(r"\s+", " ", _URL_RE.sub(" ", str(raw or ""))).strip()
         if poster and text.lower().startswith(poster.lower()):
             text = text[len(poster):]
