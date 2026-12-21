@@ -1340,33 +1340,52 @@ fun DownloadsHistoryScreen(
                 }
             }
         }
-        // Auto-scroll Library behind the viewer so the active item lands at the bottom of the
-        // viewport whenever the user swipes to an item that is currently off-screen.
+        // Auto-scroll Library behind the viewer so the active item lands above the FAB whenever
+        // the user swipes to an item that is currently off-screen. Never scroll on initial tap of
+        // a card that is already on screen.
         val activeViewerDownloadId = com.comfort.app.ui.viewer.ViewerOrigin.viewingId?.substringBefore('#')
+        var initialViewerDownloadId by remember { mutableStateOf<String?>(null) }
         LaunchedEffect(activeViewerDownloadId, gridView, visibleItems) {
-            val targetId = activeViewerDownloadId ?: return@LaunchedEffect
+            val targetId = activeViewerDownloadId
+            if (targetId == null) {
+                initialViewerDownloadId = null
+                return@LaunchedEffect
+            }
+            if (initialViewerDownloadId == null) {
+                initialViewerDownloadId = targetId
+            }
+            val isInitialOpen = targetId == initialViewerDownloadId
             val itemPos = visibleItems.indexOfFirst { it.id == targetId }
             if (itemPos < 0) return@LaunchedEffect
             val listIndex = itemPos + 1
-            // Clear both the floating nav bar and the 56 dp bottom-left scroll-to-top FAB (+16 dp gap)
-            // so the active item lands cleanly above the FAB instead of tucked behind it.
-            val bottomClearancePx = libraryBottomClearancePx + with(density) { 72.dp.toPx() }
+            // Only treat an item as off-screen when it's outside the normal visible area above the
+            // nav bar; when we do scroll an off-screen item into view, land it above the 56 dp
+            // bottom-left scroll-to-top FAB (+16 dp gap).
+            val visibleClearancePx = libraryBottomClearancePx
+            val landingClearancePx = libraryBottomClearancePx + with(density) { 72.dp.toPx() }
             if (gridView) {
                 val info = gridState.layoutInfo
-                val viewportBottom = (info.viewportEndOffset - bottomClearancePx).coerceAtLeast(0f)
                 val existing = info.visibleItemsInfo.firstOrNull { it.index == listIndex }
-                if (existing != null && existing.offset.y >= 0 && existing.offset.y + existing.size.height <= viewportBottom) {
+                if (isInitialOpen && existing != null) return@LaunchedEffect
+                val visibleBottom = (info.viewportEndOffset - visibleClearancePx).coerceAtLeast(0f)
+                if (existing != null && existing.offset.y >= 0 && existing.offset.y + existing.size.height <= visibleBottom) {
                     return@LaunchedEffect
                 }
+                val landingBottom = (info.viewportEndOffset - landingClearancePx).coerceAtLeast(0f)
                 gridState.scrollToItem(listIndex, 0)
                 androidx.compose.runtime.withFrameNanos { }
                 val placed = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listIndex }
                 if (placed != null) {
-                    val desiredTop = (viewportBottom - placed.size.height - libraryGapPx).coerceAtLeast(0f)
+                    val desiredTop = (landingBottom - placed.size.height - libraryGapPx).coerceAtLeast(0f)
                     if (desiredTop > 0f) gridState.scrollBy(-desiredTop)
                 }
             } else {
-                recyclerState.scrollItemToBottomIfOffscreen(listIndex, bottomClearancePx.toInt())
+                recyclerState.scrollItemToBottomIfOffscreen(
+                    listIndex = listIndex,
+                    visibleClearancePx = visibleClearancePx.toInt(),
+                    landingClearancePx = landingClearancePx.toInt(),
+                    skipIfAnyVisible = isInitialOpen,
+                )
             }
         }
         FastScroller(

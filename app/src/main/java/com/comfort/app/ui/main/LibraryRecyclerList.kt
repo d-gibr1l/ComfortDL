@@ -195,16 +195,23 @@ internal class LibraryRecyclerState {
         if (lm != null) lm.scrollEnabled = prev
     }
 
-    fun scrollItemToBottomIfOffscreen(listIndex: Int, bottomClearancePx: Int) {
+    fun scrollItemToBottomIfOffscreen(
+        listIndex: Int,
+        visibleClearancePx: Int,
+        landingClearancePx: Int = visibleClearancePx,
+        skipIfAnyVisible: Boolean = false,
+    ) {
         val rv = recyclerView ?: return
         val lm = rv.layoutManager as? GridLayoutManager ?: return
-        val viewportBottom = (rv.height - bottomClearancePx).coerceAtLeast(0)
         val existing = lm.findViewByPosition(listIndex)
-        if (existing != null && existing.top >= 0 && existing.bottom <= viewportBottom) return
+        if (skipIfAnyVisible && existing != null) return
+        val visibleBottom = (rv.height - visibleClearancePx).coerceAtLeast(0)
+        if (existing != null && existing.top >= 0 && existing.bottom <= visibleBottom) return
+        val landingBottom = (rv.height - landingClearancePx).coerceAtLeast(0)
         val estimatedHeight = existing?.height
             ?: (lm.getChildAt(lm.childCount - 1)?.takeIf { lm.getPosition(it) > 0 }?.height)
             ?: (84 * rv.resources.displayMetrics.density).toInt()
-        val targetTop = (viewportBottom - estimatedHeight).coerceAtLeast(0)
+        val targetTop = (landingBottom - estimatedHeight).coerceAtLeast(0)
         lm.scrollToPositionWithOffset(listIndex, targetTop)
         syncScrollMetrics(rv)
     }
