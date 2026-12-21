@@ -57,6 +57,31 @@ internal fun Modifier.viewerZoom(
     tapAtOnce: () -> Boolean = { false },
 ): Modifier = this
     .pointerInput(side) {
+        if (side == null) return@pointerInput
+        val lockThresholdPx = 56.dp.toPx()
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            var anchorY = Float.NaN
+            var lockedDuringGesture = false
+            while (true) {
+                val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if (!change.pressed) break
+                if (side.holding) {
+                    if (anchorY.isNaN()) anchorY = change.position.y
+                    val dy = change.position.y - anchorY
+                    // Consume drags while holding speed so dragging down to lock never triggers
+                    // the viewer's swipe-to-dismiss gesture.
+                    change.consume()
+                    if (!lockedDuringGesture && dy >= lockThresholdPx) {
+                        lockedDuringGesture = true
+                        side.speedLocked = true
+                    }
+                }
+            }
+        }
+    }
+    .pointerInput(side) {
         // -1 left third, 1 right third, 0 the middle.
         fun sideOf(x: Float) = when {
             x < size.width / 3f -> -1
@@ -77,13 +102,18 @@ internal fun Modifier.viewerZoom(
                 if (held) {
                     held = false
                     side?.holding = false
-                    side?.hold?.invoke(false)
+                    if (side?.speedLocked != true) {
+                        side?.hold?.invoke(false)
+                    }
                 }
             },
             onLongPress = if (side == null) null else { position ->
                 // Not with the info card up (tapAtOnce): a press on the video there is to close
                 // it, and holding sped the video up behind the card.
                 if (scale.floatValue <= 1f && sideOf(position.x) != 0 && !tapAtOnce()) {
+                    // Holding a side again while speed is locked releases the lock on lift
+                    // (unless dragged down again to re-lock).
+                    side.speedLocked = false
                     held = true
                     side.holding = true
                     side.hold(true)

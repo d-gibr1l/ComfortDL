@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
 import com.comfort.app.ui.icons.rounded.FastForward
 import com.comfort.app.ui.icons.rounded.FastRewind
 import androidx.compose.material3.Icon
@@ -28,7 +30,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -48,16 +53,31 @@ class VideoSideControls {
      * not a running total of the taps in a row. */
     var skipped by mutableStateOf<Triple<Int, Int, Int>?>(null)
     var holding by mutableStateOf(false)
+    var speedLocked by mutableStateOf(false)
 
     fun skip(side: Int, seconds: Int) {
         skipped = Triple(side, seconds, (skipped?.third ?: 0) + 1)
         seekBy(side * seconds * 1000L)
     }
+
+    fun unlockSpeed() {
+        if (speedLocked || holding) {
+            speedLocked = false
+            holding = false
+            hold(false)
+        }
+    }
 }
 
-/** The skip bubble on the side that was tapped, and the "2×" pill while a side is held. */
+/** The skip bubble on the side that was tapped, and the "2×" pill while a side is held or locked. */
 @Composable
 internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float) {
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(controls.speedLocked) {
+        if (controls.speedLocked) {
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        }
+    }
     val skipped = controls.skipped
     LaunchedEffect(skipped?.third) {
         if (skipped != null) {
@@ -97,18 +117,27 @@ internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float
         }
     }
     AnimatedVisibility(
-        visible = controls.holding,
+        visible = controls.holding || controls.speedLocked,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 56.dp),
     ) {
         Row(
-            Modifier.background(Color.Black.copy(alpha = 0.55f), CircleShape).padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = if (controls.speedLocked) 0.72f else 0.55f), CircleShape)
+                .then(if (controls.speedLocked) Modifier.clickable { controls.unlockSpeed() } else Modifier)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text("${formatHoldSpeed(holdSpeed)}×", color = Color.White, fontFamily = com.comfort.app.theme.HeaderFontFamily, fontWeight = FontWeight.SemiBold)
-            Icon(Icons.Rounded.FastForward, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(
+                if (controls.speedLocked) Icons.Outlined.Lock else Icons.Rounded.FastForward,
+                contentDescription = null,
+                tint = Color.White,
+                modifier = Modifier.size(16.dp),
+            )
         }
     }
 }

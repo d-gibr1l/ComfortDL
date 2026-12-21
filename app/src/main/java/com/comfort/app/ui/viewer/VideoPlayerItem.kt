@@ -291,7 +291,15 @@ fun VideoPlayerItemWithResolvedUri(
     LaunchedEffect(exoPlayer, loop) {
         exoPlayer.repeatMode = if (loop) androidx.media3.common.Player.REPEAT_MODE_ONE else androidx.media3.common.Player.REPEAT_MODE_OFF
     }
-    LaunchedEffect(exoPlayer, speed) { exoPlayer.setPlaybackSpeed(speed) }
+    LaunchedEffect(exoPlayer, speed) {
+        sideControls?.speedLocked = false
+        exoPlayer.setPlaybackSpeed(speed)
+    }
+    LaunchedEffect(isCurrentPage) {
+        if (!isCurrentPage) {
+            sideControls?.unlockSpeed()
+        }
+    }
     // The sides (VideoSideControls): skip back or forward within the video, and play at the hold
     // speed while a side is held, back to the set speed on release.
     val holdSpeed by VideoSettings.holdSpeed.collectAsState()
