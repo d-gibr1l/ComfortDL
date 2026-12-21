@@ -133,4 +133,17 @@ class NetSpeedTest {
         now += 500; rx += mb
         assertEquals(0f, NetSpeed.report("a", mb, receiving = true)!!, 0.001f)
     }
+
+    @Test fun briefHalfSecondNetworkPauseDoesNotFlashSpeedToZero() {
+        NetSpeed.prime()
+        now += 500; rx += mb
+        val initial = NetSpeed.report("a", mb, receiving = true)!!
+        assertEquals(2f, initial, 0.05f)
+        // A single 500ms TCP pause keeps speed smooth instead of flashing to 0.
+        now += 500
+        assert(NetSpeed.report("a", mb, receiving = true)!! > 0f)
+        // Once traffic stays stopped for 1.0s total, speed drops straight to 0.
+        now += 500
+        assertEquals(0f, NetSpeed.report("a", mb, receiving = true)!!, 0.001f)
+    }
 }

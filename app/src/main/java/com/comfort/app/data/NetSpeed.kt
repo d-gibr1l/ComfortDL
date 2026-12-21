@@ -31,10 +31,14 @@ object NetSpeed {
     )
 
     private val shares = HashMap<String, Share>()
+    private val rxSamples = ArrayDeque<Sample>()
     private var lastRx = -1L
     private var lastAt = 0L
+    private var lastRxMoveAt = 0L
     private var rateMbs = 0f
     private const val MIN_SAMPLE_MS = 400L
+    private const val RX_WINDOW_MS = 2_000L
+    private const val RX_ZERO_CUTOFF_MS = 1_000L
     private const val WINDOW_MS = 3_000L
     private const val IDLE_CUTOFF_MS = 2_000L
     private const val MIN_CAP_MS = 2_500L
@@ -55,6 +59,8 @@ object NetSpeed {
         if (rx >= 0L) {
             lastRx = rx
             lastAt = clock()
+            lastRxMoveAt = lastAt
+            rxSamples.clear()
         }
     }
 
@@ -67,17 +73,32 @@ object NetSpeed {
         val rx = runCatching { rxBytes() }.getOrDefault(-1L)
         if (rx < 0L) return null
         if (lastRx < 0L || rx < lastRx) {
-            lastRx = rx; lastAt = now
+            lastRx = rx; lastAt = now; lastRxMoveAt = now; rxSamples.clear()
         } else if (now - lastAt >= MIN_SAMPLE_MS) {
-            val instant = ((rx - lastRx) / (1024f * 1024f)) / ((now - lastAt) / 1000f)
-            // Drop straight to 0 when no network bytes arrived in this interval instead of
-            // decaying 50% per second for several seconds after traffic stops.
-            rateMbs = when {
-                instant <= 0f -> 0f
-                rateMbs == 0f -> instant
-                else -> rateMbs * 0.5f + instant * 0.5f
-            }
+            val durationMs = (now - lastAt).coerceAtLeast(1L)
+            val rxDelta = (rx - lastRx).coerceAtLeast(0L)
             lastRx = rx; lastAt = now
+            if (rxDelta > 0L) {
+                lastRxMoveAt = now
+                rxSamples.addLast(Sample(now, durationMs, rxDelta))
+                while (rxSamples.size > 1 && now - rxSamples.first().atMs >= RX_WINDOW_MS) {
+                    rxSamples.removeFirst()
+                }
+                val windowBytes = rxSamples.sumOf { it.bytes }
+                val windowMs = rxSamples.sumOf { it.durationMs }.coerceAtLeast(1L)
+                val windowRate = (windowBytes / (1024f * 1024f)) / (windowMs / 1000f)
+                rateMbs = if (rateMbs == 0f) windowRate else rateMbs * 0.65f + windowRate * 0.35f
+            } else if (now - lastRxMoveAt >= RX_ZERO_CUTOFF_MS) {
+                // Drop straight to 0 once network traffic has genuinely stopped for >= 1s,
+                // without flashing to 0 on brief 400ms TCP micro-pauses.
+                rxSamples.clear()
+                rateMbs = 0f
+            } else {
+                rxSamples.addLast(Sample(now, durationMs, 0L))
+                while (rxSamples.size > 1 && now - rxSamples.first().atMs >= RX_WINDOW_MS) {
+                    rxSamples.removeFirst()
+                }
+            }
         }
         val share = shares.getOrPut(id) { Share() }
         if (share.lastBytes < 0L) {
@@ -136,6 +157,8 @@ object NetSpeed {
         shares.remove(id)
         if (shares.isEmpty()) {
             lastRx = -1L
+            lastRxMoveAt = 0L
+            rxSamples.clear()
             rateMbs = 0f
         }
     }
