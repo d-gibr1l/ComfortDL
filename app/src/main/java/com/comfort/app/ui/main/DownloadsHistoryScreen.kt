@@ -1340,6 +1340,33 @@ fun DownloadsHistoryScreen(
                 }
             }
         }
+        // Auto-scroll Library behind the viewer so the active item lands at the bottom of the
+        // viewport whenever the user swipes to an item that is currently off-screen.
+        val activeViewerDownloadId = com.comfort.app.ui.viewer.ViewerOrigin.viewingId?.substringBefore('#')
+        LaunchedEffect(activeViewerDownloadId, gridView, visibleItems) {
+            val targetId = activeViewerDownloadId ?: return@LaunchedEffect
+            val itemPos = visibleItems.indexOfFirst { it.id == targetId }
+            if (itemPos < 0) return@LaunchedEffect
+            val listIndex = itemPos + 1
+            val bottomClearancePx = libraryBottomClearancePx
+            if (gridView) {
+                val info = gridState.layoutInfo
+                val viewportBottom = (info.viewportEndOffset - bottomClearancePx).coerceAtLeast(0f)
+                val existing = info.visibleItemsInfo.firstOrNull { it.index == listIndex }
+                if (existing != null && existing.offset.y >= 0 && existing.offset.y + existing.size.height <= viewportBottom) {
+                    return@LaunchedEffect
+                }
+                gridState.scrollToItem(listIndex, 0)
+                androidx.compose.runtime.withFrameNanos { }
+                val placed = gridState.layoutInfo.visibleItemsInfo.firstOrNull { it.index == listIndex }
+                if (placed != null) {
+                    val desiredTop = (viewportBottom - placed.size.height - libraryGapPx).coerceAtLeast(0f)
+                    if (desiredTop > 0f) gridState.scrollBy(-desiredTop)
+                }
+            } else {
+                recyclerState.scrollItemToBottomIfOffscreen(listIndex, bottomClearancePx.toInt())
+            }
+        }
         FastScroller(
             fraction = {
                 if (gridView) {
