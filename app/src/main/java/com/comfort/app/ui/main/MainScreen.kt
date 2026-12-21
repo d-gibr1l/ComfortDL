@@ -479,6 +479,38 @@ fun MainScreen(
             if (mediaViewer == null) com.comfort.app.ui.viewer.ViewerOrigin.closed()
         }
     }
+    // Auto-lock closes any open private viewer, comic, or private audio immediately (even when
+    // locked in the background, so private media doesn't linger on screen or in the music player).
+    LaunchedEffect(Unit) {
+        com.comfort.app.data.PrivateVault.unlocked.collect { unlocked ->
+            if (!unlocked) {
+                if (mediaViewer?.downloads?.any { it.isPrivate } == true) {
+                    mediaViewer = null
+                    com.comfort.app.ui.viewer.ViewerOrigin.closed()
+                }
+                if (com.comfort.app.ui.comic.ComicReaderRequest.request?.uri?.let {
+                        com.comfort.app.data.PrivateVault.isPrivateUri(context, it)
+                    } == true
+                ) {
+                    com.comfort.app.ui.comic.ComicReaderRequest.request = null
+                }
+                val currentSong = com.comfort.app.music.MusicPlayer.state.value.song
+                if (currentSong != null && com.comfort.app.data.PrivateVault.isPrivateUri(context, currentSong.uri)) {
+                    com.comfort.app.music.MusicPlayer.stop()
+                    showNowPlaying = false
+                }
+            }
+        }
+    }
+    LaunchedEffect(music.song) {
+        val currentSong = music.song ?: return@LaunchedEffect
+        if (!com.comfort.app.data.PrivateVault.unlocked.value &&
+            com.comfort.app.data.PrivateVault.isPrivateUri(context, currentSong.uri)
+        ) {
+            com.comfort.app.music.MusicPlayer.stop()
+            showNowPlaying = false
+        }
+    }
     // The in-app browser, hosted over everything (nav pill included) with predictive back.
     var browserRequest by remember { mutableStateOf<WebBrowserRequest?>(null) }
     var browserBackState by remember { mutableStateOf<BackRevealState?>(null) }
