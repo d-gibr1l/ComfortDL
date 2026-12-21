@@ -85,6 +85,7 @@ internal fun ViewerSheet(
     LaunchedEffect(Unit) { if (animateIn) offset.animateTo(0f, openSpec) }
     val flingClose = with(LocalDensity.current) { 125.dp.toPx() }
     var sheetHeight by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
+    var dismissing by remember { androidx.compose.runtime.mutableStateOf(false) }
     // Back: it follows the gesture down a little (Android 13 and later), then slides away, as the
     // modal sheets do; it used to vanish at once (reported: "too snappy" next to the others).
     // Only the page on screen's sheet answers: every page's sheet is open (one shared flag), and a
@@ -94,19 +95,27 @@ internal fun ViewerSheet(
     // The same spring a modal sheet hides with (Material's fast effects): quick from the start,
     // mostly gone in ~80–100 ms, as the ⋮ menu's and settings' sheets go.
     val closeSpec = androidx.compose.material3.MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    androidx.activity.compose.PredictiveBackHandler(enabled = isCurrent) { events ->
+    androidx.activity.compose.PredictiveBackHandler(enabled = isCurrent && !dismissing) { events ->
         try {
             events.collect { offset.snapTo(it.progress * backTravel) }
         } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            scope.launch { offset.animateTo(0f, tween(150)) }
+            if (!dismissing) scope.launch { offset.animateTo(0f, tween(150)) }
             throw e
         }
-        offset.animateTo(if (sheetHeight > 0f) sheetHeight else 2000f, closeSpec)
-        onDismiss()
+        dismissing = true
+        // Animate out in scope (not inside PredictiveBackHandler, which cancels as soon as
+        // `enabled` flips to false) so a rapid second back swipe passes straight to the viewer
+        // without snapping this sheet back on screen or cancelling onDismiss().
+        scope.launch {
+            offset.animateTo(if (sheetHeight > 0f) sheetHeight else 2000f, closeSpec)
+            onDismiss()
+        }
     }
     fun settle(velocity: Float) {
+        if (dismissing) return
         scope.launch {
             if (offset.value > 0f && (velocity > flingClose || offset.value > sheetHeight / 2f)) {
+                dismissing = true
                 offset.animateTo(sheetHeight.coerceAtLeast(2000f), tween(200))
                 onDismiss()
             } else {

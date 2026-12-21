@@ -581,13 +581,17 @@ fun MediaViewerScreen(
     // background and controls go, and the video comes off as a card that shrinks in the middle as the
     // swipe goes (not following the finger: asked for); let go, it goes into its thumbnail, or back if the swipe is called
     // off. Before, the whole page (black background and controls) slid and shrank as a page does.
-    // Registered after MainScreen's own back for the viewer, so it's asked first. Not zoomed in, or
-    // with a sheet or the subtitle timing open: those keep their own back.
+    // Registered after MainScreen's own back for the viewer, so it's asked first. Kept enabled
+    // while sheets are open/tearing down: modal sheets have their own Dialog back dispatcher and
+    // the inline ViewerSheet is registered after this in composition, so keeping this enabled
+    // prevents a rapid second back swipe during sheet teardown from falling through to MainScreen's
+    // viewerBack or racing with sheetOpen toggling back to false.
     androidx.activity.compose.PredictiveBackHandler(
-        enabled = currentItem != null && !sheetOpen && !subtitleTiming && trackPicker == null &&
+        enabled = currentItem != null && !subtitleTiming && trackPicker == null &&
             currentScale <= 1.05f && !dismissPose.closing,
     ) { progress ->
         pinchJob?.cancel()
+        showInfoCard = false
         try {
             progress.collect { e -> dismissPose.pinchScale = 1f - BACK_CARD_SHRINK * e.progress }
             pinchJob = coroutineScope.launch { cardAway() }
