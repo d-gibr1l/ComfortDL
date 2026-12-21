@@ -179,7 +179,7 @@ def _patch_external_downloader_progress():
             # consume blocks — so multiplying by the POSIX-standard 512-byte block size recovers
             # real bytes-on-disk regardless of which segment wrote them or in what order.
             last_size = 0
-            while not stop_event.wait(0.5):
+            while not stop_event.wait(0.25):
                 try:
                     size = os.stat(tmpfilename).st_blocks * 512
                 except OSError:
@@ -2943,7 +2943,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             # fileSize = candidate.length()), never from this pre-extraction estimate.
             skip_size = audio_only and not _is_audio_only_format(info)
             now = time.monotonic()
-            if now - last_progress_emit[0] >= 0.5:
+            if now - last_progress_emit[0] >= 0.24:
                 # total_bytes_estimate (used by the HLS-native downloader whenever there's no
                 # exact Content-Length, only an average-fragment-size guess — Reddit's native
                 # videos and Twitter/X both stream this way) genuinely changes as more fragments
