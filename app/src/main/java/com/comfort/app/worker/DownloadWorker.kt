@@ -671,7 +671,7 @@ class DownloadWorker(
         // Saved into the app's private folder (PrivateVault), not the gallery.
         val isPrivate = entity?.isPrivate == true
         DownloadNotifications.setPrivate(downloadId, isPrivate)
-        DownloadLog.setIncognito(downloadId, incognito)
+        DownloadLog.setIncognito(downloadId, incognito || isPrivate)
         DownloadLog.line(applicationContext, downloadId, "start $url")
         // The song preview sheet's own editable title/artist (SongPreviewCard) — see
         // DownloadEntity.overrideTitle/overrideArtist's own doc comment. Empty string (not null)
