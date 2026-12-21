@@ -864,12 +864,22 @@ fun MediaViewerScreen(
                     val dismissThreshold = 46.dp.toPx()
                     val velocityThreshold = 700f
                     val velocityTracker = VelocityTracker()
+                    var startedWithInfoCard = false
+                    var infoDragY = 0f
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             velocityTracker.resetTracking()
+                            startedWithInfoCard = showInfoCard
+                            infoDragY = 0f
                         },
                         onDragEnd = {
                             val velocity = velocityTracker.calculateVelocity().y
+                            if (startedWithInfoCard) {
+                                if (infoDragY > 0f && (infoDragY > dismissThreshold || velocity > velocityThreshold)) {
+                                    showInfoCard = false
+                                }
+                                return@detectVerticalDragGestures
+                            }
                             if (dismissPose.closing) return@detectVerticalDragGestures
                             coroutineScope.launch {
                                 val current = dismissOffsetY.value
@@ -912,7 +922,7 @@ fun MediaViewerScreen(
                             }
                         },
                         onDragCancel = {
-                            if (dismissPose.closing) return@detectVerticalDragGestures
+                            if (startedWithInfoCard || dismissPose.closing) return@detectVerticalDragGestures
                             coroutineScope.launch { dismissOffsetX.animateTo(0f) }
                             coroutineScope.launch {
                                 dismissOffsetY.animateTo(
@@ -927,6 +937,10 @@ fun MediaViewerScreen(
                         }
                     ) { change, dragAmount ->
                         velocityTracker.addPointerInputChange(change)
+                        if (startedWithInfoCard) {
+                            infoDragY += dragAmount
+                            return@detectVerticalDragGestures
+                        }
                         if (dismissPose.closing) return@detectVerticalDragGestures
                         // Pulled down, sideways too (the picture follows the finger).
                         val dx = change.position.x - change.previousPosition.x
