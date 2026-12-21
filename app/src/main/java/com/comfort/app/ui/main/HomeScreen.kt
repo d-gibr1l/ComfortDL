@@ -951,7 +951,7 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                     // waveSpeed so it keeps moving while the level sits still, flat near 100%).
                     val animatedProgress by animateFloatAsState(
                         targetValue = progress,
-                        animationSpec = tween(durationMillis = 450),
+                        animationSpec = tween(durationMillis = 300, easing = androidx.compose.animation.core.LinearEasing),
                         label = "homeDownloadProgress",
                     )
                     LinearWavyProgressIndicator(

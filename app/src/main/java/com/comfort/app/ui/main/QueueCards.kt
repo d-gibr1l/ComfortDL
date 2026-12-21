@@ -664,13 +664,12 @@ fun QueueItemCard(
                 val byteProgress = if (byteProgressRaw != null) rawProgress else null
 
                 if (rawProgress != null) {
-                    // tween-smoothed so a jump from (say) one file finishing to the next eases
-                    // into place over a few frames instead of snapping straight to the new value
-                    // — the wavy indicator's own animation only smooths the wave motion, not the
-                    // progress level itself.
+                    // Linear-eased slightly longer than the 250 ms progress tick so the bar glides
+                    // continuously from one update into the next instead of speeding up and
+                    // stopping on every tick.
                     val animatedProgress by animateFloatAsState(
                         targetValue = rawProgress,
-                        animationSpec = tween(durationMillis = 450),
+                        animationSpec = tween(durationMillis = 300, easing = androidx.compose.animation.core.LinearEasing),
                         label = "downloadProgress",
                     )
                     // The wave amplitude tapers to flat as progress nears 100% in the determinate
