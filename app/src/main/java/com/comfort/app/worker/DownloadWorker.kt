@@ -1734,13 +1734,11 @@ class DownloadWorker(
                             DownloadNotes.clear(downloadId)
                             val nowMs = System.currentTimeMillis()
                             lastProgressLineAt.set(nowMs)
-                            // The speed is the network's (the watchdog's NetSpeed) where Android counts
-                            // it; yt-dlp's own estimate jumps from line to line.
-                            val speedMbs = if (netCounted) measuredSpeedMbs.get() else event.speedBytesPerSecond / (1024f * 1024f)
                             val prevBytes = currentFileBytesRef.getAndSet(event.downloadedBytes)
                             // Only mark data as arriving when downloadedBytes actually moved,
                             // so a 0-byte startup event or stalled ticker doesn't look active.
-                            if (event.downloadedBytes > 0L && event.downloadedBytes != prevBytes) {
+                            val bytesMoved = event.downloadedBytes > 0L && event.downloadedBytes != prevBytes
+                            if (bytesMoved) {
                                 lastDataAt.set(nowMs)
                             }
                             // In a whole-sized multi-item download, yt-dlp downloading a video's
@@ -1754,13 +1752,23 @@ class DownloadWorker(
                                 pendingStreamBytes.addAndGet(prevBytes)
                             }
                             val liveNow = heldBytes.get() + pendingStreamBytes.get() + event.downloadedBytes
+                            val totalNow = bytesSoFar.get() + liveNow
+                            // Sample NetSpeed right as progress arrives so the progress bar and
+                            // speed update in lockstep (even on 0.5 s ticks and the very first chunk).
+                            val speedMbs = if (netCounted) {
+                                val receiving = lastDataAt.get() > 0L && nowMs - lastDataAt.get() <= STALL_AFTER_MS
+                                (com.comfort.app.data.NetSpeed.report(downloadId, totalNow, receiving)
+                                    ?: measuredSpeedMbs.get()).also { measuredSpeedMbs.set(it) }
+                            } else {
+                                event.speedBytesPerSecond / (1024f * 1024f)
+                            }
                             com.comfort.app.data.LiveProgress.bytes(dao, liveRun, liveNow, speedMbs)
                             // The wrappers already throttle these to about one a second. This is
                             // what moves the notification's bar during a single large file (the
                             // other updateProgress call only fires once per finished file).
                             DownloadNotifications.updateProgress(
                                 applicationContext, downloadId, liveTitle.get(), savedCount.get() + countAhead.get(), computeProgressPercent(),
-                                speedMbs = speedMbs, currentBytes = bytesSoFar.get() + liveNow, expectedBytes = expectedBytesRef.get(),
+                                speedMbs = speedMbs, currentBytes = totalNow, expectedBytes = expectedBytesRef.get(),
                             )
                         }
                         // Sent as soon as extraction finishes, so the card shows a real preview for
@@ -2055,6 +2063,9 @@ class DownloadWorker(
                         })
                     }
                     val stallWatchdog = launch {
+                        // Prime NetSpeed's baseline byte counter immediately so the very first
+                        // progress update (~0.5 s later) reports real speed instead of 0.
+                        com.comfort.app.data.NetSpeed.prime()
                         // When the network went away (0: it's there), for the check below.
                         var networkLostAt = 0L
                         var previousTotal = bytesSoFar.get()

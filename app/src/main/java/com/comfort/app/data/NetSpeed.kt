@@ -24,8 +24,8 @@ object NetSpeed {
         var lastBytes: Long = -1L,
         var lastReportAt: Long = 0L,
         val samples: ArrayDeque<Sample> = ArrayDeque(),
-        var totalSamples: Int = 0,
-        var idleTicks: Int = 0,
+        var firstSampleAt: Long = 0L,
+        var lastDeltaAt: Long = 0L,
         var ownRateMbs: Float = 0f,
         var receiving: Boolean = false,
     )
@@ -34,10 +34,10 @@ object NetSpeed {
     private var lastRx = -1L
     private var lastAt = 0L
     private var rateMbs = 0f
-    private const val MIN_SAMPLE_MS = 800L
+    private const val MIN_SAMPLE_MS = 400L
     private const val WINDOW_MS = 3_000L
-    private const val IDLE_CUTOFF_TICKS = 2
-    private const val MIN_CAP_SAMPLES = 3
+    private const val IDLE_CUTOFF_MS = 2_000L
+    private const val MIN_CAP_MS = 2_500L
 
     /** For tests. */
     internal var clock: () -> Long = System::currentTimeMillis
@@ -45,6 +45,18 @@ object NetSpeed {
 
     /** Whether Android counts the app's traffic here (TrafficStats.UNSUPPORTED otherwise). */
     val supported: Boolean get() = runCatching { rxBytes() >= 0L }.getOrDefault(false)
+
+    /** Captures a baseline network byte count when a download starts so the very first progress
+     * update (~0.5 s later) can compute a real speed right away instead of showing 0 for 1–2 s. */
+    @Synchronized
+    fun prime() {
+        if (lastRx >= 0L) return
+        val rx = runCatching { rxBytes() }.getOrDefault(-1L)
+        if (rx >= 0L) {
+            lastRx = rx
+            lastAt = clock()
+        }
+    }
 
     /** Download [id]'s speed in MB/s now: [ownBytes] is how far it has got by its own count (only
      * the change matters, and a drop, a file moving on, counts as none), [receiving] whether
@@ -71,24 +83,25 @@ object NetSpeed {
         if (share.lastBytes < 0L) {
             share.lastBytes = ownBytes
             share.lastReportAt = now
-            share.idleTicks = 0
+            share.lastDeltaAt = now
+            if (receiving && ownBytes > 0L) {
+                share.firstSampleAt = now
+            }
         } else {
             val durationMs = (now - share.lastReportAt).coerceAtLeast(1L)
             val delta = (ownBytes - share.lastBytes).coerceAtLeast(0L)
             share.lastBytes = ownBytes
             share.lastReportAt = now
             if (!receiving) {
-                share.idleTicks = IDLE_CUTOFF_TICKS
+                share.lastDeltaAt = 0L
                 share.samples.clear()
                 share.ownRateMbs = 0f
             } else {
                 if (delta > 0L) {
-                    share.idleTicks = 0
-                } else {
-                    share.idleTicks++
+                    share.lastDeltaAt = now
+                    if (share.firstSampleAt == 0L) share.firstSampleAt = now
                 }
                 share.samples.addLast(Sample(now, durationMs, delta))
-                share.totalSamples++
                 while (share.samples.size > 1 && now - share.samples.first().atMs >= WINDOW_MS) {
                     share.samples.removeFirst()
                 }
@@ -98,16 +111,16 @@ object NetSpeed {
             }
         }
         // Stop claiming unrelated app traffic (browsing, previews, thumbnails) once this
-        // download's own bytes have stayed flat for 2+ ticks.
-        val activeReceiving = receiving && share.idleTicks < IDLE_CUTOFF_TICKS
+        // download's own bytes have stayed flat for 2+ seconds.
+        val activeReceiving = receiving && share.lastDeltaAt > 0L && (now - share.lastDeltaAt < IDLE_CUTOFF_MS)
         share.receiving = activeReceiving
         if (!activeReceiving) return 0f
         val others = shares.values.filter { it.receiving }
         val totalOwnRate = others.sumOf { it.ownRateMbs.toDouble() }.toFloat()
-        // Once active downloads have 3+ samples, cap the shared network pool near their
-        // combined file-write rate (+25% + 150 KB/s headroom for TLS/HTTP/buffering) so
-        // heavy unrelated in-app browsing can't spike a slow download's card.
-        val allSteady = others.all { it.totalSamples >= MIN_CAP_SAMPLES }
+        // Once active downloads have been streaming steadily for 2.5+ seconds, cap the shared
+        // network pool near their combined file-write rate (+25% + 150 KB/s headroom for
+        // TLS/HTTP/buffering) so heavy unrelated in-app browsing can't spike a slow download's card.
+        val allSteady = others.all { it.firstSampleAt > 0L && now - it.firstSampleAt >= MIN_CAP_MS }
         val poolMbs = if (allSteady && totalOwnRate > 0f) {
             minOf(rateMbs, totalOwnRate * 1.25f + 0.15f)
         } else {

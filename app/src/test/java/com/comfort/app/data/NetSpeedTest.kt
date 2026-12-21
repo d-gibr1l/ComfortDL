@@ -112,4 +112,25 @@ class NetSpeedTest {
         val bSpeed = NetSpeed.report("b", 4 * mb, receiving = true)!!
         assert(aSpeed < 3.0f && bSpeed > 1.0f) { "expected balanced split, got a=$aSpeed b=$bSpeed" }
     }
+
+    @Test fun primedCounterReportsSpeedOnFirstHalfSecondProgress() {
+        NetSpeed.prime()
+        now += 500
+        rx += mb
+        assertEquals(2f, NetSpeed.report("a", mb, receiving = true)!!, 0.05f)
+    }
+
+    @Test fun frequentHalfSecondReportsStillKeepTwoSecondGraceWindow() {
+        NetSpeed.report("a", 0, receiving = true)
+        now += 500; rx += mb
+        assertEquals(2f, NetSpeed.report("a", mb, receiving = true)!!, 0.05f)
+        // Three flat 500ms reports (1.5s total) remain inside the 2s grace window.
+        repeat(3) {
+            now += 500; rx += mb
+            assert(NetSpeed.report("a", mb, receiving = true)!! > 0f)
+        }
+        // At 2.0s flat, cutoff triggers.
+        now += 500; rx += mb
+        assertEquals(0f, NetSpeed.report("a", mb, receiving = true)!!, 0.001f)
+    }
 }
