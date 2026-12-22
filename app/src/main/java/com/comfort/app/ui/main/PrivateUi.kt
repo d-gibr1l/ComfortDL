@@ -245,7 +245,11 @@ internal fun PrivatePinSheet(
             } finally {
                 verifying = false
             }
-            if (err != null) triggerError(err)
+            if (err != null) {
+                triggerError(err)
+            } else {
+                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+            }
         }
     }
 

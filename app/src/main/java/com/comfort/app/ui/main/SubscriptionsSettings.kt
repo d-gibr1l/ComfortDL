@@ -341,7 +341,17 @@ private fun SubscriptionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(checked = subscription.retryFailed, onCheckedChange = onRetryChange)
+                val retryHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                Switch(
+                    checked = subscription.retryFailed,
+                    onCheckedChange = {
+                        retryHaptics.performHapticFeedback(
+                            if (it) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
+                            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff,
+                        )
+                        onRetryChange(it)
+                    },
+                )
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

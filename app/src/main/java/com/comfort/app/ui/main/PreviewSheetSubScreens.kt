@@ -530,10 +530,22 @@ internal fun TrimVideoScreen(
 
         // A video's timeline: left to right in any language (see MediaLtr), the trim band with it.
         com.comfort.app.ui.MediaLtr {
+        val trimHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        var trimGrabbed by remember { mutableStateOf(false) }
         Slider(
             modifier = Modifier.padding(horizontal = 16.dp),
             value = playheadMs.toFloat().coerceIn(0f, maxSliderMs),
-            onValueChange = { playheadMs = it.toLong() },
+            onValueChange = {
+                if (!trimGrabbed) {
+                    trimGrabbed = true
+                    trimHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                }
+                playheadMs = it.toLong()
+            },
+            onValueChangeFinished = {
+                trimGrabbed = false
+                trimHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
+            },
             valueRange = 0f..maxSliderMs,
             interactionSource = sliderInteractionSource,
             thumb = { state ->
