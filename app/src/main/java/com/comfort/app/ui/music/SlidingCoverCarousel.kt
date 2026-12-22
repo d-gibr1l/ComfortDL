@@ -133,6 +133,25 @@ internal fun SlidingCoverCarousel(
         existing?.song?.id == song.id -> existing.copy(song = song)
         else -> newCard(song)
     }
+    /** Looks up `(prev, next)` for [songId] directly from [s.queue] (in play order) so rapid
+     * consecutive swipes always have the real next/prev cards ready even before Media3 IPC replies. */
+    fun neighborsOf(s: com.comfort.app.music.MusicState, songId: String?): Pair<Song?, Song?> {
+        if (songId == null || s.queue.isEmpty()) return null to null
+        val pos = s.queue.indexOfFirst { it.second.id == songId }
+        if (pos < 0) return adjacentSongs(s)
+        val wrap = s.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ALL && s.queue.size > 1
+        val prev = when {
+            pos > 0 -> s.queue[pos - 1].second
+            wrap -> s.queue.last().second
+            else -> null
+        }
+        val next = when {
+            pos + 1 < s.queue.size -> s.queue[pos + 1].second
+            wrap -> s.queue.first().second
+            else -> null
+        }
+        return prev to next
+    }
 
     var centerCard by remember { mutableStateOf(SlideDeckCard(1L, state.song)) }
     var shownPlayId by remember { mutableIntStateOf(state.playId) }
@@ -245,6 +264,29 @@ internal fun SlidingCoverCarousel(
                     var dy = 0f
                     var dragging = false
                     var released = false
+                    var liveFrac = offsetFrac.value
+
+                    fun promoteInFlightIfNeeded(s: com.comfort.app.music.MusicState) {
+                        if (!swipeInFlight) return
+                        swipeJob?.cancel()
+                        val dir = swipeCommitDir
+                        val oldCenter = centerCard
+                        val incoming = if (dir > 0) nextCard else prevCard
+                        centerCard = when {
+                            incoming != null -> incoming
+                            s.song != null -> newCard(s.song)
+                            else -> centerCard
+                        }
+                        val (pSong, nSong) = neighborsOf(s, centerCard.song?.id)
+                        prevCard = if (dir > 0 && pSong?.id == oldCenter.song?.id) oldCenter.copy(song = pSong) else syncNeighbor(null, pSong)
+                        nextCard = if (dir < 0 && nSong?.id == oldCenter.song?.id) oldCenter.copy(song = nSong) else syncNeighbor(null, nSong)
+                        swipeTargetSongId = centerCard.song?.id
+                        swipeInFlight = false
+                        swipeCommitDir = 0
+                        liveFrac = (offsetFrac.value + dir.toFloat()).coerceIn(-1.15f, 1.15f)
+                        scope.launch { offsetFrac.snapTo(liveFrac) }
+                    }
+
                     try {
                         while (true) {
                             val event = awaitPointerEvent()
@@ -255,15 +297,18 @@ internal fun SlidingCoverCarousel(
                                 val totalX = dx + step.x
                                 if (!dragging && (abs(totalX) <= slop || abs(totalX) <= abs(dy + step.y))) break
                                 change.consume()
+                                val s = latestState
+                                if (!dragging && swipeInFlight) {
+                                    promoteInFlightIfNeeded(s)
+                                }
                                 val tracked = tracker.calculateVelocity().x
                                 val elapsed = (change.uptimeMillis - down.uptimeMillis).coerceAtLeast(1L)
                                 val velocityPx = if (tracked != 0f) tracked else totalX * 1000f / elapsed
-                                val s = latestState
                                 val cardStep = stepPx.coerceAtLeast(size.width.toFloat().coerceAtLeast(1f))
-                                val curOffPx = offsetFrac.value * cardStep
-                                val velocityFrac = (velocityPx / cardStep).coerceIn(-6f, 6f)
-                                val goNext = (curOffPx < -thresholdPx || (velocityPx < -flingVelocityPx && totalX < 0f)) && s.hasNext && nextCard?.song != null
-                                val goPrev = !goNext && (curOffPx > thresholdPx || (velocityPx > flingVelocityPx && totalX > 0f)) && s.hasPrevious && prevCard?.song != null
+                                val curOffPx = liveFrac * cardStep
+                                val velocityFrac = (velocityPx / cardStep).coerceIn(-3.5f, 3.5f)
+                                val goNext = (curOffPx < -thresholdPx || (velocityPx < -flingVelocityPx && totalX < 0f)) && nextCard?.song != null
+                                val goPrev = !goNext && (curOffPx > thresholdPx || (velocityPx > flingVelocityPx && totalX > 0f)) && prevCard?.song != null
 
                                 swipeJob?.cancel()
                                 if (goNext || goPrev) {
@@ -281,8 +326,8 @@ internal fun SlidingCoverCarousel(
                                             offsetFrac.animateTo(
                                                 targetValue = targetFrac,
                                                 animationSpec = spring(
-                                                    dampingRatio = 0.90f,
-                                                    stiffness = 460f,
+                                                    dampingRatio = 0.92f,
+                                                    stiffness = 380f,
                                                     visibilityThreshold = 0.002f,
                                                 ),
                                                 initialVelocity = velocityFrac,
@@ -294,13 +339,15 @@ internal fun SlidingCoverCarousel(
                                                     targetCard.copy(song = cur.song)
                                                 } else newCard(cur.song)
                                                 shownPlayId = cur.playId
-                                                prevCard = if (goNext && latestPrev?.id == oldCenter.song?.id) oldCenter.copy(song = latestPrev) else syncNeighbor(null, latestPrev)
-                                                nextCard = if (!goNext && latestNext?.id == oldCenter.song?.id) oldCenter.copy(song = latestNext) else syncNeighbor(null, latestNext)
+                                                val (pSong, nSong) = neighborsOf(cur, centerCard.song?.id)
+                                                prevCard = if (goNext && pSong?.id == oldCenter.song?.id) oldCenter.copy(song = pSong) else syncNeighbor(null, pSong)
+                                                nextCard = if (!goNext && nSong?.id == oldCenter.song?.id) oldCenter.copy(song = nSong) else syncNeighbor(null, nSong)
                                                 swipeTargetSongId = null
                                             } else if (targetCard != null) {
                                                 centerCard = targetCard
-                                                prevCard = if (goNext) oldCenter else null
-                                                nextCard = if (!goNext) oldCenter else null
+                                                val (pSong, nSong) = neighborsOf(cur, targetCard.song?.id)
+                                                prevCard = if (goNext && pSong?.id == oldCenter.song?.id) oldCenter.copy(song = pSong) else syncNeighbor(null, pSong)
+                                                nextCard = if (!goNext && nSong?.id == oldCenter.song?.id) oldCenter.copy(song = nSong) else syncNeighbor(null, nSong)
                                             }
                                             offsetFrac.snapTo(0f)
                                         } finally {
@@ -317,7 +364,7 @@ internal fun SlidingCoverCarousel(
                                                 stiffness = 480f,
                                                 visibilityThreshold = 0.002f,
                                             ),
-                                            initialVelocity = velocityFrac.coerceIn(-4f, 4f),
+                                            initialVelocity = velocityFrac.coerceIn(-3.5f, 3.5f),
                                         )
                                     }
                                 }
@@ -331,39 +378,21 @@ internal fun SlidingCoverCarousel(
                                 if (abs(dx) > slop && abs(dx) > abs(dy)) {
                                     dragging = true
                                     if (swipeInFlight) {
-                                        swipeJob?.cancel()
-                                        val dir = swipeCommitDir
-                                        val cur = latestState
-                                        val oldCenter = centerCard
-                                        val incoming = if (dir > 0) nextCard else prevCard
-                                        centerCard = when {
-                                            cur.song != null && incoming?.song?.id == cur.song.id -> incoming.copy(song = cur.song)
-                                            cur.song != null -> newCard(cur.song)
-                                            incoming != null -> incoming
-                                            else -> centerCard
-                                        }
-                                        shownPlayId = cur.playId
-                                        prevCard = if (dir > 0 && latestPrev?.id == oldCenter.song?.id) oldCenter.copy(song = latestPrev) else syncNeighbor(null, latestPrev)
-                                        nextCard = if (dir < 0 && latestNext?.id == oldCenter.song?.id) oldCenter.copy(song = latestNext) else syncNeighbor(null, latestNext)
-                                        swipeInFlight = false
-                                        swipeCommitDir = 0
-                                        val shiftedFrac = offsetFrac.value + dir.toFloat()
-                                        scope.launch { offsetFrac.snapTo(shiftedFrac) }
+                                        promoteInFlightIfNeeded(latestState)
                                     } else {
                                         swipeJob?.cancel()
                                         outgoingCard = null
+                                        liveFrac = offsetFrac.value
                                     }
                                 } else continue
                             }
                             change.consume()
-                            val s = latestState
                             val cardStep = stepPx.coerceAtLeast(size.width.toFloat().coerceAtLeast(1f))
                             val byFrac = step.x / cardStep
-                            val curFrac = offsetFrac.value
-                            val blocked = (curFrac + byFrac < 0f && (!s.hasNext || nextCard?.song == null)) ||
-                                (curFrac + byFrac > 0f && (!s.hasPrevious || prevCard?.song == null))
-                            val nextFrac = (curFrac + if (blocked) byFrac * 0.25f else byFrac).coerceIn(-1.15f, 1.15f)
-                            scope.launch { offsetFrac.snapTo(nextFrac) }
+                            val blocked = (liveFrac + byFrac < 0f && nextCard?.song == null) ||
+                                (liveFrac + byFrac > 0f && prevCard?.song == null)
+                            liveFrac = (liveFrac + if (blocked) byFrac * 0.25f else byFrac).coerceIn(-1.15f, 1.15f)
+                            scope.launch { offsetFrac.snapTo(liveFrac) }
                         }
                     } finally {
                         if (dragging && !released && !swipeInFlight) {
