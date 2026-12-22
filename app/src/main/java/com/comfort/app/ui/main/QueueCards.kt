@@ -384,11 +384,15 @@ internal fun StoppedRow(
             // Hidden while selecting, not removed: removing and re-adding them (and their menus)
             // on every card at once made selecting start and end in long frames. Kept in place, so
             // the text beside them doesn't reflow; a tap there goes to the card (selects it).
+            val cardHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             Row(
                 modifier = Modifier.hiddenWhile(selecting),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onResume) {
+                IconButton(onClick = {
+                    cardHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
+                    onResume()
+                }) {
                     Icon(Icons.Outlined.PlayArrow, contentDescription = stringResource(R.string.resume))
                 }
                 Box {
@@ -923,11 +927,21 @@ fun QueueItemCard(
                         onReschedule = { if (selecting()) onToggleSelect() else onStartAt() },
                         modifier = Modifier.weight(1f),
                     )
+                    val actionHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                     ConfirmCancelSplitButton(
                         label = stringResource(R.string.up_next),
                         icon = Icons.Outlined.PlayArrow,
-                        onConfirm = { if (!starting) { starting = true; onStartNow() } },
-                        onCancel = onCancel,
+                        onConfirm = {
+                            if (!starting) {
+                                actionHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                                starting = true
+                                onStartNow()
+                            }
+                        },
+                        onCancel = {
+                            actionHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                            onCancel()
+                        },
                         cancelDescription = stringResource(R.string.cancel_download),
                         leadingContent = { StartNowLabel(starting) },
                         modifier = Modifier.hiddenWhile(selecting, collapse = false),
@@ -947,6 +961,7 @@ fun QueueItemCard(
                     horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val rowHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                     when (item.status) {
                         DownloadStatus.RUNNING -> {
                             // Stop now and continue at a picked time (StartAtDialog).
@@ -962,7 +977,10 @@ fun QueueItemCard(
                             // Cancel first, Pause last (swapped on request) — Pause now sits on the
                             // right edge, where the Queued cards' own primary action also is.
                             AssistChip(
-                                onClick = onCancel,
+                                onClick = {
+                                    rowHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                                    onCancel()
+                                },
                                 shape = groupedChipShape(0, 2),
                                 border = AssistChipDefaults.assistChipBorder(
                                     enabled = true,
@@ -984,7 +1002,10 @@ fun QueueItemCard(
                                 label = { Text(stringResource(R.string.action_cancel), style = MaterialTheme.typography.labelLarge) },
                             )
                             AssistChip(
-                                onClick = onPauseResume,
+                                onClick = {
+                                    rowHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff)
+                                    onPauseResume()
+                                },
                                 shape = groupedChipShape(1, 2),
                                 border = AssistChipDefaults.assistChipBorder(
                                     enabled = true,
@@ -1015,8 +1036,14 @@ fun QueueItemCard(
                             ConfirmCancelSplitButton(
                                 label = stringResource(R.string.retry),
                                 icon = Icons.Outlined.Refresh,
-                                onConfirm = onRetry,
-                                onCancel = onDelete,
+                                onConfirm = {
+                                    rowHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                                    onRetry()
+                                },
+                                onCancel = {
+                                    rowHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                                    onDelete()
+                                },
                                 cancelDescription = stringResource(R.string.sponsorblock_remove),
                                 cancelIcon = Icons.Outlined.Delete,
                             )
@@ -1041,8 +1068,17 @@ fun QueueItemCard(
                                 icon = Icons.Outlined.PlayArrow,
                                 // Taps while starting are ignored rather than the button disabled:
                                 // disabled, it turned a dim grey that hid the spinner.
-                                onConfirm = { if (!starting) { starting = true; onStartNow() } },
-                                onCancel = onCancel,
+                                onConfirm = {
+                                    if (!starting) {
+                                        rowHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                                        starting = true
+                                        onStartNow()
+                                    }
+                                },
+                                onCancel = {
+                                    rowHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                                    onCancel()
+                                },
                                 cancelDescription = stringResource(R.string.cancel_download),
                                 leadingContent = { StartNowLabel(starting) },
                             )

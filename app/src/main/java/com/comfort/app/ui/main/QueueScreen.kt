@@ -331,27 +331,32 @@ fun QueueScreen(
         floatingActionButton = {
             if (selectionMode) {
                 val selection = selectedIds
+                val queueHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                 SelectionActionBar(
                     filter = selectedFilter,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     // One bulk action each, not one per selected download: those ran all at once, in
                     // no particular order, and the cards moved a few at a time.
-                    onPause = { viewModel.pauseDownloads(selection); selectedIds = emptySet() },
-                    onCancel = { viewModel.cancelDownloads(selection); selectedIds = emptySet() },
-                    onResume = { viewModel.retryDownloads(selection); selectedIds = emptySet() },
-                    onRetry = { viewModel.retryDownloads(selection); selectedIds = emptySet() },
-                    onStartNow = { viewModel.startNow(selection); selectedIds = emptySet() },
-                    onStartAt = { startAtIds = selection },
+                    onPause = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff); viewModel.pauseDownloads(selection); selectedIds = emptySet() },
+                    onCancel = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); viewModel.cancelDownloads(selection); selectedIds = emptySet() },
+                    onResume = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn); viewModel.retryDownloads(selection); selectedIds = emptySet() },
+                    onRetry = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); viewModel.retryDownloads(selection); selectedIds = emptySet() },
+                    onStartNow = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); viewModel.startNow(selection); selectedIds = emptySet() },
+                    onStartAt = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick); startAtIds = selection },
                     // Not cancelled first: the delete that runs once the Undo snackbar passes
                     // (DownloadDispatcher.deleteDownload) stops each one's job itself. Cancelling
                     // up front meant Undo brought running downloads back cancelled.
-                    onDelete = { requestDelete(selection); selectedIds = emptySet() },
+                    onDelete = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); requestDelete(selection); selectedIds = emptySet() },
                 )
             }
             if (!selectionMode) {
+                val fabHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                 if (retryAllStatus != null && filteredItems.isNotEmpty()) {
                     ExtendedFloatingActionButton(
-                        onClick = { viewModel.retryAll(retryAllStatus) },
+                        onClick = {
+                            fabHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                            viewModel.retryAll(retryAllStatus)
+                        },
                         icon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
                         text = { Text(stringResource(R.string.retry_all), fontFamily = com.comfort.app.theme.HeaderFontFamily) },
                         shape = com.comfort.app.theme.ContinuousCapsuleShape,
@@ -364,7 +369,13 @@ fun QueueScreen(
                     // added afterward silently stuck PAUSED until the queue happened to gain a
                     // RUNNING/PAUSED item again on its own.
                     ExtendedFloatingActionButton(
-                        onClick = { if (showResumeAction) viewModel.resumeAll() else viewModel.pauseAll() },
+                        onClick = {
+                            fabHaptics.performHapticFeedback(
+                                if (showResumeAction) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
+                                else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff,
+                            )
+                            if (showResumeAction) viewModel.resumeAll() else viewModel.pauseAll()
+                        },
                         icon = {
                             Icon(
                                 if (showResumeAction) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
@@ -676,9 +687,15 @@ fun QueueScreen(
                             }
                         }
                     ) {
+                        val chipHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                         FilterChip(
                             selected = selectedFilter == filter,
-                            onClick = { selectedFilter = filter },
+                            onClick = {
+                                if (selectedFilter != filter) {
+                                    chipHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                                }
+                                selectedFilter = filter
+                            },
                             label = { Text(queueFilterLabel(filter), fontFamily = com.comfort.app.theme.HeaderFontFamily) },
                             shape = com.comfort.app.theme.PillShape
                         )
