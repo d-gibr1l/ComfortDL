@@ -110,10 +110,22 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
             activeTrackColor = Color.Transparent,
             inactiveTrackColor = Color.Transparent,
         )
+        val seekHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        var seekGrabbed by remember { mutableStateOf(false) }
         Slider(
             value = fraction,
-            onValueChange = onDrag,
-            onValueChangeFinished = onDragEnd,
+            onValueChange = {
+                if (!seekGrabbed) {
+                    seekGrabbed = true
+                    seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                }
+                onDrag(it)
+            },
+            onValueChangeFinished = {
+                seekGrabbed = false
+                seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
+                onDragEnd()
+            },
             colors = colors,
             interactionSource = thumbInteraction,
             // A thicker handle than the default 4 dp, an upright continuous pill (no square-ish
@@ -172,7 +184,10 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState, compact: B
         ControlButton(
             if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
             if (state.isPlaying) stringResource(R.string.widget_music_pause) else stringResource(R.string.widget_music_play),
-            MusicPlayer::togglePlay,
+            {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                MusicPlayer.togglePlay()
+            },
             Ink,
             Paper,
             Modifier.weight(2f),
@@ -188,7 +203,10 @@ internal fun PlaybackButtons(state: com.comfort.app.music.MusicState, compact: B
             },
             checked = state.repeatMode != Player.REPEAT_MODE_OFF,
             onClick = {
-                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn)
+                haptics.performHapticFeedback(
+                    if (state.repeatMode == Player.REPEAT_MODE_ONE) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
+                    else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
+                )
                 MusicPlayer.cycleRepeat()
             },
             modifier = Modifier.weight(1f),

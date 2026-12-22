@@ -145,7 +145,10 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                         Icon(Icons.Rounded.SkipPrevious, contentDescription = stringResource(R.string.widget_music_previous))
                     }
                 }
-                TapIconButton(onClick = MusicPlayer::togglePlay) {
+                TapIconButton(onClick = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                    MusicPlayer.togglePlay()
+                }) {
                     Icon(
                         if (state.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                         contentDescription = if (state.isPlaying) stringResource(R.string.widget_music_pause) else stringResource(R.string.widget_music_play),
@@ -157,7 +160,10 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                     }
                 }
                 } }
-                TapIconButton(onClick = MusicPlayer::stop) {
+                TapIconButton(onClick = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                    MusicPlayer.stop()
+                }) {
                     Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.stop_music))
                 }
             }
