@@ -663,9 +663,8 @@ object EngineUpdater {
                     // Syntax-check on staging first (in memory, without writing unused extractor
                     // __pycache__ files): if the downloaded package has syntax errors or is corrupt,
                     // fail here before touching the working installation.
-                    val validSyntax = PythonRuntime.syntaxCheck(context, pkgDir)
-                    if (!validSyntax) {
-                        error("Syntax check failed for ${engine.displayName} update")
+                    PythonRuntime.syntaxCheckProblem(context, pkgDir)?.let { problem ->
+                        error("Syntax check failed for ${engine.displayName} update ($problem)")
                     }
 
                     // It has to load the way Comfort uses it, through its wrapper: a fork (or a

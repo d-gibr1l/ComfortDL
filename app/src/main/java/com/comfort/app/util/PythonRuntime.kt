@@ -565,6 +565,10 @@ object PythonRuntime {
 
     private const val SYNTAX_CHECK_SCRIPT =
         "import os, sys\n" +
+        "try:\n" +
+        "    os.nice(10)\n" +
+        "except OSError:\n" +
+        "    pass\n" +
         "root = sys.argv[1]\n" +
         "for dirpath, _, filenames in os.walk(root):\n" +
         "    for fn in filenames:\n" +
@@ -574,45 +578,37 @@ object PythonRuntime {
         "                compile(f.read(), p, 'exec')\n"
 
     /** Syntax-checks every `.py` file under [dir] in memory with the bundled interpreter without
-     * writing unused `__pycache__` files to disk. Used by EngineUpdater on staging before swapping
-     * an engine update in, so syntax errors or corrupt archives fail before touching the working
-     * installation. */
-    suspend fun syntaxCheck(context: Context, dir: File): Boolean = withContext(Dispatchers.IO) {
-        val nativeLibDir = helperNativeLibDir(context) ?: return@withContext false
-        val root = runtimeRoot(context)
-        val interpreter = File(nativeLibDir, "libpython.so").absolutePath
+     * writing unused `__pycache__` files to disk. Returns `null` when valid, or a short error
+     * detail on failure. Launches `libpython.so` directly via [pythonProcess] (lowering priority
+     * via `os.nice(10)` inside Python) instead of wrapping `/system/bin/nice`, which can fail or
+     * be restricted on some Android devices. */
+    suspend fun syntaxCheckProblem(context: Context, dir: File): String? = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
-        val hasNice = File("/system/bin/nice").canExecute()
-        val cmd = if (hasNice) {
-            listOf("/system/bin/nice", "-n", "10", interpreter, "-B", "-c", SYNTAX_CHECK_SCRIPT, dir.absolutePath)
-        } else {
-            listOf(interpreter, "-B", "-c", SYNTAX_CHECK_SCRIPT, dir.absolutePath)
-        }
         var output = ""
         val result = runCatching {
-            val process = ProcessBuilder(cmd)
-                .redirectErrorStream(true)
-                .apply {
-                    environment()["PYTHONHOME"] = File(root, "usr").absolutePath
-                    environment()["LD_LIBRARY_PATH"] = File(root, "usr/lib").absolutePath
-                    environment()["PYTHONPATH"] = sitePackagesDir(context).absolutePath
-                }
+            val process = pythonProcess(context, listOf("-B", "-c", SYNTAX_CHECK_SCRIPT, dir.absolutePath))
                 .start()
+            process.outputStream.close()
             output = process.inputStream.bufferedReader().use { it.readText() }
             process.waitFor()
         }
         val code = result.getOrNull()
-        val ok = code == 0
-        if (ok) {
+        if (code == 0) {
             android.util.Log.i("PythonRuntime", "syntaxCheck ${dir.name}: ok=true in ${System.currentTimeMillis() - started}ms")
-        } else {
-            android.util.Log.w(
-                "PythonRuntime",
-                "syntaxCheck ${dir.name}: ok=false code=$code err=${result.exceptionOrNull()} in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
-            )
+            return@withContext null
         }
-        ok
+        val err = result.exceptionOrNull()
+        val detail = output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }?.take(160)
+            ?: err?.message?.take(160)
+            ?: "exit code $code"
+        android.util.Log.w(
+            "PythonRuntime",
+            "syntaxCheck ${dir.name}: ok=false code=$code err=$err in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
+        )
+        detail
     }
+
+    suspend fun syntaxCheck(context: Context, dir: File): Boolean = syntaxCheckProblem(context, dir) == null
 
     // internal, not private — EngineUpdater.kt reuses this to unpack a freshly downloaded engine
     // wheel the same way a bundled one gets unpacked here.
