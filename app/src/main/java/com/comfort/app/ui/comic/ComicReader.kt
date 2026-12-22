@@ -280,10 +280,33 @@ internal fun crossedIntoZoomOut(previousScale: Float, newScale: Float): Boolean 
 /** Extra pinch ratio required to push past 1.0x (normal size) when arriving from the opposite side. */
 internal const val COMIC_NORMAL_DETENT_RATIO = 1.22f
 
+internal enum class ComicZoomHaptic { NONE, SNAP_NORMAL, BREAK_FREE, BOUNDARY }
+
 internal data class ComicZoomStep(
     val scale: Float,
-    val haptic: Boolean,
+    val haptic: ComicZoomHaptic,
 )
+
+private fun performComicZoomHaptic(
+    view: android.view.View,
+    haptics: androidx.compose.ui.hapticfeedback.HapticFeedback,
+    kind: ComicZoomHaptic,
+) {
+    when (kind) {
+        ComicZoomHaptic.NONE -> Unit
+        ComicZoomHaptic.SNAP_NORMAL ->
+            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
+        ComicZoomHaptic.BREAK_FREE -> {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                view.performHapticFeedback(android.view.HapticFeedbackConstants.GESTURE_THRESHOLD_DEACTIVATE)
+            } else {
+                haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+            }
+        }
+        ComicZoomHaptic.BOUNDARY ->
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+    }
+}
 
 /** Per-gesture pinch-zoom state adding a tactile detent at 1.0x when crossing from >1x down to 1x
  * or from <1x up to 1x, so the reader naturally lands on normal size before continuing past it. */
@@ -297,33 +320,33 @@ internal class ComicZoomDetent {
     }
 
     fun step(currentScale: Float, zoomChange: Float): ComicZoomStep {
-        if (zoomChange == 1f) return ComicZoomStep(currentScale, haptic = false)
+        if (zoomChange == 1f) return ComicZoomStep(currentScale, ComicZoomHaptic.NONE)
         if (holdDir == -1) {
             if (zoomChange > 1f) {
                 reset()
-                return ComicZoomStep((1f * zoomChange).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), haptic = false)
+                return ComicZoomStep((1f * zoomChange).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), ComicZoomHaptic.NONE)
             }
             accum *= zoomChange
             val threshold = 1f / COMIC_NORMAL_DETENT_RATIO
             if (accum <= threshold) {
                 val overflow = accum / threshold
                 reset()
-                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), haptic = false)
+                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), ComicZoomHaptic.BREAK_FREE)
             }
-            return ComicZoomStep(1f, haptic = false)
+            return ComicZoomStep(1f, ComicZoomHaptic.NONE)
         }
         if (holdDir == 1) {
             if (zoomChange < 1f) {
                 reset()
-                return ComicZoomStep((1f * zoomChange).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), haptic = false)
+                return ComicZoomStep((1f * zoomChange).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), ComicZoomHaptic.NONE)
             }
             accum *= zoomChange
             if (accum >= COMIC_NORMAL_DETENT_RATIO) {
                 val overflow = accum / COMIC_NORMAL_DETENT_RATIO
                 reset()
-                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), haptic = false)
+                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), ComicZoomHaptic.BREAK_FREE)
             }
-            return ComicZoomStep(1f, haptic = false)
+            return ComicZoomStep(1f, ComicZoomHaptic.NONE)
         }
 
         val candidate = (currentScale * zoomChange).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM)
@@ -334,9 +357,9 @@ internal class ComicZoomDetent {
             if (accum <= threshold) {
                 val overflow = accum / threshold
                 reset()
-                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), haptic = true)
+                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), ComicZoomHaptic.BREAK_FREE)
             }
-            return ComicZoomStep(1f, haptic = true)
+            return ComicZoomStep(1f, ComicZoomHaptic.SNAP_NORMAL)
         }
         if (currentScale < 0.999f && candidate >= 1f) {
             holdDir = 1
@@ -344,11 +367,18 @@ internal class ComicZoomDetent {
             if (accum >= COMIC_NORMAL_DETENT_RATIO) {
                 val overflow = accum / COMIC_NORMAL_DETENT_RATIO
                 reset()
-                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), haptic = true)
+                return ComicZoomStep((1f * overflow).coerceIn(COMIC_MIN_ZOOM, COMIC_MAX_ZOOM), ComicZoomHaptic.BREAK_FREE)
             }
-            return ComicZoomStep(1f, haptic = true)
+            return ComicZoomStep(1f, ComicZoomHaptic.SNAP_NORMAL)
         }
-        return ComicZoomStep(candidate, haptic = crossedIntoZoomOut(currentScale, candidate))
+        val hitMin = currentScale > COMIC_MIN_ZOOM + 0.001f && candidate <= COMIC_MIN_ZOOM + 0.001f
+        val hitMax = currentScale < COMIC_MAX_ZOOM - 0.001f && candidate >= COMIC_MAX_ZOOM - 0.001f
+        val haptic = when {
+            crossedIntoZoomOut(currentScale, candidate) -> ComicZoomHaptic.SNAP_NORMAL
+            hitMin || hitMax -> ComicZoomHaptic.BOUNDARY
+            else -> ComicZoomHaptic.NONE
+        }
+        return ComicZoomStep(candidate, haptic)
     }
 }
 
@@ -1084,6 +1114,7 @@ private fun ZoomablePage(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val zoomScope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
     var scale by remember { mutableFloatStateOf(sharedZoomOutScale) }
@@ -1167,9 +1198,7 @@ private fun ZoomablePage(
                             flingJob?.cancel()
                             val zoomStep = zoomDetent.step(scale, event.calculateZoom())
                             val newScale = zoomStep.scale
-                            if (zoomStep.haptic) {
-                                haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                            }
+                            performComicZoomHaptic(view, haptics, zoomStep.haptic)
                             val z = newScale / scale
                             val c = event.calculateCentroid()
                             if (c != Offset.Unspecified) {
@@ -1291,6 +1320,7 @@ private fun Modifier.webtoonZoom(
     var height by remember { mutableIntStateOf(0) }
     var flingJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val haptics = LocalHapticFeedback.current
+    val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
     fun clampX(x: Float) = comicMaxOffset(width, scale).let { max -> x.coerceIn(-max, max) }
@@ -1349,9 +1379,7 @@ private fun Modifier.webtoonZoom(
                         // Zoomed around the fingers: the point between them stays under them.
                         val zoomStep = zoomDetent.step(scale, event.calculateZoom())
                         val newScale = zoomStep.scale
-                        if (zoomStep.haptic) {
-                            haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
-                        }
+                        performComicZoomHaptic(view, haptics, zoomStep.haptic)
                         val z = newScale / scale
                         val c = event.calculateCentroid()
                         if (c != Offset.Unspecified) {

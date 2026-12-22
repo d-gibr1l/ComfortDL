@@ -63,42 +63,47 @@ class ComicReaderLogicTest {
     @Test
     fun comicZoomDetent_resistsCrossingNormalSizeInBothDirectionsAndAllowsFreshPinch() {
         val detent = ComicZoomDetent()
-        // Zoomed in -> pinch down to 1.0x: snaps to 1.0x with haptic, then resists further zoom-out.
+        // Zoomed in -> pinch down to 1.0x: snaps to 1.0x with SNAP_NORMAL, then resists further zoom-out.
         val hitDown = detent.step(1.1f, 0.85f) // 0.935 -> held at 1.0x
         assertEquals(1f, hitDown.scale, 0.0001f)
-        assertTrue(hitDown.haptic)
+        assertEquals(ComicZoomHaptic.SNAP_NORMAL, hitDown.haptic)
 
         val resistedDown = detent.step(1f, 0.95f) // accum ~0.888 > 1/1.22 (~0.819) -> still held
         assertEquals(1f, resistedDown.scale, 0.0001f)
-        assertFalse(resistedDown.haptic)
+        assertEquals(ComicZoomHaptic.NONE, resistedDown.haptic)
 
-        val brokeOut = detent.step(1f, 0.85f) // accum ~0.755 <= 0.819 -> breaks into zoom-out
+        val brokeOut = detent.step(1f, 0.85f) // accum ~0.755 <= 0.819 -> breaks into zoom-out with BREAK_FREE
         assertTrue(brokeOut.scale < 1f)
-        assertFalse(brokeOut.haptic)
+        assertEquals(ComicZoomHaptic.BREAK_FREE, brokeOut.haptic)
 
-        // Zoomed out -> spread up to 1.0x: snaps to 1.0x with haptic, then resists further zoom-in.
+        // Hitting min zoom boundary triggers BOUNDARY once.
+        val hitMin = detent.step(0.6f, 0.7f)
+        assertEquals(COMIC_MIN_ZOOM, hitMin.scale, 0.0001f)
+        assertEquals(ComicZoomHaptic.BOUNDARY, hitMin.haptic)
+
+        // Zoomed out -> spread up to 1.0x: snaps to 1.0x with SNAP_NORMAL, then resists further zoom-in.
         detent.reset()
         val hitUp = detent.step(0.9f, 1.15f) // 1.035 -> held at 1.0x
         assertEquals(1f, hitUp.scale, 0.0001f)
-        assertTrue(hitUp.haptic)
+        assertEquals(ComicZoomHaptic.SNAP_NORMAL, hitUp.haptic)
 
         val resistedUp = detent.step(1f, 1.1f) // accum ~1.138 < 1.22 -> still held
         assertEquals(1f, resistedUp.scale, 0.0001f)
-        assertFalse(resistedUp.haptic)
+        assertEquals(ComicZoomHaptic.NONE, resistedUp.haptic)
 
-        val brokeIn = detent.step(1f, 1.15f) // accum ~1.309 >= 1.22 -> breaks into zoom-in
+        val brokeIn = detent.step(1f, 1.15f) // accum ~1.309 >= 1.22 -> breaks into zoom-in with BREAK_FREE
         assertTrue(brokeIn.scale > 1f)
-        assertFalse(brokeIn.haptic)
+        assertEquals(ComicZoomHaptic.BREAK_FREE, brokeIn.haptic)
 
         // Fresh pinch already starting at 1.0x moves immediately without resistance.
         detent.reset()
         val freshOut = detent.step(1f, 0.92f)
         assertEquals(0.92f, freshOut.scale, 0.0001f)
-        assertTrue(freshOut.haptic)
+        assertEquals(ComicZoomHaptic.SNAP_NORMAL, freshOut.haptic)
 
         detent.reset()
         val freshIn = detent.step(1f, 1.1f)
         assertEquals(1.1f, freshIn.scale, 0.0001f)
-        assertFalse(freshIn.haptic)
+        assertEquals(ComicZoomHaptic.NONE, freshIn.haptic)
     }
 }
