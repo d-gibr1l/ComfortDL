@@ -4,6 +4,16 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 
 ## Unreleased
 
+### Changed
+- **Deep black dark mode on by default:** **Deep black** in **Settings › Appearance** is now enabled by default (and turns on automatically once for existing installs, while still letting you turn it off anytime).
+- **CBZ viewer zoom resistance at normal size:** pinching back to 100% from zoomed-in or zoomed-out now snaps to normal size with a subtle vibration and brief resistance before continuing past it, so it's easy to land cleanly on 100% without overshooting.
+- **Movable Extract cookies button:** the **Extract cookies** button in the in-app browser can now be dragged and snapped to the left or right edge just like the regular browser floating button.
+- **Instagram background browser downloader off by default:** the Instagram background browser option in **Settings › Updates & engines** now starts turned off by default so you can opt in when you want it.
+
+### Fixed
+- **Engine updates on 32-bit builds running on 64-bit phones:** fixed `yt-dlp`, `gallery-dl`, and `Instaloader` updates failing the pre-install syntax check on 32-bit (`armeabi-v7a`) installs running on 64-bit devices by launching Python directly instead of through `/system/bin/nice`, and included the actual error detail if a syntax check ever fails.
+- **Rapid swipes on full-slide music player covers:** fixed fast consecutive swipes on phones without proper haptics briefly looking like a small nudge instead of sliding smoothly all the way to the next or previous cover.
+
 ## 1.7.0 (2026-12-21)
 
 ### Added
