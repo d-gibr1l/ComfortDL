@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.composed
 import kotlinx.coroutines.launch
 
 /** The viewer's zoom: pinch, double-tap and pan (with a fling) a page's [scale] and offsets, for a
@@ -56,7 +57,7 @@ internal fun Modifier.viewerZoom(
     // runs as the finger lifts, without waiting out the double-tap window first, and a second
     // tap close behind doesn't zoom.
     tapAtOnce: () -> Boolean = { false },
-): Modifier = androidx.compose.ui.composed {
+): Modifier = composed {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     this
     .pointerInput(side) {

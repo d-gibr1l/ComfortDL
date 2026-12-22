@@ -452,7 +452,7 @@ private fun AppSizeCard() {
             val min = com.comfort.app.theme.AppSize.MIN
             val max = com.comfort.app.theme.AppSize.MAX
             val sizeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-            var lastStep by remember(saved) { mutableIntStateOf(Math.round(saved / com.comfort.app.theme.AppSize.STEP)) }
+            var lastStep by remember(saved) { androidx.compose.runtime.mutableIntStateOf(Math.round(saved / com.comfort.app.theme.AppSize.STEP)) }
             androidx.compose.material3.Slider(
                 value = shown,
                 onValueChange = {

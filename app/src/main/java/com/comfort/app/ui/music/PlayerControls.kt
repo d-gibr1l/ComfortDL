@@ -111,18 +111,18 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
             inactiveTrackColor = Color.Transparent,
         )
         val seekHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-        var seekGrabbed by remember { mutableStateOf(false) }
+        val seekGrabbed = remember { booleanArrayOf(false) }
         Slider(
             value = fraction,
             onValueChange = {
-                if (!seekGrabbed) {
-                    seekGrabbed = true
+                if (!seekGrabbed[0]) {
+                    seekGrabbed[0] = true
                     seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                 }
                 onDrag(it)
             },
             onValueChangeFinished = {
-                seekGrabbed = false
+                seekGrabbed[0] = false
                 seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
                 onDragEnd()
             },
