@@ -331,6 +331,16 @@ internal fun BrowserTabPage(
     val recording by sniffer.recorder.state.collectAsState()
     var savingRecording by remember { mutableStateOf(false) }
     val rankedMedia = remember(caughtMedia, currentUrl) { com.comfort.app.util.MediaSniffer.ranked(caughtMedia, currentUrl) }
+    val browserHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    var hadDetectedMedia by remember(currentUrl) { mutableStateOf(false) }
+    LaunchedEffect(rankedMedia.isNotEmpty(), currentUrl) {
+        if (rankedMedia.isNotEmpty() && !hadDetectedMedia) {
+            hadDetectedMedia = true
+            browserHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+        } else if (rankedMedia.isEmpty()) {
+            hadDetectedMedia = false
+        }
+    }
     var mediaSheetOpen by remember { mutableStateOf(false) }
     // What's been queued from this browser, so a row keeps its check after the sheet closes.
     var queuedMedia by remember { mutableStateOf(setOf<String>()) }
@@ -2344,6 +2354,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
             label = "fab_drag_scale",
         )
         val scope = rememberCoroutineScope()
+        val fabHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         var slide by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
         // A new size (rotation, the keyboard, or pill measurement): the same side and the same share of the height.
         LaunchedEffect(maxX, maxY) {
@@ -2373,6 +2384,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
                                 from, if (onLeft) 0f else maxX,
                                 animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.75f, stiffness = 500f),
                             ) { value, _ -> x = value }
+                            fabHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
                         }
                     }
                     awaitPointerEventScope {
@@ -2406,6 +2418,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
                                     moved = true
                                     slide?.cancel()
                                     dragging = true
+                                    fabHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                                 }
                                 if (moved) {
                                     change.consume()

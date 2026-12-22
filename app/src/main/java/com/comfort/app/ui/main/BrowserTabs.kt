@@ -305,8 +305,13 @@ private fun TabSwitcher(
                     fontFamily = com.comfort.app.theme.HeaderFontFamily,
                     modifier = Modifier.weight(1f).padding(start = 4.dp),
                 )
-                TextButton(onClick = onCloseAll) { Text(stringResource(R.string.browser_close_all_tabs)) }
+                val tabsHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                TextButton(onClick = {
+                    tabsHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                    onCloseAll()
+                }) { Text(stringResource(R.string.browser_close_all_tabs)) }
             }
+            val cardHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             LazyVerticalGrid(
                 columns = GridCells.Adaptive(minSize = 160.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth(),
@@ -319,7 +324,10 @@ private fun TabSwitcher(
                         tab = tab,
                         current = tab.id == activeId,
                         onClick = { onSelect(tab.id) },
-                        onClose = { onClose(tab.id) },
+                        onClose = {
+                            cardHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                            onClose(tab.id)
+                        },
                         // The others slide into the closed one's place.
                         modifier = Modifier.animateItem(),
                     )
