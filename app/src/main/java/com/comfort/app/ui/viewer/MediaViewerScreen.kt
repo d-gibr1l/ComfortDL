@@ -663,6 +663,7 @@ fun MediaViewerScreen(
     // The backdrop (and the blurred picture behind it) stays as the viewer is pulled down.
     val bgAlpha = 1f
 
+    val viewerHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -673,6 +674,7 @@ fun MediaViewerScreen(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    var pinchCloseTicked = false
                     var taking = false
                     var pinchedIn = 1f
                     var lastZoom = 1f
@@ -722,6 +724,12 @@ fun MediaViewerScreen(
                         dismissPose.panX = c.x - size.width / 2f + z * (ox * cos - oy * sin) + pan.x
                         dismissPose.panY = c.y - size.height / 2f + z * (ox * sin + oy * cos) + pan.y
                         dismissPose.pinchScale = k2
+                        if (!pinchCloseTicked && k2 < 0.8f) {
+                            pinchCloseTicked = true
+                            viewerHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
+                        } else if (pinchCloseTicked && k2 >= 0.85f) {
+                            pinchCloseTicked = false
+                        }
                         dismissPose.turn += turnBy
                         event.changes.forEach { it.consume() }
                     }
@@ -1548,13 +1556,16 @@ fun MediaViewerScreen(
                                 label = "heartScale",
                                 finishedListener = { if (heartBounce) heartBounce = false }
                             )
-                            val heartView = androidx.compose.ui.platform.LocalView.current
+                            val heartHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                             IconButton(
                                 onClick = {
                                     val item = tappedItem()
                                     if (item != null) {
                                         heartBounce = true
-                                        heartView.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                                        heartHaptics.performHapticFeedback(
+                                            if (isFavorite) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
+                                            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
+                                        )
                                         onToggleFavorite(item)
                                     }
                                 }

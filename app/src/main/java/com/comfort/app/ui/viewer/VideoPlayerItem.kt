@@ -515,8 +515,10 @@ fun VideoPlayerItemWithResolvedUri(
             exit = fadeOut(MotionTokens.gentleSpring()) + scaleOut(MotionTokens.gentleSpring()),
             modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = controlsAlpha() }
         ) {
+            val playHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             FilledTonalIconButton(
                 onClick = {
+                    playHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                     onPlayPausePressed()
                     if (isPlaying) {
                         exoPlayer.pause()
@@ -592,6 +594,7 @@ fun VideoPlayerItemWithResolvedUri(
                     val shownPosition = { dragPosition ?: currentPosition }
                     PositionText(shownPosition)
 
+                    val controlsHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                     PositionSlider(
                         position = shownPosition,
                         // Live scrubbing: paused while dragged, the picture follows the finger
@@ -599,6 +602,7 @@ fun VideoPlayerItemWithResolvedUri(
                         // video decodes); let go, it lands there and plays on if it was playing.
                         onValueChange = {
                             if (dragPosition == null) {
+                                controlsHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                                 scrubResume = exoPlayer.playWhenReady
                                 exoPlayer.pause()
                             }
@@ -607,6 +611,7 @@ fun VideoPlayerItemWithResolvedUri(
                             if (scrubSeek.free()) scrubSeek.go(exoPlayer, it.toLong())
                         },
                         onValueChangeFinished = {
+                            controlsHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
                             scrubSeek.wanted = null
                             scrubSeek.busy = false
                             dragPosition?.let {
@@ -632,7 +637,13 @@ fun VideoPlayerItemWithResolvedUri(
                     
                     // Audio mute/unmute
                     IconButton(
-                        onClick = { onMutedChange(!isMuted) },
+                        onClick = {
+                            controlsHaptics.performHapticFeedback(
+                                if (isMuted) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
+                                else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff,
+                            )
+                            onMutedChange(!isMuted)
+                        },
                         modifier = Modifier.size(36.dp)
                     ) {
                         Icon(

@@ -56,7 +56,9 @@ internal fun Modifier.viewerZoom(
     // runs as the finger lifts, without waiting out the double-tap window first, and a second
     // tap close behind doesn't zoom.
     tapAtOnce: () -> Boolean = { false },
-): Modifier = this
+): Modifier = androidx.compose.ui.composed {
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    this
     .pointerInput(side) {
         if (side == null) return@pointerInput
         val lockThresholdPx = 56.dp.toPx()
@@ -136,12 +138,14 @@ internal fun Modifier.viewerZoom(
                     val composableH = size.height.toFloat()
                     if (scale.floatValue > 1f) {
                         // Zoom out to fit
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
                         onScaleChange(1f)
                         launch { androidx.compose.animation.core.animate(scale.floatValue, 1f, animationSpec = MotionTokens.gentleSpring()) { v, _ -> scale.floatValue = v } }
                         launch { androidx.compose.animation.core.animate(offsetX.floatValue, 0f, animationSpec = MotionTokens.gentleSpring()) { v, _ -> offsetX.floatValue = v } }
                         launch { androidx.compose.animation.core.animate(offsetY.floatValue, 0f, animationSpec = MotionTokens.gentleSpring()) { v, _ -> offsetY.floatValue = v } }
                     } else {
                         // Zoom in to tapped point
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                         val targetScale = 3.5f
                         onScaleChange(targetScale)
                         val targetX = -(centroid.x - composableW / 2f) * (targetScale - 1)
@@ -220,7 +224,11 @@ internal fun Modifier.viewerZoom(
                     if (pastTouchSlop && (zoomChange != 1f || panChange != Offset.Zero)) {
                         val centroid = event.calculateCentroid(useCurrent = false)
                         animJob.value?.cancel()
-                        val newScale = (scale.floatValue * zoomChange).coerceIn(1f, 20f)
+                        val prevScale = scale.floatValue
+                        val newScale = (prevScale * zoomChange).coerceIn(1f, 20f)
+                        if ((prevScale > 1.01f && newScale <= 1.001f) || (prevScale < 19.9f && newScale >= 19.99f)) {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                        }
 
                         if (newScale > 1.05f && currentScale() <= 1.05f) {
                             onScaleChange(newScale)
@@ -299,3 +307,4 @@ internal fun Modifier.viewerZoom(
             }
         }
     }
+}

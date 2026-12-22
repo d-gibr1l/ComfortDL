@@ -78,9 +78,15 @@ internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float
             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
         }
     }
+    LaunchedEffect(controls.holding) {
+        if (controls.holding) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
     val skipped = controls.skipped
     LaunchedEffect(skipped?.third) {
         if (skipped != null) {
+            haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
             kotlinx.coroutines.delay(700)
             controls.skipped = null
         }
@@ -126,7 +132,14 @@ internal fun BoxScope.SideFeedback(controls: VideoSideControls, holdSpeed: Float
             Modifier
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = if (controls.speedLocked) 0.72f else 0.55f), CircleShape)
-                .then(if (controls.speedLocked) Modifier.clickable { controls.unlockSpeed() } else Modifier)
+                .then(
+                    if (controls.speedLocked) {
+                        Modifier.clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.ToggleOff)
+                            controls.unlockSpeed()
+                        }
+                    } else Modifier,
+                )
                 .padding(horizontal = 14.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
