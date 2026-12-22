@@ -1060,7 +1060,9 @@ private fun BoxScope.BottomBar(
     onJump: (Int) -> Unit,
 ) {
     AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+        val haptics = LocalHapticFeedback.current
         var dragging by remember { mutableStateOf<Float?>(null) }
+        var lastScrubbedPage by remember { mutableIntStateOf(current) }
         Row(
             Modifier
                 .fillMaxWidth()
@@ -1075,6 +1077,11 @@ private fun BoxScope.BottomBar(
                         Slider(
                             value = dragging ?: current.toFloat(),
                             onValueChange = {
+                                val page = Math.round(it).coerceIn(0, count - 1)
+                                if (dragging == null || page != lastScrubbedPage) {
+                                    lastScrubbedPage = page
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
                                 dragging = it
                                 onScrub(it)
                             },

@@ -12,7 +12,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -115,11 +117,18 @@ internal fun ReaderSettingsSheet(settings: ReaderSettings, onChange: (ReaderSett
                 if (settings.tapZones) Toggle(stringResource(R.string.invert_taps), null, settings.invertTaps) { onChange(settings.copy(invertTaps = it)) }
                 Toggle(stringResource(R.string.animate_page_turns), null, settings.animatePages) { onChange(settings.copy(animatePages = it)) }
             } else {
+                val haptics = LocalHapticFeedback.current
                 Text(stringResource(R.string.side_padding), style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Slider(
                         value = settings.sidePadding.toFloat(),
-                        onValueChange = { onChange(settings.copy(sidePadding = (Math.round(it / 5f) * 5))) },
+                        onValueChange = {
+                            val snapped = Math.round(it / 5f) * 5
+                            if (snapped != settings.sidePadding) {
+                                haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                                onChange(settings.copy(sidePadding = snapped))
+                            }
+                        },
                         valueRange = 0f..25f,
                         steps = 4,
                         modifier = Modifier.weight(1f),
@@ -148,13 +157,17 @@ internal fun ReaderSettingsSheet(settings: ReaderSettings, onChange: (ReaderSett
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun <T> Choices(title: String, options: List<Pair<T, Int>>, selected: T, onPick: (T) -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Text(title, style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (value, label) ->
             val round by androidx.compose.animation.core.animateFloatAsState(if (value == selected) 1f else 0f, label = "readerChip")
             FilterChip(
                 selected = value == selected,
-                onClick = { onPick(value) },
+                onClick = {
+                    if (value != selected) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                    onPick(value)
+                },
                 label = { Text(stringResource(label)) },
                 shape = remember(round) { com.comfort.app.theme.CapsuleMorphShape(round, 12.dp) },
             )
@@ -164,11 +177,18 @@ private fun <T> Choices(title: String, options: List<Pair<T, Int>>, selected: T,
 
 @Composable
 private fun Toggle(title: String, subtitle: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    val haptics = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily), fontWeight = FontWeight.SemiBold)
             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(
+            checked = checked,
+            onCheckedChange = {
+                haptics.performHapticFeedback(if (it) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                onChange(it)
+            },
+        )
     }
 }
