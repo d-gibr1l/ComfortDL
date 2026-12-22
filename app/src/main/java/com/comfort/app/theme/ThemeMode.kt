@@ -12,7 +12,7 @@ data class ThemeState(
     val setLightTheme: (AppTheme) -> Unit = {},
     val darkTheme: AppTheme = AppTheme.EXPRESSIVE,
     val setDarkTheme: (AppTheme) -> Unit = {},
-    val pureBlack: Boolean = false,
+    val pureBlack: Boolean = true,
     val setPureBlack: (Boolean) -> Unit = {},
 )
 
@@ -23,6 +23,7 @@ private const val KEY_THEME_MODE = "theme_mode"
 private const val KEY_LIGHT_THEME = "light_theme"
 private const val KEY_DARK_THEME = "dark_theme"
 private const val KEY_PURE_BLACK = "pure_black_dark_mode"
+private const val KEY_PURE_BLACK_DEFAULT_ON_MIGRATED = "pure_black_default_on_v1"
 
 object ThemePreferences {
     fun getThemeMode(context: Context): ThemeMode {
@@ -85,14 +86,23 @@ object ThemePreferences {
             .apply()
     }
 
-    fun isPureBlack(context: Context): Boolean =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getBoolean(KEY_PURE_BLACK, false)
+    fun isPureBlack(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_PURE_BLACK_DEFAULT_ON_MIGRATED, false)) {
+            prefs.edit()
+                .putBoolean(KEY_PURE_BLACK, true)
+                .putBoolean(KEY_PURE_BLACK_DEFAULT_ON_MIGRATED, true)
+                .apply()
+            return true
+        }
+        return prefs.getBoolean(KEY_PURE_BLACK, true)
+    }
 
     fun setPureBlack(context: Context, enabled: Boolean) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
             .putBoolean(KEY_PURE_BLACK, enabled)
+            .putBoolean(KEY_PURE_BLACK_DEFAULT_ON_MIGRATED, true)
             .apply()
     }
 }

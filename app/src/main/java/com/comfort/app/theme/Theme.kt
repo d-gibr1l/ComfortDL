@@ -26,7 +26,7 @@ fun GalleryDLTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     lightTheme: AppTheme = AppTheme.CUSTOM,
     darkTheme: AppTheme = AppTheme.CUSTOM,
-    pureBlack: Boolean = false,
+    pureBlack: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val isDark = when (themeMode) {
