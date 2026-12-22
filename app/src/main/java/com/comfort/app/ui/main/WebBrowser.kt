@@ -59,6 +59,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.scale
@@ -982,18 +983,31 @@ internal fun BrowserTabPage(
                         // Floating media / primary action button in thumb zone (KesTrel style)
                         if (fullScreenView == null && !WindowInsets.isImeVisible && !recording.recording && !savingRecording) {
                             if (primaryAction != null) {
-                                ExtendedFloatingActionButton(
+                                MovableFab(
                                     onClick = { primaryAction.onClick(currentUrl, webView?.settings?.userAgentString.orEmpty()) },
-                                    icon = { Icon(primaryAction.icon, contentDescription = null) },
-                                    text = { Text(primaryAction.label, fontFamily = com.comfort.app.theme.HeaderFontFamily) },
-                                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                                    containerColor = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier
-                                        .align(Alignment.BottomEnd)
-                                        .navigationBarsPadding()
-                                        .padding(end = 16.dp, bottom = 18.dp),
-                                )
+                                ) {
+                                    Surface(
+                                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                        shadowElevation = 6.dp,
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .heightIn(min = 56.dp)
+                                                .padding(horizontal = 16.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(primaryAction.icon, contentDescription = null)
+                                            Spacer(Modifier.width(12.dp))
+                                            Text(
+                                                text = primaryAction.label,
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                                            )
+                                        }
+                                    }
+                                }
                             } else {
                                 val showFab = when (fabMode) {
                                     com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.ALWAYS -> true
@@ -2314,9 +2328,11 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
     androidx.compose.foundation.layout.BoxWithConstraints(
         Modifier.matchParentSize().navigationBarsPadding().padding(horizontal = 10.dp, vertical = 12.dp),
     ) {
-        val size = with(androidx.compose.ui.platform.LocalDensity.current) { 68.dp.toPx() }
-        val maxX = (constraints.maxWidth - size).coerceAtLeast(0f)
-        val maxY = (constraints.maxHeight - size).coerceAtLeast(0f)
+        val defaultSize = with(androidx.compose.ui.platform.LocalDensity.current) { 68.dp.toPx() }
+        var fabWidth by remember { mutableFloatStateOf(defaultSize) }
+        var fabHeight by remember { mutableFloatStateOf(defaultSize) }
+        val maxX = (constraints.maxWidth - fabWidth).coerceAtLeast(0f)
+        val maxY = (constraints.maxHeight - fabHeight).coerceAtLeast(0f)
         var onLeft by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserFabOnLeft(context)) }
         var yFraction by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserFabY(context)) }
         var x by remember { mutableStateOf(if (onLeft) 0f else maxX) }
@@ -2329,7 +2345,7 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
         )
         val scope = rememberCoroutineScope()
         var slide by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-        // A new size (rotation, the keyboard): the same side and the same share of the height.
+        // A new size (rotation, the keyboard, or pill measurement): the same side and the same share of the height.
         LaunchedEffect(maxX, maxY) {
             if (!dragging) {
                 slide?.cancel()
@@ -2340,11 +2356,15 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
         Box(
             Modifier
                 .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+                .onSizeChanged { size ->
+                    if (size.width > 0) fabWidth = size.width.toFloat()
+                    if (size.height > 0) fabHeight = size.height.toFloat()
+                }
                 .scale(dragScale)
-                .pointerInput(maxX, maxY) {
+                .pointerInput(maxX, maxY, fabWidth) {
                     fun settle() {
                         dragging = false
-                        onLeft = x + size / 2 < (maxX + size) / 2
+                        onLeft = x + fabWidth / 2f < (maxX + fabWidth) / 2f
                         yFraction = if (maxY > 0f) y / maxY else 1f
                         com.comfort.app.data.GalleryDlPreferences.setBrowserFabPlace(context, onLeft, yFraction)
                         val from = x
