@@ -352,12 +352,22 @@ internal fun LibraryHeader(
                             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
                             shadowElevation = 6.dp,
                         ) {
+                            val sortHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
                             LibrarySortCard(
                                 sortOption = sortOption,
                                 fileTypePicks = fileTypePicks,
-                                onPick = { onSortOptionChange(it) },
-                                onToggleFileTypePick = onToggleFileTypePick,
-                                onReverse = { onSortOptionChange(LibrarySort.of(sortOption.key, !sortOption.reversed)) },
+                                onPick = {
+                                    sortHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                                    onSortOptionChange(it)
+                                },
+                                onToggleFileTypePick = {
+                                    sortHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                                    onToggleFileTypePick(it)
+                                },
+                                onReverse = {
+                                    sortHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                                    onSortOptionChange(LibrarySort.of(sortOption.key, !sortOption.reversed))
+                                },
                                 reducedMotion = reducedMotion,
                             )
                         }
@@ -598,9 +608,16 @@ private fun LibraryHeaderActions(
     onOpenQueue: (() -> Unit)?,
 ) {
     // On: a round highlight behind the heart, as the ⋮ buttons have while their menu is open.
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     IconToggleButton(
         checked = favoritesOnly,
-        onCheckedChange = onFavoritesOnlyChange,
+        onCheckedChange = {
+            haptics.performHapticFeedback(
+                if (it) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn
+                else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff,
+            )
+            onFavoritesOnlyChange(it)
+        },
         colors = IconButtonDefaults.iconToggleButtonColors(
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
             checkedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
@@ -609,7 +626,10 @@ private fun LibraryHeaderActions(
     ) {
         Icon(ImageVector.vectorResource(R.drawable.ic_ms_favorite), contentDescription = stringResource(R.string.favorites_only))
     }
-    IconButton(onClick = onToggleGridView) {
+    IconButton(onClick = {
+        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+        onToggleGridView()
+    }) {
         Icon(
             if (gridView) Icons.AutoMirrored.Outlined.List else Icons.Outlined.GridView,
             contentDescription = if (gridView) stringResource(R.string.switch_to_list_view) else stringResource(R.string.switch_to_grid_view),
@@ -673,6 +693,7 @@ private fun LibraryToolbarChip(
     var chipWidthPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val interactionSource = remember { MutableInteractionSource() }
+    val chipHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(modifier = modifier) {
         // A real FilterChip instead of a hand-rolled Row+clip+background+clickable — same tokens,
         // same animated color transition (FilterChip animates its own colors on selection change
@@ -680,7 +701,13 @@ private fun LibraryToolbarChip(
         // target, and selected-state contract for free instead of reimplementing them.
         FilterChip(
             selected = active,
-            onClick = onClick,
+            onClick = {
+                chipHaptics.performHapticFeedback(
+                    if (active) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
+                    else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
+                )
+                onClick()
+            },
             modifier = Modifier.height(40.dp).then(if (count != null) Modifier.onSizeChanged { chipWidthPx = it.width } else Modifier),
             interactionSource = interactionSource,
             shape = rememberMorphingChipShape(groupIndex, groupSize, selected = active, interactionSource = interactionSource, height = 40.dp),

@@ -365,6 +365,7 @@ fun DownloadsHistoryScreen(
     val hasActiveDownloads by viewModel.hasActiveDownloads.collectAsStateWithLifecycle()
     val activeDownloadsCount by viewModel.activeDownloadsCount.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Hoisted here, not inside each card's own `remember(item.id)` below (shared by both the grid
     // and list layouts — same ids either way) — a Lazy layout destroys and recreates an item's
     // composable as it scrolls off-screen and back on, which reset a purely-local remember back to
@@ -1108,6 +1109,7 @@ fun DownloadsHistoryScreen(
                 ).pinchSteps(onStep = { step ->
                     val next = (gridSize + step).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)
                     if (next != gridSize) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
                         gridSize = next
                         GalleryDlPreferences.setLibraryGridSize(context, next)
                     }
@@ -1510,6 +1512,7 @@ fun DownloadsHistoryScreen(
             FloatingActionButton(
                 onClick = {
                     if (isScrollingToTop) return@FloatingActionButton
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                     compactBarReveal.hide()
                     nearTopTransformActive = false
                     isScrollingToTop = true
@@ -1622,6 +1625,10 @@ fun DownloadsHistoryScreen(
                         picked.size == selectedIds.size && picked.all { it.isFavorite }
                     }
                     IconButton(enabled = hasSelection, onClick = {
+                        haptics.performHapticFeedback(
+                            if (allFavorites) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
+                            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
+                        )
                         selectedIds.forEach { viewModel.setFavorite(it, !allFavorites) }
                         exitSelection()
                     }) {
@@ -1632,6 +1639,7 @@ fun DownloadsHistoryScreen(
                     }
                     // Into the private folder, or (in the Private filter) back out of it.
                     IconButton(enabled = hasSelection, onClick = {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                         val ids = selectedIds
                         // Kept selected when it can't go (no screen lock), so nothing seems to have happened to it.
                         if (privateOnly || com.comfort.app.data.PrivateVault.canLock(context)) exitSelection()
