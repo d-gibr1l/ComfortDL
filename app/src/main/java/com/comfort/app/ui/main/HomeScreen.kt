@@ -109,6 +109,7 @@ fun HomeScreen(
     var savedLinksOpen by remember { mutableStateOf(false) }
     val savedLinks by com.comfort.app.data.SavedLinks.links.collectAsStateWithLifecycle()
     val homeContext = androidx.compose.ui.platform.LocalContext.current
+    val homeHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val router: LinkRouterViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     // Download: starts right away with the default settings — the same thing sharing a link into
     // the "Instant" Sharesheet entry does (ShareActivity's InstantShareHandler), duplicate handling
@@ -322,6 +323,7 @@ fun HomeScreen(
                                     // A link to come back to: onto the saved links, and the field clears.
                                     if (!isSearch) {
                                         IconButton(onClick = {
+                                            homeHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                                             val added = com.comfort.app.data.SavedLinks.add(homeContext, normalizeInputUrl(url))
                                             android.widget.Toast.makeText(
                                                 homeContext,
@@ -385,6 +387,7 @@ fun HomeScreen(
 
                         Button(
                             onClick = {
+                                homeHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                                 if (isSearch) {
                                     openSearch()
                                 } else if (url.isNotBlank()) {
@@ -855,9 +858,11 @@ fun HomeScreen(
                 homeScope.launch {
                     val clipText = readClipboardText()
                     if (clipText.isNullOrBlank()) {
+                        homeHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Reject)
                         clipboardSuggestion = null
                         android.widget.Toast.makeText(homeContext, homeContext.getString(R.string.nothing_to_paste), android.widget.Toast.LENGTH_SHORT).show()
                     } else {
+                        homeHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                         url = clipText
                         ClipboardSuggestionState.lastHandled = clipText
                         clipboardSuggestion = null
