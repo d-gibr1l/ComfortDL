@@ -384,17 +384,58 @@ fun VideoPlayerItemWithResolvedUri(
     LaunchedEffect(isMuted) {
         exoPlayer.volume = if (isMuted) 0f else 1f
     }
-    // A video playing with sound takes the audio focus, so music playing (the app's own player,
-    // or another app's) pauses for it, as in other players; muted it leaves the music alone.
-    // Only the page on screen: the ones beside it are kept ready but don't play.
-    LaunchedEffect(isMuted, isCurrentPage) {
+    // A video playing with sound takes transient audio focus (AUDIOFOCUS_GAIN_TRANSIENT) instead of
+    // ExoPlayer's permanent AUDIOFOCUS_GAIN, so music from another app (Spotify, YouTube Music,
+    // etc.) pauses temporarily and resumes automatically as soon as the video is muted, swiped
+    // away, or dismissed.
+    LaunchedEffect(exoPlayer) {
         exoPlayer.setAudioAttributes(
             androidx.media3.common.AudioAttributes.Builder()
                 .setUsage(androidx.media3.common.C.USAGE_MEDIA)
                 .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE)
                 .build(),
-            !isMuted && isCurrentPage,
+            /* handleAudioFocus = */ false,
         )
+    }
+    val wantsAudioFocus = !isMuted && isCurrentPage && !ViewerOrigin.stopVideos
+    DisposableEffect(exoPlayer, wantsAudioFocus) {
+        if (!wantsAudioFocus) return@DisposableEffect onDispose {}
+        val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE) as? android.media.AudioManager
+        if (audioManager == null) return@DisposableEffect onDispose {}
+        val focusListener = android.media.AudioManager.OnAudioFocusChangeListener { change ->
+            when (change) {
+                android.media.AudioManager.AUDIOFOCUS_LOSS,
+                android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> exoPlayer.pause()
+            }
+        }
+        val focusRequest = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            android.media.AudioFocusRequest.Builder(android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(
+                    android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MOVIE)
+                        .build(),
+                )
+                .setOnAudioFocusChangeListener(focusListener)
+                .build()
+                .also { audioManager.requestAudioFocus(it) }
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                focusListener,
+                android.media.AudioManager.STREAM_MUSIC,
+                android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT,
+            )
+            null
+        }
+        onDispose {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && focusRequest != null) {
+                audioManager.abandonAudioFocusRequest(focusRequest)
+            } else {
+                @Suppress("DEPRECATION")
+                audioManager.abandonAudioFocus(focusListener)
+            }
+        }
     }
 
     Box(
