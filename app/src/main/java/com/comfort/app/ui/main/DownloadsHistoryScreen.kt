@@ -1131,12 +1131,12 @@ fun DownloadsHistoryScreen(
                         if (!reducedMotion) {
                             gridPinchAnimJob?.cancel()
                             gridPinchPivotY = pivotY
-                            coroutineScope.launch { gridPinchScale.snapTo(preview) }
+                            scrollTopScope.launch { gridPinchScale.snapTo(preview) }
                         }
                     },
                     onPinchEnd = {
                         gridPinchAnimJob?.cancel()
-                        gridPinchAnimJob = coroutineScope.launch {
+                        gridPinchAnimJob = scrollTopScope.launch {
                             gridPinchScale.animateTo(
                                 1f,
                                 androidx.compose.animation.core.spring(
@@ -1154,12 +1154,12 @@ fun DownloadsHistoryScreen(
                             if (!reducedMotion) {
                                 gridZooming = true
                                 gridZoomResetJob?.cancel()
-                                gridZoomResetJob = coroutineScope.launch {
+                                gridZoomResetJob = scrollTopScope.launch {
                                     kotlinx.coroutines.delay(340L)
                                     gridZooming = false
                                 }
                                 gridPinchAnimJob?.cancel()
-                                gridPinchAnimJob = coroutineScope.launch {
+                                gridPinchAnimJob = scrollTopScope.launch {
                                     // Gentle settle into the new size from the direction of the pinch.
                                     gridPinchScale.snapTo(if (step > 0) 0.94f else 1.06f)
                                     gridPinchScale.animateTo(
@@ -1176,7 +1176,7 @@ fun DownloadsHistoryScreen(
                         } else {
                             // Hit min/max boundary: bounce back smoothly.
                             gridPinchAnimJob?.cancel()
-                            gridPinchAnimJob = coroutineScope.launch {
+                            gridPinchAnimJob = scrollTopScope.launch {
                                 gridPinchScale.animateTo(
                                     1f,
                                     androidx.compose.animation.core.spring(
