@@ -29,6 +29,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -633,9 +635,17 @@ fun VideoPlayerItemWithResolvedUri(
                     // playback (most of a frame on a slow phone), for a clock that changes once a
                     // second and a bar that moves a pixel.
                     val shownPosition = { dragPosition ?: currentPosition }
-                    PositionText(shownPosition)
-
+                    var showRemaining by remember { mutableStateOf(false) }
                     val controlsHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    PositionText(
+                        position = shownPosition,
+                        duration = videoDuration,
+                        showRemaining = showRemaining,
+                        onToggle = {
+                            controlsHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                            showRemaining = !showRemaining
+                        },
+                    )
                     PositionSlider(
                         position = shownPosition,
                         // Live scrubbing: paused while dragged, the picture follows the finger
@@ -702,14 +712,34 @@ fun VideoPlayerItemWithResolvedUri(
     }
 }
 
-/** The time played: rebuilt only when the second shown changes. */
+/** The time played — or time remaining (`-MM:SS`) when toggled by tapping. Rebuilt only when the
+ * displayed second changes. */
 @Composable
-private fun PositionText(position: () -> Long) {
-    val seconds by remember(position) { androidx.compose.runtime.derivedStateOf { position() / 1000 } }
+private fun PositionText(
+    position: () -> Long,
+    duration: Long,
+    showRemaining: Boolean,
+    onToggle: () -> Unit,
+) {
+    val label by remember(position, duration, showRemaining) {
+        androidx.compose.runtime.derivedStateOf {
+            val pos = position().coerceAtLeast(0L)
+            if (showRemaining && duration > 0L) {
+                val remainingSeconds = ((duration - pos).coerceAtLeast(0L)) / 1000L
+                "-${formatTime(remainingSeconds * 1000L)}"
+            } else {
+                formatTime((pos / 1000L) * 1000L)
+            }
+        }
+    }
     Text(
-        text = formatTime(seconds * 1000),
+        text = label,
         style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-        color = MaterialTheme.colorScheme.onSurface
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onToggle)
+            .padding(horizontal = 4.dp, vertical = 6.dp),
     )
 }
 
