@@ -528,7 +528,7 @@ object EngineUpdater {
                 .firstOrNull { it.optString("packagetype") == "bdist_wheel" } ?: return@runCatching EjsSync.FAILED
             val sha256 = wheel.optJSONObject("digests")?.optString("sha256")?.takeIf { it.isNotBlank() }
                 ?: return@runCatching EjsSync.FAILED
-            val tempFile = File(context.cacheDir, "yt_dlp_ejs_update.download")
+            val tempFile = File(context.cacheDir, "yt_dlp_ejs_update-${System.nanoTime()}.download")
             val staging = File(sitePackages.parentFile, ".update-yt_dlp_ejs-${System.nanoTime()}")
             try {
                 if (!downloadArtifactWithRetry(wheel.getString("url"), tempFile)) return@runCatching EjsSync.FAILED
@@ -588,7 +588,7 @@ object EngineUpdater {
      * or repo zip (BLEEDING_EDGE channels) carries no dist-info of its own, so one's synthesized
      * here afterward purely so [installedVersion] keeps working the same way regardless of channel. */
     suspend fun update(context: Context, status: VersionStatus): Result<String> =
-        installMutexes.getOrPut(status.engine.packageDirName) { Mutex() }.withLock {
+        installMutexes.computeIfAbsent(status.engine.packageDirName) { Mutex() }.withLock {
         withContext(Dispatchers.IO) {
             val result = runCatching {
                 // Already in (a put-off update installed by the background run and by the app's
@@ -716,8 +716,12 @@ object EngineUpdater {
                             }
                         } finally {
                             if (!swapSuccess) {
-                                // Rollback: restore backup
+                                // Rollback: drop both the package dir and any newly copied .dist-info
+                                // before restoring backup so installedVersion() never reports the failed version.
                                 File(sitePackages, engine.packageDirName).deleteRecursively()
+                                sitePackages.listFiles { f ->
+                                    f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info")
+                                }?.forEach { it.deleteRecursively() }
                                 backupDir.listFiles()?.forEach { entry ->
                                     val target = File(sitePackages, entry.name)
                                     if (!entry.renameTo(target)) {
