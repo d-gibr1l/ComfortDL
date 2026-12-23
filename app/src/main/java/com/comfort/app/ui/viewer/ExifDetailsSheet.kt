@@ -666,7 +666,9 @@ private fun DeepMetadataInspectorSheet(
                     shape = ShapeFull,
                     color = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.clickable {
+                    modifier = Modifier
+                        .clip(ShapeFull)
+                        .clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         val formattedDump = allTags.joinToString("\n") { "[${it.category}] ${it.tag} = ${it.value}" }
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -741,6 +743,7 @@ private fun DeepMetadataInspectorSheet(
                             contentColor = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(ShapeMedium)
                                 .clickable {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
