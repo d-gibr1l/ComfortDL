@@ -13,6 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.comfort.app.worker.DownloadNotifications
 import com.comfort.app.worker.DownloadWorker
+import com.comfort.app.worker.QueueWatchdogWorker
 import com.comfort.app.worker.ScheduleAlarmReceiver
 import com.comfort.app.worker.StagingCleanupWorker
 import java.io.File
@@ -625,6 +626,7 @@ object DownloadDispatcher {
             if (requests.isEmpty()) return@withDownloadLocks pausedIds
             scheduleWindowAlarm(context)
             scheduleStartAtAlarm(context)
+            syncQueueWatchdog(context)
 
             // One job per download, not a slot in a chain. Downloads used to be appended round-robin
             // to one WorkManager chain per concurrency slot ("gallery_dl_queue_N"), which ran each
@@ -994,6 +996,29 @@ object DownloadDispatcher {
     }
 
     private const val STAGING_CLEANUP_WORK_NAME = "staging-cleanup-sweep"
+    private const val QUEUE_WATCHDOG_WORK_NAME = "queue-schedule-watchdog"
+
+    /** Cancels the background queue safety-net watchdog (called when no active downloads remain). */
+    fun cancelQueueWatchdog(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(QUEUE_WATCHDOG_WORK_NAME)
+    }
+
+    /** Keeps the 15-minute [QueueWatchdogWorker] armed while any download is RUNNING, QUEUED, or
+     * SCHEDULED, and cancels it as soon as the queue is idle so it costs zero battery otherwise. */
+    suspend fun syncQueueWatchdog(context: Context) {
+        val dao = AppDatabase.getDatabase(context).downloadDao()
+        val hasActive = dao.getRunningOnce().isNotEmpty() || dao.getQueuedOnce().isNotEmpty()
+        if (!hasActive) {
+            cancelQueueWatchdog(context)
+            return
+        }
+        val request = PeriodicWorkRequestBuilder<QueueWatchdogWorker>(15, TimeUnit.MINUTES).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
+            QUEUE_WATCHDOG_WORK_NAME,
+            ExistingPeriodicWorkPolicy.KEEP,
+            request,
+        )
+    }
 
     /** (Re)applies the "Clean up leftover downloads" interval (Settings > Downloads) to
      * StagingCleanupWorker's periodic schedule — called once at app startup (so a change made in
