@@ -805,11 +805,17 @@ class DownloadWorker(
                     !com.comfort.app.data.RandomGaps.isRandomStart(applicationContext, downloadId)
                 if (entity?.forceStart != true && !ownStartTime &&
                     GalleryDlPreferences.isScheduleEnabled(applicationContext) &&
-                    !GalleryDlPreferences.isGloballyPaused(applicationContext) &&
-                    !DownloadDispatcher.isWithinScheduleWindow(applicationContext)
+                    !GalleryDlPreferences.isGloballyPaused(applicationContext)
                 ) {
-                    DownloadDispatcher.suspendForSchedule(applicationContext, downloadId)
-                    return@withContext Result.success()
+                    val windowDelay = DownloadDispatcher.scheduleDelayMillis(applicationContext)
+                    if (windowDelay > com.comfort.app.data.DispatchTiming.EARLY_WAKE_GRACE_MS) {
+                        DownloadDispatcher.suspendForSchedule(applicationContext, downloadId)
+                        return@withContext Result.success()
+                    } else if (windowDelay > 0L) {
+                        // Alarm woke a few seconds before the window opened: wait out the tiny
+                        // remainder here instead of bouncing back to SCHEDULED.
+                        kotlinx.coroutines.delay(windowDelay)
+                    }
                 }
                 val started = dao.updateStatusIfIn(
                     downloadId, DownloadStatus.RUNNING,
