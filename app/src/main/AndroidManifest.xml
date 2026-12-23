@@ -43,6 +43,22 @@
     <!-- Private downloads open with the phone's fingerprint, face or screen lock (PrivateUi.kt). -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
+    <!-- Lets ExternalLinks.open() resolve installed native apps (Twitter/X, Instagram, YouTube,
+         ...) and browsers on Android 11+ so opening a link from Comfort never loops back into
+         Comfort's own ShareActivity. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="http" />
+        </intent>
+    </queries>
+
     <application
         android:name=".ComfortApp"
         android:extractNativeLibs="true"

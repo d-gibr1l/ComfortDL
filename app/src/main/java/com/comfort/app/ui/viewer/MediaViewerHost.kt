@@ -350,7 +350,7 @@ fun MediaViewerHost(
                     val download = live[downloadIdOf(item)] ?: return@MediaViewerScreen
                     ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), stringResource(R.string.view_original_source_2), onClick = {
                         close()
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(download.url))) }
+                        com.comfort.app.util.ExternalLinks.open(context, download.url)
                     })
                     ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_content_copy), stringResource(R.string.copy_post_link_2), onClick = {
                         close()

@@ -911,7 +911,7 @@ internal fun DownloadActionsMenu(
             leadingIcon = { Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null) },
             onClick = {
                 onDismiss()
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.url))) }
+                com.comfort.app.util.ExternalLinks.open(context, item.url)
             },
         )
         DropdownMenuItem(

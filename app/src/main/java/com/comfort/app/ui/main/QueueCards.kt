@@ -1197,7 +1197,6 @@ internal fun QueueLink(
     // None: a private download's, hidden while they're locked (DownloadsViewModel.queueShownFlow).
     if (url.isBlank()) return
     val context = LocalContext.current
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val shortLink = remember(url) { shortQueueLink(url) }
     // [modifier] places it in the card; the link itself, and its pressed shape, only as wide as
@@ -1214,7 +1213,7 @@ internal fun QueueLink(
                 enabled = enabled,
                 onClickLabel = stringResource(R.string.open_link),
                 onLongClickLabel = stringResource(R.string.copy_link),
-                onClick = { if (selecting()) onSelectionTap() else runCatching { uriHandler.openUri(url) } },
+                onClick = { if (selecting()) onSelectionTap() else com.comfort.app.util.ExternalLinks.open(context, url) },
                 onLongClick = onLongClick@{
                     if (selecting()) { onSelectionTap(); return@onLongClick }
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)

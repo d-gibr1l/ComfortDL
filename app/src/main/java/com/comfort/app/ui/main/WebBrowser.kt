@@ -2694,7 +2694,7 @@ private fun handleNonWebLink(context: Context, view: WebView, request: WebResour
         }
         else -> {
             if (request.hasGesture()) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                com.comfort.app.util.ExternalLinks.open(context, uri)
             }
             true
         }
@@ -2711,9 +2711,7 @@ private fun sharePage(context: Context, url: String, title: String) {
 }
 
 private fun openExternally(context: Context, url: String) {
-    // A chooser, since Comfort itself may be offered for the link.
-    val view = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    runCatching { context.startActivity(Intent.createChooser(view, null).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    com.comfort.app.util.ExternalLinks.open(context, url)
 }
 
 /** Whatever's typed in the address bar as a URL to load: a bare domain gets "https://", anything

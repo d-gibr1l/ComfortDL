@@ -48,8 +48,7 @@ internal fun AboutScreen(onBack: () -> Unit, highlightKey: String? = null) {
                 title = stringResource(R.string.app), 
                 icon = Icons.Outlined.Info,
                 onClick = {
-                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/d-gibr1l/ComfortDL"))
-                    runCatching { context.startActivity(intent) }
+                    com.comfort.app.util.ExternalLinks.open(context, "https://github.com/d-gibr1l/ComfortDL")
                 }
             ) {
                 Row(
@@ -137,7 +136,7 @@ private fun IssueFormRow(icon: androidx.compose.ui.graphics.vector.ImageVector, 
             // The form's version field, filled in (the site form names it "versions").
             val field = when (template) { "bug_report.yml" -> "version"; "site_not_working.yml" -> "versions"; else -> null }
             val url = "https://github.com/d-gibr1l/ComfortDL/issues/new?template=$template" + (field?.let { "&$it=" + Uri.encode(if (it == "versions") "Comfort $version" else version) } ?: "")
-            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+            com.comfort.app.util.ExternalLinks.open(context, url)
         },
         modifier = Modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -184,7 +183,7 @@ private fun CreditChip(entry: CreditEntry, modifier: Modifier = Modifier) {
             }
             .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(entry.url))) }
+                com.comfort.app.util.ExternalLinks.open(context, entry.url)
             },
         shape = MaterialTheme.shapes.medium,
         color = MaterialTheme.colorScheme.surfaceContainerHighest,
