@@ -2316,7 +2316,7 @@ class DownloadWorker(
                                     launch(kotlinx.coroutines.Dispatchers.IO) {
                                         val bytes = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
                                             runCatching {
-                                                val conn = open(slide.url).apply { requestMethod = "HEAD"; connectTimeout = 15_000; readTimeout = 15_000 }
+                                                val conn = open(slide.url, isVideo = slide.isVideo).apply { requestMethod = "HEAD"; connectTimeout = 15_000; readTimeout = 15_000 }
                                                 try { if (conn.responseCode in 200..299) conn.contentLengthLong else -1L } finally { conn.disconnect() }
                                             }.getOrDefault(-1L)
                                         } ?: -1L
@@ -2350,17 +2350,25 @@ class DownloadWorker(
                                         var why = ""
                                         ok = runCatching {
                                             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                                val conn = open(slide.url).apply {
+                                                val conn = open(slide.url, isVideo = slide.isVideo).apply {
                                                     connectTimeout = 15_000
                                                     readTimeout = 30_000
+                                                }
+                                                val disconnector = launch {
+                                                    try {
+                                                        kotlinx.coroutines.awaitCancellation()
+                                                    } finally {
+                                                        runCatching { conn.disconnect() }
+                                                    }
                                                 }
                                                 try {
                                                     if (conn.responseCode !in 200..299) {
                                                         why = "HTTP ${conn.responseCode}"
                                                         return@withContext false
                                                     }
-                                                    conn.contentLengthLong.takeIf { it > 0L }?.let { length ->
-                                                        kotlinx.coroutines.runBlocking { reportLock.withLock { sizeKnown(idx, length) } }
+                                                    val length = conn.contentLengthLong
+                                                    if (length > 0L) {
+                                                        reportLock.withLock { sizeKnown(idx, length) }
                                                     }
                                                     var got = 0L
                                                     try {
@@ -2368,6 +2376,9 @@ class DownloadWorker(
                                                             outFile.outputStream().use { output ->
                                                                 val buf = ByteArray(64 * 1024)
                                                                 while (true) {
+                                                                    if (isStopped || !kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]!!.isActive) {
+                                                                        throw kotlinx.coroutines.CancellationException("cancelled")
+                                                                    }
                                                                     val n = input.read(buf)
                                                                     if (n < 0) break
                                                                     output.write(buf, 0, n)
@@ -2383,10 +2394,15 @@ class DownloadWorker(
                                                     }
                                                     outFile.length() > 0L
                                                 } finally {
+                                                    disconnector.cancel()
                                                     conn.disconnect()
                                                 }
                                             }
-                                        }.getOrElse { e -> why = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""); false }
+                                        }.getOrElse { e ->
+                                            if (e is kotlinx.coroutines.CancellationException) throw e
+                                            why = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: "")
+                                            false
+                                        }
                                         if (ok) break
                                         lastWhy = why.ifBlank { "empty" }
                                         DownloadLog.line(applicationContext, downloadId, "Instagram: slide ${idx + 1} of ${slides.size}, try $attempt failed (${why.ifBlank { "empty" }}) after ${(android.os.SystemClock.elapsedRealtime() - slideStart) / 1000}s")
