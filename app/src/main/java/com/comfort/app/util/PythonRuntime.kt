@@ -364,6 +364,9 @@ object PythonRuntime {
     private val serverStarting = java.util.concurrent.atomic.AtomicBoolean(false)
     // So a server that can't start (a broken engine update, say) isn't retried alongside every job.
     @Volatile private var serverFailedAt = 0L
+    // Incremented on restartServer() so a startServer() that launched before an engine swap won't
+    // publish a stale pre-update server after restartServer() returns.
+    private val serverGeneration = java.util.concurrent.atomic.AtomicInteger(0)
 
     /** Starts the fork server unless it's already running or starting. Returns once it's ready (or
      * has failed to start). */
@@ -371,6 +374,7 @@ object PythonRuntime {
         if (!USE_FORK_SERVER) return
         if (server?.isRunning() == true || System.currentTimeMillis() - serverFailedAt < 5 * 60_000) return
         if (!serverStarting.compareAndSet(false, true)) return
+        val generation = serverGeneration.get()
         serverFailedAt = System.currentTimeMillis() // cleared below once it's ready
         try {
             if (!ensureProvisioned(context)) return
@@ -404,8 +408,12 @@ object PythonRuntime {
             } finally {
                 watchdog.interrupt()
             }
-            if (!ready) {
-                android.util.Log.w("PythonRuntime", "fork server exited or timed out before becoming ready")
+            if (!ready || serverGeneration.get() != generation) {
+                if (!ready) {
+                    android.util.Log.w("PythonRuntime", "fork server exited or timed out before becoming ready")
+                } else {
+                    android.util.Log.i("PythonRuntime", "discarding stale fork server started before engine swap")
+                }
                 if (process.isRunning()) process.killNow()
                 return
             }
@@ -429,6 +437,7 @@ object PythonRuntime {
      * replacing an engine, whose old version the server still has in memory. Running jobs are
      * separate processes and are unaffected. */
     fun restartServer() {
+        serverGeneration.incrementAndGet()
         server?.killNow()
         server = null
         serverFailedAt = 0L
