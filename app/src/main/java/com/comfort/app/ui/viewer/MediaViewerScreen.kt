@@ -1090,6 +1090,7 @@ fun MediaViewerScreen(
                                 .fillMaxSize()
                                 .viewerZoom(
                                     tapAtOnce = { showInfoCard },
+                                    mediaAspectRatio = { pageAspects[page] },
                                     scale = scale, offsetX = offsetX, offsetY = offsetY, animJob = animJob, scope = coroutineScope,
                                     currentScale = { currentScale },
                                     onScaleChange = { currentScale = it },
@@ -1137,6 +1138,7 @@ fun MediaViewerScreen(
                                 // (outer), events arrive in screen/layout space — 1:1 with finger.
                                 .viewerZoom(
                                     tapAtOnce = { showInfoCard },
+                                    mediaAspectRatio = { pageAspects[page] },
                                     scale = scale, offsetX = offsetX, offsetY = offsetY, animJob = animJob, scope = coroutineScope,
                                     currentScale = { currentScale },
                                     onScaleChange = { currentScale = it },

@@ -57,6 +57,9 @@ internal fun Modifier.viewerZoom(
     // runs as the finger lifts, without waiting out the double-tap window first, and a second
     // tap close behind doesn't zoom.
     tapAtOnce: () -> Boolean = { false },
+    // Width / height of the fitted photo or video, when known: double-tapping the empty black
+    // letterbox/pillarbox bars outside the media won't zoom in.
+    mediaAspectRatio: () -> Float? = { null },
 ): Modifier = composed {
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     this
@@ -133,10 +136,13 @@ internal fun Modifier.viewerZoom(
                     side.skip(tapped, VideoSettings.skipSeconds.value)
                     return@detectTapGestures
                 }
+                val composableW = size.width.toFloat()
+                val composableH = size.height.toFloat()
+                if (scale.floatValue <= 1f && !isInsideFittedMedia(centroid, composableW, composableH, mediaAspectRatio())) {
+                    return@detectTapGestures
+                }
                 animJob.value?.cancel()
                 animJob.value = scope.launch {
-                    val composableW = size.width.toFloat()
-                    val composableH = size.height.toFloat()
                     if (scale.floatValue > 1f) {
                         // Zoom out to fit
                         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
@@ -308,4 +314,26 @@ internal fun Modifier.viewerZoom(
             }
         }
     }
+}
+
+/** Whether [point] lies inside the centered [ContentScale.Fit] media rectangle of aspect ratio
+ * [mediaAspectRatio] (width / height) inside a [containerW] × [containerH] viewport. Returns true
+ * when the aspect ratio isn't known yet so double-tap zoom still works while loading. */
+internal fun isInsideFittedMedia(
+    point: Offset,
+    containerW: Float,
+    containerH: Float,
+    mediaAspectRatio: Float?,
+): Boolean {
+    if (mediaAspectRatio == null || !mediaAspectRatio.isFinite() || mediaAspectRatio <= 0f) return true
+    if (containerW <= 0f || containerH <= 0f) return true
+    val containerAspect = containerW / containerH
+    val (mediaW, mediaH) = if (mediaAspectRatio > containerAspect) {
+        containerW to (containerW / mediaAspectRatio)
+    } else {
+        (containerH * mediaAspectRatio) to containerH
+    }
+    val left = (containerW - mediaW) / 2f
+    val top = (containerH - mediaH) / 2f
+    return point.x in left..(left + mediaW) && point.y in top..(top + mediaH)
 }
