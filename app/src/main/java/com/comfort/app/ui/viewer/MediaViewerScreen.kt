@@ -877,10 +877,14 @@ fun MediaViewerScreen(
                     val velocityThreshold = 700f
                     val velocityTracker = VelocityTracker()
                     var startedWithInfoCard = false
+                    var dismissThresholdTicked = false
+                    var infoThresholdTicked = false
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             velocityTracker.resetTracking()
                             startedWithInfoCard = showInfoCard
+                            dismissThresholdTicked = false
+                            infoThresholdTicked = false
                         },
                         onDragEnd = {
                             val velocity = velocityTracker.calculateVelocity().y
@@ -889,6 +893,9 @@ fun MediaViewerScreen(
                                 val current = dismissOffsetY.value
                                 // Comfort: down closes, up opens the info sheet (Photon closed on both).
                                 if (current > 0f && (current > dismissThreshold || velocity > velocityThreshold)) {
+                                    if (!dismissThresholdTicked) {
+                                        viewerHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
+                                    }
                                     // Back into its card from where it was let go, if the card's
                                     // on the screen (the host shrinks it); else off the bottom.
                                     if (onDismissInto()) {
@@ -910,6 +917,9 @@ fun MediaViewerScreen(
                                     onDismissed()
                                 } else {
                                     if (current < 0f && (current < -INFO_SWIPE_PX || velocity < -velocityThreshold)) {
+                                        if (!infoThresholdTicked) {
+                                            viewerHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                                        }
                                         showInfoCard = true
                                     }
                                     // Snap back with spring. From above (a swipe up, to the info sheet)
@@ -947,8 +957,21 @@ fun MediaViewerScreen(
                         coroutineScope.launch {
                             // Comfort: upward, the page only follows a little (it opens the sheet).
                             val step = if (dismissOffsetY.value + dragAmount < 0f) dragAmount * 0.35f else dragAmount
-                            dismissOffsetY.snapTo(dismissOffsetY.value + step)
-                            if (dismissOffsetY.value > 0f) dismissOffsetX.snapTo(dismissOffsetX.value + dx)
+                            val nextY = dismissOffsetY.value + step
+                            dismissOffsetY.snapTo(nextY)
+                            if (nextY > 0f) dismissOffsetX.snapTo(dismissOffsetX.value + dx)
+                            if (!dismissThresholdTicked && nextY > dismissThreshold) {
+                                dismissThresholdTicked = true
+                                viewerHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
+                            } else if (dismissThresholdTicked && nextY < dismissThreshold * 0.7f) {
+                                dismissThresholdTicked = false
+                            }
+                            if (!infoThresholdTicked && nextY < -INFO_SWIPE_PX) {
+                                infoThresholdTicked = true
+                                viewerHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                            } else if (infoThresholdTicked && nextY > -INFO_SWIPE_PX * 0.7f) {
+                                infoThresholdTicked = false
+                            }
                         }
                     }
                 },
