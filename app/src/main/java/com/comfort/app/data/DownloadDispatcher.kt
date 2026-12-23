@@ -656,31 +656,27 @@ object DownloadDispatcher {
      *  Cancels the current job and re-submits it so it goes back to SCHEDULED with the proper
      *  delay until the window opens again, instead of staying PAUSED forever. */
     suspend fun suspendForSchedule(context: Context, id: String) {
-        // Every other re-enqueuing path in this file bails out while globally paused
-        // (rescheduleQueuedDownloads, repairOrphanedQueue/repairOrphanedRunning via
-        // repairIfJobDead) — this one didn't, so a "Pause All" tap racing this same worker's own
-        // schedule-window check (which only polls once per 60s and lags behind cancellation, see
-        // DownloadWorker's actualCallback) could get silently undone for whichever download
-        // happened to be mid-transfer: it would come back SCHEDULED and start again on its own
-        // once the window reopened, ignoring the pause the user just asked for. Pause All has made
-        // it PAUSED by then; one resumed on its own during Pause All isn't, and carries on.
-        if (AppDatabase.getDatabase(context).downloadDao().getById(id)?.status == DownloadStatus.PAUSED) return
         // NonCancellable: the caller is the download's own worker, and enqueueWork() starts by
         // cancelling that worker's job — which cancelled this very call before it had submitted the
         // new job. The download was left QUEUED with a dead job, waiting until the next app start
         // (seen live: 5 downloads stuck in "In Queue" with nothing running).
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-            val dao = AppDatabase.getDatabase(context).downloadDao()
-            val entity = dao.getById(id) ?: return@withContext
-            // A random start time was for this window: the next one gets a new one (kept, its time
-            // now past would start it at once, outside the window).
-            if (RandomGaps.isRandomStart(context, id)) {
-                dao.clearScheduledAt(id)
-                RandomGaps.unmarkRandomStart(context, id)
-            }
-            dao.resetSpeed(id)
+            val activeStatuses = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.RUNNING)
+            val entity = withDownloadLock(id) {
+                val dao = AppDatabase.getDatabase(context).downloadDao()
+                val row = dao.getById(id) ?: return@withDownloadLock null
+                if (row.status !in activeStatuses) return@withDownloadLock null
+                // A random start time was for this window: the next one gets a new one (kept, its
+                // time now past would start it at once, outside the window).
+                if (RandomGaps.isRandomStart(context, id)) {
+                    dao.clearScheduledAt(id)
+                    RandomGaps.unmarkRandomStart(context, id)
+                }
+                dao.resetSpeed(id)
+                row
+            } ?: return@withContext
             DownloadNotifications.cancel(context, id)
-            enqueueWork(context, id, entity.url)
+            enqueueWork(context, id, entity.url, expectedStatus = activeStatuses)
             repairOrphanedQueue(context)
         }
     }
