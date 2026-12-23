@@ -1851,4 +1851,8 @@
     <string name="private_pin_mismatch">הקודים אינם תואמים. נסה שוב.</string>
     <string name="private_pin_saved">קוד PIN פרטי נשמר</string>
     <string name="private_pin_removed">קוד PIN מותאם אישית הוסר</string>
+    <string name="exact_alarms_allowed_status">התראות מדויקות מאושרות — הורדות מתוזמנות יכולות להתחיל בדיוק בזמן.</string>
+    <string name="exact_alarms_title">התראות מדויקות להורדות מתוזמנות</string>
+    <string name="exact_alarms_description">ללא הרשאה זו, Android עשוי לעכב הורדות מתוזמנות בכמה דקות או לפספס אותן בזמן שהטלפון ישן.</string>
+    <string name="allow_exact_alarms">אפשר התראות מדויקות</string>
 </resources>

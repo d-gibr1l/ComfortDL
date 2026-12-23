@@ -1807,4 +1807,8 @@
     <string name="private_pin_mismatch">PIN\'ler eşleşmiyor. Tekrar deneyin.</string>
     <string name="private_pin_saved">Gizli PIN kaydedildi</string>
     <string name="private_pin_removed">Özel PIN kaldırıldı</string>
+    <string name="exact_alarms_allowed_status">Tam zamanlı alarmlara izin verildi — zamanlanan indirmeler tam vaktinde başlayabilir.</string>
+    <string name="exact_alarms_title">Zamanlanan indirmeler için tam zamanlı alarmlar</string>
+    <string name="exact_alarms_description">Bu izin olmadan Android, telefon uyurken zamanlanan indirmeleri birkaç dakika geciktirebilir veya atlayabilir.</string>
+    <string name="allow_exact_alarms">Tam zamanlı alarmlara izin ver</string>
 </resources>

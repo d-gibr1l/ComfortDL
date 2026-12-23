@@ -1112,6 +1112,34 @@ object DownloadDispatcher {
     private const val SCHEDULE_ALARM_REQUEST_CODE = 1001
     private const val START_AT_ALARM_REQUEST_CODE = 1002
 
+    /** Whether the app can schedule exact Doze-exempt alarms on this device. Always true below
+     * Android 12 (API 31); on API 31+, reflects the user's "Alarms & reminders" grant. */
+    fun canScheduleExactAlarms(context: Context): Boolean {
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return true
+        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
+        return alarmManager.canScheduleExactAlarms()
+    }
+
+    /** Arms a Doze-exempt wake alarm: uses [AlarmManager.setExactAndAllowWhileIdle] when exact
+     * alarms are permitted (wakes right on time instead of being batched by Doze/One UI), and
+     * falls back gracefully to [AlarmManager.setAndAllowWhileIdle] otherwise. */
+    private fun scheduleWakeAlarm(
+        context: Context,
+        alarmManager: AlarmManager,
+        triggerAtMillis: Long,
+        pendingIntent: PendingIntent,
+    ) {
+        if (canScheduleExactAlarms(context)) {
+            try {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+                return
+            } catch (_: SecurityException) {
+                // Permission was revoked right before scheduling — fall back to inexact alarm.
+            }
+        }
+        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
+    }
+
     /** [scheduleWindowAlarm]'s backstop for the downloads' own start times ("Start at…"): an alarm
      * at the earliest one still ahead, so Doze can't hold it back past its time. Its own alarm
      * (request code), not the window's: Settings re-arms that one without knowing about these. The
@@ -1132,7 +1160,7 @@ object DownloadDispatcher {
             return
         }
         runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pendingIntent)
+            scheduleWakeAlarm(context, alarmManager, at, pendingIntent)
         }.onFailure { e ->
             android.util.Log.w("DownloadDispatcher", "Failed to schedule start-time alarm", e)
         }
@@ -1142,17 +1170,9 @@ object DownloadDispatcher {
      * YTDLnis's own "Use alarm for scheduling" toggle. WorkManager's setInitialDelay() is a plain
      * countdown with no concept of an absolute wake time; Doze/App Standby can defer a
      * long-delayed job well past its intended fire time, silently pushing a "start at 1am"
-     * schedule to whenever the OS next lets the app wake for maintenance. setAndAllowWhileIdle()
-     * wakes the device close to the real target time even during Doze, without needing the
-     * SCHEDULE_EXACT_ALARM permission a true setExactAndAllowWhileIdle() would require on API
-     * 31+ — ScheduleAlarmReceiver just kicks rescheduleQueuedDownloads() when it fires, the same
-     * recovery ClockChangeReceiver already uses for a clock/timezone change.
-     *
-     * Called from [enqueueWork] (whenever something actually lands in SCHEDULED state, so the
-     * alarm always matches the freshest computed window-open time) and from Settings whenever the
-     * Schedule window or this toggle itself changes — deliberately *not* from the receiver after
-     * it fires, since scheduleDelayMillis() is ~0 right when the window opens and there's nothing
-     * to re-arm for until the next SCHEDULED item comes along naturally. */
+     * schedule to whenever the OS next lets the app wake for maintenance. Uses
+     * setExactAndAllowWhileIdle() when Alarms & reminders is granted (falling back to
+     * setAndAllowWhileIdle() otherwise) so ScheduleAlarmReceiver wakes the device on time. */
     fun scheduleWindowAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = PendingIntent.getBroadcast(
@@ -1171,7 +1191,7 @@ object DownloadDispatcher {
             return
         }
         runCatching {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + delayMillis, pendingIntent)
+            scheduleWakeAlarm(context, alarmManager, System.currentTimeMillis() + delayMillis, pendingIntent)
         }.onFailure { e ->
             android.util.Log.w("DownloadDispatcher", "Failed to schedule window alarm", e)
         }

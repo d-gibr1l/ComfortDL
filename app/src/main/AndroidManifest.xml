@@ -26,6 +26,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- BootReceiver: re-arms the Schedule window's alarm after a restart. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Lets scheduled downloads wake right on time during Doze on Android 12+ via
+         setExactAndAllowWhileIdle(). Falls back to setAndAllowWhileIdle() if not granted. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <!-- Lets Settings > Downloads > Reliability launch the system's own "exempt this app from
          battery optimization" dialog (code review #19) — without it, a burst of "Start Now" taps
          can exhaust the expedited-job quota and the resulting plain background job gets silently
@@ -166,13 +169,17 @@
             </intent-filter>
         </receiver>
 
-        <!-- Fires the Schedule window's exact-alarm backstop ("Use alarm for scheduling",
-             Settings > Downloads > Schedule) — see ScheduleAlarmReceiver's own doc comment. No
-             manifest permission needed: setAndAllowWhileIdle() doesn't require
-             SCHEDULE_EXACT_ALARM (only a true setExactAndAllowWhileIdle() would on API 31+). -->
+        <!-- Fires the Schedule window's and per-download Start-at alarm backstops ("Use alarm for
+             scheduling", Settings > Downloads > Schedule) — see ScheduleAlarmReceiver's own doc
+             comment. Also re-arms alarms immediately if the user grants Alarms & reminders
+             permission in system settings. -->
         <receiver
             android:name=".worker.ScheduleAlarmReceiver"
-            android:exported="false" />
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
 
         <!-- After a restart or an app update — see BootReceiver's own doc comment. -->
         <receiver

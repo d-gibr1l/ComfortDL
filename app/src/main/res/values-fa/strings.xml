@@ -1807,4 +1807,8 @@
     <string name="private_pin_mismatch">پین‌ها مطابقت ندارند. دوباره تلاش کنید.</string>
     <string name="private_pin_saved">پین خصوصی ذخیره شد</string>
     <string name="private_pin_removed">پین سفارشی حذف شد</string>
+    <string name="exact_alarms_allowed_status">زنگ‌های دقیق مجاز است — دانلودهای زمان‌بندی‌شده سر وقت شروع می‌شوند.</string>
+    <string name="exact_alarms_title">زنگ‌های دقیق برای دانلودهای زمان‌بندی‌شده</string>
+    <string name="exact_alarms_description">بدون این مجوز، اندروید ممکن است دانلودهای زمان‌بندی‌شده را چند دقیقه به تأخیر بیندازد یا در حالت خواب نادیده بگیرد.</string>
+    <string name="allow_exact_alarms">اجازه دادن به زنگ‌های دقیق</string>
 </resources>

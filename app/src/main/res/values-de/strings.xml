@@ -1807,4 +1807,8 @@
     <string name="private_pin_mismatch">PINs stimmen nicht überein. Erneut versuchen.</string>
     <string name="private_pin_saved">Private PIN gespeichert</string>
     <string name="private_pin_removed">Eigene PIN entfernt</string>
+    <string name="exact_alarms_allowed_status">Exakte Alarme erlaubt — geplante Downloads können pünktlich starten.</string>
+    <string name="exact_alarms_title">Exakte Alarme für geplante Downloads</string>
+    <string name="exact_alarms_description">Ohne diese Berechtigung kann Android geplante Downloads um mehrere Minuten verzögern oder im Ruhemodus verpassen.</string>
+    <string name="allow_exact_alarms">Exakte Alarme erlauben</string>
 </resources>

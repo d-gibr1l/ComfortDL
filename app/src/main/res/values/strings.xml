@@ -1860,4 +1860,8 @@
     <string name="private_pin_mismatch">PINs don\'t match. Try again.</string>
     <string name="private_pin_saved">Private PIN saved</string>
     <string name="private_pin_removed">Custom PIN removed</string>
+    <string name="exact_alarms_allowed_status">Exact alarms allowed — scheduled downloads can wake right on time.</string>
+    <string name="exact_alarms_title">Exact alarms for scheduled downloads</string>
+    <string name="exact_alarms_description">Without this, Android can delay scheduled downloads for several minutes or miss them while your phone is asleep.</string>
+    <string name="allow_exact_alarms">Allow exact alarms</string>
 </resources>

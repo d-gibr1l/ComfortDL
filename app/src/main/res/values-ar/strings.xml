@@ -1983,4 +1983,8 @@
     <string name="private_pin_mismatch">رمزا PIN غير متطابقين. حاول مجددًا.</string>
     <string name="private_pin_saved">تم حفظ رمز PIN الخاص</string>
     <string name="private_pin_removed">تمت إزالة رمز PIN المخصص</string>
+    <string name="exact_alarms_allowed_status">التنبيهات الدقيقة مسموح بها — يمكن للتنزيلات المجدولة البدء في وقتها تمامًا.</string>
+    <string name="exact_alarms_title">تنبيهات دقيقة للتنزيلات المجدولة</string>
+    <string name="exact_alarms_description">بدون هذا الإذن، قد يؤخر Android التنزيلات المجدولة لعدة دقائق أو يفوّتها أثناء وضع السكون.</string>
+    <string name="allow_exact_alarms">السماح بالتنبيهات الدقيقة</string>
 </resources>

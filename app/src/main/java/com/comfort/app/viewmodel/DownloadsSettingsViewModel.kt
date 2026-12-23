@@ -110,7 +110,16 @@ class DownloadsSettingsViewModel(application: Application) : AndroidViewModel(ap
 
     fun setAlarmSchedulingEnabled(enabled: Boolean) {
         GalleryDlPreferences.setAlarmSchedulingEnabled(context, enabled)
+        refreshScheduleAlarms()
+    }
+
+    /** Re-arms both the schedule window alarm and any per-download Start-at alarm (for example
+     * right after the user toggles alarm scheduling or grants Alarms & reminders permission). */
+    fun refreshScheduleAlarms() {
         DownloadDispatcher.scheduleWindowAlarm(context)
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            DownloadDispatcher.scheduleStartAtAlarm(context)
+        }
     }
 
     fun setDeleteLeftoverOnFailure(enabled: Boolean) {

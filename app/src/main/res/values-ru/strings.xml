@@ -1895,4 +1895,8 @@
     <string name="private_pin_mismatch">PIN-коды не совпадают. Попробуйте снова.</string>
     <string name="private_pin_saved">Личный PIN-код сохранён</string>
     <string name="private_pin_removed">Свой PIN-код удалён</string>
+    <string name="exact_alarms_allowed_status">Точные будильники разрешены — запланированные загрузки могут начинаться точно вовремя.</string>
+    <string name="exact_alarms_title">Точные будильники для запланированных загрузок</string>
+    <string name="exact_alarms_description">Без этого Android может задерживать запланированные загрузки на несколько минут или пропускать их в спящем режиме.</string>
+    <string name="allow_exact_alarms">Разрешить точные будильники</string>
 </resources>

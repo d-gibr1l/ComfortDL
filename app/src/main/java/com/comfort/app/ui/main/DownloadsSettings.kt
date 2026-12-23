@@ -107,21 +107,34 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
         return powerManager.isIgnoringBatteryOptimizations(context.packageName)
     }
     var batteryUnrestricted by remember { mutableStateOf(true) }
+    var exactAlarmsAllowed by remember { mutableStateOf(com.comfort.app.data.DownloadDispatcher.canScheduleExactAlarms(context)) }
     LaunchedEffect(Unit) {
         val unrestricted = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             isIgnoringBatteryOptimizations()
         }
         batteryUnrestricted = unrestricted
+        exactAlarmsAllowed = com.comfort.app.data.DownloadDispatcher.canScheduleExactAlarms(context)
     }
     val batteryOptimizationLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { batteryUnrestricted = isIgnoringBatteryOptimizations() }
+    val exactAlarmLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        exactAlarmsAllowed = com.comfort.app.data.DownloadDispatcher.canScheduleExactAlarms(context)
+        downloadsSettings.refreshScheduleAlarms()
+    }
 
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 batteryUnrestricted = isIgnoringBatteryOptimizations()
+                val nowAllowed = com.comfort.app.data.DownloadDispatcher.canScheduleExactAlarms(context)
+                if (nowAllowed != exactAlarmsAllowed) {
+                    exactAlarmsAllowed = nowAllowed
+                    downloadsSettings.refreshScheduleAlarms()
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -551,6 +564,49 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                         Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.allow_unrestricted_background_activity))
+                    }
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(vertical = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    )
+                    if (exactAlarmsAllowed) {
+                        StatusRow(
+                            Icons.Outlined.CheckCircle,
+                            stringResource(R.string.exact_alarms_allowed_status),
+                            MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Text(
+                            stringResource(R.string.exact_alarms_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.exact_alarms_description),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        OutlinedButton(
+                            onClick = {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                                    Uri.parse("package:${context.packageName}"),
+                                )
+                                runCatching { exactAlarmLauncher.launch(intent) }
+                                    .onFailure {
+                                        runCatching { context.startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)) }
+                                    }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Icon(Icons.Outlined.Alarm, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.allow_exact_alarms))
+                        }
                     }
                 }
             }

@@ -1851,4 +1851,8 @@
     <string name="private_pin_mismatch">Les codes ne correspondent pas. Réessayez.</string>
     <string name="private_pin_saved">Code PIN privé enregistré</string>
     <string name="private_pin_removed">Code PIN personnalisé supprimé</string>
+    <string name="exact_alarms_allowed_status">Alarmes exactes autorisées — les téléchargements programmés peuvent démarrer à l\'heure.</string>
+    <string name="exact_alarms_title">Alarmes exactes pour les téléchargements programmés</string>
+    <string name="exact_alarms_description">Sans cela, Android peut retarder les téléchargements programmés de plusieurs minutes ou les manquer en veille.</string>
+    <string name="allow_exact_alarms">Autoriser les alarmes exactes</string>
 </resources>

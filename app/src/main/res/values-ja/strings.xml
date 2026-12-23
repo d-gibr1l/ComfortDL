@@ -1764,4 +1764,8 @@
     <string name="private_pin_mismatch">PINが一致しません。もう一度お試しください。</string>
     <string name="private_pin_saved">プライベートPINを保存しました</string>
     <string name="private_pin_removed">カスタムPINを削除しました</string>
+    <string name="exact_alarms_allowed_status">正確なアラームが許可されています — 予約ダウンロードを定刻どおり開始できます。</string>
+    <string name="exact_alarms_title">予約ダウンロードの正確なアラーム</string>
+    <string name="exact_alarms_description">これがないと、スリープ中に Android が予約ダウンロードを数分遅らせたり実行し忘れたりすることがあります。</string>
+    <string name="allow_exact_alarms">正確なアラームを許可</string>
 </resources>

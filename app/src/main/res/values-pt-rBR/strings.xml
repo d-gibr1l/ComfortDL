@@ -1851,4 +1851,8 @@
     <string name="private_pin_mismatch">Os PINs não coincidem. Tente novamente.</string>
     <string name="private_pin_saved">PIN privado salvo</string>
     <string name="private_pin_removed">PIN personalizado removido</string>
+    <string name="exact_alarms_allowed_status">Alarmes exatos permitidos — downloads agendados podem começar na hora certa.</string>
+    <string name="exact_alarms_title">Alarmes exatos para downloads agendados</string>
+    <string name="exact_alarms_description">Sem isso, o Android pode atrasar downloads agendados por vários minutos ou perdê-los enquanto o celular dorme.</string>
+    <string name="allow_exact_alarms">Permitir alarmes exatos</string>
 </resources>

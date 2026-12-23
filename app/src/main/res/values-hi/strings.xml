@@ -1807,4 +1807,8 @@
     <string name="private_pin_mismatch">पिन मेल नहीं खाते। फिर से प्रयास करें।</string>
     <string name="private_pin_saved">प्राइवेट पिन सहेजा गया</string>
     <string name="private_pin_removed">कस्टम पिन हटाया गया</string>
+    <string name="exact_alarms_allowed_status">सटीक अलार्म की अनुमति है — शेड्यूल किए गए डाउनलोड ठीक समय पर शुरू हो सकते हैं।</string>
+    <string name="exact_alarms_title">शेड्यूल किए गए डाउनलोड के लिए सटीक अलार्म</string>
+    <string name="exact_alarms_description">इसके बिना, फोन स्लीप मोड में होने पर Android शेड्यूल किए गए डाउनलोड को कई मिनट देर कर सकता है या छोड़ सकता है।</string>
+    <string name="allow_exact_alarms">सटीक अलार्म की अनुमति दें</string>
 </resources>
