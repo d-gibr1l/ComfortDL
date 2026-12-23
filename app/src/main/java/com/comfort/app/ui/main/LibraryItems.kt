@@ -555,6 +555,7 @@ internal fun HistoryRow(
             // not onPrimaryContainer) assumes a fully-opaque container guarantees — full-opacity
             // primaryContainer instead — mixed into the row's own colour (still opaque): at full
             // strength it read too deep (reported).
+            .clip(LIBRARY_CARD_SHAPE)
             .background(
                 if (selected) androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primaryContainer, 0.45f)
                 else MaterialTheme.colorScheme.surfaceContainerHigh,
