@@ -152,6 +152,8 @@ object PrivateVault {
     }
 
     /** Cooldown duration after [failedAttempts] consecutive wrong custom PIN entries. */
+    private val pinLock = Any()
+
     internal fun pinLockoutDurationMs(failedAttempts: Int): Long = when {
         failedAttempts < 5 -> 0L
         failedAttempts == 5 -> 30_000L
@@ -163,10 +165,10 @@ object PrivateVault {
     fun pinLockoutRemainingMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
         val until = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
-        return (until - nowMs).coerceAtLeast(0L)
+        return (until - nowMs).coerceIn(0L, 300_000L)
     }
 
-    fun setCustomPin(context: Context, pin: String) {
+    fun setCustomPin(context: Context, pin: String) = synchronized(pinLock) {
         require(isValidPin(pin)) { "PIN must be $MIN_PIN_LENGTH–$MAX_PIN_LENGTH digits" }
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val hash = hashPin(pin, salt)
@@ -175,11 +177,11 @@ object PrivateVault {
             .putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
             .remove(KEY_PIN_FAILED_COUNT)
             .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
-            .apply()
+            .commit()
         _hasCustomPin.value = true
     }
 
-    fun verifyCustomPin(context: Context, pin: String): Boolean {
+    fun verifyCustomPin(context: Context, pin: String): Boolean = synchronized(pinLock) {
         val now = System.currentTimeMillis()
         if (pinLockoutRemainingMs(context, now) > 0L) return false
         if (!isValidPin(pin)) return false
@@ -196,7 +198,7 @@ object PrivateVault {
             p.edit()
                 .remove(KEY_PIN_FAILED_COUNT)
                 .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
-                .apply()
+                .commit()
             return true
         }
         val failed = p.getInt(KEY_PIN_FAILED_COUNT, 0) + 1
@@ -204,17 +206,17 @@ object PrivateVault {
         p.edit().apply {
             putInt(KEY_PIN_FAILED_COUNT, failed)
             if (lockoutMs > 0L) putLong(KEY_PIN_LOCKOUT_UNTIL_MS, now + lockoutMs)
-        }.apply()
+        }.commit()
         return false
     }
 
-    fun clearCustomPin(context: Context) {
+    fun clearCustomPin(context: Context) = synchronized(pinLock) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_PIN_SALT)
             .remove(KEY_PIN_HASH)
             .remove(KEY_PIN_FAILED_COUNT)
             .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
-            .apply()
+            .commit()
         _hasCustomPin.value = false
     }
 
