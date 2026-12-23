@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -217,6 +218,7 @@ private fun LogRow(line: LogLine, newDownload: Boolean, zoom: Float, expanded: B
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (line.kind == LogLine.Kind.ERROR || long) Modifier.clip(RoundedCornerShape(6.dp)) else Modifier)
             .then(if (line.kind == LogLine.Kind.ERROR) Modifier.background(colors.errorContainer.copy(alpha = 0.35f), RoundedCornerShape(6.dp)) else Modifier)
             .then(if (long) Modifier.clickable(onClick = onToggle) else Modifier)
             .padding(vertical = 2.dp, horizontal = 2.dp),
