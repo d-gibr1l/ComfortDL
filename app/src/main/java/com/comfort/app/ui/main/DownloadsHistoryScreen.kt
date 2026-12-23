@@ -1077,6 +1077,12 @@ fun DownloadsHistoryScreen(
                     if (com.comfort.app.ui.viewer.ViewerOrigin.locator === locate) com.comfort.app.ui.viewer.ViewerOrigin.locator = null
                 }
             }
+            val gridPinchScale = remember { androidx.compose.animation.core.Animatable(1f) }
+            var gridPinchPivotY by remember { mutableFloatStateOf(0.5f) }
+            var gridZooming by remember { mutableStateOf(false) }
+            var gridZoomResetJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+            var gridPinchAnimJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+            val latestGridSize by rememberUpdatedState(gridSize)
             LazyVerticalGrid(
                 columns = GridCells.Fixed(JUSTIFIED_COLUMNS),
                 state = gridState,
@@ -1086,7 +1092,18 @@ fun DownloadsHistoryScreen(
                 // Pinch out for bigger tiles, in for smaller — one step per pinch, remembered.
                 // While a drag selects, the grid doesn't scroll by the finger (DragSelect.kt).
                 userScrollEnabled = !dragSelect.active,
-                modifier = Modifier.fillMaxSize().onGloballyPositioned { gridBounds = it.boundsInRoot() }.pointerInput(sortTouchGuard) {
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = gridPinchScale.value
+                        if (s != 1f) {
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, gridPinchPivotY)
+                        }
+                    }
+                    .onGloballyPositioned { gridBounds = it.boundsInRoot() }
+                    .pointerInput(sortTouchGuard) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
@@ -1106,14 +1123,71 @@ fun DownloadsHistoryScreen(
                     onSelectionChange = { selectedIds = it },
                     topInset = selectionBarInset,
                     bottomInset = navBarClearance(),
-                ).pinchSteps(onStep = { step ->
-                    val next = (gridSize + step).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)
-                    if (next != gridSize) {
-                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                        gridSize = next
-                        GalleryDlPreferences.setLibraryGridSize(context, next)
-                    }
-                }),
+                ).pinchSteps(
+                    canStep = { step ->
+                        (latestGridSize + step).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex) != latestGridSize
+                    },
+                    onPreviewScale = { preview, pivotY ->
+                        if (!reducedMotion) {
+                            gridPinchAnimJob?.cancel()
+                            gridPinchPivotY = pivotY
+                            coroutineScope.launch { gridPinchScale.snapTo(preview) }
+                        }
+                    },
+                    onPinchEnd = {
+                        gridPinchAnimJob?.cancel()
+                        gridPinchAnimJob = coroutineScope.launch {
+                            gridPinchScale.animateTo(
+                                1f,
+                                androidx.compose.animation.core.spring(
+                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                ),
+                            )
+                        }
+                    },
+                    onStep = { step ->
+                        val cur = latestGridSize
+                        val next = (cur + step).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)
+                        if (next != cur) {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                            if (!reducedMotion) {
+                                gridZooming = true
+                                gridZoomResetJob?.cancel()
+                                gridZoomResetJob = coroutineScope.launch {
+                                    kotlinx.coroutines.delay(340L)
+                                    gridZooming = false
+                                }
+                                gridPinchAnimJob?.cancel()
+                                gridPinchAnimJob = coroutineScope.launch {
+                                    // Gentle settle into the new size from the direction of the pinch.
+                                    gridPinchScale.snapTo(if (step > 0) 0.94f else 1.06f)
+                                    gridPinchScale.animateTo(
+                                        1f,
+                                        androidx.compose.animation.core.spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                }
+                            }
+                            gridSize = next
+                            GalleryDlPreferences.setLibraryGridSize(context, next)
+                        } else {
+                            // Hit min/max boundary: bounce back smoothly.
+                            gridPinchAnimJob?.cancel()
+                            gridPinchAnimJob = coroutineScope.launch {
+                                gridPinchScale.animateTo(
+                                    1f,
+                                    androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                ),
             ) {
                 // Full-width span so the header isn't squeezed into a single grid cell's own 1/3
                 // column — same instance, same fullHeaderContent(), as the list branch below. The
@@ -1194,11 +1268,21 @@ fun DownloadsHistoryScreen(
                             .animateItem(
                                 fadeInSpec = null,
                                 fadeOutSpec = if (!reducedMotion && item.id in leavingIds) androidx.compose.animation.core.tween(220) else null,
-                                placementSpec = if (!reducedMotion && leavingIds.isNotEmpty()) {
-                                    androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing)
-                                } else null,
+                                placementSpec = when {
+                                    reducedMotion -> null
+                                    leavingIds.isNotEmpty() -> androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing)
+                                    gridZooming -> androidx.compose.animation.core.spring(
+                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                    )
+                                    else -> null
+                                },
                             )
-                            .smoothTileSize(tileHeight) { !reducedMotion && leavingIds.isNotEmpty() }
+                            .smoothTileSize(
+                                height = tileHeight,
+                                delayMs = if (gridZooming && leavingIds.isEmpty()) 0 else 120,
+                                durationMs = if (gridZooming && leavingIds.isEmpty()) 260 else 320,
+                            ) { !reducedMotion && (leavingIds.isNotEmpty() || gridZooming) }
                             .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
                             // Its item out in the viewer: an empty place.
                             .graphicsLayer {
@@ -1963,10 +2047,17 @@ private class TileSize {
     val anim = androidx.compose.animation.core.Animatable(0f)
 }
 
-private fun Modifier.smoothTileSize(height: androidx.compose.ui.unit.Dp, animate: () -> Boolean): Modifier = composed {
+private fun Modifier.smoothTileSize(
+    height: androidx.compose.ui.unit.Dp,
+    delayMs: Int = 120,
+    durationMs: Int = 320,
+    animate: () -> Boolean,
+): Modifier = composed {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val state = remember { TileSize() }
     val latestAnimate = androidx.compose.runtime.rememberUpdatedState(animate).value
+    val latestDelayMs = androidx.compose.runtime.rememberUpdatedState(delayMs).value
+    val latestDurationMs = androidx.compose.runtime.rememberUpdatedState(durationMs).value
     layout { measurable, constraints ->
         if (!constraints.hasBoundedWidth) {
             val placeable = measurable.measure(constraints)
@@ -1994,7 +2085,7 @@ private fun Modifier.smoothTileSize(height: androidx.compose.ui.unit.Dp, animate
                 // From 0 now, so this frame draws it where it was (not a frame at the new size).
                 state.job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
                     state.anim.snapTo(0f)
-                    state.anim.animateTo(1f, androidx.compose.animation.core.tween(320, delayMillis = 120, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    state.anim.animateTo(1f, androidx.compose.animation.core.tween(latestDurationMs, delayMillis = latestDelayMs, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 }
             } else {
                 state.job = null
