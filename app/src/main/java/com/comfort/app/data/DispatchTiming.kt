@@ -11,6 +11,11 @@ internal object DispatchTiming {
     /** A download that's over: retried, it's a new run, and a start time set for the old one ends. */
     val FINISHED_STATUSES = setOf(DownloadStatus.FINISHED, DownloadStatus.SAVED, DownloadStatus.ERRORED, DownloadStatus.CANCELLED, DownloadStatus.DELETED)
 
+    /** Grace window for alarm/watchdog wakes: if a scheduled download is due within this many
+     * milliseconds, start it immediately instead of re-scheduling a tiny delay and hitting
+     * Android's 9-minute Doze alarm throttle. */
+    const val EARLY_WAKE_GRACE_MS = 15_000L
+
     /** Millis from [now] until the schedule window [startMin]–[endMin] (minutes of the day, both
      * inclusive) next opens, or 0 if it's open at [now]. [now]'s time zone is the one the window is
      * in. */
@@ -62,6 +67,7 @@ internal object DispatchTiming {
         windowDelay: Long,
         downloadDelay: Long,
         now: Long,
+        graceMillis: Long = 0L,
     ): Timing {
         // A start time of its own ("Start at…", see DownloadDispatcher.scheduleAt) replaces the
         // window, and the Download Delay with it: it starts at the time the user picked.
@@ -71,11 +77,12 @@ internal object DispatchTiming {
         val clearStartAt = status in FINISHED_STATUSES && scheduledAt != null
         val ownStartAt = if (clearStartAt) null else scheduledAt
         val ownStartDelay = ownStartAt?.let { (it - now).coerceAtLeast(0L) }
-        val windowDelayMillis = when {
+        val rawWindowDelay = when {
             forceImmediate -> 0L
             ownStartDelay != null -> ownStartDelay
             else -> windowDelay
         }
+        val windowDelayMillis = if (graceMillis > 0L && rawWindowDelay in 1L..graceMillis) 0L else rawWindowDelay
         val delayMillis = windowDelayMillis + if (forceImmediate || ownStartDelay != null) 0L else downloadDelay
         // SCHEDULED vs QUEUED distinguishes "waiting on the schedule window" (or its own time) from
         // "waiting on a concurrency slot" — the generic Download Delay is a short wait that still

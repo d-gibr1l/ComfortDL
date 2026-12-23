@@ -497,6 +497,7 @@ object DownloadDispatcher {
         context: Context,
         dispatches: List<Dispatch>,
         userInitiated: Boolean = false,
+        graceMillis: Long = 0L,
     ): Set<String> {
         if (dispatches.isEmpty()) return emptySet()
         var cancelledJobs = 0
@@ -584,7 +585,7 @@ object DownloadDispatcher {
                     }
                     // The window, a start time of its own, Start now and the Download Delay — see
                     // DispatchTiming.timing (unit-tested).
-                    val timing = DispatchTiming.timing(status, startAt, dispatch.forceImmediate, windowDelay, downloadDelay, now)
+                    val timing = DispatchTiming.timing(status, startAt, dispatch.forceImmediate, windowDelay, downloadDelay, now, graceMillis = graceMillis)
                     if (timing.clearStartAt) dao.clearScheduledAt(dispatch.id)
                     val delayMillis = timing.delayMillis
                     val workRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
@@ -958,7 +959,11 @@ object DownloadDispatcher {
     /** [keepRunningJobs]: leave alone a download whose job is already running (the Schedule's
      * alarm: it wakes at a download's own start time, when WorkManager has often just started that
      * very job, and replacing it started the download over; seen with a random start time). */
-    suspend fun rescheduleQueuedDownloads(context: Context, keepRunningJobs: Boolean = false) {
+    suspend fun rescheduleQueuedDownloads(
+        context: Context,
+        keepRunningJobs: Boolean = false,
+        graceMillis: Long = 0L,
+    ) {
         // During Pause All too: pauseAll() makes every waiting download PAUSED, which isn't
         // re-submitted here, so a waiting one is one the user resumed on its own and should follow
         // the new schedule like any other. enqueueWorkMany() parks anything else that's waiting.
@@ -971,7 +976,7 @@ object DownloadDispatcher {
         val rows = dao.getQueuedOnce().let { rows ->
             if (!keepRunningJobs) rows else rows.filterNot { jobRunning(context, it.workRequestId) }
         }
-        enqueueWorkMany(context, rows.map { Dispatch(it.id, it.url, it.forceStart, waiting) })
+        enqueueWorkMany(context, rows.map { Dispatch(it.id, it.url, it.forceStart, waiting) }, graceMillis = graceMillis)
     }
 
     /** Kills and immediately re-submits every currently RUNNING download's WorkManager job —

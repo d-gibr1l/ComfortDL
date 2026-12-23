@@ -73,7 +73,8 @@ class DispatchTimingTest {
         forceImmediate: Boolean = false,
         windowDelay: Long = 0L,
         downloadDelay: Long = 0L,
-    ) = DispatchTiming.timing(status, scheduledAt, forceImmediate, windowDelay, downloadDelay, now)
+        graceMillis: Long = 0L,
+    ) = DispatchTiming.timing(status, scheduledAt, forceImmediate, windowDelay, downloadDelay, now, graceMillis)
 
     @Test fun plainDownloadOnlyWaitsForTheDownloadDelay() {
         val t = timing(downloadDelay = 5_000L)
@@ -128,5 +129,23 @@ class DispatchTimingTest {
         val t = timing(status = DownloadStatus.PAUSED, scheduledAt = now + 30 * minute)
         assertEquals(30 * minute, t.delayMillis)
         assertFalse(t.clearStartAt)
+    }
+
+    @Test fun earlyAlarmGraceStartsOwnStartTimeDueSoon() {
+        val t = timing(scheduledAt = now + 5_000L, graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS)
+        assertEquals(0L, t.delayMillis)
+        assertFalse(t.scheduled)
+    }
+
+    @Test fun earlyAlarmGraceStartsScheduleWindowOpeningSoon() {
+        val t = timing(windowDelay = 5_000L, graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS)
+        assertEquals(0L, t.delayMillis)
+        assertFalse(t.scheduled)
+    }
+
+    @Test fun earlyAlarmGraceStillWaitsWhenFartherAhead() {
+        val t = timing(scheduledAt = now + minute, graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS)
+        assertEquals(minute, t.delayMillis)
+        assertTrue(t.scheduled)
     }
 }
