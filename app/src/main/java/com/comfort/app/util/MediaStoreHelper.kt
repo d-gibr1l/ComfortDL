@@ -849,13 +849,25 @@ object MediaStoreHelper {
                 // Not the app's LD_LIBRARY_PATH: see yt_dlp_wrapper.py's _ffmpeg_env.
                 environment().remove("LD_LIBRARY_PATH")
             }.start()
-            val log = process.inputStream.bufferedReader().readText()
+            val logBuf = StringBuilder()
+            val reader = Thread {
+                runCatching {
+                    process.inputStream.bufferedReader().use { r ->
+                        logBuf.append(r.readText())
+                    }
+                }
+            }.apply { isDaemon = true; start() }
             val done = process.waitFor(60, java.util.concurrent.TimeUnit.SECONDS)
+            if (!done) {
+                process.destroy()
+                if (!process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)) process.destroyForcibly()
+            }
+            reader.join(2_000L)
+            val log = logBuf.toString()
             if (done && process.exitValue() == 0 && out.length() > 0) {
                 out.copyTo(file, overwrite = true)
                 android.util.Log.i("MediaStoreHelper", "Remuxed ${file.name}: the phone's media reader couldn't read it")
             } else {
-                if (!done) process.destroy()
                 android.util.Log.w("MediaStoreHelper", "Couldn't remux ${file.name}: $log")
             }
         }.onFailure { android.util.Log.w("MediaStoreHelper", "Couldn't remux ${file.name}", it) }
