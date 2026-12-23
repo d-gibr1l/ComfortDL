@@ -1153,6 +1153,7 @@ class _LocalTrimPP(FFmpegPostProcessor):
                 result = segment_paths[0]
             else:
                 concat_list_path = f"{base}.trimconcat.txt"
+                temp_paths.append(concat_list_path)
                 with open(concat_list_path, "w", encoding="utf-8") as f:
                     for seg_path, (start, end) in zip(segment_paths, ranges):
                         f.write("file '{}'\n".format(seg_path.replace("'", "'\\''")))
@@ -1408,6 +1409,11 @@ class _PlaylistPrefetch:
         except Exception:
             pass
         finally:
+            if self._tmp_cookies:
+                try:
+                    os.remove(self._tmp_cookies)
+                except OSError:
+                    pass
             with self._cond:
                 self._listed = True
                 self._stopped = True
@@ -1455,11 +1461,6 @@ class _PlaylistPrefetch:
         with self._cond:
             self._stopped = True
             self._cond.notify_all()
-        if self._tmp_cookies:
-            try:
-                os.remove(self._tmp_cookies)
-            except OSError:
-                pass
 
 
 class _QuietLogger:
