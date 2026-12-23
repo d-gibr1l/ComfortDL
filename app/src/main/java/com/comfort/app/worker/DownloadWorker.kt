@@ -1025,6 +1025,10 @@ class DownloadWorker(
                         browserExtracted.pairedAudioUrl?.let { append(" --comfort-merge-audio ").append(shellQ(it)) }
                         val uploader = browserExtracted.uploader.trim().ifBlank { "instagram.com" }
                         append(" --parse-metadata ").append(shellQ(metaLit(uploader) + ":#(?P<uploader>.+)"))
+                        // Without this, yt-dlp runs the generic extractor on the signed fbcdn.net /
+                        // cdninstagram.com CDN link, making [{category}] in the filename say "fbcdn".
+                        append(" --parse-metadata ").append(shellQ("#instagram:#(?P<extractor>.+)"))
+                        append(" --parse-metadata ").append(shellQ("#Instagram:#(?P<extractor_key>.+)"))
                         val shortcode = android.net.Uri.parse(url).pathSegments.lastOrNull { it.isNotBlank() && it != "reel" && it != "reels" && it != "p" }
                         val cleanTitle = browserExtracted.description.trim()
                             .ifBlank {
