@@ -4,6 +4,9 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 
 ## Unreleased
 
+### Added
+- **Richer haptic feedback across the app:** added crisp, tactile feedback to the CBZ viewer (page scrubber, reader settings, and distinct snap/break-free/boundary ticks on the 100% zoom detent), photo & video viewer (2× speed hold/unlock, double-tap skip, pinch/swipe-down dismiss, swipe-up info, zoom bounds, seekbar, play/pause, mute, and favorite toggle), Home (download, save, and paste), Library (grid pinch-to-resize, filters, sort, scroll-to-top, and selection bar), Queue (tabs, card actions, and bulk actions), in-app browser (movable FAB pickup/edge snap, media detected, and tab close), Music Player (play/pause, repeat-off, seekbar, and stop), and Settings / Private PIN unlock.
+
 ### Changed
 - **Deep black dark mode on by default:** **Deep black** in **Settings › Appearance** is now enabled by default (and turns on automatically once for existing installs, while still letting you turn it off anytime).
 - **CBZ viewer zoom resistance at normal size:** pinching back to 100% from zoomed-in or zoomed-out now snaps to normal size with a subtle vibration and brief resistance before continuing past it, so it's easy to land cleanly on 100% without overshooting.
