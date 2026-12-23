@@ -19,20 +19,33 @@ class QueueWatchdogWorker(
 
     override suspend fun doWork(): Result {
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
-        val hasActive = dao.getRunningOnce().isNotEmpty() || dao.getQueuedOnce().isNotEmpty()
-        if (!hasActive) {
+        val running = dao.getRunningOnce()
+        val queued = dao.getQueuedOnce()
+        if (running.isEmpty() && queued.isEmpty()) {
             DownloadDispatcher.cancelQueueWatchdog(applicationContext)
             return Result.success()
         }
         runCatching { DownloadDispatcher.repairOrphanedRunning(applicationContext) }
-        runCatching {
-            DownloadDispatcher.rescheduleQueuedDownloads(
-                applicationContext,
-                keepRunningJobs = true,
-                graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
-            )
-        }
         runCatching { DownloadDispatcher.repairOrphanedQueue(applicationContext) }
+        // Only re-dispatch SCHEDULED rows when at least one is actually due now (within the
+        // early-wake grace window), so healthy queued/scheduled jobs aren't churned every 15 min.
+        val now = System.currentTimeMillis()
+        val windowOpenNow = DownloadDispatcher.scheduleDelayMillis(applicationContext) <= DispatchTiming.EARLY_WAKE_GRACE_MS
+        val anyScheduledDue = queued.any { row ->
+            row.status == com.comfort.app.data.DownloadStatus.SCHEDULED && (
+                (row.scheduledAt != null && row.scheduledAt <= now + DispatchTiming.EARLY_WAKE_GRACE_MS) ||
+                    (row.scheduledAt == null && windowOpenNow)
+                )
+        }
+        if (anyScheduledDue) {
+            runCatching {
+                DownloadDispatcher.rescheduleQueuedDownloads(
+                    applicationContext,
+                    keepRunningJobs = true,
+                    graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
+                )
+            }
+        }
         DownloadDispatcher.scheduleWindowAlarm(applicationContext)
         runCatching { DownloadDispatcher.scheduleStartAtAlarm(applicationContext) }
         runCatching { DownloadDispatcher.syncQueueWatchdog(applicationContext) }
