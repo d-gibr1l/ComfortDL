@@ -3,26 +3,47 @@ package com.comfort.app.worker
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
+import com.comfort.app.data.DispatchTiming
 import com.comfort.app.data.DownloadDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
-/** Fires when the Schedule window's exact-alarm backstop (DownloadDispatcher.scheduleWindowAlarm,
- * "Use alarm for scheduling" in Settings > Downloads > Schedule) wakes the device near the
- * window's real open time. Just re-submits everything still waiting — the same recovery
- * ClockChangeReceiver already uses for a clock/timezone change — since scheduleDelayMillis() now
- * computes ~0 once the window has actually opened, dispatching for real instead of trusting
- * WorkManager's own countdown (which Doze may have silently deferred past this exact moment). */
+/** Fires when the Schedule window's or a per-download "Start at…" alarm wakes the device, or
+ * when the user grants the Alarms & reminders permission in system settings. Holds a short
+ * partial WakeLock so the CPU stays awake long enough to repair any dropped jobs, dispatch
+ * everything due (with [DispatchTiming.EARLY_WAKE_GRACE_MS] so an alarm firing a few seconds
+ * early never re-delays into Android's Doze throttle), and re-arm the next wake alarm. */
 class ScheduleAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val appContext = context.applicationContext
         val pendingResult = goAsync()
+        val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val wakeLock = runCatching {
+            powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "comfort:schedule_alarm")?.apply {
+                setReferenceCounted(false)
+                acquire(30_000L)
+            }
+        }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
                 // A job already running (it woke at its own start time too) is left to run.
-                DownloadDispatcher.rescheduleQueuedDownloads(appContext, keepRunningJobs = true)
+                runCatching {
+                    DownloadDispatcher.rescheduleQueuedDownloads(
+                        appContext,
+                        keepRunningJobs = true,
+                        graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
+                    )
+                }
+                runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
+                DownloadDispatcher.scheduleWindowAlarm(appContext)
+                runCatching { DownloadDispatcher.scheduleStartAtAlarm(appContext) }
             } finally {
+                runCatching {
+                    if (wakeLock?.isHeld == true) wakeLock.release()
+                }
                 pendingResult.finish()
             }
         }

@@ -22,6 +22,7 @@ class BootReceiver : BroadcastReceiver() {
                 runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
                 runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
                 DownloadDispatcher.scheduleWindowAlarm(appContext)
+                runCatching { DownloadDispatcher.scheduleStartAtAlarm(appContext) }
             } finally {
                 pendingResult.finish()
             }
