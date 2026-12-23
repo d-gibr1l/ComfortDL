@@ -806,7 +806,9 @@ object PythonRuntime {
             .apply { environment().putAll(proxyEnvironment(context)) }
             .start()
         val groupPid = java.util.concurrent.atomic.AtomicInteger(0)
+        val finished = java.util.concurrent.atomic.AtomicBoolean(false)
         fun killAll() {
+            if (finished.get()) return
             groupPid.get().takeIf { it > 0 }?.let { pid ->
                 runCatching { Os.kill(-pid, android.system.OsConstants.SIGKILL) }
             }
@@ -850,6 +852,7 @@ object PythonRuntime {
                     }
                 }
                 exitCode = process.waitFor()
+                finished.set(true)
                 killer.cancel()
             }
             exitCode
