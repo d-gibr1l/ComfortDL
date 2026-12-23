@@ -181,6 +181,7 @@ private fun CreditChip(entry: CreditEntry, modifier: Modifier = Modifier) {
                 role = Role.Button
                 contentDescription = context.getString(R.string.open_x_website, entry.title)
             }
+            .clip(MaterialTheme.shapes.medium)
             .clickable {
                 haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
                 com.comfort.app.util.ExternalLinks.open(context, entry.url)
