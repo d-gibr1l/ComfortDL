@@ -1102,43 +1102,47 @@ private fun ScheduleAccentBlock(
     modifier: Modifier = Modifier,
 ) {
     val startAtDesc = stringResource(R.string.start_at)
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(
-                onClickLabel = startAtDesc,
-                role = androidx.compose.ui.semantics.Role.Button,
-                onClick = onReschedule,
-            )
-            .padding(vertical = 2.dp, horizontal = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(
+    // [modifier] (e.g. weight(1f)) positions the slot; the clickable block and its highlight wrap
+    // tightly around the accent bar and time text instead of stretching across empty row space.
+    Box(modifier = modifier, contentAlignment = Alignment.CenterStart) {
+        Row(
             modifier = Modifier
-                .width(3.dp)
-                .height(36.dp)
-                .clip(RoundedCornerShape(50))
-                .background(MaterialTheme.colorScheme.primary),
-        )
-        Spacer(Modifier.width(10.dp))
-        Column(verticalArrangement = Arrangement.Center) {
-            Text(
-                text = parts.clock ?: stringResource(R.string.starting_soon),
-                style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(
+                    onClickLabel = startAtDesc,
+                    role = androidx.compose.ui.semantics.Role.Button,
+                    onClick = onReschedule,
+                )
+                .padding(vertical = 2.dp, horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(36.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(MaterialTheme.colorScheme.primary),
             )
-            parts.countdown?.let { countdown ->
+            Spacer(Modifier.width(10.dp))
+            Column(verticalArrangement = Arrangement.Center) {
                 Text(
-                    text = countdown,
-                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary,
+                    text = parts.clock ?: stringResource(R.string.starting_soon),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                parts.countdown?.let { countdown ->
+                    Text(
+                        text = countdown,
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
