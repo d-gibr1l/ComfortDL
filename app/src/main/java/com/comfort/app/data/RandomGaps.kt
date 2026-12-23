@@ -65,6 +65,11 @@ object RandomGaps {
         return randomStartInWindow(start, end, java.util.Calendar.getInstance().apply { timeInMillis = now }, random)
     }
 
+    /** Maximum safety margin kept before the schedule window closes so randomly timed downloads
+     * have room to finish instead of starting seconds before the end time. Shorter windows scale
+     * the margin down to 20% of the remaining window. */
+    internal const val END_BUFFER_MS = 30 * 60_000L
+
     internal fun randomStartInWindow(startMin: Int, endMin: Int, now: java.util.Calendar, random: kotlin.random.Random = kotlin.random.Random): Long? {
         if (startMin == endMin) return null
         val open = now.timeInMillis + DispatchTiming.windowDelayMillis(startMin, endMin, now)
@@ -77,7 +82,11 @@ object RandomGaps {
             set(java.util.Calendar.MILLISECOND, 0)
             if (timeInMillis <= open) add(java.util.Calendar.DAY_OF_MONTH, 1)
         }.timeInMillis
-        return if (close > open) random.nextLong(open, close) else open
+        val span = close - open
+        if (span <= 0L) return open
+        val buffer = minOf(END_BUFFER_MS, span / 5L)
+        val latest = (close - buffer).coerceAtLeast(open)
+        return if (latest > open) random.nextLong(open, latest) else open
     }
 
     private const val KEY_RANDOM_STARTS = "random_start_ids"

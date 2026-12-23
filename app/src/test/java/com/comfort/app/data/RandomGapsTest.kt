@@ -46,14 +46,23 @@ class RandomGapsTest {
         return c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
     }
 
-    @Test fun randomStartsFillTheWholeWindow() {
-        // Window 01:00-05:00, before it opens: anywhere in it, spread across it.
+    @Test fun randomStartsLeaveBufferBeforeWindowClose() {
+        // Window 01:00-05:00, before it opens: spread across 01:00-04:30 (30 min safety buffer).
         val now = at(30, 0, 30)
         val random = Random(7)
         val starts = List(400) { RandomGaps.randomStartInWindow(60, 300, now, random)!! }
-        assertTrue(starts.all { minuteOfDay(it) in 60..300 && it > now.timeInMillis })
+        assertTrue(starts.all { minuteOfDay(it) in 60..270 && it > now.timeInMillis })
         assertTrue(starts.minOf(::minuteOfDay) < 75)
-        assertTrue(starts.maxOf(::minuteOfDay) > 285)
+        assertTrue(starts.maxOf(::minuteOfDay) > 255)
+    }
+
+    @Test fun shortWindowScalesEndBufferToTwentyPercent() {
+        // 1-hour window 02:00-03:00: 20% (~12 min) kept free before close -> ends by 02:48.
+        val now = at(30, 1, 0)
+        val random = Random(11)
+        val starts = List(300) { RandomGaps.randomStartInWindow(120, 180, now, random)!! }
+        assertTrue(starts.all { minuteOfDay(it) in 120..168 })
+        assertTrue(starts.maxOf(::minuteOfDay) > 155)
     }
 
     @Test fun insideTheWindowOnlyTheRestOfIt() {
