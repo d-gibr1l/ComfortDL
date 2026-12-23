@@ -324,7 +324,10 @@ private fun SubscriptionCard(
                                 Icon(
                                     Icons.Outlined.Close,
                                     contentDescription = stringResource(R.string.subscriptions_any_time),
-                                    modifier = Modifier.size(18.dp).clickable { onDaysChange(subscription.weekdays, null) },
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(androidx.compose.foundation.shape.CircleShape)
+                                        .clickable { onDaysChange(subscription.weekdays, null) },
                                 )
                             }
                         },
