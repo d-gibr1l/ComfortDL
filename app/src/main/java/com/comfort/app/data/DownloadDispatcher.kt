@@ -789,10 +789,14 @@ object DownloadDispatcher {
             // A playlist or gallery cancelled part-way, some of its items already saved: those go to
             // the Library (a finished download, saying it was cancelled) instead of the whole lot
             // being marked cancelled; "Download missing items" there fetches the rest (the
-            // engines' archives skip what's saved).
+            // engines' archives skip what's saved). Count only actually persisted savedFiles —
+            // downloadedItems can be ahead of savedFiles while DownloadWorker is still flushing
+            // its buffered heldFiles in finally.
+            val hasBufferedHeld = mutableSetOf<String>()
             for (entity in stopped) {
                 val now = dao.getById(entity.id) ?: continue
-                val saved = now.downloadedItems
+                val saved = dao.savedFiles(entity.id).size
+                if (now.downloadedItems > saved) hasBufferedHeld += entity.id
                 if (saved <= 0 || (now.totalItems <= 1 && saved <= 1)) continue
                 val note = if (now.totalItems > saved) context.getString(com.comfort.app.R.string.cancelled_x_of_y_saved, saved, now.totalItems)
                     else context.getString(com.comfort.app.R.string.cancelled_x_saved, saved)
@@ -800,14 +804,12 @@ object DownloadDispatcher {
             }
             stopped.forEach { entity ->
                 DownloadNotifications.cancel(context, entity.id)
-                // cancelWorkManagerJobs() just requests the stop — it doesn't wait for the worker's
-                // own subprocess to actually die, so this can briefly race an item still writing
-                // into its staging dir. deleteRecursively() is best-effort (doesn't throw, just
-                // skips whatever's locked at that instant) rather than a hard delete, and the
-                // subprocess dies moments later anyway once PythonRuntime's own
-                // cancellation-triggered kill lands — so a rare near-miss here just leaves the same
-                // harmless private-cache leftover this was already living with, never a real failure.
-                withStagingLock(entity.id) { deleteStagingDir(context, entity.id) }
+                // If the worker still has buffered heldFiles flushing in finally, don't wipe
+                // stagingDir out from under it — let saveHeldFiles() finish and StagingCleanupWorker
+                // sweep any leftovers later.
+                if (entity.id !in hasBufferedHeld) {
+                    withStagingLock(entity.id) { deleteStagingDir(context, entity.id) }
+                }
             }
             cancelled to stopped.map { it.id }.toSet()
         }
