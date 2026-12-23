@@ -1106,6 +1106,7 @@ private fun HomeTipsCarousel() {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
             .clickable(
                 onClickLabel = stringResource(R.string.next_tip),
                 role = androidx.compose.ui.semantics.Role.Button,
