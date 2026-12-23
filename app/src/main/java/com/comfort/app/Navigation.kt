@@ -15,6 +15,7 @@ fun MainNavigation(
   openQueueSignal: Int = 0,
   shortcut: com.comfort.app.ui.main.ShortcutRequest? = null,
   openDownload: com.comfort.app.ui.main.OpenDownloadRequest? = null,
+  splashDone: Boolean = true,
 ) {
   val backStack = rememberNavBackStack(Main)
 
@@ -24,7 +25,12 @@ fun MainNavigation(
     entryProvider =
       entryProvider {
         entry<Main> {
-          MainScreen(openQueueSignal = openQueueSignal, shortcut = shortcut, openDownload = openDownload)
+          MainScreen(
+            openQueueSignal = openQueueSignal,
+            shortcut = shortcut,
+            openDownload = openDownload,
+            splashDone = splashDone,
+          )
         }
       },
   )

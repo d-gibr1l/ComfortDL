@@ -78,6 +78,10 @@ class MainActivity : ComponentActivity() {
   // reported as "hard to see". Set from the composition below, called again once the splash is gone.
   private var applySystemBarStyle: (() -> Unit)? = null
 
+  // False while the Android 12+ splash exit animation is still playing, so Library/Queue/player
+  // pre-warming waits until the fade-out finishes and never stutters it.
+  private val splashDone = mutableStateOf(true)
+
   private fun consumeOpenQueueExtra(intent: Intent) {
     if (intent.getBooleanExtra(EXTRA_OPEN_QUEUE, false)) {
       openQueueSignal.intValue++
@@ -181,6 +185,7 @@ class MainActivity : ComponentActivity() {
     // Android 7-11 can't animate the icon at all (core-splashscreen shows it static there), so
     // there's nothing to wait for: the logo shows only while the app is really starting.
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+      splashDone.value = savedInstanceState != null
       splashScreen.setOnExitAnimationListener { provider ->
         val animationEnd = provider.iconAnimationStartMillis + provider.iconAnimationDurationMillis
         // On Android 12+ core-splashscreen reports the start as a wall-clock time (the platform
@@ -210,6 +215,7 @@ class MainActivity : ComponentActivity() {
           .setInterpolator(ease)
           .withEndAction {
             provider.remove()
+            splashDone.value = true
             applySystemBarStyle?.invoke()
           }
           .start()
@@ -337,7 +343,19 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(Unit) { window.setBackgroundDrawable(null) }
             // Where the volume keys go for the viewer and the comic reader (KeySink).
             com.comfort.app.ui.main.KeySink.Host()
-            MainNavigation(openQueueSignal = openQueueSignal.intValue, shortcut = shortcut.value, openDownload = openDownloadRequest.value)
+            // Safety net: if Android skips the splash exit callback (e.g. warm recreate), release pre-warming anyway.
+            androidx.compose.runtime.LaunchedEffect(Unit) {
+              if (!splashDone.value) {
+                kotlinx.coroutines.delay(1_400L)
+                splashDone.value = true
+              }
+            }
+            MainNavigation(
+              openQueueSignal = openQueueSignal.intValue,
+              shortcut = shortcut.value,
+              openDownload = openDownloadRequest.value,
+              splashDone = splashDone.value,
+            )
             if (showWelcome) com.comfort.app.ui.main.WelcomeScreen(onDone = { showWelcome = false })
             // The last crash's report, once (CrashReport).
             com.comfort.app.util.CrashReportDialog()

@@ -168,6 +168,7 @@ fun MainScreen(
     openQueueSignal: Int = 0,
     shortcut: ShortcutRequest? = null,
     openDownload: OpenDownloadRequest? = null,
+    splashDone: Boolean = true,
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     // Where back from a tab goes: Settings opened from the Library goes back to the Library, then
@@ -350,9 +351,11 @@ fun MainScreen(
     )
     val swipeNeighborTab = pageSwipe.neighbor?.let { tabOrder.getOrNull(it) }
     val swipeLandingTab = pageSwipe.landing?.let { tabOrder.getOrNull(it) }
+    val latestSplashDone by rememberUpdatedState(splashDone)
     suspend fun awaitIdleForPrewarm() {
         androidx.compose.runtime.snapshotFlow {
-            outgoingTab == null &&
+            latestSplashDone &&
+                outgoingTab == null &&
                 preparingTab == null &&
                 pageSwipe.neighbor == null &&
                 !tabBack.busy &&
@@ -362,10 +365,10 @@ fun MainScreen(
         }.first { it }
     }
     LaunchedEffect(Unit) {
-        // Cold start displays Home immediately; pre-warm Library first (~250ms after launch) so
-        // moving straight to Library right after opening the app doesn't build it on the spot,
-        // then stagger Queue and Settings only when idle (never mid-swipe or mid-scroll).
-        kotlinx.coroutines.delay(250)
+        // Wait until the splash screen fade-out finishes so Library pre-warming never drops frames
+        // during the launch animation, then warm Library right away and stagger Queue & Settings.
+        awaitIdleForPrewarm()
+        kotlinx.coroutines.delay(50)
         awaitIdleForPrewarm()
         keepLibrary = true
         kotlinx.coroutines.delay(850)
