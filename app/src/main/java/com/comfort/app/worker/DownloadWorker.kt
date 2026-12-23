@@ -2177,6 +2177,7 @@ class DownloadWorker(
                         }
                     }
                     try {
+                        var executeCompleted = false
                         try {
                             if (browserExtracted != null && browserExtracted.carouselSlides.size > 1) {
                                 val cb = callbackFor("browser")
@@ -2445,12 +2446,13 @@ class DownloadWorker(
                                     }
                                 }
                             }
+                            executeCompleted = true
                         } finally {
                             DownloadNotes.clear(downloadId)
                             // A comic that ran to the end is packed below, after the staging sweep;
-                            // stopped part-way (a pause, a cancel), its pages are saved as they are,
-                            // as a partial .cbz would be one more file when it carries on.
-                            if (!(comicMode && !isStopped)) {
+                            // stopped part-way (a pause, a cancel, or an unexpected error), its pages
+                            // are saved as they are so they aren't lost on retry.
+                            if (!(comicMode && !isStopped && executeCompleted)) {
                                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { saveHeldFiles() }
                             }
                         }
