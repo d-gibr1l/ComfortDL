@@ -157,8 +157,7 @@ internal fun Modifier.viewerZoom(
                         onScaleChange(targetScale)
                         val targetX = -(centroid.x - composableW / 2f) * (targetScale - 1)
                         val targetY = -(centroid.y - composableH / 2f) * (targetScale - 1)
-                        val maxX = (composableW * (targetScale - 1)) / 2f
-                        val maxY = (composableH * (targetScale - 1)) / 2f
+                        val (maxX, maxY) = fittedMediaPanBounds(composableW, composableH, mediaAspectRatio(), targetScale)
                         launch { androidx.compose.animation.core.animate(scale.floatValue, targetScale, animationSpec = MotionTokens.gentleSpring()) { v, _ -> scale.floatValue = v } }
                         launch { androidx.compose.animation.core.animate(offsetX.floatValue, targetX.coerceIn(-maxX, maxX), animationSpec = MotionTokens.gentleSpring()) { v, _ -> offsetX.floatValue = v } }
                         launch { androidx.compose.animation.core.animate(offsetY.floatValue, targetY.coerceIn(-maxY, maxY), animationSpec = MotionTokens.gentleSpring()) { v, _ -> offsetY.floatValue = v } }
@@ -243,8 +242,7 @@ internal fun Modifier.viewerZoom(
                             onScaleChange(newScale)
                         }
 
-                        val maxX = (composableW * (newScale - 1)) / 2f
-                        val maxY = (composableH * (newScale - 1)) / 2f
+                        val (maxX, maxY) = fittedMediaPanBounds(composableW, composableH, mediaAspectRatio(), newScale)
 
                         val focalX = centroid.x - composableW / 2f
                         val focalY = centroid.y - composableH / 2f
@@ -278,8 +276,7 @@ internal fun Modifier.viewerZoom(
 
                 if (pastTouchSlop && scale.floatValue > 1.05f && maxPointerCount == 1) {
                     val velocity = velocityTracker.calculateVelocity()
-                    val currentMaxX = (composableW * (scale.floatValue - 1)) / 2f
-                    val currentMaxY = (composableH * (scale.floatValue - 1)) / 2f
+                    val (currentMaxX, currentMaxY) = fittedMediaPanBounds(composableW, composableH, mediaAspectRatio(), scale.floatValue)
                     val flingFactor = 0.4f
                     val targetFlingX = (offsetX.floatValue + velocity.x * flingFactor)
                         .coerceIn(-currentMaxX, currentMaxX)
@@ -316,6 +313,40 @@ internal fun Modifier.viewerZoom(
     }
 }
 
+/** Fitted (ContentScale.Fit) width and height of media with [mediaAspectRatio] (width / height)
+ * inside a [containerW] × [containerH] viewport. Falls back to the full container when unknown. */
+internal fun fittedMediaSize(
+    containerW: Float,
+    containerH: Float,
+    mediaAspectRatio: Float?,
+): Pair<Float, Float> {
+    if (mediaAspectRatio == null || !mediaAspectRatio.isFinite() || mediaAspectRatio <= 0f) {
+        return containerW to containerH
+    }
+    if (containerW <= 0f || containerH <= 0f) return containerW to containerH
+    val containerAspect = containerW / containerH
+    return if (mediaAspectRatio > containerAspect) {
+        containerW to (containerW / mediaAspectRatio)
+    } else {
+        (containerH * mediaAspectRatio) to containerH
+    }
+}
+
+/** Maximum horizontal and vertical pan offsets at [scale] so the zoomed media stays centered on
+ * any axis where it is still smaller than the viewport and stops strictly at its own edges once
+ * larger — preventing empty black letterbox/pillarbox space from being dragged across the screen. */
+internal fun fittedMediaPanBounds(
+    containerW: Float,
+    containerH: Float,
+    mediaAspectRatio: Float?,
+    scale: Float,
+): Pair<Float, Float> {
+    val (mediaW, mediaH) = fittedMediaSize(containerW, containerH, mediaAspectRatio)
+    val maxX = ((mediaW * scale - containerW) / 2f).coerceAtLeast(0f)
+    val maxY = ((mediaH * scale - containerH) / 2f).coerceAtLeast(0f)
+    return maxX to maxY
+}
+
 /** Whether [point] lies inside the centered [ContentScale.Fit] media rectangle of aspect ratio
  * [mediaAspectRatio] (width / height) inside a [containerW] × [containerH] viewport. Returns true
  * when the aspect ratio isn't known yet so double-tap zoom still works while loading. */
@@ -327,12 +358,7 @@ internal fun isInsideFittedMedia(
 ): Boolean {
     if (mediaAspectRatio == null || !mediaAspectRatio.isFinite() || mediaAspectRatio <= 0f) return true
     if (containerW <= 0f || containerH <= 0f) return true
-    val containerAspect = containerW / containerH
-    val (mediaW, mediaH) = if (mediaAspectRatio > containerAspect) {
-        containerW to (containerW / mediaAspectRatio)
-    } else {
-        (containerH * mediaAspectRatio) to containerH
-    }
+    val (mediaW, mediaH) = fittedMediaSize(containerW, containerH, mediaAspectRatio)
     val left = (containerW - mediaW) / 2f
     val top = (containerH - mediaH) / 2f
     return point.x in left..(left + mediaW) && point.y in top..(top + mediaH)
