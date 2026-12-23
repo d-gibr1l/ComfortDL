@@ -892,7 +892,14 @@ fun QueueScreen(
             // Right-edge Material 3 fast scroller for the active Queue tab. Keyed by selectedFilter
             // so switching tabs doesn't flash the thumb until the user scrolls the new tab.
             val queueScrubScope = rememberCoroutineScope()
-            val queueBottomClearance = navBarClearance()
+            val systemNavBottom = androidx.compose.foundation.layout.WindowInsets.navigationBarsIgnoringVisibility
+                .asPaddingValues().calculateBottomPadding()
+            val hasRightFab = !selectionMode && (
+                (retryAllStatus != null && filteredItems.isNotEmpty()) ||
+                    hasActiveDownload || hasPausedDownload || isGloballyPaused
+                )
+            val queueFastScrollerBottom = (if (navBarShown) navBarClearance() else systemNavBottom) +
+                (if (hasRightFab) 72.dp else 8.dp)
             key(selectedFilter) {
                 val queueScrubJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
                 FastScroller(
@@ -919,8 +926,9 @@ fun QueueScreen(
                     enabled = isVisible && !dragSelect.active && filterSwipe.neighbor == null && filteredItems.isNotEmpty(),
                     reducedMotion = reducedMotion,
                     topPadding = topReserve + 4.dp,
-                    // Clear both the bottom nav bar and the bottom-right Pause/Resume/Retry All FAB.
-                    bottomPadding = queueBottomClearance + 72.dp,
+                    // Clear the floating nav bar only when it's actually shown, and clear the
+                    // bottom-right FAB only when one is visible.
+                    bottomPadding = queueFastScrollerBottom,
                     bubbleLabel = { frac ->
                         if (filteredItems.isEmpty()) null
                         else {
