@@ -8,14 +8,24 @@ import android.content.pm.ResolveInfo
 import android.net.Uri
 import android.os.Build
 
-/** Opens external web/app URLs in their installed native app (Twitter/X, Instagram, YouTube,
- * Pixiv, Spotify, ...) or the user's default browser — never routing back into Comfort's own
- * [com.comfort.app.ShareActivity], even when Comfort's debug and release builds are installed
- * side by side. */
+/** Opens external web/app URLs directly in their installed native app (Twitter/X, Instagram,
+ * YouTube, Pixiv, Spotify, ...) or the user's default browser — without popping up a chooser
+ * dialog and without ever routing back into Comfort's own [com.comfort.app.ShareActivity], even
+ * when Comfort's debug and release builds are installed side by side. */
 object ExternalLinks {
     private val COMFORT_PACKAGES = setOf(
         "com.comfort.app",
         "com.comfort.app.release",
+        "com.comfort.app.perf",
+        "com.comfort.app.sxs",
+    )
+
+    private val BLOCKED_SCHEMES = setOf(
+        "file",
+        "content",
+        "intent",
+        "javascript",
+        "data",
     )
 
     fun open(context: Context, url: String) {
@@ -25,6 +35,8 @@ object ExternalLinks {
     }
 
     fun open(context: Context, uri: Uri) {
+        val scheme = uri.scheme?.lowercase()
+        if (scheme == null || scheme in BLOCKED_SCHEMES) return
         val baseIntent = Intent(Intent.ACTION_VIEW, uri).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -34,6 +46,16 @@ object ExternalLinks {
             pkg == null || pkg == context.packageName || pkg in COMFORT_PACKAGES
         }
 
+        // 1. If Android already has a single default non-Comfort handler for this URL (e.g. a
+        // verified App Link like Instagram, X, YouTube, Spotify, or the user's default browser),
+        // launch it directly with no chooser popup.
+        val directDefault = resolveDefaultPackage(pm, baseIntent)
+        if (!isOwnPackage(directDefault)) {
+            if (runCatching { context.startActivity(Intent(baseIntent).setPackage(directDefault)) }.isSuccess) return
+        }
+
+        // 2. Otherwise inspect available non-Comfort handlers and prefer an installed native app
+        // over generic browsers, launching directly without forcing a chooser dialog.
         val candidates = queryActivities(pm, baseIntent)
             .filterNot { isOwnPackage(it.activityInfo?.packageName) }
             .distinctBy { it.activityInfo.packageName }
@@ -46,25 +68,12 @@ object ExternalLinks {
                 .filterNot(isOwnPackage)
                 .toSet()
 
-            val nativeApps = candidates.filter { it.activityInfo.packageName !in browserPackages }
+            val nativeApps = candidates
+                .filter { it.activityInfo.packageName !in browserPackages }
+                .sortedByDescending { it.priority }
             if (nativeApps.isNotEmpty()) {
-                val defaultPkg = resolveDefaultPackage(pm, baseIntent)
-                val targetPkg = when {
-                    nativeApps.size == 1 -> nativeApps.first().activityInfo.packageName
-                    defaultPkg != null && nativeApps.any { it.activityInfo.packageName == defaultPkg } -> defaultPkg
-                    else -> null
-                }
-                if (targetPkg != null) {
-                    if (runCatching { context.startActivity(Intent(baseIntent).setPackage(targetPkg)) }.isSuccess) return
-                }
-                val targeted = nativeApps.map { Intent(baseIntent).setPackage(it.activityInfo.packageName) }
-                val chooser = Intent.createChooser(targeted.first(), null).apply {
-                    if (targeted.size > 1) {
-                        putExtra(Intent.EXTRA_INITIAL_INTENTS, targeted.drop(1).toTypedArray())
-                    }
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                if (runCatching { context.startActivity(chooser) }.isSuccess) return
+                val targetPkg = nativeApps.first().activityInfo.packageName
+                if (runCatching { context.startActivity(Intent(baseIntent).setPackage(targetPkg)) }.isSuccess) return
             }
 
             val browsers = candidates.filter { it.activityInfo.packageName in browserPackages }
@@ -78,12 +87,19 @@ object ExternalLinks {
                 if (runCatching { context.startActivity(Intent(baseIntent).setPackage(targetBrowser)) }.isSuccess) return
             }
 
-            // Any remaining non-Comfort handler (e.g. custom scheme).
             val fallbackPkg = candidates.first().activityInfo.packageName
             if (runCatching { context.startActivity(Intent(baseIntent).setPackage(fallbackPkg)) }.isSuccess) return
         }
 
-        // Ultimate fallback: chooser explicitly excluding Comfort's own ShareActivity.
+        // 3. On Android 11+, let the OS launch a matching non-browser app directly without needing
+        // package visibility, then fall back to a plain ACTION_VIEW (opens the default browser).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val nonBrowser = Intent(baseIntent).addFlags(Intent.FLAG_ACTIVITY_REQUIRE_NON_BROWSER)
+            if (runCatching { context.startActivity(nonBrowser) }.isSuccess) return
+        }
+        if (runCatching { context.startActivity(baseIntent) }.isSuccess) return
+
+        // 4. Last-resort chooser explicitly excluding Comfort's own ShareActivity.
         val excluded = (COMFORT_PACKAGES + context.packageName)
             .map { ComponentName(it, "com.comfort.app.ShareActivity") }
             .toTypedArray()
