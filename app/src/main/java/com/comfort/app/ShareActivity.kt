@@ -128,6 +128,7 @@ class ShareActivity : ComponentActivity() {
     // it, rather than the new Intent just sitting unread against whatever was parsed the first
     // time onCreate ran.
     private var sharedUrls by mutableStateOf<List<String>>(emptyList())
+    private var shareSeq by androidx.compose.runtime.mutableIntStateOf(0)
 
     /** while(find()), not a single if — used to stop at the first match, so sharing a block of
      * text with two separate links (e.g. a text message with two TikTok URLs) silently discarded
@@ -219,14 +220,11 @@ class ShareActivity : ComponentActivity() {
 
             GalleryDLTheme(themeMode = themeMode, lightTheme = lightTheme, darkTheme = darkTheme, pureBlack = pureBlack) {
                 val urls = sharedUrls
+                val seq = shareSeq
                 Box(Modifier.fillMaxSize()) {
-                    // Keyed on the current share itself — a second share landing on this same
-                    // singleTask instance (see onNewIntent below) should start completely fresh,
-                    // not resume whatever ShareRouter's own remembered listing state (or
-                    // MultiLinkHandler/InstantShareHandler's own in-flight work) happened to be
-                    // mid-way through for the *previous* share when this Activity was reused
-                    // instead of recreated.
-                    key(urls) {
+                    // Keyed on both the share sequence and URLs so sharing the exact same link
+                    // twice while the previous share is closing still starts completely fresh.
+                    key(seq, urls) {
                         val routerOwner = rememberSheetViewModelStoreOwner()
                         val router: LinkRouterViewModel = viewModel(viewModelStoreOwner = routerOwner)
                         // Read once per share, not in every branch on every recomposition.
@@ -279,12 +277,12 @@ class ShareActivity : ComponentActivity() {
      * this screen has closed: one Toast from the background is allowed, it's a run of them that
      * Android drops. */
     private fun finishAfterEnqueues(router: LinkRouterViewModel) {
-        val share = sharedUrls
+        val seq = shareSeq
         stepAside()
         lifecycleScope.launch {
             kotlinx.coroutines.withTimeoutOrNull(ENQUEUE_WAIT_MS) { router.awaitEnqueues() }
             // Not if another share came in meanwhile (onNewIntent): that one's screen is up now.
-            if (sharedUrls === share) finish()
+            if (shareSeq == seq) finish()
         }
     }
 
@@ -317,6 +315,7 @@ class ShareActivity : ComponentActivity() {
             if (sharedUrls.isEmpty()) finish()
             return
         }
+        shareSeq++
         sharedUrls = urls
         stepBack()
     }
