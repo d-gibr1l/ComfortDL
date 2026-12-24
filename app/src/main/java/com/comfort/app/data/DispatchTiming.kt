@@ -16,24 +16,23 @@ internal object DispatchTiming {
      * Android's 9-minute Doze alarm throttle. */
     const val EARLY_WAKE_GRACE_MS = 15_000L
 
-    /** Millis from [now] until the schedule window [startMin]–[endMin] (minutes of the day, both
-     * inclusive) next opens, or 0 if it's open at [now]. [now]'s time zone is the one the window is
-     * in. */
-    fun windowDelayMillis(startMin: Int, endMin: Int, now: Calendar): Long {
+    /** Exact epoch millis when the schedule window [startMin]–[endMin] (minutes of the day, both
+     * inclusive) next opens, or null if it's already open at [now]. [now]'s time zone is the one
+     * the window is in. */
+    fun nextWindowOpenMillis(startMin: Int, endMin: Int, now: Calendar): Long? {
         // Identical Start/End would otherwise fall into the non-wrapping branch below and read as
         // "open" only during that exact one minute of the day, closed the other 1439 — surprising
         // for a value nobody would deliberately pick to mean "almost never download." Treating it
         // as no restriction is the reading that can't ever silently starve every download.
-        if (startMin == endMin) return 0L
-        val nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
-
-        val withinWindow = if (startMin <= endMin) {
-            nowMin in startMin..endMin
+        if (startMin == endMin) return null
+        fun isWithin(minOfDay: Int): Boolean = if (startMin <= endMin) {
+            minOfDay in startMin..endMin
         } else {
             // window wraps past midnight, e.g. 22:00-06:00
-            nowMin >= startMin || nowMin <= endMin
+            minOfDay >= startMin || minOfDay <= endMin
         }
-        if (withinWindow) return 0L
+        val nowMin = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        if (isWithin(nowMin)) return null
 
         // The window's next start as a real moment, not a count of clock minutes from now: across
         // a daylight-saving change the clock skips or repeats an hour, and "180 minutes until
@@ -48,8 +47,26 @@ internal object DispatchTiming {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             if (!after(now)) add(Calendar.DAY_OF_MONTH, 1)
+            // DST spring-forward guard: if startMin falls inside a skipped hour (e.g. 02:30 on
+            // spring-forward day), Calendar leniently rolls it forward (03:30), which can land
+            // outside the window (e.g. 02:30-03:00) and trigger a phantom wake. Advance to tomorrow
+            // if the rolled minute of day isn't actually inside the window.
+            val rolledMin = get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE)
+            if (!isWithin(rolledMin)) {
+                add(Calendar.DAY_OF_MONTH, 1)
+                set(Calendar.HOUR_OF_DAY, startMin / 60)
+                set(Calendar.MINUTE, startMin % 60)
+            }
         }
-        return (start.timeInMillis - now.timeInMillis).coerceAtLeast(1L)
+        return start.timeInMillis
+    }
+
+    /** Millis from [now] until the schedule window [startMin]–[endMin] (minutes of the day, both
+     * inclusive) next opens, or 0 if it's open at [now]. [now]'s time zone is the one the window is
+     * in. */
+    fun windowDelayMillis(startMin: Int, endMin: Int, now: Calendar): Long {
+        val openAt = nextWindowOpenMillis(startMin, endMin, now) ?: return 0L
+        return (openAt - now.timeInMillis).coerceAtLeast(1L)
     }
 
     /** What [timing] decided for one download: how long its job waits, whether it shows as

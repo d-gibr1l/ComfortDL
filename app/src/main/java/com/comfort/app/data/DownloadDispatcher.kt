@@ -387,8 +387,12 @@ object DownloadDispatcher {
             enqueueWork(context, id, trimmedUrl, checkShareDuplicate = checkShareDuplicate)
         }
         val now = System.currentTimeMillis()
-        val windowStart = scheduleDelayMillis(context).takeIf { it > 0 }?.let { now + it }
+        // An explicit "Start at…" replaces the schedule window (never maxOf the two), and when
+        // Random Start Times assigned a start time inside enqueueWork(), report that actual instant.
         val ownStart = scheduledAt?.takeIf { it > now }
+        val assignedStart = if (ownStart == null && !globallyPaused) dao.getById(id)?.scheduledAt?.takeIf { it > now } else null
+        val windowStart = if (ownStart == null && assignedStart == null) nextWindowOpenMillis(context, now) else null
+        val startsAt = ownStart ?: assignedStart ?: windowStart
         // A share link queued without its preview: which post it is, noted for later checks.
         ShareLinks.learnLater(context, trimmedUrl)
         // Saved for later (SavedLinks): it's on its way now.
@@ -402,7 +406,7 @@ object DownloadDispatcher {
                     EnqueueResult.Wait.TURN.takeIf { ahead >= GalleryDlPreferences.getEffectiveConcurrentDownloads(context) }
             }
         }
-        return EnqueueResult.Started(id, listOfNotNull(windowStart, ownStart).maxOrNull(), globallyPaused, waitsFor)
+        return EnqueueResult.Started(id, startsAt, globallyPaused, waitsFor)
     }
 
     /** (Re-)submits a WorkManager job for an existing download entry. gallery-dl's own download
@@ -1145,13 +1149,19 @@ object DownloadDispatcher {
      * much more clearly as "are we still inside the window" than "is the delay zero." */
     fun isWithinScheduleWindow(context: Context): Boolean = scheduleDelayMillis(context) == 0L
 
-    /** Millis until the configured download window next opens, or 0 if downloads are allowed right now. */
-    fun scheduleDelayMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
-        if (!GalleryDlPreferences.isScheduleEnabled(context)) return 0L
+    /** Exact epoch millis when the configured download window next opens, or null if open right now. */
+    fun nextWindowOpenMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long? {
+        if (!GalleryDlPreferences.isScheduleEnabled(context)) return null
         val startMin = GalleryDlPreferences.getScheduleStartMinutes(context).coerceIn(0, 1439)
         val endMin = GalleryDlPreferences.getScheduleEndMinutes(context).coerceIn(0, 1439)
         val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        return DispatchTiming.windowDelayMillis(startMin, endMin, cal)
+        return DispatchTiming.nextWindowOpenMillis(startMin, endMin, cal)
+    }
+
+    /** Millis until the configured download window next opens, or 0 if downloads are allowed right now. */
+    fun scheduleDelayMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
+        val openAt = nextWindowOpenMillis(context, nowMs) ?: return 0L
+        return (openAt - nowMs).coerceAtLeast(1L)
     }
 
     private const val SCHEDULE_ALARM_REQUEST_CODE = 1001
