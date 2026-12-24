@@ -5,15 +5,29 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 ## Unreleased
 
 ### Added
+- **Date and time on errored downloads:** errored Queue cards and their **Error details** sheet now show when a download failed (time only for today, **Yesterday** with the time for yesterday, and date + time for older errors).
+- **Toggle remaining time in the video player:** tap the elapsed timestamp on the left side of the video seekbar to switch between elapsed time and remaining time.
+- **Exact alarms & automatic schedule recovery:** scheduled downloads now use Doze-exempt exact alarms (with a Settings prompt if permission isn't granted), hold a brief wake lock while triggering, honor an early-wake grace window, and run an active-only 15-minute watchdog to recover any missed schedules.
 - **Richer haptic feedback across the app:** added crisp, tactile feedback to the CBZ viewer (page scrubber, reader settings, and distinct snap/break-free/boundary ticks on the 100% zoom detent), photo & video viewer (2× speed hold/unlock, double-tap skip, pinch/swipe-down dismiss, swipe-up info, zoom bounds, seekbar, play/pause, mute, and favorite toggle), Home (download, save, and paste), Library (grid pinch-to-resize, filters, sort, scroll-to-top, and selection bar), Queue (tabs, card actions, and bulk actions), in-app browser (movable FAB pickup/edge snap, media detected, and tab close), Music Player (play/pause, repeat-off, seekbar, and stop), and Settings / Private PIN unlock.
 
 ### Changed
+- **Smooth pinch-to-zoom in Library grid:** pinching in or out on the Library grid now continuously cross-morphs tiles from the top-left with a stationary pinned header, spaced zoom steps that visibly change tile density on every step, and deferred thumbnail reloads so zooming stays fluid.
+- **External links open directly in their app or browser:** tapping a link inside Comfort now opens straight in its installed app or default browser without routing back into Comfort or showing a chooser popup.
+- **Background music resumes after closing videos:** playing a video in Comfort's viewer now requests temporary audio focus so any music playing from another app automatically resumes when you close the viewer.
+- **Extended Queue fast scroller reach:** the Queue fast scroller now reaches further down whenever the bottom navigation bar or floating action button isn't shown.
+- **Smoother app launch transition:** Comfort now waits for the splash fade-out to finish before pre-warming Library and other screens in the background.
 - **Deep black dark mode on by default:** **Deep black** in **Settings › Appearance** is now enabled by default (and turns on automatically once for existing installs, while still letting you turn it off anytime).
 - **CBZ viewer zoom resistance at normal size:** pinching back to 100% from zoomed-in or zoomed-out now snaps to normal size with a subtle vibration and brief resistance before continuing past it, so it's easy to land cleanly on 100% without overshooting.
 - **Movable Extract cookies button:** the **Extract cookies** button in the in-app browser can now be dragged and snapped to the left or right edge just like the regular browser floating button.
 - **Instagram background browser downloader off by default:** the Instagram background browser option in **Settings › Updates & engines** now starts turned off by default so you can opt in when you want it.
 
 ### Fixed
+- **Scheduled download reliability & foreground-service crash:** fixed a crash when scheduled download windows opened at the top of the hour (`ForegroundServiceDidNotStartInTimeException`) by updating WorkManager to `2.11.2`, re-checking running jobs under the download lock before rescheduling, and guarding foreground promotion; also added an end-of-window safety buffer for random start times and stopped the schedule watchdog from churning healthy queued jobs.
+- **Library fast scroller & scroll-to-top button:** grabbing the list to scroll back down right after tapping the scroll-to-top button now brings the fast scroller back immediately and keeps the button responsive while cards are still moving.
+- **Queue link copy confirmation:** copying a link from a scheduled or queue card now always shows a **Link copied** snackbar.
+- **Zooming & panning in the photo and video viewer:** double-tapping empty black bars no longer zooms in, and panning while zoomed is now clamped to the media bounds so black bars can't fill the screen.
+- **Tighter, cleaner tap highlights across the app:** clipped ripple highlights to match their actual shapes on scheduled card time blocks, Library list rows, Home tips bar, About credit chips, Subscriptions schedule chips, EXIF details rows/buttons, and LogViewer error rows.
+- **Background reliability & edge-case fixes:** repeat shares now reset the Share screen cleanly, Instagram background-browser carousels honor cancellation and video headers (and record proper extractor metadata), comic downloads flush already-held pages on unexpected errors, cancelled downloads no longer delete buffered files or miscount saved items, `ffmpeg` remuxes reliably honor their 60-second timeout, and engine updates clean up temporary files safely.
 - **Engine updates on 32-bit builds running on 64-bit phones:** fixed `yt-dlp`, `gallery-dl`, and `Instaloader` updates failing the pre-install syntax check on 32-bit (`armeabi-v7a`) installs running on 64-bit devices by launching Python directly instead of through `/system/bin/nice`, and included the actual error detail if a syntax check ever fails.
 - **Rapid swipes on full-slide music player covers:** fixed fast consecutive swipes on phones without proper haptics briefly looking like a small nudge instead of sliding smoothly all the way to the next or previous cover.
 
