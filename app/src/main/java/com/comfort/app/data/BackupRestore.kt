@@ -208,6 +208,10 @@ object BackupRestore {
             // The hourly check only runs while there's something to check.
             if (subscriptionCount > 0) Subscriptions.reschedule(context)
         }
+        if (settingsCount > 0 || historyCount > 0) {
+            runCatching { DownloadDispatcher.rescheduleQueuedDownloads(context, keepRunningJobs = true) }
+            DownloadDispatcher.syncScheduleAlarmsAndWatchdog(context)
+        }
         Contents(settingsCount, restoreCookies, historyCount, subscriptionCount)
     }
 
