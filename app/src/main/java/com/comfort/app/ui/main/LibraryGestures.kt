@@ -22,7 +22,7 @@ fun Modifier.pinchSteps(
     onProgress: (progress: Float, pivotFractionY: Float) -> Unit,
     onCommitStep: (step: Int) -> Unit,
     onRelease: (finalProgress: Float) -> Unit,
-    stepRatio: Float = 1.38f,
+    stepRatio: Float = 1.45f,
 ): Modifier = pointerInput(Unit) {
     val logStep = ln(stepRatio.toDouble()).toFloat().coerceAtLeast(0.05f)
     awaitEachGesture {
