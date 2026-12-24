@@ -141,11 +141,10 @@ internal fun FastScroller(
             isDragging = false
             return@LaunchedEffect
         }
-        // After a quiet fade (scroll-to-top FAB), give the list a beat to finish settling so a
-        // trailing scroll-state tick at the top never pops the scroller back into view.
-        if (quietFading) {
-            delay(180L)
-        }
+        // After a quiet fade (scroll-to-top FAB), ignore brief non-scrolling metric ticks at the
+        // top so the scroller doesn't pop back in on arrival — but if the user starts scrolling
+        // again immediately (even during that window), show the scroller right away.
+        val quietEndMs = if (quietFading) android.os.SystemClock.uptimeMillis() + 180L else 0L
         var seenInitial = false
         var initialKey: Any? = null
         snapshotFlow { Triple(currentIsScrolling(), currentActivityKey(), currentScrollable()) }
@@ -155,15 +154,24 @@ internal fun FastScroller(
                     if (!isDragging) visible = false
                     return@collect
                 }
+                if (scrolling) {
+                    frozenFraction = null
+                    quietFading = false
+                    visible = true
+                    seenInitial = true
+                    initialKey = key
+                    return@collect
+                }
                 if (!seenInitial) {
                     seenInitial = true
                     initialKey = key
-                    if (scrolling && !quietFading) {
-                        visible = true
-                    }
                     return@collect
                 }
-                if (scrolling || key != initialKey) {
+                if (key != initialKey) {
+                    if (quietFading && android.os.SystemClock.uptimeMillis() < quietEndMs) {
+                        initialKey = key
+                        return@collect
+                    }
                     frozenFraction = null
                     quietFading = false
                     visible = true

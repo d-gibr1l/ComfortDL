@@ -237,6 +237,10 @@ internal class LibraryRecyclerState {
     suspend fun smoothScrollToTop() {
         val rv = recyclerView ?: return
         if (firstVisibleItemIndex == 0 && firstVisibleItemScrollOffset == 0) return
+        // Cancel any active downward fling first so startSmoothScroll doesn't fight existing
+        // momentum, and do it before attaching the listener so the resulting IDLE state doesn't
+        // immediately complete this coroutine.
+        rv.stopScroll()
         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { cont ->
             var scrollListener: RecyclerView.OnScrollListener? = null
             var attachListener: View.OnAttachStateChangeListener? = null
@@ -248,7 +252,10 @@ internal class LibraryRecyclerState {
             }
             scrollListener = object : RecyclerView.OnScrollListener() {
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
-                    if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    // End as soon as the smooth scroll finishes OR the user grabs the list to
+                    // scroll manually — otherwise isScrollingToTop stays stuck true for the entire
+                    // manual drag/fling, keeping the fast scroller hidden and the FAB unresponsive.
+                    if (newState == RecyclerView.SCROLL_STATE_IDLE || newState == RecyclerView.SCROLL_STATE_DRAGGING) {
                         cleanup()
                         if (cont.isActive) cont.resumeWith(Result.success(Unit))
                     }
