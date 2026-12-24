@@ -585,19 +585,24 @@ object DownloadDispatcher {
                     // its own gets a random one in the window (every site's with the switch on, else
                     // the chosen sites'), used like one set with "Start at…".
                     // One it already has is kept (a re-dispatch: the window's alarm, a repair), unless
-                    // it belonged to a run that's over (a retry gets a new one).
+                    // it belonged to a run that's over (any finished/failed/cancelled retry gets a
+                    // new random time, even if the old run had a manual Start at…) OR its random
+                    // time expired while the device was off and the window has since closed.
                     var startAt = row.scheduledAt
                     var status = row.status
                     if (!dispatch.forceImmediate && !row.forceStart && RandomGaps.randomStartFor(context, row.url, randomSites)) {
-                        val stale = startAt != null && status in DispatchTiming.FINISHED_STATUSES &&
-                            RandomGaps.isRandomStart(context, dispatch.id)
+                        val missedWindow = startAt != null &&
+                            RandomGaps.isRandomStart(context, dispatch.id) &&
+                            startAt <= now + graceMillis &&
+                            windowDelay > graceMillis
+                        val stale = startAt != null && (status in DispatchTiming.FINISHED_STATUSES || missedWindow)
                         if (startAt == null || stale) {
                             RandomGaps.randomStartInWindow(context, now)?.let { at ->
                                 dao.setScheduledAt(dispatch.id, at)
                                 RandomGaps.markRandomStart(context, dispatch.id)
                                 startAt = at
                                 // Its new time is for the run about to start, not a finished one.
-                                if (stale) status = DownloadStatus.QUEUED
+                                if (status in DispatchTiming.FINISHED_STATUSES) status = DownloadStatus.QUEUED
                             }
                         }
                     }
