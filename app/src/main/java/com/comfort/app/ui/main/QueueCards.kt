@@ -601,7 +601,15 @@ fun QueueItemCard(
                         }
                         if (item.status == DownloadStatus.ERRORED) {
                             val ts = item.erroredAt ?: item.dateAdded
-                            val formattedTime = remember(ts) {
+                            val config = androidx.compose.ui.platform.LocalConfiguration.current
+                            val nowDay by produceState(currentCalendarDayKey()) {
+                                while (true) {
+                                    kotlinx.coroutines.delay(60_000L)
+                                    value = currentCalendarDayKey()
+                                }
+                            }
+                            val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+                            val formattedTime = remember(ts, nowDay, config, is24Hour) {
                                 if (ts > 0L) formatErroredTimestamp(context, ts) else null
                             }
                             val errorColor = MaterialTheme.colorScheme.error
@@ -1307,6 +1315,11 @@ internal fun computeRunningCardProgress(
 /** [url] without the scheme, "www." and the share-tracking parameters ("?si=", "?igsh=", "utm_..."),
  * but keeping the ones that say what it is: a YouTube link's video ID lives in "?v=", and cutting
  * the whole query showed every one of them as just "youtube.com/watch". */
+internal fun currentCalendarDayKey(nowMs: Long = System.currentTimeMillis()): Int {
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+    return c.get(java.util.Calendar.YEAR) * 1000 + c.get(java.util.Calendar.DAY_OF_YEAR)
+}
+
 internal fun formatErroredTimestamp(
     context: android.content.Context,
     timestampMs: Long,

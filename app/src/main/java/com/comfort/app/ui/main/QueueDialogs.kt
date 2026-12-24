@@ -102,7 +102,10 @@ internal fun ErrorDetailsSheet(
     AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
             val errorTs = item.erroredAt ?: item.dateAdded
-            val errorSubtitle = remember(item.title, errorTs) {
+            val config = androidx.compose.ui.platform.LocalConfiguration.current
+            val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+            val nowDay = currentCalendarDayKey()
+            val errorSubtitle = remember(item.title, errorTs, nowDay, config, is24Hour) {
                 val formatted = if (errorTs > 0L) formatErroredTimestamp(context, errorTs) else null
                 when {
                     item.title.isNotBlank() && formatted != null -> "${item.title} · $formatted"
