@@ -948,7 +948,10 @@ fun QueueItemCard(
                         value = System.currentTimeMillis()
                     }
                 }
-                val parts = remember(now, item.scheduledAt) {
+                val scheduleEnabled = com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)
+                val scheduleStartMin = com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
+                val scheduleEndMin = com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
+                val parts = remember(now, item.scheduledAt, scheduleEnabled, scheduleStartMin, scheduleEndMin) {
                     val random = item.scheduledAt != null && com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
                     scheduleParts(context, item.scheduledAt, random, now)
                 }
