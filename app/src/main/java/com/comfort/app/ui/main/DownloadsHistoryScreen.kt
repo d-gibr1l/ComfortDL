@@ -1347,12 +1347,19 @@ fun DownloadsHistoryScreen(
                 // frozenHeaderBottom and an unscaled stationary header renders cleanly on top.
                 item(key = "library_header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                     Box(
-                        modifier = Modifier.onGloballyPositioned { coords ->
-                            if (!pinchActive && !pinchSettling) {
-                                headerTopInGrid = coords.positionInParent().y
-                                headerHeightPx = coords.size.height
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                if (!pinchActive && !pinchSettling) {
+                                    headerTopInGrid = coords.positionInParent().y
+                                    headerHeightPx = coords.size.height
+                                }
                             }
-                        },
+                            // Hide the inline header copy while the stationary overlay is drawn on
+                            // top during pinch zoom, so scaled header chips can never bleed into
+                            // the first thumbnail.
+                            .graphicsLayer {
+                                alpha = if (isPinchMorphing && frozenHeaderBottom > 0f) 0f else 1f
+                            },
                     ) {
                         fullHeaderContent()
                     }
