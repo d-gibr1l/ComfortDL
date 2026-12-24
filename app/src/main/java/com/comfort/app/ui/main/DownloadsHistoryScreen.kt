@@ -806,7 +806,9 @@ fun DownloadsHistoryScreen(
         // makes it move as one component with the content scrolling beneath it. In selection mode
         // it's skipped entirely (TopAppBar takes over up top instead, see the bottom of this
         // function) rather than kept as a list item nobody can see space for correctly.
-        val fullHeaderContent = @Composable {
+        var hasNudgedToolbar by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+        var toolbarScrollPx by remember { mutableIntStateOf(0) }
+        val renderHeader: @Composable (Boolean) -> Unit = { isPinchOverlay ->
             // Selecting: the header shrinks to the selection bar's height and fades, over 300 ms,
             // the cards gliding up after it (taken out at once, they jumped; kept full size, a gap
             // was left under the bar). Back the same way. Hidden, it takes no touches.
@@ -822,7 +824,7 @@ fun DownloadsHistoryScreen(
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
                         val h = (placeable.height + (barPx - placeable.height) * collapse).toInt().coerceAtLeast(0)
-                        if (collapse == 0f && placeable.height > 0) {
+                        if (!isPinchOverlay && collapse == 0f && placeable.height > 0) {
                             measuredHeaderHeightPx = placeable.height.toFloat()
                         }
                         layout(placeable.width, h) { placeable.place(0, 0) }
@@ -888,10 +890,14 @@ fun DownloadsHistoryScreen(
                     privateCount = privateCount,
                     onTogglePrivateOnly = { setPrivateOnly(!privateOnly) },
                     hideTitleRow = { compactBarMounted && nearTopTransformActive && compactBarReveal.fraction >= 0.99f },
+                    hasNudgedToolbar = if (isPinchOverlay) true else hasNudgedToolbar,
+                    onToolbarNudged = { if (!isPinchOverlay) hasNudgedToolbar = true },
+                    initialToolbarScroll = toolbarScrollPx,
+                    onToolbarScrollChanged = { if (!isPinchOverlay) toolbarScrollPx = it },
                     // Its bottom (under the chips), for the filter switch's fade (filterReveal) to
                     // start under it: what's below, the Audio filter's Play all row included,
                     // belongs to the filter and fades in with it.
-                    modifier = Modifier.onGloballyPositioned { headerBottomInRoot = it.boundsInRoot().bottom },
+                    modifier = if (isPinchOverlay) Modifier else Modifier.onGloballyPositioned { headerBottomInRoot = it.boundsInRoot().bottom },
                 )
                 // Restored downloads saved by another install: closed to this app until allowed.
                 MediaAccessCard(historyItems)
@@ -922,6 +928,7 @@ fun DownloadsHistoryScreen(
                 }
             }
         }
+        val fullHeaderContent: @Composable () -> Unit = { renderHeader(false) }
         // Where the selection bar ends, for the drag-select's top zone; the list itself keeps its
         // padding (the bar covers the hidden header, or the cards scrolled under it).
         val selectionBarInset = with(LocalDensity.current) {
@@ -1464,7 +1471,7 @@ fun DownloadsHistoryScreen(
                         .graphicsLayer { translationY = frozenHeaderTop }
                         .background(MaterialTheme.colorScheme.background),
                 ) {
-                    fullHeaderContent()
+                    renderHeader(true)
                 }
             }
             }

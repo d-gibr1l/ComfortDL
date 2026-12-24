@@ -155,6 +155,12 @@ internal fun LibraryHeader(
     // position: hides this header's duplicate title/subtitle/actions (leaving the chips visible)
     // so the real header's subtitle never peeks out or doubles under the compact bar.
     hideTitleRow: () -> Boolean = { false },
+    // Hoisted chip-row nudge & scroll state so temporary header overlays (e.g. during pinch-zoom)
+    // don't re-trigger the one-time chip scroll nudge or reset the user's chip scroll position.
+    hasNudgedToolbar: Boolean = false,
+    onToolbarNudged: () -> Unit = {},
+    initialToolbarScroll: Int = 0,
+    onToolbarScrollChanged: (Int) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -276,10 +282,12 @@ internal fun LibraryHeader(
             // way to maxValue (the real end), not a small hinting bump — a fixed small nudge
             // (reported live, and true of the analogous Queue-screen fix too) stopped short of
             // actually revealing the last chip.
-            val toolbarScrollState = rememberScrollState()
-            var hasNudged by rememberSaveable { mutableStateOf(false) }
-            LaunchedEffect(hasNudged) {
-                if (hasNudged) return@LaunchedEffect
+            val toolbarScrollState = rememberScrollState(initial = initialToolbarScroll)
+            LaunchedEffect(toolbarScrollState.value) {
+                onToolbarScrollChanged(toolbarScrollState.value)
+            }
+            LaunchedEffect(hasNudgedToolbar) {
+                if (hasNudgedToolbar) return@LaunchedEffect
                 // Give the static state a beat to register before moving anything — also lets the
                 // real maxValue (only known post-layout) settle so a screen where every chip
                 // already fits doesn't nudge toward nothing.
@@ -291,7 +299,7 @@ internal fun LibraryHeader(
                     delay(250)
                     toolbarScrollState.animateScrollTo(0, animationSpec = tween(450))
                 }
-                hasNudged = true
+                onToolbarNudged()
             }
             Row(
                 modifier = Modifier
