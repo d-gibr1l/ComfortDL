@@ -1307,14 +1307,44 @@ internal fun computeRunningCardProgress(
 /** [url] without the scheme, "www." and the share-tracking parameters ("?si=", "?igsh=", "utm_..."),
  * but keeping the ones that say what it is: a YouTube link's video ID lives in "?v=", and cutting
  * the whole query showed every one of them as just "youtube.com/watch". */
-internal fun formatErroredTimestamp(context: android.content.Context, timestampMs: Long): String =
-    android.text.format.DateUtils.formatDateTime(
+internal fun formatErroredTimestamp(
+    context: android.content.Context,
+    timestampMs: Long,
+    nowMs: Long = System.currentTimeMillis(),
+): String {
+    val target = java.util.Calendar.getInstance().apply { timeInMillis = timestampMs }
+    val now = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+    val yesterday = (now.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+    val targetYear = target.get(java.util.Calendar.YEAR)
+    val targetDay = target.get(java.util.Calendar.DAY_OF_YEAR)
+    if (targetYear == now.get(java.util.Calendar.YEAR) && targetDay == now.get(java.util.Calendar.DAY_OF_YEAR)) {
+        return android.text.format.DateUtils.formatDateTime(
+            context,
+            timestampMs,
+            android.text.format.DateUtils.FORMAT_SHOW_TIME,
+        )
+    }
+    if (targetYear == yesterday.get(java.util.Calendar.YEAR) && targetDay == yesterday.get(java.util.Calendar.DAY_OF_YEAR)) {
+        val yesterdayLabel = android.text.format.DateUtils.getRelativeTimeSpanString(
+            nowMs - android.text.format.DateUtils.DAY_IN_MILLIS,
+            nowMs,
+            android.text.format.DateUtils.DAY_IN_MILLIS,
+        ).toString()
+        val time = android.text.format.DateUtils.formatDateTime(
+            context,
+            timestampMs,
+            android.text.format.DateUtils.FORMAT_SHOW_TIME,
+        )
+        return "$yesterdayLabel, $time"
+    }
+    return android.text.format.DateUtils.formatDateTime(
         context,
         timestampMs,
         android.text.format.DateUtils.FORMAT_SHOW_DATE or
             android.text.format.DateUtils.FORMAT_ABBREV_MONTH or
             android.text.format.DateUtils.FORMAT_SHOW_TIME,
     )
+}
 
 internal fun shortQueueLink(url: String): String {
     val base = url.substringAfter("://").removePrefix("www.").substringBefore('#')
