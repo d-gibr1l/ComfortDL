@@ -499,6 +499,7 @@ object DownloadDispatcher {
         dispatches: List<Dispatch>,
         userInitiated: Boolean = false,
         graceMillis: Long = 0L,
+        keepRunningJobs: Boolean = false,
     ): Set<String> {
         if (dispatches.isEmpty()) return emptySet()
         var cancelledJobs = 0
@@ -506,6 +507,18 @@ object DownloadDispatcher {
             val db = AppDatabase.getDatabase(context)
             val dao = db.downloadDao()
             val current = dispatches.associate { it.id to dao.getById(it.id) }
+            // Re-checked under the download locks so a job that transitioned to RUNNING right as
+            // the schedule alarm fired isn't cancelled mid-startForeground() and immediately
+            // replaced (overlapping SystemForegroundService stop/start race).
+            val activeDispatches = if (!keepRunningJobs) {
+                dispatches
+            } else {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    dispatches.filterNot { jobRunning(context, current[it.id]?.workRequestId) }
+                }
+            }
+            if (activeDispatches.isEmpty()) return@withDownloadLocks emptySet()
+            val activeIds = activeDispatches.mapTo(HashSet()) { it.id }
 
             // Every dispatch path funnels through here — retryDownload/retryAll/startNow/
             // resumeDownload used to call straight through to WorkManager regardless of this,
@@ -530,7 +543,7 @@ object DownloadDispatcher {
             // REPLACE (below) covers its own unique name anyway.
             cancelledJobs = cancelWorkManagerJobs(
                 context,
-                current.values.filterNotNull()
+                current.filterKeys { it in activeIds }.values.filterNotNull()
                     .filter { it.status == DownloadStatus.RUNNING || it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.SCHEDULED }
                     .map { it.workRequestId },
             )
@@ -553,7 +566,7 @@ object DownloadDispatcher {
             val requests = mutableListOf<Pair<Dispatch, androidx.work.OneTimeWorkRequest>>()
             val pausedIds = mutableSetOf<String>()
             db.withTransaction {
-                for (dispatch in dispatches) {
+                for (dispatch in activeDispatches) {
                     // Re-read inside the transaction: a worker can still write a terminal status
                     // without taking these locks.
                     val row = dao.getById(dispatch.id) ?: continue
@@ -976,7 +989,12 @@ object DownloadDispatcher {
         val rows = dao.getQueuedOnce().let { rows ->
             if (!keepRunningJobs) rows else rows.filterNot { jobRunning(context, it.workRequestId) }
         }
-        enqueueWorkMany(context, rows.map { Dispatch(it.id, it.url, it.forceStart, waiting) }, graceMillis = graceMillis)
+        enqueueWorkMany(
+            context,
+            rows.map { Dispatch(it.id, it.url, it.forceStart, waiting) },
+            graceMillis = graceMillis,
+            keepRunningJobs = keepRunningJobs,
+        )
     }
 
     /** Kills and immediately re-submits every currently RUNNING download's WorkManager job —

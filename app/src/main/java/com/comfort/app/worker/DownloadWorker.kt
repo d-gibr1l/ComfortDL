@@ -55,12 +55,18 @@ import java.util.concurrent.atomic.AtomicLong
  * Service.startForeground() and then immediately doing more work, separate from the stuck-
  * notification problem the comments below describe). Failing to become foreground this way just
  * means the download proceeds without one, rather than crashing the whole worker over it. */
-private suspend fun CoroutineWorker.setForegroundSafely(info: ForegroundInfo) {
-    try {
+private suspend fun CoroutineWorker.setForegroundSafely(info: ForegroundInfo): Boolean {
+    if (isStopped) return false
+    return try {
         setForeground(info)
         delay(500)
+        true
     } catch (e: IllegalStateException) {
         android.util.Log.e("DownloadWorker", "Not allowed to set foreground state", e)
+        false
+    } catch (e: SecurityException) {
+        android.util.Log.e("DownloadWorker", "Not allowed to set foreground state", e)
+        false
     }
 }
 
@@ -706,7 +712,7 @@ class DownloadWorker(
         // Android's background execution limits can kill outright before the worker ever gets to
         // become a real foreground service. Promoting first means the wait itself happens under
         // foreground-service protection.
-        setForegroundSafely(createForegroundInfo())
+        val foregroundStarted = setForegroundSafely(createForegroundInfo())
         // Reproduced live: WorkManager's own teardown of the shared foreground notification once
         // this (or every concurrently running) worker finishes isn't reliable on this device/OS
         // build — dumpsys still showed it stuck with ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE
@@ -714,7 +720,7 @@ class DownloadWorker(
         // service was even running any more. markForegroundStarted/Stopped keep our own count of
         // how many downloads are actually still using it, and explicitly cancel it once that count
         // hits zero — not tied to (or trusting) WorkManager's own foreground-service bookkeeping.
-        DownloadNotifications.markForegroundStarted()
+        if (foregroundStarted) DownloadNotifications.markForegroundStarted()
         // Woken inside the schedule window, no scheduled download is waiting for the window any
         // more, only for a slot: all of them go to QUEUED now. Each only changed when it got a
         // slot (RUNNING), and Android wakes their jobs one at a time, so with the alarm off a big
@@ -2799,7 +2805,7 @@ class DownloadWorker(
             }
             com.comfort.app.data.LiveProgress.end(liveRun)
             com.comfort.app.data.DownloadNotes.clearItem(downloadId)
-            DownloadNotifications.markForegroundStopped(applicationContext)
+            if (foregroundStarted) DownloadNotifications.markForegroundStopped(applicationContext)
             // Matches the temp file created above for the cookies-normalization fix — cleaned up
             // unconditionally here (success, failure, or cancellation) rather than only on the
             // success path, same reasoning as markForegroundStopped needing its own finally.
