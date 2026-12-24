@@ -58,21 +58,29 @@ internal object PacingGate {
         dateAdded: Long,
         note: (String?) -> Unit,
     ): Boolean {
-        val line = lines.getOrPut(group.key) { ConcurrentHashMap() }
+        val line = lines.computeIfAbsent(group.key) { ConcurrentHashMap() }
         val place = Place(queueOrder, dateAdded)
         line[downloadId] = place
+        val hasGap = group.range.maxMinutes > 0
         try {
             while (true) {
                 val first = line.entries.minWithOrNull(order)?.key == downloadId
                 val holder = running[group.key]
                 val busy = holder != null && holder.downloadId != downloadId
-                val next = RandomGaps.nextStart(context, group.key)
                 val now = System.currentTimeMillis()
+                val next = if (hasGap) RandomGaps.nextStart(context, group.key) else 0L
                 if (first && !busy) {
                     // Held past the window's end (the one before it ran long): the next window.
-                    if (group.site == null && !windowOpenAt(context, maxOf(now, next))) {
+                    // Honor EARLY_WAKE_GRACE_MS so an alarm woken a few seconds early waits out
+                    // the tiny remainder instead of bouncing back to suspendForSchedule().
+                    val windowDelay = if (group.site == null) windowDelayAt(context, maxOf(now, next)) else 0L
+                    if (windowDelay > DispatchTiming.EARLY_WAKE_GRACE_MS) {
                         note(null)
                         return false
+                    }
+                    if (windowDelay > 0L) {
+                        withTimeoutOrNull(windowDelay) { changed.first() }
+                        continue
                     }
                     if (now >= next && claim(group.key, Claim(downloadId, owner))) {
                         note(null)
@@ -108,18 +116,20 @@ internal object PacingGate {
     fun release(context: Context, group: Group, owner: Any) {
         val holder = running[group.key] ?: return
         if (holder.owner === owner && running.remove(group.key, holder)) {
-            RandomGaps.scheduleNext(context, group.key, group.range)
+            if (group.range.maxMinutes > 0) {
+                RandomGaps.scheduleNext(context, group.key, group.range)
+            }
             changed.tryEmit(Unit)
         }
     }
 
-    /** Whether the Schedule window is open at [time]. */
-    private fun windowOpenAt(context: Context, time: Long): Boolean {
-        if (!GalleryDlPreferences.isScheduleEnabled(context)) return true
+    /** Millis until the Schedule window opens at [time], or 0 if already open. */
+    private fun windowDelayAt(context: Context, time: Long): Long {
+        if (!GalleryDlPreferences.isScheduleEnabled(context)) return 0L
         val start = GalleryDlPreferences.getScheduleStartMinutes(context).coerceIn(0, 1439)
         val end = GalleryDlPreferences.getScheduleEndMinutes(context).coerceIn(0, 1439)
         val at = Calendar.getInstance().apply { timeInMillis = time }
-        return DispatchTiming.windowDelayMillis(start, end, at) == 0L
+        return DispatchTiming.windowDelayMillis(start, end, at)
     }
 
     private fun timeOf(context: Context, time: Long): String =
