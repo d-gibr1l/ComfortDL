@@ -101,11 +101,20 @@ internal fun ErrorDetailsSheet(
     
     AppBottomSheet(onDismissRequest = onDismiss, sheetState = rememberSturdySheetState()) {
         Column(modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
-            // The download's name under the title, so it's clear which one failed.
+            val errorTs = item.erroredAt ?: item.dateAdded
+            val errorSubtitle = remember(item.title, errorTs) {
+                val formatted = if (errorTs > 0L) formatErroredTimestamp(context, errorTs) else null
+                when {
+                    item.title.isNotBlank() && formatted != null -> "${item.title} · $formatted"
+                    formatted != null -> formatted
+                    else -> item.title
+                }
+            }
+            // The download's name and timestamp under the title, so it's clear which one failed and when.
             SheetHeader(
                 icon = Icons.Outlined.Warning,
                 title = stringResource(R.string.error_details),
-                subtitle = item.title,
+                subtitle = errorSubtitle,
                 tileColor = MaterialTheme.colorScheme.errorContainer,
                 iconTint = MaterialTheme.colorScheme.onErrorContainer,
                 modifier = Modifier.padding(top = 8.dp),

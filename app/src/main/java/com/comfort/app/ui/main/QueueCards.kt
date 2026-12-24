@@ -53,8 +53,11 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -596,17 +599,41 @@ fun QueueItemCard(
                             DownloadStatus.FINISHED, DownloadStatus.SAVED -> stringResource(R.string.succeeded)
                             DownloadStatus.DELETED -> stringResource(R.string.deleted)
                         }
-                        Text(
-                            text = statusText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = when (item.status) {
-                                DownloadStatus.ERRORED -> MaterialTheme.colorScheme.error
-                                DownloadStatus.RUNNING -> MaterialTheme.colorScheme.primary
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        if (item.status == DownloadStatus.ERRORED) {
+                            val ts = item.erroredAt ?: item.dateAdded
+                            val formattedTime = remember(ts) {
+                                if (ts > 0L) formatErroredTimestamp(context, ts) else null
                             }
-                        )
+                            val errorColor = MaterialTheme.colorScheme.error
+                            val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            Text(
+                                text = buildAnnotatedString {
+                                    withStyle(SpanStyle(color = errorColor)) {
+                                        append(statusText)
+                                    }
+                                    if (formattedTime != null) {
+                                        withStyle(SpanStyle(color = mutedColor)) {
+                                            append(" · ")
+                                            append(formattedTime)
+                                        }
+                                    }
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        } else {
+                            Text(
+                                text = statusText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = when (item.status) {
+                                    DownloadStatus.RUNNING -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                     }
                 }
             }
@@ -1280,6 +1307,15 @@ internal fun computeRunningCardProgress(
 /** [url] without the scheme, "www." and the share-tracking parameters ("?si=", "?igsh=", "utm_..."),
  * but keeping the ones that say what it is: a YouTube link's video ID lives in "?v=", and cutting
  * the whole query showed every one of them as just "youtube.com/watch". */
+internal fun formatErroredTimestamp(context: android.content.Context, timestampMs: Long): String =
+    android.text.format.DateUtils.formatDateTime(
+        context,
+        timestampMs,
+        android.text.format.DateUtils.FORMAT_SHOW_DATE or
+            android.text.format.DateUtils.FORMAT_ABBREV_MONTH or
+            android.text.format.DateUtils.FORMAT_SHOW_TIME,
+    )
+
 internal fun shortQueueLink(url: String): String {
     val base = url.substringAfter("://").removePrefix("www.").substringBefore('#')
     val path = base.substringBefore('?').trimEnd('/')
