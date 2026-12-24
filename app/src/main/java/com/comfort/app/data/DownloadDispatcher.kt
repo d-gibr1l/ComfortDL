@@ -1146,11 +1146,12 @@ object DownloadDispatcher {
     fun isWithinScheduleWindow(context: Context): Boolean = scheduleDelayMillis(context) == 0L
 
     /** Millis until the configured download window next opens, or 0 if downloads are allowed right now. */
-    fun scheduleDelayMillis(context: Context): Long {
+    fun scheduleDelayMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
         if (!GalleryDlPreferences.isScheduleEnabled(context)) return 0L
         val startMin = GalleryDlPreferences.getScheduleStartMinutes(context).coerceIn(0, 1439)
         val endMin = GalleryDlPreferences.getScheduleEndMinutes(context).coerceIn(0, 1439)
-        return DispatchTiming.windowDelayMillis(startMin, endMin, Calendar.getInstance())
+        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
+        return DispatchTiming.windowDelayMillis(startMin, endMin, cal)
     }
 
     private const val SCHEDULE_ALARM_REQUEST_CODE = 1001
@@ -1228,14 +1229,15 @@ object DownloadDispatcher {
             runCatching { alarmManager.cancel(pendingIntent) }
             return
         }
-        val delayMillis = scheduleDelayMillis(context)
+        val now = System.currentTimeMillis()
+        val delayMillis = scheduleDelayMillis(context, now)
         if (delayMillis <= 0L) {
             // Already inside the window (or nothing configured) — nothing to wake up for.
             runCatching { alarmManager.cancel(pendingIntent) }
             return
         }
         runCatching {
-            scheduleWakeAlarm(context, alarmManager, System.currentTimeMillis() + delayMillis, pendingIntent)
+            scheduleWakeAlarm(context, alarmManager, now + delayMillis, pendingIntent)
         }.onFailure { e ->
             android.util.Log.w("DownloadDispatcher", "Failed to schedule window alarm", e)
         }

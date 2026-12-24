@@ -229,9 +229,10 @@ internal fun scheduleTexts(context: android.content.Context): Pair<String, Strin
     val start = com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
     val end = com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
     val window = context.getString(R.string.downloads_run_x_x, clock(start), clock(end))
-    val delay = com.comfort.app.data.DownloadDispatcher.scheduleDelayMillis(context)
+    val now = System.currentTimeMillis()
+    val delay = com.comfort.app.data.DownloadDispatcher.scheduleDelayMillis(context, now)
     if (delay <= 0) return context.getString(R.string.starting_soon_the_window_is_open) to window
-    val startsAt = timeFormat.format(Date(System.currentTimeMillis() + delay))
+    val startsAt = timeFormat.format(Date(now + delay))
     return context.getString(R.string.starts_at_x_in_x, startsAt, inText(context, delay)) to window
 }
 
@@ -265,7 +266,7 @@ internal fun scheduleParts(context: android.content.Context, scheduledAt: Long?,
         at = scheduledAt
         reason = context.getString(if (randomStart) R.string.random_time_in_the_window else R.string.your_start_time)
     } else {
-        at = now + com.comfort.app.data.DownloadDispatcher.scheduleDelayMillis(context).coerceAtLeast(0)
+        at = now + com.comfort.app.data.DownloadDispatcher.scheduleDelayMillis(context, now).coerceAtLeast(0)
         reason = scheduleTexts(context).second
     }
     if (at <= now) return ScheduleParts(null, null, null, reason)
