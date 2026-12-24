@@ -96,6 +96,7 @@ internal fun ErrorDetailsSheet(
     onDismiss: () -> Unit,
 ) {
     val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+    val snackbars = LocalAppSnackbars.current
     val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     
@@ -162,10 +163,13 @@ internal fun ErrorDetailsSheet(
                             val text = engineErrors.takeIf { it.isNotEmpty() }
                                 ?.joinToString("\n\n") { (engine, message) -> "$engine: $message" }
                                 ?: item.errorMessage.orEmpty()
-                            val clipData = android.content.ClipData.newPlainText(context.getString(R.string.error_message), text)
-                            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(clipData))
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                android.widget.Toast.makeText(context, context.getString(R.string.error_copied), android.widget.Toast.LENGTH_SHORT).show()
+                            val copied = runCatching {
+                                val clipData = android.content.ClipData.newPlainText(context.getString(R.string.error_message), text)
+                                clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(clipData))
+                            }.isSuccess
+                            if (copied) {
+                                val msg = context.getString(R.string.error_copied)
+                                snackbars.showEvent("error_copied") { snackbars.show(msg) }
                             }
                         }
                     },

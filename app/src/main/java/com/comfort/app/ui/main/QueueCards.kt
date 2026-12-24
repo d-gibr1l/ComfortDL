@@ -426,9 +426,13 @@ internal fun StoppedRow(
                                 onClick = {
                                     menuExpanded = false
                                     scope.launch {
-                                        clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url))))
-                                        val msg = context.getString(R.string.link_copied)
-                                        snackbars.showEvent("link_copied") { snackbars.show(msg) }
+                                        val copied = runCatching {
+                                            clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url))))
+                                        }.isSuccess
+                                        if (copied) {
+                                            val msg = context.getString(R.string.link_copied)
+                                            snackbars.showEvent("link_copied") { snackbars.show(msg) }
+                                        }
                                     }
                                 },
                             )
@@ -1257,10 +1261,16 @@ internal fun QueueLink(
                 onLongClick = onLongClick@{
                     if (selecting()) { onSelectionTap(); return@onLongClick }
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
-                    (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
-                        ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, url)))
-                    val msg = context.getString(R.string.link_copied)
-                    snackbars.showEvent("link_copied") { snackbars.show(msg) }
+                    val copied = runCatching {
+                        val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+                            ?: return@runCatching false
+                        cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, url)))
+                        true
+                    }.getOrDefault(false)
+                    if (copied) {
+                        val msg = context.getString(R.string.link_copied)
+                        snackbars.showEvent("link_copied") { snackbars.show(msg) }
+                    }
                 },
             ))
             .padding(vertical = 4.dp)
