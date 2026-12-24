@@ -409,21 +409,41 @@ class DownloadWorker(
         val preferred = com.comfort.app.music.lyrics.LyricsSource.offered
             .firstOrNull { it.name == com.comfort.app.music.MusicSettings.lyricsProvider.current }
         val order = listOfNotNull(preferred) + com.comfort.app.music.lyrics.LyricsSource.entries.filter { it != preferred }
-        com.comfort.app.music.lyrics.LyricsRepository.lyrics(
-            videoId = videoId,
-            title = title,
-            artist = artist,
-            durationMs = seconds * 1000,
-            album = album,
-            order = order,
-            prioritizeSyllableSync = preferred == null,
-        )?.lines?.takeIf { it.isNotEmpty() }?.let { lines ->
-            val json = org.json.JSONObject()
-                .put("trackName", title)
-                .put("duration", seconds)
-                .put("plainLyrics", lines.toPlainText())
-            if (lines.any { it.timeMs > 0 }) json.put("syncedLyrics", lines.toLrcText())
-            runCatching { cache.writeText(json.toString()) }
+        kotlinx.coroutines.coroutineScope {
+            val ytId = com.comfort.app.music.lyrics.YouTubeLyricsAligner.extractVideoId(videoId)
+            val signalsDeferred = async {
+                ytId?.let { com.comfort.app.music.lyrics.YouTubeLyricsAligner.fetchAlignmentSignals(it) }
+            }
+            val lines = com.comfort.app.music.lyrics.LyricsRepository.lyrics(
+                videoId = videoId,
+                title = title,
+                artist = artist,
+                durationMs = seconds * 1000,
+                album = album,
+                order = order,
+                prioritizeSyllableSync = preferred == null,
+            )?.lines?.takeIf { it.isNotEmpty() }
+            if (lines != null) {
+                val signals = kotlinx.coroutines.withTimeoutOrNull(1_500L) { signalsDeferred.await() }
+                    ?: run {
+                        signalsDeferred.cancel()
+                        com.comfort.app.music.lyrics.YouTubeLyricsAligner.Signals()
+                    }
+                val aligned = com.comfort.app.music.lyrics.YouTubeLyricsAligner.align(
+                    lines = lines,
+                    sourceUrl = videoId,
+                    fileDurationMs = seconds * 1000L,
+                    preloadedSignals = signals,
+                )
+                val json = org.json.JSONObject()
+                    .put("trackName", title)
+                    .put("duration", seconds)
+                    .put("plainLyrics", aligned.toPlainText())
+                if (aligned.any { it.timeMs > 0 }) json.put("syncedLyrics", aligned.toLrcText())
+                runCatching { cache.writeText(json.toString()) }
+            } else {
+                signalsDeferred.cancel()
+            }
         }
     }
 

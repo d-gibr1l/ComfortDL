@@ -191,6 +191,88 @@ def fetch(cache, title, artist, album=None):
         pass
 
 
+_LINE_STAMPS_RE = re.compile(r"^(\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+)(.*)$")
+_ANY_LINE_STAMP_RE = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
+_WORD_STAMP_RE = re.compile(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>")
+_VOICE_TAG_RE = re.compile(r"<(?:R|L|D|v\d*:?)>", re.IGNORECASE)
+_META_HEADER_RE = re.compile(r"^\s*\[[a-zA-Z_][a-zA-Z0-9_-]*:.*\]\s*$")
+_OFFSET_HEADER_RE = re.compile(r"^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$", re.IGNORECASE)
+
+
+def _shift_stamp_ms(match, offset_ms):
+    m, s, frac = match.group(1), match.group(2), match.group(3) or ""
+    if len(frac) == 0:
+        frac_ms = 0
+    elif len(frac) == 1:
+        frac_ms = int(frac) * 100
+    elif len(frac) == 2:
+        frac_ms = int(frac) * 10
+    else:
+        frac_ms = int(frac)
+    old_ms = int(m) * 60000 + int(s) * 1000 + frac_ms
+    new_ms = max(0, old_ms - offset_ms)
+    mm = new_ms // 60000
+    ss = (new_ms % 60000) // 1000
+    cc = (new_ms % 1000) // 10
+    return f"[{mm:02d}:{ss:02d}.{cc:02d}]"
+
+
+def _clean_line_body(body):
+    body = _WORD_STAMP_RE.sub("", body)
+    body = _VOICE_TAG_RE.sub("", body)
+    return re.sub(r" {2,}", " ", body).strip()
+
+
+def _clean_synced_lrc(text):
+    """Strip enhanced LRC word stamps, voice tags, and metadata headers while keeping line stamps."""
+    if not text:
+        return ""
+    raw_lines = text.splitlines()
+    offset_ms = 0
+    for raw in raw_lines:
+        om = _OFFSET_HEADER_RE.match(raw)
+        if om:
+            offset_ms += int(om.group(1))
+    lines = []
+    for raw in raw_lines:
+        m = _LINE_STAMPS_RE.match(raw)
+        if m:
+            stamps = m.group(1).lstrip()
+            if offset_ms != 0:
+                stamps = _ANY_LINE_STAMP_RE.sub(lambda sm: _shift_stamp_ms(sm, offset_ms), stamps)
+            body = _clean_line_body(m.group(2))
+            lines.append(stamps + body)
+            continue
+        if _META_HEADER_RE.match(raw):
+            continue
+        cleaned = _clean_line_body(raw)
+        if cleaned:
+            lines.append(cleaned)
+        elif lines and lines[-1] != "":
+            lines.append("")
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines)
+
+
+def _clean_plain_lyrics(text):
+    """Strip metadata headers, line/word timestamps, and voice tags, keeping single stanza breaks."""
+    if not text:
+        return ""
+    lines = []
+    for raw in text.splitlines():
+        if _META_HEADER_RE.match(raw):
+            continue
+        cleaned = _clean_line_body(_ANY_LINE_STAMP_RE.sub("", raw))
+        if cleaned:
+            lines.append(cleaned)
+        elif lines and lines[-1] != "":
+            lines.append("")
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(lines)
+
+
 def add_lyrics(path, mode="synced", write_lrc=True, title=None, artist=None,
                fallback_title=None, fallback_artist=None, fallback_seconds=None, cache=None):
     result = {"lyrics": "none", "lrc": False}
@@ -206,8 +288,8 @@ def add_lyrics(path, mode="synced", write_lrc=True, title=None, artist=None,
         if hit.get("instrumental") and not hit.get("plainLyrics"):
             result["lyrics"] = "instrumental"
             return result
-        synced = (hit.get("syncedLyrics") or "").strip()
-        plain = (hit.get("plainLyrics") or "").strip()
+        synced = _clean_synced_lrc(hit.get("syncedLyrics") or "")
+        plain = _clean_plain_lyrics(hit.get("plainLyrics") or "")
         text, kind = (synced, "synced") if mode == "synced" and synced else (plain, "plain")
         if not text:
             return result

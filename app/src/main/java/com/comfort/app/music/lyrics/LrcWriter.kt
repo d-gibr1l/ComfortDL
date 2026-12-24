@@ -2,17 +2,18 @@
 package com.comfort.app.music.lyrics
 
 /**
- * [this] as LRC text: word-timed ("enhanced" LRC, a <mm:ss.xx> stamp before each word or
- * syllable) where the lines have word timings, else stamped by line; plain lines when nothing is
- * timed at all. Background vocals are folded into their line; a duet's right-hand voice is marked
- * with <R> (LrcLib.parseLrc reads all of it back).
+ * [this] as LRC text: standard `[mm:ss.xx]` line-synced format by default (`enhanced = false`)
+ * so exported and embedded LRC stays compatible with external music players without raw
+ * `<mm:ss.xx>` word/syllable stamps or `<R>` duet markers. Background vocals are folded into
+ * their line. Pass `enhanced = true` to emit word-timed A2 LRC (`<mm:ss.xx>` stamps and `<R>`
+ * alignment markers, read back by `LrcLib.parseLrc`). Returns plain lines when nothing is timed.
  */
-fun List<LyricLine>.toLrcText(): String {
+fun List<LyricLine>.toLrcText(enhanced: Boolean = false): String {
     if (isEmpty()) return ""
     if (none { it.timeMs > 0L }) return joinToString("\n") { it.flattened() }
-    val enhanced = any { it.isWordSynced || it.background?.isWordSynced == true }
+    val useEnhanced = enhanced && any { it.isWordSynced || it.background?.isWordSynced == true }
     return sortedBy { it.timeMs }.joinToString("\n") { line ->
-        stamp(line.timeMs) + if (enhanced) line.enhancedBody() else line.flattened()
+        stamp(line.timeMs) + if (useEnhanced) line.enhancedBody() else line.flattened()
     }
 }
 

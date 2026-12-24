@@ -1,0 +1,538 @@
+package com.comfort.app.music.lyrics
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+import java.io.IOException
+import java.io.StringReader
+import java.net.URI
+import java.net.URLEncoder
+import java.text.Normalizer
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+import javax.xml.XMLConstants
+import javax.xml.parsers.DocumentBuilderFactory
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlin.math.abs
+
+/**
+ * Aligns synced lyrics to YouTube music videos / uploads that carry an intro or outro
+ * different from the studio audio version (e.g. a 6s cinematic MV intro before the song starts).
+ *
+ * Uses two independent signals:
+ * 1. YouTube's `timedtext` format-3 captions (1D-RANSAC consensus over 3-word n-gram matches).
+ * 2. SponsorBlock `music_offtopic` intro segments (lazily fetched only when captions yield no
+ *    offset and the file duration has headroom for the shift).
+ */
+object YouTubeLyricsAligner {
+
+    data class TimedWord(val timeMs: Long, val word: String)
+
+    data class Signals(
+        val captionWords: List<TimedWord> = emptyList(),
+        val sponsorBlockJson: String? = null,
+    )
+
+    private data class Match(val lineIndex: Int, val dtMs: Long)
+
+    private data class Cluster(
+        val distinctCount: Int,
+        val median: Long,
+        val mad: Long,
+        val spread: Long,
+    )
+
+    private const val INNERTUBE_PLAYER_URL = "https://www.youtube.com/youtubei/v1/player"
+    private const val SPONSORBLOCK_API_URL = "https://sponsor.ajay.app/api/skipSegments"
+    private const val ANDROID_CLIENT_VERSION = "20.10.38"
+    private const val SIGNALS_TIMEOUT_MS = 2_500L
+
+    private const val MIN_OFFSET_MS = -30_000L
+    private const val MAX_OFFSET_MS = 120_000L
+    private const val CLUSTER_WINDOW_MS = 1_500L
+    private const val MAX_MAD_MS = 1_000L
+    private const val MIN_APPLY_OFFSET_MS = 600L
+    private const val TWO_MATCH_DURATION_DELTA_MS = 3_000L
+    private const val TWO_MATCH_MAX_SPREAD_MS = 1_000L
+    private const val SPONSORBLOCK_HEADROOM_TOLERANCE_MS = 2_000L
+
+    private val VIDEO_ID_REGEX = Regex("^[A-Za-z0-9_-]{11}$")
+    private val COMBINING_MARKS_REGEX = Regex("\\p{Mn}+")
+    private val ARABIC_TASHKEEL_AND_TATWEEL_REGEX = Regex("[\\u064B-\\u065F\\u0670\\u0640]+")
+    private val WHITESPACE_REGEX = Regex("\\s+")
+    private val INLINE_ANNOTATION_REGEX = Regex("\\[[^\\]]*]|\\([^)]*\\)")
+    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    private val alignClient by lazy {
+        LyricsHttpClient.client.newBuilder()
+            .connectTimeout(2, TimeUnit.SECONDS)
+            .readTimeout(2, TimeUnit.SECONDS)
+            .callTimeout(2500, TimeUnit.MILLISECONDS)
+            .build()
+    }
+
+    /**
+     * Extracts the 11-character YouTube video ID from standard watch, music, short, shorts,
+     * and embed URLs. Returns `null` for non-YouTube URLs or blank input.
+     */
+    fun extractVideoId(url: String): String? {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return null
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val host = uri.host?.lowercase(Locale.ROOT)?.removePrefix("www.") ?: return null
+        val path = uri.path.orEmpty()
+        val candidate = when (host) {
+            "youtu.be" -> path.trimStart('/').substringBefore('/').substringBefore('?')
+            "youtube.com", "m.youtube.com", "music.youtube.com" -> when {
+                path.startsWith("/shorts/") -> path.removePrefix("/shorts/").substringBefore('/')
+                path.startsWith("/embed/") -> path.removePrefix("/embed/").substringBefore('/')
+                path == "/watch" || path == "/watch/" -> queryParam(uri.rawQuery, "v")
+                else -> null
+            }
+            else -> null
+        } ?: return null
+        return candidate.takeIf { VIDEO_ID_REGEX.matches(it) }
+    }
+
+    private fun queryParam(rawQuery: String?, name: String): String? {
+        if (rawQuery.isNullOrEmpty()) return null
+        val prefix = "$name="
+        for (part in rawQuery.split('&')) {
+            if (part.startsWith(prefix)) {
+                return part.substring(prefix.length)
+            }
+        }
+        return null
+    }
+
+    /**
+     * Normalizes a lyric or caption token for fuzzy cross-source matching:
+     * strips diacritics/combining marks, Arabic tashkeel/tatweel, folds common Arabic
+     * letter variants, lowercases with [Locale.ROOT], and keeps only letters and digits
+     * (so apostrophes in contractions like `I'm` / `don't` fold to `im` / `dont`).
+     */
+    fun normalizeToken(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val decomposed = Normalizer.normalize(raw, Normalizer.Form.NFD)
+        val stripped = ARABIC_TASHKEEL_AND_TATWEEL_REGEX.replace(
+            COMBINING_MARKS_REGEX.replace(decomposed, ""),
+            "",
+        )
+        val out = StringBuilder(stripped.length)
+        for (ch in stripped) {
+            val folded = when (ch) {
+                'أ', 'إ', 'آ', 'ٱ' -> 'ا'
+                'ى' -> 'ي'
+                'ة' -> 'ه'
+                else -> ch
+            }
+            if (folded.isLetterOrDigit()) {
+                out.append(folded)
+            }
+        }
+        return out.toString().lowercase(Locale.ROOT)
+    }
+
+    /**
+     * Parses YouTube `timedtext format="3"` XML into timestamped word tokens,
+     * skipping bracketed/parenthesized annotations such as `[Music]` or `[Applause]`.
+     */
+    fun parseTimedTextWords(xml: String): List<TimedWord> {
+        if (xml.isBlank()) return emptyList()
+        return runCatching {
+            val factory = DocumentBuilderFactory.newInstance().apply {
+                isNamespaceAware = false
+                harden("http://apache.org/xml/features/disallow-doctype-decl")
+                harden("http://xml.org/sax/features/external-general-entities", false)
+                harden("http://xml.org/sax/features/external-parameter-entities", false)
+                harden(XMLConstants.FEATURE_SECURE_PROCESSING)
+                runCatching { isExpandEntityReferences = false }
+            }
+            val document = factory.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+            val paragraphs = document.getElementsByTagName("p")
+            val result = ArrayList<TimedWord>()
+
+            for (i in 0 until paragraphs.length) {
+                val p = paragraphs.item(i) as? Element ?: continue
+                val tBase = p.getAttribute("t").toLongOrNull() ?: continue
+                val spanNodes = p.getElementsByTagName("s")
+                if (spanNodes.length > 0) {
+                    for (j in 0 until spanNodes.length) {
+                        val s = spanNodes.item(j) as? Element ?: continue
+                        val wt = tBase + (s.getAttribute("t").toLongOrNull() ?: 0L)
+                        emitWords(s.textContent.orEmpty(), wt, result)
+                    }
+                } else {
+                    emitWords(p.textContent.orEmpty(), tBase, result)
+                }
+            }
+            result.sortBy { it.timeMs }
+            result
+        }.getOrDefault(emptyList())
+    }
+
+    private fun DocumentBuilderFactory.harden(feature: String, value: Boolean = true) {
+        runCatching { setFeature(feature, value) }
+    }
+
+    private fun emitWords(rawText: String, timeMs: Long, out: MutableList<TimedWord>) {
+        val cleaned = INLINE_ANNOTATION_REGEX.replace(rawText, " ").trim()
+        if (cleaned.isEmpty()) return
+        for (token in cleaned.split(WHITESPACE_REGEX)) {
+            if (token.isNotEmpty()) {
+                out.add(TimedWord(timeMs = timeMs, word = token))
+            }
+        }
+    }
+
+    /**
+     * Estimates the offset (in ms) to add to [lines] so they align with [captionWords]
+     * using 1D-RANSAC consensus clustering over 3-word n-gram matches.
+     * Returns `0L` when no reliable offset is found or when already synced (< 600ms).
+     */
+    fun estimateOffsetMs(
+        lines: List<LyricLine>,
+        captionWords: List<TimedWord>,
+        fileDurationMs: Long,
+    ): Long {
+        val capTokens = captionWords.mapNotNull { tw ->
+            normalizeToken(tw.word).takeIf { it.isNotEmpty() }?.let { tw.timeMs to it }
+        }
+        if (capTokens.size < 3) return 0L
+
+        val capIndex = HashMap<String, MutableList<Long>>(capTokens.size)
+        for (i in 0..capTokens.size - 3) {
+            val key = "${capTokens[i].second} ${capTokens[i + 1].second} ${capTokens[i + 2].second}"
+            capIndex.getOrPut(key) { ArrayList(2) }.add(capTokens[i].first)
+        }
+
+        val candidates = ArrayList<Match>()
+        lines.forEachIndexed { lineIndex, line ->
+            if (line.isGap) return@forEachIndexed
+            if (line.words.isNotEmpty()) {
+                val normWords = line.words.mapNotNull { w ->
+                    normalizeToken(w.text).takeIf { it.isNotEmpty() }?.let { w.startMs to it }
+                }
+                for (k in 0..normWords.size - 3) {
+                    val key = "${normWords[k].second} ${normWords[k + 1].second} ${normWords[k + 2].second}"
+                    val hits = capIndex[key] ?: continue
+                    val lineWordMs = normWords[k].first
+                    for (capTimeMs in hits) {
+                        val dtMs = capTimeMs - lineWordMs
+                        if (dtMs in MIN_OFFSET_MS..MAX_OFFSET_MS) {
+                            candidates.add(Match(lineIndex, dtMs))
+                        }
+                    }
+                }
+            } else {
+                val tokens = line.text.split(WHITESPACE_REGEX).map(::normalizeToken).filter { it.isNotEmpty() }
+                if (tokens.size >= 3) {
+                    val key = "${tokens[0]} ${tokens[1]} ${tokens[2]}"
+                    val hits = capIndex[key] ?: return@forEachIndexed
+                    for (capTimeMs in hits) {
+                        val dtMs = capTimeMs - line.timeMs
+                        if (dtMs in MIN_OFFSET_MS..MAX_OFFSET_MS) {
+                            candidates.add(Match(lineIndex, dtMs))
+                        }
+                    }
+                }
+            }
+        }
+        if (candidates.isEmpty()) return 0L
+
+        var best: Cluster? = null
+        val closestByLine = HashMap<Int, Match>()
+        for (center in candidates) {
+            closestByLine.clear()
+            for (m in candidates) {
+                val dist = abs(m.dtMs - center.dtMs)
+                if (dist <= CLUSTER_WINDOW_MS) {
+                    val prev = closestByLine[m.lineIndex]
+                    if (prev == null || dist < abs(prev.dtMs - center.dtMs)) {
+                        closestByLine[m.lineIndex] = m
+                    }
+                }
+            }
+            if (closestByLine.isEmpty()) continue
+            val dts = closestByLine.values.map { it.dtMs }.sorted()
+            val median = medianOfSorted(dts)
+            val mad = medianOfSorted(dts.map { abs(it - median) }.sorted())
+            val spread = dts.last() - dts.first()
+            val cluster = Cluster(
+                distinctCount = dts.size,
+                median = median,
+                mad = mad,
+                spread = spread,
+            )
+            if (best == null || isBetterCluster(cluster, best)) {
+                best = cluster
+            }
+        }
+
+        val winner = best ?: return 0L
+        val lastLyricMs = lines.filterNot { it.isGap }.maxOfOrNull { it.sungUntilMs ?: it.endMs } ?: 0L
+        val countOk = winner.distinctCount >= 3 || (
+            winner.distinctCount >= 2 &&
+                fileDurationMs > 0L &&
+                lastLyricMs > 0L &&
+                abs(fileDurationMs - lastLyricMs) >= TWO_MATCH_DURATION_DELTA_MS &&
+                winner.spread <= TWO_MATCH_MAX_SPREAD_MS
+            )
+        if (!countOk || winner.mad > MAX_MAD_MS || abs(winner.median) < MIN_APPLY_OFFSET_MS) {
+            return 0L
+        }
+        return winner.median
+    }
+
+    private fun isBetterCluster(candidate: Cluster, current: Cluster): Boolean {
+        if (candidate.distinctCount != current.distinctCount) {
+            return candidate.distinctCount > current.distinctCount
+        }
+        if (candidate.mad != current.mad) {
+            return candidate.mad < current.mad
+        }
+        return abs(candidate.median) < abs(current.median)
+    }
+
+    private fun medianOfSorted(sorted: List<Long>): Long {
+        val n = sorted.size
+        if (n == 0) return 0L
+        return if (n % 2 == 1) {
+            sorted[n / 2]
+        } else {
+            (sorted[n / 2 - 1] + sorted[n / 2]) / 2L
+        }
+    }
+
+    /**
+     * Extracts an intro skip offset from SponsorBlock `skipSegments` JSON if a
+     * `music_offtopic` intro segment starts at or before 2.5s, ends at or after 1.5s,
+     * and the downloaded file has enough duration headroom for the shifted lyrics.
+     */
+    fun sponsorBlockIntroOffsetMs(
+        segmentsJson: String,
+        lines: List<LyricLine>,
+        fileDurationMs: Long,
+    ): Long {
+        if (segmentsJson.isBlank()) return 0L
+        val array = runCatching { lyricsJson.parseToJsonElement(segmentsJson) as? JsonArray }.getOrNull()
+            ?: return 0L
+        val lastLyricMs = lines.filterNot { it.isGap }.maxOfOrNull { line ->
+            line.sungUntilMs ?: line.words.maxOfOrNull { it.endMs } ?: line.timeMs
+        } ?: 0L
+
+        for (element in array) {
+            val obj = element as? JsonObject ?: continue
+            val category = (obj["category"] as? JsonPrimitive)?.contentOrNull ?: continue
+            if (category != "music_offtopic") continue
+            val seg = obj["segment"] as? JsonArray ?: continue
+            if (seg.size < 2) continue
+            val startSec = (seg[0] as? JsonPrimitive)?.doubleOrNull ?: continue
+            val endSec = (seg[1] as? JsonPrimitive)?.doubleOrNull ?: continue
+            if (startSec <= 2.5 && endSec >= 1.5) {
+                val offsetMs = (endSec * 1000.0).toLong()
+                if (fileDurationMs > 0L && lastLyricMs > 0L &&
+                    lastLyricMs + offsetMs > fileDurationMs + SPONSORBLOCK_HEADROOM_TOLERANCE_MS
+                ) {
+                    return 0L
+                }
+                return offsetMs
+            }
+        }
+        return 0L
+    }
+
+    private suspend fun sendAsync(request: Request): String? {
+        val call = alignClient.newCall(request)
+        return suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    if (cont.isActive) cont.resumeWithException(e)
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val result = runCatching {
+                        response.use {
+                            if (!it.isSuccessful) null else it.body?.string()
+                        }
+                    }
+                    if (cont.isActive) {
+                        result.fold({ cont.resume(it) }, { cont.resumeWithException(it) })
+                    }
+                }
+            })
+        }
+    }
+
+    /**
+     * Fetches YouTube timedtext caption words with a short timeout. SponsorBlock is fetched
+     * lazily inside [align] only when captions yield no offset. Never throws; returns empty
+     * [Signals] on error/timeout.
+     */
+    suspend fun fetchAlignmentSignals(videoId: String): Signals = withContext(Dispatchers.IO) {
+        if (!VIDEO_ID_REGEX.matches(videoId)) return@withContext Signals()
+        withTimeoutOrNull(SIGNALS_TIMEOUT_MS) {
+            Signals(captionWords = fetchCaptionWords(videoId))
+        } ?: Signals()
+    }
+
+    private suspend fun fetchCaptionWords(videoId: String): List<TimedWord> {
+        return try {
+            val bodyJson = buildJsonObject {
+                put("videoId", videoId)
+                putJsonObject("context") {
+                    putJsonObject("client") {
+                        put("clientName", "ANDROID")
+                        put("clientVersion", ANDROID_CLIENT_VERSION)
+                        put("hl", "en")
+                        put("gl", "US")
+                    }
+                }
+            }.toString()
+            val playerRequest = Request.Builder()
+                .url(INNERTUBE_PLAYER_URL)
+                .header("User-Agent", LYRICS_AGENT)
+                .post(bodyJson.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            val playerBody = sendAsync(playerRequest) ?: return emptyList()
+
+            val root = lyricsJson.parseToJsonElement(playerBody).jsonObject
+            val tracks = root["captions"]?.jsonObject
+                ?.get("playerCaptionsTracklistRenderer")?.jsonObject
+                ?.get("captionTracks")?.jsonArray
+                ?.mapNotNull { it as? JsonObject }
+                ?: return emptyList()
+            if (tracks.isEmpty()) return emptyList()
+
+            val selected = tracks.firstOrNull {
+                val lang = it["languageCode"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                lang == "en" || lang.startsWith("en-", ignoreCase = true) || lang.startsWith("en_", ignoreCase = true)
+            } ?: tracks.first()
+
+            val baseUrl = selected["baseUrl"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                ?: return emptyList()
+            val timedTextUrl = if (baseUrl.contains("fmt=")) baseUrl else {
+                val sep = if ('?' in baseUrl) '&' else '?'
+                "$baseUrl${sep}fmt=srv3"
+            }
+
+            val captionRequest = Request.Builder()
+                .url(timedTextUrl)
+                .header("User-Agent", LYRICS_AGENT)
+                .get()
+                .build()
+            val xml = sendAsync(captionRequest) ?: return emptyList()
+
+            parseTimedTextWords(xml)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    private suspend fun fetchSponsorBlockJson(videoId: String): String? {
+        return try {
+            val encodedCategories = URLEncoder.encode("""["music_offtopic"]""", "UTF-8")
+            val encodedId = URLEncoder.encode(videoId, "UTF-8")
+            val url = "$SPONSORBLOCK_API_URL?videoID=$encodedId&categories=$encodedCategories"
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", LYRICS_AGENT)
+                .get()
+                .build()
+            sendAsync(request)?.takeIf { it.isNotBlank() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    /**
+     * Aligns [lines] against YouTube captions (and lazy SponsorBlock fallback) for [sourceUrl].
+     * Returns [lines] unchanged when the URL is not YouTube, lyrics are unsynced, or no
+     * reliable offset is found.
+     */
+    suspend fun align(
+        lines: List<LyricLine>,
+        sourceUrl: String,
+        fileDurationMs: Long,
+        preloadedSignals: Signals? = null,
+    ): List<LyricLine> {
+        if (lines.isEmpty() || lines.none { it.timeMs > 0L }) return lines
+        val ytId = extractVideoId(sourceUrl) ?: return lines
+        val signals = preloadedSignals ?: fetchAlignmentSignals(ytId)
+        var offset = estimateOffsetMs(lines, signals.captionWords, fileDurationMs)
+        if (offset == 0L) {
+            val sponsorJson = signals.sponsorBlockJson
+                ?: withTimeoutOrNull(1_500L) { fetchSponsorBlockJson(ytId) }
+            if (!sponsorJson.isNullOrBlank()) {
+                offset = sponsorBlockIntroOffsetMs(sponsorJson, lines, fileDurationMs)
+            }
+        }
+        return lines.shiftedBy(offset)
+    }
+}
+
+/**
+ * Shifts all timestamps in this lyric list (line start, `sungUntilMs`, words, syllables,
+ * and nested background vocal) by [offsetMs], clamping to `>= 0L`.
+ * Preserves an existing leading `0L` intro gap without shifting or duplicating it, and adds
+ * one if the shifted first non-gap line now starts at or after [MIN_GAP_MS].
+ */
+fun List<LyricLine>.shiftedBy(offsetMs: Long): List<LyricLine> {
+    if (offsetMs == 0L || isEmpty()) return this
+    val shifted = map { it.shiftBy(offsetMs) }
+    val firstNonGap = shifted.firstOrNull { !it.isGap }
+    val hasLeadingGap = shifted.firstOrNull()?.let { it.isGap && it.timeMs == 0L } == true
+    return if (firstNonGap != null && firstNonGap.timeMs >= MIN_GAP_MS && !hasLeadingGap) {
+        listOf(LyricLine(0L, "")) + shifted
+    } else {
+        shifted
+    }
+}
+
+private fun LyricLine.shiftBy(offsetMs: Long): LyricLine {
+    if (isGap && timeMs == 0L) return this
+    return copy(
+        timeMs = (timeMs + offsetMs).coerceAtLeast(0L),
+        sungUntilMs = sungUntilMs?.let { (it + offsetMs).coerceAtLeast(0L) },
+        words = words.map { w ->
+            w.copy(
+                startMs = (w.startMs + offsetMs).coerceAtLeast(0L),
+                endMs = (w.endMs + offsetMs).coerceAtLeast(0L),
+                syllables = w.syllables.map { s ->
+                    s.copy(
+                        startMs = (s.startMs + offsetMs).coerceAtLeast(0L),
+                        endMs = (s.endMs + offsetMs).coerceAtLeast(0L),
+                    )
+                },
+            )
+        },
+        background = background?.shiftBy(offsetMs),
+    )
+}
