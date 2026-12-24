@@ -752,6 +752,7 @@ object DownloadDispatcher {
                         // closed schedule window again (asked for: Up next, Pause, Resume went
                         // straight on downloading). The paused card's own "Up next" skips it.
                         dao.clearForceStart(it.id)
+                        RandomGaps.unmarkRandomStart(context, it.id)
                     }
             }
             paused.forEach { entity ->
@@ -940,6 +941,7 @@ object DownloadDispatcher {
             dao.clearDownloadedFileRecords(id)
             dao.clearSavedFiles(id)
             dao.delete(id)
+            RandomGaps.unmarkRandomStart(context, id)
             forgetLock(id)
         }
     }
@@ -959,16 +961,22 @@ object DownloadDispatcher {
      * the setting changed, so they're picked again (or not at all) by the next dispatch. */
     suspend fun clearRandomStarts(context: Context) {
         val dao = AppDatabase.getDatabase(context).downloadDao()
-        RandomGaps.takeRandomStarts(context).forEach { id ->
-            val row = dao.getById(id) ?: return@forEach
-            when (row.status) {
-                DownloadStatus.FINISHED, DownloadStatus.SAVED, DownloadStatus.DELETED, DownloadStatus.CANCELLED -> Unit
-                // Its run is under way with this time: keep it marked as random, as it was.
-                DownloadStatus.RUNNING -> RandomGaps.markRandomStart(context, id)
-                // Waiting, and paused or failed ones too: left with the time but not the mark, a
-                // paused one read as a "Start at…" the user picked once resumed, so it started
-                // outside the window and outside the one-at-a-time pacing.
-                else -> dao.clearScheduledAt(id)
+        RandomGaps.allRandomStarts(context).forEach { id ->
+            withDownloadLock(id) {
+                val row = dao.getById(id)
+                when (row?.status) {
+                    null, DownloadStatus.FINISHED, DownloadStatus.SAVED, DownloadStatus.DELETED, DownloadStatus.CANCELLED -> {
+                        RandomGaps.unmarkRandomStart(context, id)
+                    }
+                    // Its run is under way with this time: keep it marked as random, as it was.
+                    DownloadStatus.RUNNING -> Unit
+                    // Waiting, and paused or failed ones too: clear scheduledAt first so a process
+                    // kill mid-loop can never leave an unmarked scheduledAt as a permanent manual override.
+                    else -> {
+                        dao.clearScheduledAt(id)
+                        RandomGaps.unmarkRandomStart(context, id)
+                    }
+                }
             }
         }
     }
@@ -1094,6 +1102,7 @@ object DownloadDispatcher {
         val entity = dao.getById(id) ?: return
         val order = -(System.currentTimeMillis() / 1000L).toInt()
         dao.setForceStart(id, order)
+        RandomGaps.unmarkRandomStart(context, id)
         enqueueWork(context, id, entity.url, forceImmediate = true, userInitiated = true)
         makeRoomFor(context, id, order)
         repairOrphanedQueue(context)

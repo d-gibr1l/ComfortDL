@@ -74,13 +74,15 @@ object RandomGaps {
         if (startMin == endMin) return null
         val open = now.timeInMillis + DispatchTiming.windowDelayMillis(startMin, endMin, now)
         // The window's last minute, to its end: the end time is part of the window.
+        // Set MILLISECOND = 999 and check `< open` so the final second of endMin (e.g. 06:00:59.500)
+        // never wraps `close` to tomorrow and picks a random time outside the window.
         val close = java.util.Calendar.getInstance(now.timeZone).apply {
             timeInMillis = open
             set(java.util.Calendar.HOUR_OF_DAY, endMin / 60)
             set(java.util.Calendar.MINUTE, endMin % 60)
             set(java.util.Calendar.SECOND, 59)
-            set(java.util.Calendar.MILLISECOND, 0)
-            if (timeInMillis <= open) add(java.util.Calendar.DAY_OF_MONTH, 1)
+            set(java.util.Calendar.MILLISECOND, 999)
+            if (timeInMillis < open) add(java.util.Calendar.DAY_OF_MONTH, 1)
         }.timeInMillis
         val span = close - open
         if (span <= 0L) return open
@@ -100,10 +102,15 @@ object RandomGaps {
 
     fun unmarkRandomStart(context: Context, downloadId: String) = editRandomStarts(context) { it - downloadId }
 
+    @Synchronized
+    fun allRandomStarts(context: Context): Set<String> =
+        state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
+
     /** Every download with a random start time; the marks are cleared. */
+    @Synchronized
     fun takeRandomStarts(context: Context): Set<String> {
         val ids = state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
-        state(context).edit().remove(KEY_RANDOM_STARTS).apply()
+        state(context).edit().remove(KEY_RANDOM_STARTS).commit()
         return ids
     }
 
