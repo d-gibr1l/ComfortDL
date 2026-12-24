@@ -659,27 +659,29 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                         )
                     }
 
-                    Spacer(Modifier.height(16.dp))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    Spacer(Modifier.height(16.dp))
-
-                    IconToggleRow(
-                        icon = Icons.Outlined.Refresh,
-                        title = stringResource(R.string.use_alarm_for_scheduling),
-                        subtitle = stringResource(R.string.ensures_scheduled_downloads_start_exactly_on),
-                        checked = alarmSchedulingEnabled,
-                        onCheckedChange = {
-                            alarmSchedulingEnabled = it
-                            downloadsSettings.setAlarmSchedulingEnabled(it)
-                        },
-                    )
-
                     SettingsDivider()
                     ScheduleRandomStarts(
                         onChange = downloadsSettings::setRandomStarts,
                         onSitesChange = downloadsSettings::randomStartSitesChanged,
                     )
                 }
+
+                // Kept visible even when the time window is off: per-download "Start at…"
+                // schedules also rely on this alarm setting.
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = Icons.Outlined.Refresh,
+                    title = stringResource(R.string.use_alarm_for_scheduling),
+                    subtitle = stringResource(R.string.ensures_scheduled_downloads_start_exactly_on),
+                    checked = alarmSchedulingEnabled,
+                    onCheckedChange = {
+                        alarmSchedulingEnabled = it
+                        downloadsSettings.setAlarmSchedulingEnabled(it)
+                    },
+                )
             }
         }
 
@@ -890,16 +892,19 @@ private fun TimePickerButton(
 ) {
     val hour = minutesSinceMidnight / 60
     val minute = minutesSinceMidnight % 60
-    val amPm = if (hour < 12) "AM" else "PM"
-    val displayHour = when {
-        hour == 0 -> 12
-        hour > 12 -> hour - 12
-        else -> hour
-    }
     var showPicker by remember { mutableStateOf(false) }
-    // The composition's locale (follows a language change), not Locale.getDefault().
-    val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-    val formattedTime = String.format(locale, "%d:%02d %s", displayHour, minute, amPm)
+    val context = LocalContext.current
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+    val formattedTime = remember(hour, minute, config, is24Hour) {
+        val cal = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, hour)
+            set(java.util.Calendar.MINUTE, minute)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        android.text.format.DateFormat.getTimeFormat(context).format(cal.time)
+    }
 
     val timeDescription = stringResource(R.string.x_schedule_time_x, label, formattedTime)
     OutlinedButton(
