@@ -59,7 +59,6 @@ private suspend fun CoroutineWorker.setForegroundSafely(info: ForegroundInfo): B
     if (isStopped) return false
     return try {
         setForeground(info)
-        delay(500)
         true
     } catch (e: IllegalStateException) {
         android.util.Log.e("DownloadWorker", "Not allowed to set foreground state", e)
@@ -652,20 +651,36 @@ class DownloadWorker(
         val url = inputData.getString("url") ?: return Result.success()
 
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
+        val entity = dao.getById(downloadId)
+        // Skip promoting dead, deleted, paused, or already-finished downloads to a foreground
+        // service: starting SystemForegroundService only to exit milliseconds later can trigger
+        // ForegroundServiceDidNotStartInTimeException on Android 15+.
+        if (entity == null || entity.status !in listOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.RUNNING)) {
+            return Result.success()
+        }
         // This run's live bytes and speed (see LiveProgress): a run of the same download still
         // winding down from before stops counting from here.
         val liveRun = com.comfort.app.data.LiveProgress.begin(downloadId)
-        val entity = dao.getById(downloadId)
+        val foregroundStarted = AtomicBoolean(false)
+        val gateAcquired = AtomicBoolean(false)
+        val gateLane = instagramAccountLane(applicationContext, url, entity.engineOverride)
+        // Random start times (Settings › Downloads › Schedule, see PacingGate): downloads given a
+        // random time in the window run one at a time; one whose time comes while another is still
+        // running waits for it here, before the network and a download slot, so it takes no slot
+        // meanwhile. Start now and a time the user picked ("Start at…") skip it.
+        val pacing = PacingGate.groupFor(applicationContext, downloadId, entity.forceStart, entity.scheduledAt)
+        val pacingClaimed = AtomicBoolean(false)
+        try {
         // The Configure sheet's GIF: each video that arrives is made into a GIF (GifMaker).
-        val makesGif = entity?.outputFormat == com.comfort.app.data.OutputFormat.GIF.name
+        val makesGif = entity.outputFormat == com.comfort.app.data.OutputFormat.GIF.name
         // Items with settings of their own (DownloadEntity.itemSettings), by item number: run on
         // their own (ItemOverrides.passes), or on the browser route applied to their slide's file.
-        val itemOwnSettings = com.comfort.app.data.ItemOverrides.decode(entity?.itemSettings)
+        val itemOwnSettings = com.comfort.app.data.ItemOverrides.decode(entity.itemSettings)
         // Whether the run going on makes GIFs: the download's own setting, or one item's.
         val passGif = AtomicBoolean(makesGif)
         // The browser route fetches a carousel's slides itself: each file's slide number.
         val slideOfFile = java.util.concurrent.ConcurrentHashMap<String, Int>()
-        val displayTitle = entity?.title?.ifBlank { url } ?: url
+        val displayTitle = entity.title.ifBlank { url }
         // The title the notifications show, kept to the download's own: it starts as the
         // "Downloading from X" placeholder, which the engine's name for it (or its first file's)
         // replaces — the finished notice still said "Downloading from Wikimedia" when the Library
@@ -675,9 +690,9 @@ class DownloadWorker(
             dao.updateTitle(downloadId, title)
             liveTitle.set(title)
         }
-        val incognito = entity?.incognito == true
+        val incognito = entity.incognito
         // Saved into the app's private folder (PrivateVault), not the gallery.
-        val isPrivate = entity?.isPrivate == true
+        val isPrivate = entity.isPrivate
         DownloadNotifications.setPrivate(downloadId, isPrivate)
         DownloadLog.setIncognito(downloadId, incognito || isPrivate)
         DownloadLog.line(applicationContext, downloadId, "start $url")
@@ -687,8 +702,8 @@ class DownloadWorker(
         // passed to the Python wrappers already uses. Computed here (not in EngineCommands with
         // the other wrapper arguments) since the final-file handling block, well above that point in
         // the file, also needs these to update the DB's own displayed title/artist.
-        val overrideTitle = entity?.overrideTitle.orEmpty()
-        val overrideArtist = entity?.overrideArtist.orEmpty()
+        val overrideTitle = entity.overrideTitle.orEmpty()
+        val overrideArtist = entity.overrideArtist.orEmpty()
 
         // A resumed/retried download already has real progress sitting in the DB from its last
         // run — starting the notification back at a bare indeterminate spinner (only for the first
@@ -696,7 +711,6 @@ class DownloadWorker(
         // already saw before it paused. Same item-count-wins-over-bytes priority as
         // computeProgressPercent below (not reused directly — that closure isn't in scope yet here).
         val initialPercent = when {
-            entity == null -> null
             entity.totalItems > 1 -> ((entity.downloadedItems.toFloat() / entity.totalItems) * 100).toInt().coerceIn(0, 100)
             entity.expectedBytes > 0 -> (((entity.totalBytes + entity.liveBytes).toFloat() / entity.expectedBytes) * 100).toInt().coerceIn(0, 100)
             else -> null
@@ -714,15 +728,13 @@ class DownloadWorker(
         // Android's background execution limits can kill outright before the worker ever gets to
         // become a real foreground service. Promoting first means the wait itself happens under
         // foreground-service protection.
-        val foregroundStarted = setForegroundSafely(createForegroundInfo())
-        // Reproduced live: WorkManager's own teardown of the shared foreground notification once
-        // this (or every concurrently running) worker finishes isn't reliable on this device/OS
-        // build — dumpsys still showed it stuck with ONGOING_EVENT|NO_CLEAR|FOREGROUND_SERVICE
-        // minutes after the worker returned SUCCESS *and* dumpsys activity services confirmed no
-        // service was even running any more. markForegroundStarted/Stopped keep our own count of
-        // how many downloads are actually still using it, and explicitly cancel it once that count
-        // hits zero — not tied to (or trusting) WorkManager's own foreground-service bookkeeping.
-        if (foregroundStarted) DownloadNotifications.markForegroundStarted()
+        // Kept inside the outer try/finally and paired before the 500ms settle delay so cancellation
+        // during the delay or subsequent DB writes can never leak markForegroundStarted().
+        if (setForegroundSafely(createForegroundInfo())) {
+            foregroundStarted.set(true)
+            DownloadNotifications.markForegroundStarted()
+            delay(500)
+        }
         // Woken inside the schedule window, no scheduled download is waiting for the window any
         // more, only for a slot: all of them go to QUEUED now. Each only changed when it got a
         // slot (RUNNING), and Android wakes their jobs one at a time, so with the alarm off a big
@@ -731,18 +743,9 @@ class DownloadWorker(
         // does a start time of its own ("Start at…"): its job only runs once that time has come.
         if (DownloadDispatcher.isWithinScheduleWindow(applicationContext)) {
             dao.releaseScheduled(System.currentTimeMillis())
-        } else if (entity?.forceStart == true || entity?.scheduledAt != null) {
+        } else if (entity.forceStart || entity.scheduledAt != null) {
             dao.updateStatusIfIn(downloadId, DownloadStatus.QUEUED, listOf(DownloadStatus.SCHEDULED))
         }
-        val gateAcquired = AtomicBoolean(false)
-        val gateLane = instagramAccountLane(applicationContext, url, entity?.engineOverride)
-        // Random start times (Settings › Downloads › Schedule, see PacingGate): downloads given a
-        // random time in the window run one at a time; one whose time comes while another is still
-        // running waits for it here, before the network and a download slot, so it takes no slot
-        // meanwhile. Start now and a time the user picked ("Start at…") skip it.
-        val pacing = PacingGate.groupFor(applicationContext, downloadId, entity?.forceStart == true, entity?.scheduledAt)
-        val pacingClaimed = AtomicBoolean(false)
-        try {
             if (pacing != null) {
                 val go = PacingGate.await(
                     applicationContext, downloadId, this@DownloadWorker, pacing,
@@ -2807,7 +2810,9 @@ class DownloadWorker(
             }
             com.comfort.app.data.LiveProgress.end(liveRun)
             com.comfort.app.data.DownloadNotes.clearItem(downloadId)
-            if (foregroundStarted) DownloadNotifications.markForegroundStopped(applicationContext)
+            if (foregroundStarted.compareAndSet(true, false)) {
+                DownloadNotifications.markForegroundStopped(applicationContext)
+            }
             // Matches the temp file created above for the cookies-normalization fix — cleaned up
             // unconditionally here (success, failure, or cancellation) rather than only on the
             // success path, same reasoning as markForegroundStopped needing its own finally.
