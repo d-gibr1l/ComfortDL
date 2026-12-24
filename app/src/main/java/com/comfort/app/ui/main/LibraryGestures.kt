@@ -87,9 +87,10 @@ fun Modifier.pinchSteps(
 }
 
 /** The grid's three tile sizes: (target row height, minimum tile width, maximum row height), each
- * a fraction of the grid's width. 1 is the default. */
+ * a fraction of the grid's width. 1 is the default. Spaced so every zoom step genuinely changes
+ * tile count and width even for 16:9 hero videos and portrait pairs. */
 val LIBRARY_GRID_SIZES = listOf(
-    Triple(0.4f, 0.2f, 0.42f),
-    Triple(0.62f, 0.3f, 0.6f),
-    Triple(0.95f, 0.45f, 0.9f),
+    Triple(0.28f, 0.16f, 0.30f),
+    Triple(0.46f, 0.24f, 0.48f),
+    Triple(0.85f, 0.42f, 0.85f),
 )

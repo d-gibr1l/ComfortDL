@@ -1008,10 +1008,11 @@ fun DownloadsHistoryScreen(
             val aspects = remember(visibleItems, shapes) { visibleItems.map { shapes[it.id]?.aspect ?: 1f } }
             fun cellsForSize(sizeIdx: Int): List<JustifiedCell> {
                 val (targetFraction, minTileFraction, maxHeightFraction) = LIBRARY_GRID_SIZES[sizeIdx.coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)]
+                val baseMaxPerRow = if (sizeIdx == 0) 5 else 4
                 return justifiedCells(
                     aspects = aspects,
                     width = gridWidth,
-                    maxPerRow = maxOf(4, (4 * gridWidth / GRID_SIZE_REF_DP).toInt()),
+                    maxPerRow = maxOf(baseMaxPerRow, (baseMaxPerRow * gridWidth / GRID_SIZE_REF_DP).toInt()),
                     targetHeight = sizeRef * targetFraction,
                     gap = GRID_GAP_DP,
                     // Portraits cropped only down to 0.6 wide-to-tall: a row of three is taller (bigger
@@ -1118,7 +1119,8 @@ fun DownloadsHistoryScreen(
             fun stepVisualRatio(fromIdx: Int, toIdx: Int): Float {
                 val fromFrac = LIBRARY_GRID_SIZES[fromIdx.coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)].first
                 val toFrac = LIBRARY_GRID_SIZES[toIdx.coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)].first
-                return if (toFrac >= fromFrac) (toFrac / fromFrac) else (fromFrac / toFrac)
+                val raw = if (toFrac >= fromFrac) (toFrac / fromFrac) else (fromFrac / toFrac)
+                return raw.coerceIn(1.25f, 1.65f)
             }
             val ghostCells = remember(aspects, gridWidth, morphTargetSize) {
                 morphTargetSize?.let { cellsForSize(it) }
