@@ -670,7 +670,27 @@ class DownloadWorker(
         // meanwhile. Start now and a time the user picked ("Start at…") skip it.
         val pacing = PacingGate.groupFor(applicationContext, downloadId, entity.forceStart, entity.scheduledAt)
         val pacingClaimed = AtomicBoolean(false)
+        val ownStartTime = entity.scheduledAt != null &&
+            !com.comfort.app.data.RandomGaps.isRandomStart(applicationContext, downloadId)
         try {
+        // Guard against premature WorkManager wakeups (e.g. clock jump or OS delay quirk) for
+        // downloads with a specific start time ("Start at…" or random start time).
+        if (!entity.forceStart && entity.scheduledAt != null) {
+            val remaining = entity.scheduledAt - System.currentTimeMillis()
+            if (remaining > com.comfort.app.data.DispatchTiming.EARLY_WAKE_GRACE_MS) {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                    DownloadDispatcher.enqueueWork(
+                        applicationContext,
+                        downloadId,
+                        url,
+                        expectedStatus = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.RUNNING),
+                    )
+                }
+                return Result.success()
+            } else if (remaining > 0L) {
+                kotlinx.coroutines.delay(remaining)
+            }
+        }
         // The Configure sheet's GIF: each video that arrives is made into a GIF (GifMaker).
         val makesGif = entity.outputFormat == com.comfort.app.data.OutputFormat.GIF.name
         // Items with settings of their own (DownloadEntity.itemSettings), by item number: run on
@@ -768,7 +788,16 @@ class DownloadWorker(
             // The job has no network condition (see DownloadDispatcher.enqueueWorkMany): it waits
             // here, before taking a slot, until the network is usable — Wi-Fi with Wi-Fi only on.
             // The Queue card says "Waiting for a network connection" meanwhile (NetworkStatus).
+            // Re-check the schedule window on each poll so a Wi-Fi drop past window close suspends
+            // back to SCHEDULED instead of holding the foreground service and PacingGate all day.
             while (com.comfort.app.util.downloadNetwork(applicationContext) != com.comfort.app.util.DownloadNetwork.OK) {
+                if (!entity.forceStart && !ownStartTime &&
+                    GalleryDlPreferences.isScheduleEnabled(applicationContext) &&
+                    DownloadDispatcher.scheduleDelayMillis(applicationContext) > com.comfort.app.data.DispatchTiming.EARLY_WAKE_GRACE_MS
+                ) {
+                    DownloadDispatcher.suspendForSchedule(applicationContext, downloadId)
+                    return Result.success()
+                }
                 kotlinx.coroutines.delay(NETWORK_POLL_MS)
             }
             if (gateLane != null) DownloadLog.line(applicationContext, downloadId, "Instagram: signed in, one at a time with other Instagram downloads")
@@ -812,11 +841,8 @@ class DownloadWorker(
                 // A start time of its own ("Start at…") replaces the window, like Start now. A
                 // random start time (Random start times, kept in the same column) doesn't: it's
                 // the window's own, so the window still applies.
-                val ownStartTime = entity?.scheduledAt != null &&
-                    !com.comfort.app.data.RandomGaps.isRandomStart(applicationContext, downloadId)
-                if (entity?.forceStart != true && !ownStartTime &&
-                    GalleryDlPreferences.isScheduleEnabled(applicationContext) &&
-                    !GalleryDlPreferences.isGloballyPaused(applicationContext)
+                if (!entity.forceStart && !ownStartTime &&
+                    GalleryDlPreferences.isScheduleEnabled(applicationContext)
                 ) {
                     val windowDelay = DownloadDispatcher.scheduleDelayMillis(applicationContext)
                     if (windowDelay > com.comfort.app.data.DispatchTiming.EARLY_WAKE_GRACE_MS) {
