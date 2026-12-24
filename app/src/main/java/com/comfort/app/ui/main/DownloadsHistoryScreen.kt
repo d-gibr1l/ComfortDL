@@ -1094,14 +1094,6 @@ fun DownloadsHistoryScreen(
                 userScrollEnabled = !dragSelect.active,
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer {
-                        val s = gridPinchScale.value
-                        if (s != 1f) {
-                            scaleX = s
-                            scaleY = s
-                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, gridPinchPivotY)
-                        }
-                    }
                     .onGloballyPositioned { gridBounds = it.boundsInRoot() }
                     .pointerInput(sortTouchGuard) {
                     awaitPointerEventScope {
@@ -1284,9 +1276,13 @@ fun DownloadsHistoryScreen(
                                 durationMs = if (gridZooming && leavingIds.isEmpty()) 260 else 320,
                             ) { !reducedMotion && (leavingIds.isNotEmpty() || gridZooming) }
                             .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
-                            // Its item out in the viewer: an empty place.
+                            // Its item out in the viewer: an empty place. Also applies live pinch
+                            // preview scaling per tile so the Library header stays stationary.
                             .graphicsLayer {
                                 val p = arrive?.value ?: 1f
+                                val s = gridPinchScale.value
+                                scaleX = s
+                                scaleY = s
                                 alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else p
                                 translationY = (1f - p) * LibraryViewSwitch.RISE_DP.dp.toPx()
                             },
