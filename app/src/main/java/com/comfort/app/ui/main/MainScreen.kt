@@ -773,8 +773,8 @@ fun MainScreen(
                                 while (true) awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial).changes.forEach { it.consume() }
                             }
                         }
-                        .background(MaterialTheme.colorScheme.background)
                         .predictiveBackBehind(tabBack, active = true)
+                        .background(MaterialTheme.colorScheme.background)
                 } else {
                     // Kept but not shown: laid out and drawn, invisible and underneath Home, so
                     // showing it is only a change of its layer's alpha. Left unplaced (as it was),
