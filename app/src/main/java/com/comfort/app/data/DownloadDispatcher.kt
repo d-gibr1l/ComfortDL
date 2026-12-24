@@ -510,19 +510,18 @@ object DownloadDispatcher {
         val accepted = withDownloadLocks(dispatches.map { it.id }) {
             val db = AppDatabase.getDatabase(context)
             val dao = db.downloadDao()
-            val current = dispatches.associate { it.id to dao.getById(it.id) }
             // Re-checked under the download locks so a job that transitioned to RUNNING right as
             // the schedule alarm fired isn't cancelled mid-startForeground() and immediately
             // replaced (overlapping SystemForegroundService stop/start race).
             val activeDispatches = if (!keepRunningJobs) {
                 dispatches
             } else {
+                val current = dispatches.associate { it.id to dao.getById(it.id) }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     dispatches.filterNot { jobRunning(context, current[it.id]?.workRequestId) }
                 }
             }
             if (activeDispatches.isEmpty()) return@withDownloadLocks emptySet()
-            val activeIds = activeDispatches.mapTo(HashSet()) { it.id }
 
             // Every dispatch path funnels through here — retryDownload/retryAll/startNow/
             // resumeDownload used to call straight through to WorkManager regardless of this,
@@ -539,19 +538,6 @@ object DownloadDispatcher {
             // network drop, the schedule window) keep it going; anything else waits for Resume All.
             val globallyPaused = GalleryDlPreferences.isGloballyPaused(context)
 
-            // Cancel whatever job is already associated with each download first, under the same
-            // locks as the new submission below — closes the race where a second caller for the
-            // same id would otherwise interleave its own cancel+submit and end up running two
-            // WorkRequests for the same download concurrently. Only a download that can still have
-            // a live job: a failed, paused or cancelled one's job already ended, and the new job's
-            // REPLACE (below) covers its own unique name anyway.
-            cancelledJobs = cancelWorkManagerJobs(
-                context,
-                current.filterKeys { it in activeIds }.values.filterNotNull()
-                    .filter { it.status == DownloadStatus.RUNNING || it.status == DownloadStatus.QUEUED || it.status == DownloadStatus.SCHEDULED }
-                    .map { it.workRequestId },
-            )
-
             // No network condition on the job: with one, WorkManager stopped a running download
             // the moment the connection blinked (a Wi-Fi hiccup), and it started over — extracting
             // again, and once downloading a whole song again (seen 2026-10-30). The worker itself
@@ -563,18 +549,26 @@ object DownloadDispatcher {
             // "Start now" bypass as the schedule delay for the same reason: jumping the queue means
             // skipping every reason this item would otherwise wait, not just one of them.
             val downloadDelay = GalleryDlPreferences.getEffectiveDownloadDelaySeconds(context) * 1000L
-            val windowDelay = scheduleDelayMillis(context)
             val now = System.currentTimeMillis()
+            val windowDelay = scheduleDelayMillis(context, now)
             val randomSites = RandomGaps.sites(context)
 
             val requests = mutableListOf<Pair<Dispatch, androidx.work.OneTimeWorkRequest>>()
             val pausedIds = mutableSetOf<String>()
+            val oldWorkIdsToCancel = mutableListOf<String?>()
             db.withTransaction {
                 for (dispatch in activeDispatches) {
                     // Re-read inside the transaction: a worker can still write a terminal status
                     // without taking these locks.
                     val row = dao.getById(dispatch.id) ?: continue
                     if (dispatch.expectedStatus != null && row.status !in dispatch.expectedStatus) continue
+                    // Only cancel old jobs for rows that actually passed expectedStatus and still
+                    // have an active status — and cancel them *after* this transaction persists the
+                    // new workRequestId, so the cancelled worker's requeueIfStillRunning() sees the
+                    // changed ID and cannot mutate status underneath this dispatch.
+                    if (row.status == DownloadStatus.RUNNING || row.status == DownloadStatus.QUEUED || row.status == DownloadStatus.SCHEDULED) {
+                        oldWorkIdsToCancel += row.workRequestId
+                    }
                     dispatch.moveToQueueEndAt?.let { dao.moveToQueueEnd(dispatch.id, it) }
                     if (globallyPaused && !userInitiated && row.status !in ACTIVE_STATUSES) {
                         dao.updateStatus(dispatch.id, DownloadStatus.PAUSED)
@@ -645,10 +639,13 @@ object DownloadDispatcher {
                     requests += dispatch to workRequest
                 }
             }
-            if (requests.isEmpty()) return@withDownloadLocks pausedIds
-            scheduleWindowAlarm(context)
-            scheduleStartAtAlarm(context)
-            syncQueueWatchdog(context)
+            if (oldWorkIdsToCancel.isNotEmpty()) {
+                cancelledJobs = cancelWorkManagerJobs(context, oldWorkIdsToCancel)
+            }
+            if (requests.isEmpty()) {
+                if (pausedIds.isNotEmpty()) syncScheduleAlarmsAndWatchdog(context)
+                return@withDownloadLocks pausedIds
+            }
 
             // One job per download, not a slot in a chain. Downloads used to be appended round-robin
             // to one WorkManager chain per concurrency slot ("gallery_dl_queue_N"), which ran each
@@ -660,13 +657,15 @@ object DownloadDispatcher {
             // cancelWorkManagerJob). DownloadWorker's DownloadConcurrencyGate already enforces both
             // the concurrency limit and queue order (including "Up next") for every worker that
             // reaches it, so every queued download now simply waits there for the next free slot.
-            // REPLACE only ever replaces this same download's own previous job. Submitted while still
-            // holding the locks, so the queue repair never sees a row whose job isn't there yet.
+            // One consistent unique work name per download ID so REPLACE always deduplicates
+            // forced vs normal dispatches. Submitted while still holding the locks, and alarms +
+            // watchdog are synced afterward so they never observe half-submitted workRequestIds.
             val workManager = WorkManager.getInstance(context)
             awaitOperations(requests.map { (dispatch, workRequest) ->
-                val uniqueName = if (dispatch.forceImmediate) "gallery_dl_now_${dispatch.id}" else "gallery_dl_download_${dispatch.id}"
+                val uniqueName = "gallery_dl_download_${dispatch.id}"
                 workManager.enqueueUniqueWork(uniqueName, ExistingWorkPolicy.REPLACE, workRequest)
             })
+            syncScheduleAlarmsAndWatchdog(context)
             requests.map { it.first.id }.toSet()
         }
         // Once for the whole batch: picks up any download that lost its job to the cancels above.
@@ -1046,7 +1045,9 @@ object DownloadDispatcher {
             cancelQueueWatchdog(context)
             return
         }
-        val request = PeriodicWorkRequestBuilder<QueueWatchdogWorker>(15, TimeUnit.MINUTES).build()
+        val request = PeriodicWorkRequestBuilder<QueueWatchdogWorker>(15, TimeUnit.MINUTES)
+            .setInitialDelay(15, TimeUnit.MINUTES)
+            .build()
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             QUEUE_WATCHDOG_WORK_NAME,
             ExistingPeriodicWorkPolicy.KEEP,
