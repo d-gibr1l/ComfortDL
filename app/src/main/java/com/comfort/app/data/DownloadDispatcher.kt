@@ -986,9 +986,7 @@ object DownloadDispatcher {
         // forceStart: a download the user jumped with "Up next" must keep that override (same as
         // repairIfJobDead) instead of going back to waiting on a closed schedule window.
         val waiting = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED)
-        val rows = dao.getQueuedOnce().let { rows ->
-            if (!keepRunningJobs) rows else rows.filterNot { jobRunning(context, it.workRequestId) }
-        }
+        val rows = dao.getQueuedOnce()
         enqueueWorkMany(
             context,
             rows.map { Dispatch(it.id, it.url, it.forceStart, waiting) },
