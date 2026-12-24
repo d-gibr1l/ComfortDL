@@ -273,6 +273,7 @@ internal fun StoppedRow(
     val hasThumbnail = !item.thumbnailPath.isNullOrBlank()
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
+    val snackbars = LocalAppSnackbars.current
     val scope = rememberCoroutineScope()
 
     Box {
@@ -423,9 +424,8 @@ internal fun StoppedRow(
                                     menuExpanded = false
                                     scope.launch {
                                         clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url))))
-                                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                            Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
-                                        }
+                                        val msg = context.getString(R.string.link_copied)
+                                        snackbars.showEvent("link_copied") { snackbars.show(msg) }
                                     }
                                 },
                             )
@@ -1202,6 +1202,7 @@ internal fun QueueLink(
     if (url.isBlank()) return
     val context = LocalContext.current
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val snackbars = LocalAppSnackbars.current
     val shortLink = remember(url) { shortQueueLink(url) }
     // [modifier] places it in the card; the link itself, and its pressed shape, only as wide as
     // the link (it spanned the card's width, asked to fit the link).
@@ -1223,9 +1224,8 @@ internal fun QueueLink(
                     haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                     (context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager)
                         ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, url)))
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                        Toast.makeText(context, context.getString(R.string.link_copied), Toast.LENGTH_SHORT).show()
-                    }
+                    val msg = context.getString(R.string.link_copied)
+                    snackbars.showEvent("link_copied") { snackbars.show(msg) }
                 },
             ))
             .padding(vertical = 4.dp)
