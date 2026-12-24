@@ -67,6 +67,16 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
             _route.value = LinkRoute.Blocked(trimmed, site)
             return
         }
+        val classified = VideoSiteRouter.classify(trimmed)
+        val directPreview = (classified == com.comfort.app.data.DownloadEngine.YT_DLP ||
+            classified == com.comfort.app.data.DownloadEngine.SPOTIFY) &&
+            com.comfort.app.data.GalleryDlPreferences.isEngineEnabled(context, com.comfort.app.data.DownloadEngine.YT_DLP) &&
+            !VideoSiteRouter.isGalleryDlOnly(trimmed)
+        if (directPreview) {
+            _isDuplicate.value = false
+            _route.value = LinkRoute.Preview(trimmed)
+            return
+        }
         _route.value = LinkRoute.Listing(trimmed)
         _isDuplicate.value = false
         listing = viewModelScope.launch {

@@ -334,6 +334,7 @@ object GalleryDlListing {
     // another Python process for the exact same URL/playlist page.
     private data class CachedYtDlpInfo(val info: JSONObject, val atMs: Long)
     private val ytDlpInfoCache = java.util.concurrent.ConcurrentHashMap<String, CachedYtDlpInfo>()
+    private val spotifyInfoCache = java.util.concurrent.ConcurrentHashMap<String, CachedYtDlpInfo>()
     private const val YTDLP_INFO_CACHE_MS = 2 * 60 * 1000L
 
     /** [resources]: the language its explanations (EngineErrors) and generic "not usable" line are
@@ -745,6 +746,10 @@ object GalleryDlListing {
     }
 
     private suspend fun runSpotifyListInfo(context: Context, url: String, onStatus: ((String) -> Unit)? = null): JSONObject? {
+        spotifyInfoCache[url]?.let { cached ->
+            if (System.currentTimeMillis() - cached.atMs < YTDLP_INFO_CACHE_MS) return cached.info
+            spotifyInfoCache.remove(url, cached)
+        }
         // As the download will send them: yt-dlp's set and its user agent for this site (Settings'
         // MATCH/CUSTOM), so the preview and the download reach the site as one device.
         val extraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
@@ -761,10 +766,18 @@ object GalleryDlListing {
                 lines.lastOrNull { it.isNotBlank() }
             }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
     
-            return runCatching { JSONObject(lastLine.trim()) }.getOrElse {
+            val parsed = runCatching { JSONObject(lastLine.trim()) }.getOrElse {
                 android.util.Log.w("GalleryDlListing", "Failed to parse Spotify JSON while listing $url (all ${lines.size} lines):\n${lines.joinToString("\n")}", it)
                 null
             }
+            if (parsed != null && !parsed.has("error")) {
+                if (spotifyInfoCache.size >= 32) {
+                    val oldest = spotifyInfoCache.entries.minByOrNull { it.value.atMs }?.key
+                    if (oldest != null) spotifyInfoCache.remove(oldest)
+                }
+                spotifyInfoCache[url] = CachedYtDlpInfo(parsed, System.currentTimeMillis())
+            }
+            return parsed
         } finally {
             tempCookieFile?.delete()
         }
@@ -918,6 +931,9 @@ object GalleryDlListing {
         // A multi-item source comes back as {"entries": [...]} — the sheet previews one download,
         // so the first entry that actually resolved stands in for it.
         val entriesArray = json.optJSONArray("entries")
+        if (VideoSiteRouter.classify(url) == DownloadEngine.SPOTIFY && entriesArray == null && !json.has("error")) {
+            prefetchSpotifyMatch(context, url)
+        }
         val entry = entriesArray?.let { entries ->
             (0 until entries.length())
                 .mapNotNull { entries.optJSONObject(it) }
