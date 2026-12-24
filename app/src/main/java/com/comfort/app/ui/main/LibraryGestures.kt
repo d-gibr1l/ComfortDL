@@ -7,60 +7,82 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.ln
 
-// The Library grid's pinch: change tile size.
+// The Library grid's pinch: continuous Samsung Gallery-style cross-morph between tile sizes.
 
-/** Pinch: one [onStep] per gesture, +1 for spreading the fingers past [threshold] (bigger tiles),
- * -1 for pinching in. Reports a live damped [onPreviewScale] (`scale`, vertical `pivotFraction`)
- * while two fingers are moving so the grid responds immediately under the fingers instead of
- * snapping abruptly, and [onPinchEnd] when fingers lift so the caller can spring back to 1f.
- * Only two-finger movement is consumed, so one finger still scrolls. */
+/** Continuous two-finger pinch gesture driving a signed progress in `-1f..+1f` (`+1f` = spread to
+ * bigger tiles, `-1f` = pinch to smaller tiles). When progress reaches `±1f` and [canStep] allows
+ * another level, [onCommitStep] fires immediately and the zoom accumulator resets so the user can
+ * smoothly pinch across multiple grid sizes in a single continuous gesture without lifting fingers.
+ * When fingers lift, [onRelease] receives the current progress so the caller can spring to `±1f`
+ * (commit) or `0f` (cancel). Only two-finger movement is consumed, so one finger still scrolls. */
 fun Modifier.pinchSteps(
-    onStep: (Int) -> Unit,
-    canStep: (Int) -> Boolean = { true },
-    onPreviewScale: (scale: Float, pivotFractionY: Float) -> Unit = { _, _ -> },
-    onPinchEnd: () -> Unit = {},
-    threshold: Float = 1.20f,
+    canStep: (Int) -> Boolean,
+    onProgress: (progress: Float, pivotFractionY: Float) -> Unit,
+    onCommitStep: (step: Int) -> Unit,
+    onRelease: (finalProgress: Float) -> Unit,
+    stepRatio: Float = 1.38f,
 ): Modifier = pointerInput(Unit) {
+    val logStep = ln(stepRatio.toDouble()).toFloat().coerceAtLeast(0.05f)
     awaitEachGesture {
         awaitFirstDown(requireUnconsumed = false)
         var zoom = 1f
-        var stepped = false
         var hadTwoFingers = false
         var pivotY = 0.5f
+        var lastProgress = 0f
         while (true) {
             val event = awaitPointerEvent(PointerEventPass.Initial)
             val pressedCount = event.changes.count { it.pressed }
             if (pressedCount >= 2) {
                 if (!hadTwoFingers) {
                     hadTwoFingers = true
+                    zoom = 1f
+                    lastProgress = 0f
                     val centroid = event.calculateCentroid(useCurrent = false)
                     if (centroid.y.isFinite() && size.height > 0) {
-                        pivotY = (centroid.y / size.height.toFloat()).coerceIn(0.15f, 0.85f)
+                        pivotY = (centroid.y / size.height.toFloat()).coerceIn(0.18f, 0.82f)
                     }
                 }
-                zoom *= event.calculateZoom()
+                val delta = event.calculateZoom()
+                if (delta.isFinite() && delta > 0f) {
+                    zoom = (zoom * delta).coerceIn(0.25f, 4f)
+                }
                 event.changes.forEach { it.consume() }
-                if (!stepped) {
-                    val dir = if (zoom >= 1f) +1 else -1
-                    val maxStretch = if (canStep(dir)) 0.12f else 0.04f
-                    val progress = ((zoom - 1f) / (threshold - 1f)).coerceIn(-1f, 1f)
-                    onPreviewScale(1f + progress * maxStretch, pivotY)
-                    if (zoom >= threshold) {
-                        stepped = true
-                        onStep(+1)
-                    } else if (zoom <= 1f / threshold) {
-                        stepped = true
-                        onStep(-1)
+
+                val rawProgress = ln(zoom.toDouble()).toFloat() / logStep
+                val dir = if (rawProgress >= 0f) +1 else -1
+                if (canStep(dir)) {
+                    if (rawProgress >= 1f) {
+                        onCommitStep(+1)
+                        zoom = (zoom / stepRatio).coerceAtLeast(1f)
+                        lastProgress = (ln(zoom.toDouble()).toFloat() / logStep).coerceIn(0f, 1f)
+                        onProgress(lastProgress, pivotY)
+                    } else if (rawProgress <= -1f) {
+                        onCommitStep(-1)
+                        zoom = (zoom * stepRatio).coerceAtMost(1f)
+                        lastProgress = (ln(zoom.toDouble()).toFloat() / logStep).coerceIn(-1f, 0f)
+                        onProgress(lastProgress, pivotY)
+                    } else {
+                        lastProgress = rawProgress.coerceIn(-1f, 1f)
+                        onProgress(lastProgress, pivotY)
                     }
+                } else {
+                    // At min/max boundary: subtle damped resistance instead of moving to another level.
+                    lastProgress = (rawProgress * 0.18f).coerceIn(-0.18f, 0.18f)
+                    onProgress(lastProgress, pivotY)
                 }
             } else if (hadTwoFingers) {
                 hadTwoFingers = false
-                if (!stepped) onPinchEnd()
+                onRelease(lastProgress)
+                lastProgress = 0f
+                zoom = 1f
             }
             if (event.changes.none { it.pressed }) break
         }
-        if (hadTwoFingers && !stepped) onPinchEnd()
+        if (hadTwoFingers) {
+            onRelease(lastProgress)
+        }
     }
 }
 
