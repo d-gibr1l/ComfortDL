@@ -893,7 +893,7 @@ private fun TimePickerButton(
     val hour = minutesSinceMidnight / 60
     val minute = minutesSinceMidnight % 60
     var showPicker by remember { mutableStateOf(false) }
-    val context = LocalContext.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val config = androidx.compose.ui.platform.LocalConfiguration.current
     val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
     val formattedTime = remember(hour, minute, config, is24Hour) {
