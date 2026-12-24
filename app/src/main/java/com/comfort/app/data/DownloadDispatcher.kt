@@ -1122,20 +1122,48 @@ object DownloadDispatcher {
      * Start now for this download (see [DownloadEntity.scheduledAt]); a paused one is sent back to
      * wait for it, and a running one is paused first, keeping what it has downloaded. An explicit
      * request for this download, so it ends a Pause All, like Resume. */
-    suspend fun scheduleAt(context: Context, id: String, at: Long?) {
-        val dao = AppDatabase.getDatabase(context).downloadDao()
-        val entity = dao.getById(id) ?: return
-        // A running one stops first, the way Pause stops it: its staging folder stays, so at its
-        // time it picks up where it left off. No "Paused" notification: it's waiting, not paused.
-        if (entity.status == DownloadStatus.RUNNING) pauseDownloads(context, listOf(id), notify = false)
-        // The user's own time now, not a random one.
-        RandomGaps.unmarkRandomStart(context, id)
-        dao.setScheduledAt(id, at)
-        enqueueWork(
-            context, id, entity.url, userInitiated = true,
-            expectedStatus = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.PAUSED),
-        )
-        repairOrphanedQueue(context)
+    suspend fun scheduleAt(context: Context, id: String, at: Long?) =
+        scheduleAt(context, listOf(id), at)
+
+    /** Batched, lock-protected [scheduleAt] for one or many downloads (avoids TOCTOU races when a
+     * QUEUED item starts RUNNING mid-call, and runs a single dispatch + queue repair pass instead
+     * of O(N²) repairs across bulk selections). */
+    suspend fun scheduleAt(context: Context, ids: List<String>, at: Long?) {
+        if (ids.isEmpty()) return
+        val allowed = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.PAUSED)
+        val dispatches = withDownloadLocks(ids) {
+            val db = AppDatabase.getDatabase(context)
+            val dao = db.downloadDao()
+            val runningWorkIdsToCancel = mutableListOf<String?>()
+            val result = mutableListOf<Dispatch>()
+            db.withTransaction {
+                for (id in ids) {
+                    val live = dao.getById(id) ?: continue
+                    if (live.status == DownloadStatus.RUNNING) {
+                        if (dao.updateStatusIfIn(live.id, DownloadStatus.PAUSED, listOf(DownloadStatus.RUNNING)) > 0) {
+                            dao.resetSpeed(live.id)
+                            dao.clearForceStart(live.id)
+                            DownloadNotifications.cancel(context, live.id)
+                            runningWorkIdsToCancel += live.workRequestId
+                        }
+                    } else if (live.status !in allowed) {
+                        continue
+                    }
+                    // The user's own time now, not a random one.
+                    RandomGaps.unmarkRandomStart(context, live.id)
+                    dao.setScheduledAt(live.id, at)
+                    result += Dispatch(live.id, live.url, expectedStatus = allowed)
+                }
+            }
+            if (runningWorkIdsToCancel.isNotEmpty()) {
+                cancelWorkManagerJobs(context, runningWorkIdsToCancel)
+            }
+            result
+        }
+        if (dispatches.isNotEmpty()) {
+            enqueueWorkMany(context, dispatches, userInitiated = true)
+            repairOrphanedQueue(context)
+        }
     }
 
     /** Frees a slot for [id] when all of them are taken — see [startNow]. Waits until its worker

@@ -628,7 +628,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val order = rows.map { it.id }
         viewModelScope.launch {
-            for (id in order + (ids - order.toSet())) DownloadDispatcher.scheduleAt(getApplication(), id, at)
+            DownloadDispatcher.scheduleAt(getApplication(), order + (ids - order.toSet()), at)
         }
     }
 
