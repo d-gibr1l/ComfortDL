@@ -988,6 +988,31 @@ object DownloadDispatcher {
         }
     }
 
+    /** Dispatches only SCHEDULED rows that are actually due now (within [graceMillis]) — or whose
+     * random start time expired after the window closed (so [enqueueWorkMany] re-rolls them into
+     * the next window without spinning up workers outside the window). Leaves future SCHEDULED
+     * rows and healthy QUEUED rows untouched, preventing O(N²) churn on alarm/watchdog wakes. */
+    suspend fun dispatchDueScheduledDownloads(
+        context: Context,
+        graceMillis: Long = DispatchTiming.EARLY_WAKE_GRACE_MS,
+    ) {
+        val dao = AppDatabase.getDatabase(context).downloadDao()
+        val now = System.currentTimeMillis()
+        val windowOpen = scheduleDelayMillis(context, now) <= graceMillis
+        val due = dao.getQueuedOnce().filter { row ->
+            if (row.status != DownloadStatus.SCHEDULED) return@filter false
+            val at = row.scheduledAt
+            if (at == null) windowOpen else at <= now + graceMillis
+        }
+        if (due.isEmpty()) return
+        enqueueWorkMany(
+            context,
+            due.map { Dispatch(it.id, it.url, it.forceStart, setOf(DownloadStatus.SCHEDULED)) },
+            graceMillis = graceMillis,
+            keepRunningJobs = true,
+        )
+    }
+
     /** [keepRunningJobs]: leave alone a download whose job is already running (the Schedule's
      * alarm: it wakes at a download's own start time, when WorkManager has often just started that
      * very job, and replacing it started the download over; seen with a random start time). */

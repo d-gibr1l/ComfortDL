@@ -27,28 +27,15 @@ class QueueWatchdogWorker(
         }
         runCatching { DownloadDispatcher.repairOrphanedRunning(applicationContext) }
         runCatching { DownloadDispatcher.repairOrphanedQueue(applicationContext) }
-        // Only re-dispatch SCHEDULED rows when at least one is actually due now (within the
-        // early-wake grace window), so healthy queued/scheduled jobs aren't churned every 15 min.
-        val now = System.currentTimeMillis()
-        val windowOpenNow = DownloadDispatcher.scheduleDelayMillis(applicationContext) <= DispatchTiming.EARLY_WAKE_GRACE_MS
-        val anyScheduledDue = queued.any { row ->
-            row.status == com.comfort.app.data.DownloadStatus.SCHEDULED && (
-                (row.scheduledAt != null && row.scheduledAt <= now + DispatchTiming.EARLY_WAKE_GRACE_MS) ||
-                    (row.scheduledAt == null && windowOpenNow)
-                )
+        // Only dispatch SCHEDULED rows that are actually due now (or expired random-start rows
+        // needing re-roll into the next window), leaving future scheduled and healthy queued rows alone.
+        runCatching {
+            DownloadDispatcher.dispatchDueScheduledDownloads(
+                applicationContext,
+                graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
+            )
         }
-        if (anyScheduledDue) {
-            runCatching {
-                DownloadDispatcher.rescheduleQueuedDownloads(
-                    applicationContext,
-                    keepRunningJobs = true,
-                    graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
-                )
-            }
-        }
-        DownloadDispatcher.scheduleWindowAlarm(applicationContext)
-        runCatching { DownloadDispatcher.scheduleStartAtAlarm(applicationContext) }
-        runCatching { DownloadDispatcher.syncQueueWatchdog(applicationContext) }
+        DownloadDispatcher.syncScheduleAlarmsAndWatchdog(applicationContext)
         return Result.success()
     }
 }

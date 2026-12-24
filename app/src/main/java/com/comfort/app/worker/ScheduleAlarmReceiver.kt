@@ -19,6 +19,20 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val appContext = context.applicationContext
         val pendingResult = goAsync()
+        // Permission-state broadcast: only re-arm existing alarms with exact-alarm privilege
+        // instead of acquiring a wake lock and rescheduling the queue.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S &&
+            intent.action == android.app.AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        ) {
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext)
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+            return
+        }
         val powerManager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
         val wakeLock = runCatching {
             powerManager?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "comfort:schedule_alarm")?.apply {
@@ -29,18 +43,16 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
-                // A job already running (it woke at its own start time too) is left to run.
+                // Dispatch only SCHEDULED rows that are actually due now (avoiding churning future
+                // scheduled items or resetting Download Delay timers on QUEUED items).
                 runCatching {
-                    DownloadDispatcher.rescheduleQueuedDownloads(
+                    DownloadDispatcher.dispatchDueScheduledDownloads(
                         appContext,
-                        keepRunningJobs = true,
                         graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
                     )
                 }
                 runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
-                DownloadDispatcher.scheduleWindowAlarm(appContext)
-                runCatching { DownloadDispatcher.scheduleStartAtAlarm(appContext) }
-                runCatching { DownloadDispatcher.syncQueueWatchdog(appContext) }
+                DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext)
             } finally {
                 runCatching {
                     if (wakeLock?.isHeld == true) wakeLock.release()
