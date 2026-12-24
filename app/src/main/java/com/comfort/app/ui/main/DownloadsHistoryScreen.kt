@@ -1285,6 +1285,7 @@ fun DownloadsHistoryScreen(
                     topInset = selectionBarInset,
                     bottomInset = navBarClearance(),
                 ).pinchSteps(
+                    enabled = { !dragSelect.active && !selectionMode },
                     canStep = { step ->
                         (latestGridSize + step).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex) != latestGridSize
                     },
@@ -1328,23 +1329,30 @@ fun DownloadsHistoryScreen(
                         } else {
                             pinchSettling = true
                             pinchSettleJob = scrollTopScope.launch {
-                                pinchAnim.snapTo(finalProgress)
-                                val target = if (shouldCommit) dir.toFloat() else 0f
-                                pinchAnim.animateTo(
-                                    target,
-                                    androidx.compose.animation.core.spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                    ),
-                                )
-                                if (shouldCommit) {
-                                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                                    gridSize = next
-                                    GalleryDlPreferences.setLibraryGridSize(context, next)
+                                try {
+                                    pinchAnim.snapTo(finalProgress)
+                                    val target = if (shouldCommit) dir.toFloat() else 0f
+                                    pinchAnim.animateTo(
+                                        target,
+                                        androidx.compose.animation.core.spring(
+                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                        ),
+                                    )
+                                    if (shouldCommit) {
+                                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                                        gridSize = next
+                                        GalleryDlPreferences.setLibraryGridSize(context, next)
+                                    }
+                                } finally {
+                                    if (!pinchActive) {
+                                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                                            pinchAnim.snapTo(0f)
+                                        }
+                                        livePinchProgress = 0f
+                                        pinchSettling = false
+                                    }
                                 }
-                                pinchAnim.snapTo(0f)
-                                livePinchProgress = 0f
-                                pinchSettling = false
                             }
                         }
                     },

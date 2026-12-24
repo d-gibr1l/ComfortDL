@@ -4,7 +4,10 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.ln
@@ -18,70 +21,78 @@ import kotlin.math.ln
  * When fingers lift, [onRelease] receives the current progress so the caller can spring to `±1f`
  * (commit) or `0f` (cancel). Only two-finger movement is consumed, so one finger still scrolls. */
 fun Modifier.pinchSteps(
+    enabled: () -> Boolean = { true },
     canStep: (Int) -> Boolean,
     onProgress: (progress: Float, pivotFractionY: Float) -> Unit,
     onCommitStep: (step: Int) -> Unit,
     onRelease: (finalProgress: Float) -> Unit,
     stepRatio: Float = 1.45f,
-): Modifier = pointerInput(Unit) {
-    val logStep = ln(stepRatio.toDouble()).toFloat().coerceAtLeast(0.05f)
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
-        var zoom = 1f
-        var hadTwoFingers = false
-        var pivotY = 0.5f
-        var lastProgress = 0f
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val pressedCount = event.changes.count { it.pressed }
-            if (pressedCount >= 2) {
-                if (!hadTwoFingers) {
-                    hadTwoFingers = true
-                    zoom = 1f
-                    lastProgress = 0f
-                    val centroid = event.calculateCentroid(useCurrent = false)
-                    if (centroid.y.isFinite() && size.height > 0) {
-                        pivotY = (centroid.y / size.height.toFloat()).coerceIn(0.18f, 0.82f)
+): Modifier = composed {
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentCanStep by rememberUpdatedState(canStep)
+    val currentOnProgress by rememberUpdatedState(onProgress)
+    val currentOnCommitStep by rememberUpdatedState(onCommitStep)
+    val currentOnRelease by rememberUpdatedState(onRelease)
+    pointerInput(stepRatio) {
+        val logStep = ln(stepRatio.toDouble()).toFloat().coerceAtLeast(0.05f)
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false)
+            var zoom = 1f
+            var hadTwoFingers = false
+            var pivotY = 0.5f
+            var lastProgress = 0f
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val pressedCount = event.changes.count { it.pressed }
+                if (pressedCount >= 2 && currentEnabled()) {
+                    if (!hadTwoFingers) {
+                        hadTwoFingers = true
+                        zoom = 1f
+                        lastProgress = 0f
+                        val centroid = event.calculateCentroid(useCurrent = false)
+                        if (centroid.y.isFinite() && size.height > 0) {
+                            pivotY = (centroid.y / size.height.toFloat()).coerceIn(0.18f, 0.82f)
+                        }
                     }
-                }
-                val delta = event.calculateZoom()
-                if (delta.isFinite() && delta > 0f) {
-                    zoom = (zoom * delta).coerceIn(0.25f, 4f)
-                }
-                event.changes.forEach { it.consume() }
+                    val delta = event.calculateZoom()
+                    if (delta.isFinite() && delta > 0f) {
+                        zoom = (zoom * delta).coerceIn(0.25f, 4f)
+                    }
+                    event.changes.forEach { it.consume() }
 
-                val rawProgress = ln(zoom.toDouble()).toFloat() / logStep
-                val dir = if (rawProgress >= 0f) +1 else -1
-                if (canStep(dir)) {
-                    if (rawProgress >= 1f) {
-                        onCommitStep(+1)
-                        zoom = (zoom / stepRatio).coerceAtLeast(1f)
-                        lastProgress = (ln(zoom.toDouble()).toFloat() / logStep).coerceIn(0f, 1f)
-                        onProgress(lastProgress, pivotY)
-                    } else if (rawProgress <= -1f) {
-                        onCommitStep(-1)
-                        zoom = (zoom * stepRatio).coerceAtMost(1f)
-                        lastProgress = (ln(zoom.toDouble()).toFloat() / logStep).coerceIn(-1f, 0f)
-                        onProgress(lastProgress, pivotY)
+                    val rawProgress = ln(zoom.toDouble()).toFloat() / logStep
+                    val dir = if (rawProgress >= 0f) +1 else -1
+                    if (currentCanStep(dir)) {
+                        if (rawProgress >= 1f) {
+                            currentOnCommitStep(+1)
+                            zoom = (zoom / stepRatio).coerceAtLeast(1f)
+                            lastProgress = (ln(zoom.toDouble()).toFloat() / logStep).coerceIn(0f, 1f)
+                            currentOnProgress(lastProgress, pivotY)
+                        } else if (rawProgress <= -1f) {
+                            currentOnCommitStep(-1)
+                            zoom = (zoom * stepRatio).coerceAtMost(1f)
+                            lastProgress = (ln(zoom.toDouble()).toFloat() / logStep).coerceIn(-1f, 0f)
+                            currentOnProgress(lastProgress, pivotY)
+                        } else {
+                            lastProgress = rawProgress.coerceIn(-1f, 1f)
+                            currentOnProgress(lastProgress, pivotY)
+                        }
                     } else {
-                        lastProgress = rawProgress.coerceIn(-1f, 1f)
-                        onProgress(lastProgress, pivotY)
+                        // At min/max boundary: subtle damped resistance instead of moving to another level.
+                        lastProgress = (rawProgress * 0.18f).coerceIn(-0.18f, 0.18f)
+                        currentOnProgress(lastProgress, pivotY)
                     }
-                } else {
-                    // At min/max boundary: subtle damped resistance instead of moving to another level.
-                    lastProgress = (rawProgress * 0.18f).coerceIn(-0.18f, 0.18f)
-                    onProgress(lastProgress, pivotY)
+                } else if (hadTwoFingers) {
+                    hadTwoFingers = false
+                    currentOnRelease(lastProgress)
+                    lastProgress = 0f
+                    zoom = 1f
                 }
-            } else if (hadTwoFingers) {
-                hadTwoFingers = false
-                onRelease(lastProgress)
-                lastProgress = 0f
-                zoom = 1f
+                if (event.changes.none { it.pressed }) break
             }
-            if (event.changes.none { it.pressed }) break
-        }
-        if (hadTwoFingers) {
-            onRelease(lastProgress)
+            if (hadTwoFingers) {
+                currentOnRelease(lastProgress)
+            }
         }
     }
 }
