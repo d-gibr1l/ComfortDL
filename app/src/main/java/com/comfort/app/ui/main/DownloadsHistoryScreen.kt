@@ -76,6 +76,7 @@ import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -1077,12 +1078,35 @@ fun DownloadsHistoryScreen(
                     if (com.comfort.app.ui.viewer.ViewerOrigin.locator === locate) com.comfort.app.ui.viewer.ViewerOrigin.locator = null
                 }
             }
-            val gridPinchScale = remember { androidx.compose.animation.core.Animatable(1f) }
+            val gridPinchAnim = remember { androidx.compose.animation.core.Animatable(1f) }
+            var livePinchScale by remember { mutableFloatStateOf(1f) }
+            var gridPinchActive by remember { mutableStateOf(false) }
             var gridPinchPivotY by remember { mutableFloatStateOf(0.5f) }
+            var headerTopInGrid by remember { mutableFloatStateOf(0f) }
             var gridZooming by remember { mutableStateOf(false) }
             var gridZoomResetJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             var gridPinchAnimJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             val latestGridSize by rememberUpdatedState(gridSize)
+            // Keep thumbnail decode target sizes stable while the zoom spring is running so Coil
+            // never re-decodes every visible tile mid-animation; refresh once settled.
+            var settledThumbCells by remember { mutableStateOf(cells) }
+            LaunchedEffect(cells, gridZooming) {
+                if (!gridZooming) settledThumbCells = cells
+            }
+            fun animateGridScaleToOne(from: Float, stiffness: Float) {
+                gridPinchActive = false
+                gridPinchAnimJob?.cancel()
+                gridPinchAnimJob = scrollTopScope.launch {
+                    gridPinchAnim.snapTo(from)
+                    gridPinchAnim.animateTo(
+                        1f,
+                        androidx.compose.animation.core.spring(
+                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                            stiffness = stiffness,
+                        ),
+                    )
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(JUSTIFIED_COLUMNS),
                 state = gridState,
@@ -1094,6 +1118,14 @@ fun DownloadsHistoryScreen(
                 userScrollEnabled = !dragSelect.active,
                 modifier = Modifier
                     .fillMaxSize()
+                    .graphicsLayer {
+                        val s = if (gridPinchActive) livePinchScale else gridPinchAnim.value
+                        if (s != 1f) {
+                            scaleX = s
+                            scaleY = s
+                            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, gridPinchPivotY)
+                        }
+                    }
                     .onGloballyPositioned { gridBounds = it.boundsInRoot() }
                     .pointerInput(sortTouchGuard) {
                     awaitPointerEventScope {
@@ -1123,20 +1155,15 @@ fun DownloadsHistoryScreen(
                         if (!reducedMotion) {
                             gridPinchAnimJob?.cancel()
                             gridPinchPivotY = pivotY
-                            scrollTopScope.launch { gridPinchScale.snapTo(preview) }
+                            livePinchScale = preview
+                            gridPinchActive = true
                         }
                     },
                     onPinchEnd = {
-                        gridPinchAnimJob?.cancel()
-                        gridPinchAnimJob = scrollTopScope.launch {
-                            gridPinchScale.animateTo(
-                                1f,
-                                androidx.compose.animation.core.spring(
-                                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                                ),
-                            )
-                        }
+                        animateGridScaleToOne(
+                            from = if (gridPinchActive) livePinchScale else gridPinchAnim.value,
+                            stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                        )
                     },
                     onStep = { step ->
                         val cur = latestGridSize
@@ -1147,51 +1174,52 @@ fun DownloadsHistoryScreen(
                                 gridZooming = true
                                 gridZoomResetJob?.cancel()
                                 gridZoomResetJob = scrollTopScope.launch {
-                                    kotlinx.coroutines.delay(340L)
+                                    kotlinx.coroutines.delay(320L)
                                     gridZooming = false
                                 }
-                                gridPinchAnimJob?.cancel()
-                                gridPinchAnimJob = scrollTopScope.launch {
-                                    // Gentle settle into the new size from the direction of the pinch.
-                                    gridPinchScale.snapTo(if (step > 0) 0.94f else 1.06f)
-                                    gridPinchScale.animateTo(
-                                        1f,
-                                        androidx.compose.animation.core.spring(
-                                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                                        ),
-                                    )
-                                }
+                                // Gentle GPU settle into the new grid density from the pinch direction.
+                                animateGridScaleToOne(
+                                    from = if (step > 0) 0.93f else 1.07f,
+                                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                                )
+                            } else {
+                                gridPinchActive = false
                             }
                             gridSize = next
                             GalleryDlPreferences.setLibraryGridSize(context, next)
                         } else {
                             // Hit min/max boundary: bounce back smoothly.
-                            gridPinchAnimJob?.cancel()
-                            gridPinchAnimJob = scrollTopScope.launch {
-                                gridPinchScale.animateTo(
-                                    1f,
-                                    androidx.compose.animation.core.spring(
-                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
-                                    ),
-                                )
-                            }
+                            animateGridScaleToOne(
+                                from = if (gridPinchActive) livePinchScale else gridPinchAnim.value,
+                                stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+                            )
                         }
                     },
                 ),
             ) {
                 // Full-width span so the header isn't squeezed into a single grid cell's own 1/3
-                // column — same instance, same fullHeaderContent(), as the list branch below. The
-                // Modifier.layout bleeds it 8dp past each edge to cancel out this LazyVerticalGrid's
-                // own 8dp start/end contentPadding (needed for the real photo cells' own outer
-                // margin, but not by the header) — without it, the header's icon row sits 8dp
-                // further in from each edge here than it does in list view, reported live as the
-                // header's own icons visibly shifting position when switching between grid and
-                // list. Modifier.padding can't do this (it throws on a negative value); measuring
-                // wider than the slot and placing the result shifted left is the same trick as
-                // making an image bleed past a padded container's own edges.
-                item(key = "library_header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) { fullHeaderContent() }
+                // column — same instance, same fullHeaderContent(), as the list branch below.
+                // Counter-transforms the grid's GPU pinch scale so the header stays completely
+                // stationary while the tiles below zoom cohesively as one sheet.
+                item(key = "library_header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
+                    Box(
+                        modifier = Modifier
+                            .onGloballyPositioned { headerTopInGrid = it.positionInParent().y }
+                            .graphicsLayer {
+                                val s = if (gridPinchActive) livePinchScale else gridPinchAnim.value
+                                if (s != 1f && s > 0.1f) {
+                                    val gridH = gridBounds?.height ?: 0f
+                                    val pivotPx = gridH * gridPinchPivotY
+                                    scaleX = 1f / s
+                                    scaleY = 1f / s
+                                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0.5f, 0f)
+                                    translationY = (pivotPx - headerTopInGrid) * (s - 1f) / s
+                                }
+                            },
+                    ) {
+                        fullHeaderContent()
+                    }
+                }
                 gridItemsIndexed(
                     visibleItems,
                     key = { _, item -> item.id },
@@ -1216,10 +1244,11 @@ fun DownloadsHistoryScreen(
                     val cell = cells.getOrNull(index)
                     val cellHeightDp = cell?.height ?: (gridWidth / 3)
                     val tileHeight = cellHeightDp.dp
+                    val thumbCell = settledThumbCells.getOrNull(index) ?: cell
                     val (thumbW, thumbH) = gridThumbnailSizePx(
                         gridWidthDp = gridWidth,
-                        span = cell?.span ?: (JUSTIFIED_COLUMNS / 3),
-                        heightDp = cellHeightDp,
+                        span = thumbCell?.span ?: (JUSTIFIED_COLUMNS / 3),
+                        heightDp = thumbCell?.height ?: cellHeightDp,
                         density = density,
                     )
                     HistoryGridItem(
@@ -1270,19 +1299,11 @@ fun DownloadsHistoryScreen(
                                     else -> null
                                 },
                             )
-                            .smoothTileSize(
-                                height = tileHeight,
-                                delayMs = if (gridZooming && leavingIds.isEmpty()) 0 else 120,
-                                durationMs = if (gridZooming && leavingIds.isEmpty()) 260 else 320,
-                            ) { !reducedMotion && (leavingIds.isNotEmpty() || gridZooming) }
+                            .smoothTileSize(tileHeight) { !reducedMotion && leavingIds.isNotEmpty() }
                             .onPlaced { tilePlace[0] = it; gridTilePlaces[item.id] = it }
-                            // Its item out in the viewer: an empty place. Also applies live pinch
-                            // preview scaling per tile so the Library header stays stationary.
+                            // Its item out in the viewer: an empty place.
                             .graphicsLayer {
                                 val p = arrive?.value ?: 1f
-                                val s = gridPinchScale.value
-                                scaleX = s
-                                scaleY = s
                                 alpha = if (com.comfort.app.ui.viewer.ViewerOrigin.hiddenCardId == item.id) 0f else p
                                 translationY = (1f - p) * LibraryViewSwitch.RISE_DP.dp.toPx()
                             },
