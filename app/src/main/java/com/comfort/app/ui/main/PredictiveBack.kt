@@ -110,9 +110,11 @@ class BackRevealState internal constructor(
         private set
 
     /** The page behind is showing (a back gesture or its animation): the page in front has to
-     * paint its own background over it. Read in a draw phase, it redraws as this changes. */
+     * paint its own background over it. Includes [inBack], [frontScale] < 1f, and [behindDim] > 0f
+     * so cancelling a gesture never drops the front page's background a frame before its shrink/dim
+     * finishes. Read in a draw phase, it redraws as this changes. */
     val revealing: Boolean
-        get() = behindAlpha.value > 0f
+        get() = behindAlpha.value > 0f || inBack || frontScale.value < 1f || behindDim.value > 0f
 
     /** A transition (open, back, a back gesture) is on: the pages aren't at rest. Read from the
      * animated values themselves, so it's right however the transition started or ended. */
