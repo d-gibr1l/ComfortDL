@@ -812,7 +812,14 @@ fun MainScreen(
                         // while the page faded in, hiding Home under a blank screen for ~9 frames
                         // (a flicker on every tap of Library or Settings, recorded on the phone).
                         .predictiveBackReveal(tabBack)
-                        .pageBackground(pageColor) { outgoingTab != null || (!inSwipe && (backTab != null || tabBack.revealing)) }
+                        .pageBackground(pageColor) {
+                            outgoingTab != null ||
+                                tabBack.revealing ||
+                                queueBack.revealing ||
+                                browserBackState?.revealing == true ||
+                                BackBackdrop.dim > 0f ||
+                                (!inSwipe && backTab != null)
+                        }
                         .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
                 }
             ) {
