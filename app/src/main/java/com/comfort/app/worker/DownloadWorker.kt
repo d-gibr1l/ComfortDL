@@ -2821,7 +2821,7 @@ class DownloadWorker(
             val done = runCatching { dao.getById(downloadId)?.status == com.comfort.app.data.DownloadStatus.FINISHED }.getOrDefault(false)
             if (done) com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                runCatching { DownloadDispatcher.syncQueueWatchdog(applicationContext) }
+                DownloadDispatcher.syncScheduleAlarmsAndWatchdog(applicationContext)
             }
         }
     }

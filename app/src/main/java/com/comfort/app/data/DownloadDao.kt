@@ -87,6 +87,11 @@ interface DownloadDao {
     @Query("SELECT MIN(scheduledAt) FROM downloads WHERE status = 'SCHEDULED' AND scheduledAt > :now")
     suspend fun earliestScheduledAt(now: Long): Long?
 
+    /** Whether any download is currently waiting on the Schedule window itself (without its own
+     * start time), so the window wake alarm isn't armed on an empty queue. */
+    @Query("SELECT EXISTS(SELECT 1 FROM downloads WHERE status = 'SCHEDULED' AND scheduledAt IS NULL)")
+    suspend fun hasWindowScheduled(): Boolean
+
     /** [DownloadDispatcher.startNow]'s override: front of the line *and* past the schedule window.
      * Any start time set with "Start at…" is replaced by it. */
     @Query("UPDATE downloads SET queueOrder = :order, forceStart = 1, scheduledAt = NULL WHERE id = :id")

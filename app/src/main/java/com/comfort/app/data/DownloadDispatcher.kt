@@ -774,6 +774,7 @@ object DownloadDispatcher {
         // Once for the whole batch, so a burst of pauses consolidates into a single repair pass
         // instead of thrashing.
         if (cancelled > 0) requestQueueRepair(context)
+        if (paused.isNotEmpty()) syncScheduleAlarmsAndWatchdog(context)
         return paused
     }
 
@@ -828,6 +829,7 @@ object DownloadDispatcher {
             cancelled to stopped.map { it.id }.toSet()
         }
         if (cancelled > 0) requestQueueRepair(context)
+        if (stoppedIds.isNotEmpty()) syncScheduleAlarmsAndWatchdog(context)
         return stoppedIds
     }
 
@@ -944,6 +946,7 @@ object DownloadDispatcher {
             RandomGaps.unmarkRandomStart(context, id)
             forgetLock(id)
         }
+        syncScheduleAlarmsAndWatchdog(context)
     }
 
     /** Re-submits every not-yet-started download's WorkManager job so it recomputes its delay
@@ -1230,6 +1233,14 @@ object DownloadDispatcher {
         }
     }
 
+    /** Syncs both schedule wake alarms and the periodic queue watchdog with current DB state,
+     * cancelling them when no waiting/active downloads remain so the phone isn't woken needlessly. */
+    suspend fun syncScheduleAlarmsAndWatchdog(context: Context) {
+        runCatching { scheduleWindowAlarm(context) }
+        runCatching { scheduleStartAtAlarm(context) }
+        runCatching { syncQueueWatchdog(context) }
+    }
+
     /** (Re)arms — or cancels — the exact-alarm backstop for the Schedule window, ported from
      * YTDLnis's own "Use alarm for scheduling" toggle. WorkManager's setInitialDelay() is a plain
      * countdown with no concept of an absolute wake time; Doze/App Standby can defer a
@@ -1237,7 +1248,7 @@ object DownloadDispatcher {
      * schedule to whenever the OS next lets the app wake for maintenance. Uses
      * setExactAndAllowWhileIdle() when Alarms & reminders is granted (falling back to
      * setAndAllowWhileIdle() otherwise) so ScheduleAlarmReceiver wakes the device on time. */
-    fun scheduleWindowAlarm(context: Context) {
+    suspend fun scheduleWindowAlarm(context: Context) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val pendingIntent = PendingIntent.getBroadcast(
             context, SCHEDULE_ALARM_REQUEST_CODE,
@@ -1248,15 +1259,21 @@ object DownloadDispatcher {
             runCatching { alarmManager.cancel(pendingIntent) }
             return
         }
+        val hasWaiting = runCatching { AppDatabase.getDatabase(context).downloadDao().hasWindowScheduled() }.getOrDefault(false)
+        if (!hasWaiting) {
+            runCatching { alarmManager.cancel(pendingIntent) }
+            return
+        }
         val now = System.currentTimeMillis()
-        val delayMillis = scheduleDelayMillis(context, now)
-        if (delayMillis <= 0L) {
-            // Already inside the window (or nothing configured) — nothing to wake up for.
+        val openAt = nextWindowOpenMillis(context, now)
+        if (openAt == null || openAt - now <= DispatchTiming.EARLY_WAKE_GRACE_MS) {
+            // Already inside the window (or within the early-wake grace window where due items
+            // were already dispatched) — don't arm a duplicate alarm seconds from now.
             runCatching { alarmManager.cancel(pendingIntent) }
             return
         }
         runCatching {
-            scheduleWakeAlarm(context, alarmManager, now + delayMillis, pendingIntent)
+            scheduleWakeAlarm(context, alarmManager, openAt, pendingIntent)
         }.onFailure { e ->
             android.util.Log.w("DownloadDispatcher", "Failed to schedule window alarm", e)
         }

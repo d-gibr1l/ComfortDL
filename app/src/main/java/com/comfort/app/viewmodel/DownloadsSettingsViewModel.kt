@@ -116,8 +116,8 @@ class DownloadsSettingsViewModel(application: Application) : AndroidViewModel(ap
     /** Re-arms both the schedule window alarm and any per-download Start-at alarm (for example
      * right after the user toggles alarm scheduling or grants Alarms & reminders permission). */
     fun refreshScheduleAlarms() {
-        DownloadDispatcher.scheduleWindowAlarm(context)
         viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            DownloadDispatcher.scheduleWindowAlarm(context)
             DownloadDispatcher.scheduleStartAtAlarm(context)
         }
     }
@@ -134,7 +134,7 @@ class DownloadsSettingsViewModel(application: Application) : AndroidViewModel(ap
 
     private fun scheduleChanged() {
         rescheduleQueue(delayMs = 250L, newRandomStarts = true)
-        DownloadDispatcher.scheduleWindowAlarm(context)
+        refreshScheduleAlarms()
     }
 
     /** Random start times (Settings › Downloads › Schedule) turned on or off: the waiting
