@@ -481,10 +481,25 @@ object DownloadDispatcher {
     /** The status a download goes to when dispatched right now — what the Queue shows the moment a
      * Retry/Resume is tapped, before [enqueueWorkMany] has written it (DownloadsViewModel's pending
      * moves). Same three outcomes, in the same order, as [enqueueWorkMany]. */
-    fun predictedDispatchStatus(context: Context, forceImmediate: Boolean = false, userInitiated: Boolean = false): DownloadStatus = when {
-        !userInitiated && GalleryDlPreferences.isGloballyPaused(context) -> DownloadStatus.PAUSED
-        !forceImmediate && scheduleDelayMillis(context) > 0 -> DownloadStatus.SCHEDULED
-        else -> DownloadStatus.QUEUED
+    fun predictedDispatchStatus(
+        context: Context,
+        forceImmediate: Boolean = false,
+        userInitiated: Boolean = false,
+        scheduledAt: Long? = null,
+        status: DownloadStatus? = null,
+        url: String? = null,
+    ): DownloadStatus {
+        if (!userInitiated && GalleryDlPreferences.isGloballyPaused(context)) return DownloadStatus.PAUSED
+        if (forceImmediate) return DownloadStatus.QUEUED
+        val now = System.currentTimeMillis()
+        val clearStartAt = status != null && status in DispatchTiming.FINISHED_STATUSES
+        val activeStartAt = if (clearStartAt) null else scheduledAt
+        if (activeStartAt != null) {
+            return if (activeStartAt > now) DownloadStatus.SCHEDULED else DownloadStatus.QUEUED
+        }
+        if (scheduleDelayMillis(context, now) > 0) return DownloadStatus.SCHEDULED
+        if (url != null && RandomGaps.randomStartFor(context, url)) return DownloadStatus.SCHEDULED
+        return DownloadStatus.QUEUED
     }
 
     /** Submits WorkManager jobs for many downloads in one pass — what every dispatch goes through,
