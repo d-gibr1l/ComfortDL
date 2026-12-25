@@ -767,7 +767,20 @@ fun DownloadsHistoryScreen(
         }
     }
     val showEmptyState = visibleItems.isEmpty() && !lastLeaving
-    val usingStaticFullHeaderBranch = if (showDuplicatesOnly) duplicateAttempts.isEmpty() else showEmptyState
+    // Both Duplicates branches (empty and non-empty) and the empty-filter branch render
+    // fullHeaderContent() statically at the top of a plain Column rather than inside the
+    // scrolling grid/list, so LibraryCompactBar must never mount or hide the real header there.
+    val usingStaticFullHeaderBranch = showDuplicatesOnly || showEmptyState
+    var compactBarComposed by remember { mutableStateOf(false) }
+    val showCompactBarState = rememberUpdatedState(
+        !selectionMode && !usingStaticFullHeaderBranch && !searchExpanded && compactBarMounted,
+    )
+    LaunchedEffect(usingStaticFullHeaderBranch, searchExpanded) {
+        if (usingStaticFullHeaderBranch || searchExpanded) {
+            nearTopTransformActive = false
+            compactBarReveal.hide()
+        }
+    }
 
     Box(
         modifier = Modifier
@@ -793,15 +806,18 @@ fun DownloadsHistoryScreen(
         // function) rather than kept as a list item nobody can see space for correctly.
         var hasNudgedToolbar by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
         var toolbarScrollPx by remember { mutableIntStateOf(0) }
+        // Hoisted to the screen's own live composition so toggling selection mode while
+        // RecyclerView's header ComposeView is detached in the pool can never leave collapse stuck.
+        val headerCollapse by androidx.compose.animation.core.animateFloatAsState(
+            if (selectionMode) 1f else 0f,
+            androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+            label = "headerCollapse",
+        )
         val renderHeader: @Composable (Boolean) -> Unit = { isPinchOverlay ->
             // Selecting: the header shrinks to the selection bar's height and fades, over 300 ms,
             // the cards gliding up after it (taken out at once, they jumped; kept full size, a gap
             // was left under the bar). Back the same way. Hidden, it takes no touches.
-            val collapse by androidx.compose.animation.core.animateFloatAsState(
-                if (selectionMode) 1f else 0f,
-                androidx.compose.animation.core.tween(300, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-                label = "headerCollapse",
-            )
+            val collapse = if (isPinchOverlay) 0f else headerCollapse
             val barPx = selectionBarHeightPx
             Column(
                 modifier = Modifier
@@ -831,6 +847,8 @@ fun DownloadsHistoryScreen(
                     },
                     gridView = gridView,
                     onToggleGridView = {
+                        nearTopTransformActive = false
+                        compactBarReveal.hide()
                         LibraryViewSwitch.switched()
                         gridView = !gridView
                         GalleryDlPreferences.setLibraryGridView(context, gridView)
@@ -874,7 +892,17 @@ fun DownloadsHistoryScreen(
                     privateOnly = privateOnly,
                     privateCount = privateCount,
                     onTogglePrivateOnly = { setPrivateOnly(!privateOnly) },
-                    hideTitleRow = { compactBarMounted && nearTopTransformActive && compactBarReveal.fraction >= 0.99f },
+                    // Defensive invariant: never hide the real header's title/actions unless
+                    // LibraryCompactBar is simultaneously authorized, composed in the tree,
+                    // measured with non-zero height, and fully revealed over the title row.
+                    hideTitleRow = {
+                        !isPinchOverlay &&
+                            showCompactBarState.value &&
+                            compactBarComposed &&
+                            nearTopTransformActive &&
+                            compactBarReveal.heightPx > 0f &&
+                            compactBarReveal.fraction >= 0.99f
+                    },
                     hasNudgedToolbar = if (isPinchOverlay) true else hasNudgedToolbar,
                     onToolbarNudged = { if (!isPinchOverlay) hasNudgedToolbar = true },
                     initialToolbarScroll = toolbarScrollPx,
@@ -1089,6 +1117,15 @@ fun DownloadsHistoryScreen(
             var frozenHeaderBottom by remember { mutableFloatStateOf(0f) }
             var pinchSettleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
             val latestGridSize by rememberUpdatedState(gridSize)
+            LaunchedEffect(isVisible, selectionMode) {
+                if (!isVisible || selectionMode) {
+                    pinchSettleJob?.cancel()
+                    pinchActive = false
+                    pinchSettling = false
+                    livePinchProgress = 0f
+                    pinchAnim.snapTo(0f)
+                }
+            }
 
             fun currentPinchProgress(): Float = if (pinchActive) livePinchProgress else pinchAnim.value
             val isPinchMorphing = !reducedMotion && (pinchActive || pinchSettling)
@@ -1280,6 +1317,10 @@ fun DownloadsHistoryScreen(
                                 val headerVisible = gridState.firstVisibleItemIndex == 0 && headerHeightPx > 0
                                 frozenHeaderTop = if (headerVisible) headerTopInGrid else -headerHeightPx.toFloat()
                                 frozenHeaderBottom = if (headerVisible) (headerTopInGrid + headerHeightPx).coerceAtLeast(0f) else 0f
+                                if (headerVisible) {
+                                    nearTopTransformActive = false
+                                    compactBarReveal.hide()
+                                }
                             }
                             pinchSettleJob?.cancel()
                             pinchSettling = false
@@ -1927,17 +1968,20 @@ fun DownloadsHistoryScreen(
                     .align(Alignment.TopStart)
                     .onSizeChanged { selectionBarHeightPx = it.height.toFloat() },
             )
-        } else if (compactBarMounted && !usingStaticFullHeaderBranch) {
+        } else if (showCompactBarState.value) {
+            DisposableEffect(Unit) {
+                compactBarComposed = true
+                onDispose { compactBarComposed = false }
+            }
             // The real header is list content (see fullHeaderContent() above); this is only the
             // compact replacement. Mounted whenever there's anything to show — either the
             // deep-scroll direction-based boolean, or an active, still-in-progress near-top
             // transform — with the real header's offset itself read fresh each frame inside
             // LibraryCompactBar's own translation modifier, not read here at composition time.
-            // Suppressed outright while usingStaticFullHeaderBranch — see that val's own comment
-            // for why: those branches always show their own full header regardless of scroll
-            // position, so a compact bar left mounted from before switching into one of them (e.g.
-            // tapping Favorites while scrolled down, landing on 0 results) would stack directly on
-            // top of it.
+            // Suppressed outright while usingStaticFullHeaderBranch or searching — see those
+            // checks above for why: those branches always show their own full header regardless
+            // of scroll position, so a compact bar left mounted from before switching into one
+            // of them would stack directly on top of it or hide its title.
             LibraryCompactBar(
                 subtitle = subtitle,
                 favoritesOnly = favoritesOnly,
@@ -1947,6 +1991,8 @@ fun DownloadsHistoryScreen(
                 },
                 gridView = gridView,
                 onToggleGridView = {
+                    nearTopTransformActive = false
+                    compactBarReveal.hide()
                     LibraryViewSwitch.switched()
                     gridView = !gridView
                     GalleryDlPreferences.setLibraryGridView(context, gridView)
