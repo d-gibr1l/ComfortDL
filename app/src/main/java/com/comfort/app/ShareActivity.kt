@@ -562,6 +562,7 @@ private fun ShareRouter(url: String, router: LinkRouterViewModel, onFinished: ()
                 onFinished()
             },
             onSwitchToPhotoSheet = if (current.listing != null) ({ router.switchSheet() }) else null,
+            onPreviewError = { err, timedOut -> router.fallbackToError(current.url, err, timedOut) },
         )
         is LinkRoute.Picker -> SharePickerSheet(
             url = url,

@@ -148,7 +148,7 @@ class PreviewSheetViewModel(
                     limit = if (all) null else current.tracks.size + CHANNEL_PAGE,
                 )
                 // A failed fetch keeps what's shown (and the button, to try again).
-                if (more != null && more.tracks.size >= current.tracks.size) {
+                if (more != null && more.errorMessage == null && more.tracks.size >= current.tracks.size) {
                     val oldKeys = current.tracks.associate { it.num to it.key }
                     if (current.tracks.all { it.key != null } && more.tracks.all { it.key != null }) {
                         val checked = _selectedNums.value.mapNotNullTo(HashSet()) { oldKeys[it] }

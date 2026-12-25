@@ -4040,7 +4040,7 @@ def list_info(url, cookies_path=None, extra_args=None, js_runtime_path=None, imp
                     os.makedirs(os.path.dirname(info_cache_path), exist_ok=True)
                     tmp = info_cache_path + ".tmp"
                     with open(tmp, "w", encoding="utf-8") as f:
-                        json.dump(ydl.sanitize_info(info), f)
+                        json.dump(ydl.sanitize_info(info), f, separators=(",", ":"))
                     os.replace(tmp, info_cache_path)
                 except Exception:
                     pass

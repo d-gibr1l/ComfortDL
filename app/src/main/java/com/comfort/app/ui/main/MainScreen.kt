@@ -1085,6 +1085,7 @@ fun MainScreen(
                     router.close()
                 },
                 onSwitchToPhotoSheet = if (preview.listing != null) ({ router.switchSheet() }) else null,
+                onPreviewError = { err, timedOut -> router.fallbackToError(preview.url, err, timedOut) },
             )
         }
 
