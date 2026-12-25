@@ -291,7 +291,7 @@ object PythonRuntime {
         if (!warmUpStarted.compareAndSet(false, true)) return
         val appContext = context.applicationContext
         backgroundScope.launch {
-            kotlinx.coroutines.delay(1_500)
+            kotlinx.coroutines.delay(4_000)
             if (!ensureProvisioned(appContext)) return@launch
             pruneUnusedPycacheOnce(appContext)
             pruneChallengeSolverCache(appContext)

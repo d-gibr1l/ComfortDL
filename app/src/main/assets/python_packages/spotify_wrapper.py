@@ -227,8 +227,11 @@ def _get_track_metadata(track_id):
     t_entity = threading.Thread(target=_fetch_track_entity, daemon=True)
     t_oembed.start()
     t_entity.start()
-    t_oembed.join(timeout=20)
-    t_entity.join(timeout=20)
+    deadline = time.monotonic() + 20.0
+    for t in (t_oembed, t_entity):
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            t.join(timeout=remaining)
     title = result["oembed_title"] or result["entity_title"]
     return title, result["artist"], result["duration"], result["thumbnail"]
 

@@ -85,7 +85,24 @@ data class PreviewInfo(
     val language: String? = null,
     /** The site can machine-translate its captions into other languages (YouTube). */
     val subtitleTranslations: Boolean = false,
-)
+    /** Set when preview extraction failed or timed out so callers can show the error state. */
+    val errorMessage: String? = null,
+    /** True when preview extraction exceeded [GalleryDlListing.SHEET_LISTING_CAP_MS]. */
+    val timedOut: Boolean = false,
+) {
+    companion object {
+        fun error(message: String, timedOut: Boolean = false) = PreviewInfo(
+            title = null,
+            uploader = null,
+            thumbnail = null,
+            filesizeBytes = null,
+            durationMs = null,
+            streamUrls = emptyList(),
+            errorMessage = message,
+            timedOut = timedOut,
+        )
+    }
+}
 
 /** One track of a multi-item song listing (Spotify album/playlist today — see [PreviewInfo.tracks]
  * doc comment for why [num] is load-bearing beyond just display). [thumbnail] is the track's own
@@ -885,128 +902,146 @@ object GalleryDlListing {
         /** List only a playlist's first this-many entries (see [PreviewInfo.hasMore]); null for all. */
         limit: Int? = null,
     ): PreviewInfo? = withContext(Dispatchers.IO) {
-        // An Instagram post: from the app's browser, as its listing (a single video's sheet).
-        if (VideoSiteRouter.isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)) {
-            browserExtraction(context, url)?.let { media ->
-                if (media.carouselSlides.size <= 1) return@withContext PreviewInfo(
-                    title = media.pageTitle.ifBlank { null },
-                    uploader = media.uploader.ifBlank { null },
-                    thumbnail = media.coverUrl,
-                    filesizeBytes = null,
-                    durationMs = (media.carouselSlides.singleOrNull()?.durationMs ?: media.durationMs).takeIf { media.isVideo },
-                    streamUrls = listOfNotNull(media.primaryUrl.takeIf { media.isVideo }),
-                )
-                // Several: the browser's own list, as a checklist. Falling through reached yt-dlp,
-                // which takes a /reel/ link for its first video only (a 5-video post previewed as
-                // one, then downloaded as five).
-                return@withContext fetchGalleryDlPreviewInfo(context, url)
-            }
-        }
-        // GALLERY_DL is the real download engine for a multi-item Instagram/TikTok *post* (not a
-        // reel — see VideoSiteRouter.classify), so its checklist has to come from gallery-dl's own
-        // listing/numbering too, not yt-dlp's. yt-dlp's own listing for these hosts only ever
-        // enumerates the video items (never the photos) — using it here silently dropped every
-        // photo from the checklist, and worse, its per-item "num" never corresponded to gallery-dl's
-        // own numbering of the same post, so deselecting a video risked telling gallery-dl's real
-        // --filter to keep/drop the wrong items entirely (reproduced live: missing photo thumbnails
-        // is what surfaced this). See fetchGalleryDlPreviewInfo's own doc comment for the rest.
-        // Instaloader-routed Instagram posts too: their checklist numbering is the same 1-based
-        // carousel order gallery-dl uses, and listItems() already handles their fallback.
-        val galleryDlRoute = VideoSiteRouter.classify(url) == DownloadEngine.GALLERY_DL ||
-            VideoSiteRouter.resolveEngine(context, url) == DownloadEngine.INSTALOADER
-        // A blocked Instagram post previews from Instaloader's listing (through listItems) even with
-        // gallery-dl off, and never from yt-dlp.
-        val instaloaderOnly = VideoSiteRouter.isInstaloaderOnly(context, url)
-        if (instaloaderOnly && ytDlpOnly) return@withContext null
-        if (instaloaderOnly || (!ytDlpOnly && galleryDlRoute && GalleryDlPreferences.isEngineEnabled(context, DownloadEngine.GALLERY_DL))) {
-            return@withContext fetchGalleryDlPreviewInfo(context, url)
-        }
-        // Everything below runs yt-dlp (Spotify's preview too) — nothing to show while it's off, or
-        // for a site the user set to gallery-dl only.
-        if (!ytDlpOn(context) || VideoSiteRouter.isGalleryDlOnly(url)) return@withContext null
-        val json = when (VideoSiteRouter.classify(url)) {
-            DownloadEngine.SPOTIFY -> runSpotifyListInfo(context, url, onStatus)
-            else -> runYtDlpListInfo(context, url, onStatus, limit)
-        } ?: return@withContext null
-        // A multi-item source comes back as {"entries": [...]} — the sheet previews one download,
-        // so the first entry that actually resolved stands in for it.
-        val entriesArray = json.optJSONArray("entries")
-        if (VideoSiteRouter.classify(url) == DownloadEngine.SPOTIFY && entriesArray == null && !json.has("error")) {
-            prefetchSpotifyMatch(context, url)
-        }
-        val entry = entriesArray?.let { entries ->
-            (0 until entries.length())
-                .mapNotNull { entries.optJSONObject(it) }
-                .firstOrNull { !it.optString("title").isNullOrBlank() || !it.optString("thumbnail").isNullOrBlank() }
-        } ?: json
-        val requestedFormats = entry.optJSONArray("requested_formats")
-        val streamUrls = if (requestedFormats != null && requestedFormats.length() > 0) {
-            (0 until requestedFormats.length()).mapNotNull {
-                requestedFormats.optJSONObject(it)?.optString("url")?.takeIf { u -> u.isNotBlank() }
-            }
-        } else {
-            entry.optString("url").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
-        }
-
-        // Every entry (not just the first "usable" one above) becomes a TrackPreview when this is
-        // a multi-item listing — num is positional (see TrackPreview's own doc comment), so an
-        // entry can never be skipped here without silently shifting every later track's number and
-        // selecting the wrong song once a checkbox filter is built from it.
-        val collectionThumbnail = json.optString("collection_thumbnail").blankToNull()
-        val tracks = entriesArray?.let { entries ->
-            // Numbered by place in the whole list, nulls (an entry yt-dlp couldn't read) included:
-            // numbering only the readable ones put every later number one off yt-dlp's own.
-            (0 until entries.length()).mapNotNull { i -> entries.optJSONObject(i)?.let { i to it } }.map { (i, e) ->
-                TrackPreview(
-                    num = i + 1,
-                    key = e.optString("url").blankToNull(),
-                    title = e.optString("title").blankToNull(),
-                    artist = (e.optString("artist").blankToNull() ?: e.optString("uploader").blankToNull()),
-                    durationMs = e.optDouble("duration", -1.0).takeIf { it > 0.0 }?.let { (it * 1000).toLong() },
-                    // Real per-track art when the engine actually provides one (YouTube Music
-                    // playlists do); Spotify never does (see TrackPreview's own doc comment), so
-                    // every row falls back to the same collection cover rather than showing a
-                    // blank/placeholder box for something that does have a real image, just not
-                    // a per-track one.
-                    thumbnail = e.optString("thumbnail").blankToNull() ?: collectionThumbnail,
-                    isVideo = e.optString("ext").blankToNull()?.let { ext -> VideoSiteRouter.isVideoFilename("x.$ext") }
-                        ?: if (e.optDouble("duration", -1.0) > 0.0) true else null,
-                )
-            }
-        } ?: emptyList()
-
-        PreviewInfo(
-            title = entry.optString("title").blankToNull(),
-            uploader = entry.optString("uploader").blankToNull(),
-            thumbnail = entry.optString("thumbnail").blankToNull(),
-            filesizeBytes = entry.optLong("filesize", 0L).takeIf { it > 0L } ?: entry.optLong("filesize_approx", 0L).takeIf { it > 0L },
-            sizesByQuality = entry.optJSONObject("sizes_by_quality")?.let { sizes ->
-                sizes.keys().asSequence().mapNotNull { key -> sizes.optLong(key, 0L).takeIf { it > 0L }?.let { key to it } }.toMap()
-            } ?: emptyMap(),
-            durationMs = entry.optDouble("duration", -1.0).takeIf { it > 0.0 }?.let { (it * 1000).toLong() },
-            streamUrls = streamUrls,
-            artist = (entry.optString("artist").blankToNull() ?: entry.optString("uploader").blankToNull()),
-            album = entry.optString("album").blankToNull(),
-            tracks = tracks,
-            collectionTitle = json.optString("collection_title").blankToNull(),
-            collectionArtist = json.optString("collection_artist").blankToNull(),
-            collectionThumbnail = collectionThumbnail,
-            hasMore = json.optBoolean("has_more", false),
-            audioTracks = entry.optJSONArray("audio_languages")?.let { tracks ->
-                (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }.mapNotNull { track ->
-                    track.optString("code").blankToNull()?.let { com.comfort.app.data.AudioTrack(it, track.optBoolean("original")) }
+        kotlinx.coroutines.withTimeoutOrNull(SHEET_LISTING_CAP_MS) {
+            // An Instagram post: from the app's browser, as its listing (a single video's sheet).
+            if (VideoSiteRouter.isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)) {
+                browserExtraction(context, url)?.let { media ->
+                    if (media.carouselSlides.size <= 1) return@withTimeoutOrNull PreviewInfo(
+                        title = media.pageTitle.ifBlank { null },
+                        uploader = media.uploader.ifBlank { null },
+                        thumbnail = media.coverUrl,
+                        filesizeBytes = null,
+                        durationMs = (media.carouselSlides.singleOrNull()?.durationMs ?: media.durationMs).takeIf { media.isVideo },
+                        streamUrls = listOfNotNull(media.primaryUrl.takeIf { media.isVideo }),
+                    )
+                    // Several: the browser's own list, as a checklist. Falling through reached yt-dlp,
+                    // which takes a /reel/ link for its first video only (a 5-video post previewed as
+                    // one, then downloaded as five).
+                    return@withTimeoutOrNull fetchGalleryDlPreviewInfo(context, url)
                 }
-                // Original first, then by name in the app's language (the wrapper sorts by code,
-                // which put "English" after "German").
-            }.orEmpty().sortedWith(compareBy({ !it.original }, { com.comfort.app.data.AudioLanguage.displayName(it.code) })),
-            subtitleTracks = entry.optJSONArray("subtitles")?.let { tracks ->
-                (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }.mapNotNull { track ->
-                    track.optString("code").blankToNull()?.let { com.comfort.app.data.SubtitleTrack(it, track.optBoolean("auto")) }
+            }
+            // GALLERY_DL is the real download engine for a multi-item Instagram/TikTok *post* (not a
+            // reel — see VideoSiteRouter.classify), so its checklist has to come from gallery-dl's own
+            // listing/numbering too, not yt-dlp's. yt-dlp's own listing for these hosts only ever
+            // enumerates the video items (never the photos) — using it here silently dropped every
+            // photo from the checklist, and worse, its per-item "num" never corresponded to gallery-dl's
+            // own numbering of the same post, so deselecting a video risked telling gallery-dl's real
+            // --filter to keep/drop the wrong items entirely (reproduced live: missing photo thumbnails
+            // is what surfaced this). See fetchGalleryDlPreviewInfo's own doc comment for the rest.
+            // Instaloader-routed Instagram posts too: their checklist numbering is the same 1-based
+            // carousel order gallery-dl uses, and listItems() already handles their fallback.
+            val galleryDlRoute = VideoSiteRouter.classify(url) == DownloadEngine.GALLERY_DL ||
+                VideoSiteRouter.resolveEngine(context, url) == DownloadEngine.INSTALOADER
+            // A blocked Instagram post previews from Instaloader's listing (through listItems) even with
+            // gallery-dl off, and never from yt-dlp.
+            val instaloaderOnly = VideoSiteRouter.isInstaloaderOnly(context, url)
+            if (instaloaderOnly && ytDlpOnly) return@withTimeoutOrNull null
+            if (instaloaderOnly || (!ytDlpOnly && galleryDlRoute && GalleryDlPreferences.isEngineEnabled(context, DownloadEngine.GALLERY_DL))) {
+                return@withTimeoutOrNull fetchGalleryDlPreviewInfo(context, url)
+            }
+            // Everything below runs yt-dlp (Spotify's preview too) — nothing to show while it's off, or
+            // for a site the user set to gallery-dl only.
+            if (!ytDlpOn(context) || VideoSiteRouter.isGalleryDlOnly(url)) return@withTimeoutOrNull null
+            val classified = VideoSiteRouter.classify(url)
+            val json = when (classified) {
+                DownloadEngine.SPOTIFY -> runSpotifyListInfo(context, url, onStatus)
+                else -> runYtDlpListInfo(context, url, onStatus, limit)
+            } ?: return@withTimeoutOrNull PreviewInfo.error(
+                context.getString(
+                    if (classified == DownloadEngine.SPOTIFY) com.comfort.app.R.string.listing_couldnt_check_spotify
+                    else com.comfort.app.R.string.listing_couldnt_check
+                ),
+            )
+            // A multi-item source comes back as {"entries": [...]} — the sheet previews one download,
+            // so the first entry that actually resolved stands in for it.
+            val entriesArray = json.optJSONArray("entries")
+            val error = json.optString("error", "").takeIf { it.isNotBlank() }
+            if (entriesArray == null && error != null) {
+                return@withTimeoutOrNull PreviewInfo.error(sanitizeErrorMessage(error, context.resources) ?: error)
+            }
+            if (classified == DownloadEngine.SPOTIFY && entriesArray == null && !json.has("error")) {
+                prefetchSpotifyMatch(context, url)
+            }
+            val entry = entriesArray?.let { entries ->
+                (0 until entries.length())
+                    .mapNotNull { entries.optJSONObject(it) }
+                    .firstOrNull { !it.optString("title").isNullOrBlank() || !it.optString("thumbnail").isNullOrBlank() }
+            } ?: json
+            val requestedFormats = entry.optJSONArray("requested_formats")
+            val streamUrls = if (requestedFormats != null && requestedFormats.length() > 0) {
+                (0 until requestedFormats.length()).mapNotNull {
+                    requestedFormats.optJSONObject(it)?.optString("url")?.takeIf { u -> u.isNotBlank() }
                 }
-                // Uploaded first, then by name in the app's language.
-            }.orEmpty().sortedWith(compareBy({ it.auto }, { com.comfort.app.data.SubtitleLanguage.displayName(it.code) })),
-            language = entry.optString("language").blankToNull(),
-            subtitleTranslations = entry.optBoolean("subtitle_translations", false),
+            } else {
+                entry.optString("url").takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList()
+            }
+
+            // Every entry (not just the first "usable" one above) becomes a TrackPreview when this is
+            // a multi-item listing — num is positional (see TrackPreview's own doc comment), so an
+            // entry can never be skipped here without silently shifting every later track's number and
+            // selecting the wrong song once a checkbox filter is built from it.
+            val collectionThumbnail = json.optString("collection_thumbnail").blankToNull()
+            val tracks = entriesArray?.let { entries ->
+                // Numbered by place in the whole list, nulls (an entry yt-dlp couldn't read) included:
+                // numbering only the readable ones put every later number one off yt-dlp's own.
+                (0 until entries.length()).mapNotNull { i -> entries.optJSONObject(i)?.let { i to it } }.map { (i, e) ->
+                    TrackPreview(
+                        num = i + 1,
+                        key = e.optString("url").blankToNull(),
+                        title = e.optString("title").blankToNull(),
+                        artist = (e.optString("artist").blankToNull() ?: e.optString("uploader").blankToNull()),
+                        durationMs = e.optDouble("duration", -1.0).takeIf { it > 0.0 }?.let { (it * 1000).toLong() },
+                        // Real per-track art when the engine actually provides one (YouTube Music
+                        // playlists do); Spotify never does (see TrackPreview's own doc comment), so
+                        // every row falls back to the same collection cover rather than showing a
+                        // blank/placeholder box for something that does have a real image, just not
+                        // a per-track one.
+                        thumbnail = e.optString("thumbnail").blankToNull() ?: collectionThumbnail,
+                        isVideo = e.optString("ext").blankToNull()?.let { ext -> VideoSiteRouter.isVideoFilename("x.$ext") }
+                            ?: if (e.optDouble("duration", -1.0) > 0.0) true else null,
+                    )
+                }
+            } ?: emptyList()
+
+            PreviewInfo(
+                title = entry.optString("title").blankToNull(),
+                uploader = entry.optString("uploader").blankToNull(),
+                thumbnail = entry.optString("thumbnail").blankToNull(),
+                filesizeBytes = entry.optLong("filesize", 0L).takeIf { it > 0L } ?: entry.optLong("filesize_approx", 0L).takeIf { it > 0L },
+                sizesByQuality = entry.optJSONObject("sizes_by_quality")?.let { sizes ->
+                    sizes.keys().asSequence().mapNotNull { key -> sizes.optLong(key, 0L).takeIf { it > 0L }?.let { key to it } }.toMap()
+                } ?: emptyMap(),
+                durationMs = entry.optDouble("duration", -1.0).takeIf { it > 0.0 }?.let { (it * 1000).toLong() },
+                streamUrls = streamUrls,
+                artist = (entry.optString("artist").blankToNull() ?: entry.optString("uploader").blankToNull()),
+                album = entry.optString("album").blankToNull(),
+                tracks = tracks,
+                collectionTitle = json.optString("collection_title").blankToNull(),
+                collectionArtist = json.optString("collection_artist").blankToNull(),
+                collectionThumbnail = collectionThumbnail,
+                hasMore = json.optBoolean("has_more", false),
+                audioTracks = entry.optJSONArray("audio_languages")?.let { tracks ->
+                    (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }.mapNotNull { track ->
+                        track.optString("code").blankToNull()?.let { com.comfort.app.data.AudioTrack(it, track.optBoolean("original")) }
+                    }
+                    // Original first, then by name in the app's language (the wrapper sorts by code,
+                    // which put "English" after "German").
+                }.orEmpty().sortedWith(compareBy({ !it.original }, { com.comfort.app.data.AudioLanguage.displayName(it.code) })),
+                subtitleTracks = entry.optJSONArray("subtitles")?.let { tracks ->
+                    (0 until tracks.length()).mapNotNull { tracks.optJSONObject(it) }.mapNotNull { track ->
+                        track.optString("code").blankToNull()?.let { com.comfort.app.data.SubtitleTrack(it, track.optBoolean("auto")) }
+                    }
+                    // Uploaded first, then by name in the app's language.
+                }.orEmpty().sortedWith(compareBy({ it.auto }, { com.comfort.app.data.SubtitleLanguage.displayName(it.code) })),
+                language = entry.optString("language").blankToNull(),
+                subtitleTranslations = entry.optBoolean("subtitle_translations", false),
+            )
+        } ?: PreviewInfo.error(
+            context.getString(
+                com.comfort.app.R.string.site_taking_too_long,
+                VideoSiteRouter.siteName(url, context.getString(com.comfort.app.R.string.this_link)),
+            ),
+            timedOut = true,
         )
     }
 

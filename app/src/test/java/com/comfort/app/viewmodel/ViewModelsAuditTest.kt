@@ -208,4 +208,31 @@ class ViewModelsAuditTest {
         // Next scan can now acquire
         assertTrue(isScanning.compareAndSet(false, true))
     }
+
+    @Test
+    fun shouldDirectPreview_allowsYouTubeAndSpotifyButSkipsInstagramAndDisabledYtDlp() {
+        val ytDlp = com.comfort.app.data.DownloadEngine.YT_DLP
+        val spotify = com.comfort.app.data.DownloadEngine.SPOTIFY
+        val instaloader = com.comfort.app.data.DownloadEngine.INSTALOADER
+
+        assertTrue(shouldDirectPreview(ytDlp, "https://www.youtube.com/watch?v=MUzRyuUbOhU", ytDlpEnabled = true))
+        assertTrue(shouldDirectPreview(spotify, "https://open.spotify.com/track/123456", ytDlpEnabled = true))
+        assertFalse(shouldDirectPreview(ytDlp, "https://www.instagram.com/reel/ABC123/", ytDlpEnabled = true))
+        assertFalse(shouldDirectPreview(ytDlp, "https://www.instagram.com/reels/ABC123/", ytDlpEnabled = true))
+        assertFalse(shouldDirectPreview(instaloader, "https://www.instagram.com/reel/ABC123/", ytDlpEnabled = true))
+        assertFalse(shouldDirectPreview(ytDlp, "https://www.youtube.com/watch?v=MUzRyuUbOhU", ytDlpEnabled = false))
+    }
+
+    @Test
+    fun previewInfo_errorFactory_populatesErrorAndClearsContent() {
+        val err = com.comfort.app.util.PreviewInfo.error("Private video", timedOut = false)
+        assertEquals("Private video", err.errorMessage)
+        assertFalse(err.timedOut)
+        assertNull(err.title)
+        assertTrue(err.tracks.isEmpty())
+
+        val timeout = com.comfort.app.util.PreviewInfo.error("Timed out", timedOut = true)
+        assertEquals("Timed out", timeout.errorMessage)
+        assertTrue(timeout.timedOut)
+    }
 }
