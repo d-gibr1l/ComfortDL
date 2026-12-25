@@ -264,20 +264,40 @@ private fun isAudioOnlyContainer(file: File): Boolean = runCatching {
 /** Whether a Matroska/WebM file declares a video track: its track entries (near the start) carry
  * the codec ID as text, "V_AV1", "V_VP9", "V_MPEG4/ISO/AVC" and so on. */
 private fun hasMatroskaVideoTrack(file: File): Boolean = runCatching {
-    val head = ByteArray(minOf(file.length(), 4L * 1024 * 1024).toInt())
+    val cap = minOf(file.length(), 256L * 1024).toInt()
+    if (cap <= 0) return@runCatching false
+    val head = ByteArray(cap)
+    var read = 0
     file.inputStream().use { input ->
-        var read = 0
-        while (read < head.size) {
-            val n = input.read(head, read, head.size - read)
+        while (read < cap) {
+            val n = input.read(head, read, cap - read)
             if (n <= 0) break
             read += n
         }
     }
-    val text = String(head, Charsets.ISO_8859_1)
-    MATROSKA_VIDEO_CODECS.any { text.contains(it) }
+    MATROSKA_VIDEO_CODEC_BYTES.any { needle -> containsBytes(head, read, needle) }
 }.getOrDefault(false)
 
-private val MATROSKA_VIDEO_CODECS = listOf("V_AV1", "V_VP9", "V_VP8", "V_MPEG4/", "V_MPEGH/", "V_THEORA", "V_MPEG1", "V_MPEG2")
+private fun containsBytes(haystack: ByteArray, length: Int, needle: ByteArray): Boolean {
+    val nLen = needle.size
+    if (nLen == 0 || nLen > length) return false
+    val first = needle[0]
+    val maxStart = length - nLen
+    var i = 0
+    while (i <= maxStart) {
+        if (haystack[i] == first) {
+            var j = 1
+            while (j < nLen && haystack[i + j] == needle[j]) j++
+            if (j == nLen) return true
+        }
+        i++
+    }
+    return false
+}
+
+private val MATROSKA_VIDEO_CODEC_BYTES = listOf(
+    "V_AV1", "V_VP9", "V_VP8", "V_MPEG4/", "V_MPEGH/", "V_THEORA", "V_MPEG1", "V_MPEG2",
+).map { it.toByteArray(Charsets.US_ASCII) }
 
 class DownloadWorker(
     appContext: Context,
@@ -1723,28 +1743,30 @@ class DownloadWorker(
                     // partial file in staging). Counting the first file as all of it let a playlist
                     // run on past the window for good; this lets at most the next item start
                     // before the check a minute later stops it.
+                    if (scheduleClosedPauseRequested.get() || startedViaStartNow) return
+                    val now = System.currentTimeMillis()
+                    val last = lastScheduleCheckMs.get()
+                    if (now - last < 60_000L) return
+                    if (!GalleryDlPreferences.isScheduleEnabled(applicationContext)) {
+                        lastScheduleCheckMs.compareAndSet(last, now)
+                        return
+                    }
                     val total = totalItemsRef.get()
                     val saved = savedCount.get()
                     if (total > 0 && saved >= total) return
                     if (total <= 0 && saved > 0 && !hasPartialFiles(stagingDir)) return
-                    if (!scheduleClosedPauseRequested.get() && !startedViaStartNow) {
-                        val now = System.currentTimeMillis()
-                        val last = lastScheduleCheckMs.get()
-                        if (now - last >= 60_000L && lastScheduleCheckMs.compareAndSet(last, now)) {
-                            if (GalleryDlPreferences.isScheduleEnabled(applicationContext) &&
-                                !DownloadDispatcher.isWithinScheduleWindow(applicationContext) &&
-                                scheduleClosedPauseRequested.compareAndSet(false, true)
-                            ) {
-                                // Same mechanism a manual Pause tap already uses while this download
-                                // is running: this cancels the WorkManager job *this worker is
-                                // itself running under*, which this coroutine hierarchy notices at
-                                // its own next suspension point (PythonRuntime.run()'s own killer
-                                // sibling coroutine force-kills the subprocess, unblocking the
-                                // blocking readLine() loop) — the outer catch(CancellationException)
-                                // below already knows to leave whatever status this just set alone.
-                                DownloadDispatcher.suspendForSchedule(applicationContext, downloadId)
-                            }
-                        }
+                    if (lastScheduleCheckMs.compareAndSet(last, now) &&
+                        !DownloadDispatcher.isWithinScheduleWindow(applicationContext) &&
+                        scheduleClosedPauseRequested.compareAndSet(false, true)
+                    ) {
+                        // Same mechanism a manual Pause tap already uses while this download
+                        // is running: this cancels the WorkManager job *this worker is
+                        // itself running under*, which this coroutine hierarchy notices at
+                        // its own next suspension point (PythonRuntime.run()'s own killer
+                        // sibling coroutine force-kills the subprocess, unblocking the
+                        // blocking readLine() loop) — the outer catch(CancellationException)
+                        // below already knows to leave whatever status this just set alone.
+                        DownloadDispatcher.suspendForSchedule(applicationContext, downloadId)
                     }
                 }
 
@@ -2197,7 +2219,7 @@ class DownloadWorker(
                                     currentFileBytesRef.set(staged)
                                     com.comfort.app.data.LiveProgress.bytes(dao, liveRun, staged, netSpeed)
                                 }
-                                if (receiving) {
+                                if (receiving && !engineReporting) {
                                     DownloadNotifications.updateProgress(
                                         applicationContext, downloadId, liveTitle.get(), savedCount.get() + countAhead.get(), computeProgressPercent(),
                                         speedMbs = netSpeed, currentBytes = total, expectedBytes = expectedBytesRef.get(),

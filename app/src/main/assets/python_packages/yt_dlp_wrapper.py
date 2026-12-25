@@ -46,7 +46,16 @@ def _cache_preprocessed_player():
         pass
 
 
-_cache_preprocessed_player()
+_player_cache_done = False
+
+
+def _ensure_preprocessed_player_cache():
+    global _player_cache_done
+    if not _player_cache_done:
+        _player_cache_done = True
+        _cache_preprocessed_player()
+
+
 net_resilience.install()  # stalled connects retry on a fresh connection; see its docstring
 
 # curl_cffi is the only impersonate backend this bundled yt-dlp ships with (see
@@ -769,41 +778,44 @@ def _subtitle_failures_as_warnings(ydl):
     ydl._write_subtitles = _write_subtitles
 
 
-def _cached_info_is_for(path, url):
+def _load_cached_info(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, dict) else None
+    except Exception:
+        return None
+
+
+def _cached_info_is_for(path_or_info, url):
     """Whether a preview's saved extraction was made for [url] as it's downloaded now (after
     _channel_videos_url's rewrites): one saved before a rewrite (a Giphy page's, before its link
     went to the GIF's MP4) kept the download fetching the page for 20 minutes (found testing new
     sites). Kept when it can't be told: no original_url (an older extraction) counts as a match."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            saved = json.load(f).get("original_url")
-    except Exception:
+    info = path_or_info if isinstance(path_or_info, dict) else _load_cached_info(path_or_info)
+    if info is None:
         return False
+    saved = info.get("original_url")
     return not saved or saved == url
 
 
-def _cached_info_is_playlist(path):
+def _cached_info_is_playlist(path_or_info):
     """Whether a preview's saved extraction is a whole playlist. A preview lists a video opened
     from inside a playlist (watch?v=...&list=...) as the playlist, so it can be picked from;
     reused by a download with "Single video only" on, it downloaded every item (--no-playlist is
     applied by the extractor, which reusing the saved extraction skips). Seen 2026-11-27: a
     previewed link shared again with Instant downloaded a 182-video playlist."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            return json.load(f).get("_type") in ("playlist", "multi_video")
-    except Exception:
-        return False
+    info = path_or_info if isinstance(path_or_info, dict) else _load_cached_info(path_or_info)
+    return bool(info is not None and info.get("_type") in ("playlist", "multi_video"))
 
 
-def _cached_info_lacks_translations(path, tokens):
+def _cached_info_lacks_translations(path_or_info, tokens):
     """Whether the preview's saved extraction (download()'s info_json_path) can't give [tokens]
     a track that a fresh one could: YouTube only lists translations of uploaded tracks ("fr-en")
     when automatic captions are asked for, which the preview doesn't, so a video with uploaded
     subtitles but no speech recognition ("Me at the zoo") has no French there at all."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            info = json.load(f)
-    except (OSError, ValueError):
+    info = path_or_info if isinstance(path_or_info, dict) else _load_cached_info(path_or_info)
+    if info is None:
         return False
     uploaded = [k for k in info.get("subtitles") or {} if k not in _NOT_SUBTITLES]
     automatic = info.get("automatic_captions") or {}
@@ -2451,8 +2463,10 @@ def _parse_extras(extra_args, shared_extra_args=None, emit=None):
     only itself: each is reported with a "note" when it's left out (_split_extras), and what's
     kept is parsed together with yt-dlp's own parser. The shared set comes second, so the
     download's own commands win."""
-    from yt_dlp import options as ytdlp_options
     extras = _Extras()
+    if not (extra_args and extra_args.strip()) and not (shared_extra_args and shared_extra_args.strip()):
+        return extras
+    from yt_dlp import options as ytdlp_options
     parser = ytdlp_options.create_parser()
     kept, deferred = [], []
     _split_extras(extra_args, False, emit, parser, extras, kept, deferred)
@@ -2634,6 +2648,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     `extra_args` is Settings' yt-dlp extra arguments; `shared_extra_args` is Settings' set for
     both engines plus the download's own extra commands, which may be meant for gallery-dl
     (see _parse_extras)."""
+    _ensure_preprocessed_player_cache()
     url = _channel_videos_url(url)
     # DownloadWorker throttles nothing on its own end, so a raw per-chunk progress_hook (which
     # fires dozens of times a second) would otherwise flood the DB with writes — this closure
@@ -3568,13 +3583,16 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             # yt-dlp's own "saved links failed, extract again" fallback in download_with_info_file()
             # never runs here: "ignoreerrors" reports a failed download instead of raising it. The
             # age check just avoids trying links that have most likely expired.
+            cached_info = None
             if reuse_info and info_json_path and os.path.isfile(info_json_path) and \
-                    time.time() - os.path.getmtime(info_json_path) < _INFO_JSON_MAX_AGE_SECONDS and \
-                    _cached_info_is_for(info_json_path, url) and \
-                    not (opts.get("noplaylist") and _cached_info_is_playlist(info_json_path)) and \
+                    time.time() - os.path.getmtime(info_json_path) < _INFO_JSON_MAX_AGE_SECONDS:
+                cached_info = _load_cached_info(info_json_path)
+            if cached_info is not None and \
+                    _cached_info_is_for(cached_info, url) and \
+                    not (opts.get("noplaylist") and _cached_info_is_playlist(cached_info)) and \
                     not (pick_subtitles and opts.get("writesubtitles") and opts.get("writeautomaticsub")
-                         and _cached_info_lacks_translations(info_json_path, opts.get("subtitleslangs") or [])):
-                ydl.download_with_info_file(info_json_path)
+                         and _cached_info_lacks_translations(cached_info, opts.get("subtitleslangs") or [])):
+                ydl.process_ie_result(cached_info, download=True)
             else:
                 ydl.download([url])
 
@@ -3843,7 +3861,15 @@ def _audio_languages(info):
     return [{"code": c, "original": o} for c, o in sorted(found.items(), key=lambda kv: (not kv[1], kv[0]))]
 
 
-def _sizes_by_quality(info):
+_SIZE_INFO_KEYS = (
+    "id", "title", "ext", "duration", "is_live", "live_status", "protocol",
+    "uploader", "extractor", "extractor_key", "webpage_url", "original_url",
+    "filesize", "filesize_approx", "tbr", "vbr", "abr", "width", "height",
+    "fps", "vcodec", "acodec", "dynamic_range", "language", "language_preference",
+)
+
+
+def _sizes_by_quality(info, sanitized=None):
     """What each quality chip would actually download, in bytes, keyed "P720|mkv" etc. — so the
     preview sheet can show the size of the chip that's selected instead of always the best format's
     (reported live: 720 selected, 718 MB shown — the 4K size). Runs download()'s own format choice
@@ -3852,11 +3878,15 @@ def _sizes_by_quality(info):
     doesn't report is left out rather than shown too small."""
     if not info or not info.get("formats") or info.get("entries") is not None:
         return None
-    base = yt_dlp.YoutubeDL.sanitize_info(info)
-    # The extraction's own pick (the best format) would otherwise survive a single-format pick:
-    # yt-dlp only overwrites requested_formats when the new choice is a merge (found testing —
-    # audio-only came out as the 4K pair's size).
-    base = json.dumps({k: v for k, v in base.items() if k not in ("requested_formats", "requested_downloads")})
+    base_src = sanitized if isinstance(sanitized, dict) else yt_dlp.YoutubeDL.sanitize_info(info)
+    raw_formats = base_src.get("formats") or []
+    if not raw_formats:
+        return None
+    # Strip heavy non-format metadata (automatic_captions, thumbnails, heatmap, chapters, etc.)
+    # and requested_formats/requested_downloads so each format-selection pass only sees the
+    # lightweight format list instead of serializing and JSON-parsing hundreds of KB 13 times.
+    thin_base = {k: base_src[k] for k in _SIZE_INFO_KEYS if k in base_src}
+    thin_formats = [dict(f) for f in raw_formats if isinstance(f, dict)]
     sizes = {}
     for ext in ("mkv", "mp4"):
         for name, cap in _QUALITY_CAPS:
@@ -3867,10 +3897,12 @@ def _sizes_by_quality(info):
             else:
                 fmt = "bestvideo*+bestaudio/best"
                 sort = ([f"res:{cap}"] if cap else []) + (["ext:mp4:m4a", "proto", "vcodec:h264", "acodec:aac"] if ext == "mp4" else ["proto"])
+            probe = dict(thin_base)
+            probe["formats"] = [dict(f) for f in thin_formats]
             try:
                 with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "simulate": True, "skip_download": True,
                                        "format": fmt, "format_sort": sort}) as y:
-                    picked = y.process_ie_result(json.loads(base), download=False)
+                    picked = y.process_ie_result(probe, download=False)
             except Exception:
                 continue
             parts = (picked or {}).get("requested_formats") or [picked or {}]
@@ -4028,7 +4060,9 @@ def list_info(url, cookies_path=None, extra_args=None, js_runtime_path=None, imp
     # (GalleryDlListing.kt's runYtDlpListInfo) reads PythonRuntime.run()'s per-line callback as
     # it's printed, well before this call returns, and surfaces it in place of a static "Loading…"
     # so a long-playlist listing doesn't look stuck with no feedback.
+    _ensure_preprocessed_player_cache()
     print(event("status", message="Fetching info…"), flush=True)
+    sanitized_info = None
     try:
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
@@ -4037,10 +4071,11 @@ def list_info(url, cookies_path=None, extra_args=None, js_runtime_path=None, imp
             # the download extracts again, same as before.
             if info_cache_path and info is not None:
                 try:
+                    sanitized_info = ydl.sanitize_info(info)
                     os.makedirs(os.path.dirname(info_cache_path), exist_ok=True)
                     tmp = info_cache_path + ".tmp"
                     with open(tmp, "w", encoding="utf-8") as f:
-                        json.dump(ydl.sanitize_info(info), f, separators=(",", ":"))
+                        json.dump(sanitized_info, f, separators=(",", ":"))
                     os.replace(tmp, info_cache_path)
                 except Exception:
                     pass
@@ -4061,7 +4096,7 @@ def list_info(url, cookies_path=None, extra_args=None, js_runtime_path=None, imp
         return json.dumps(result)
     picked = _pick(info)
     if picked:
-        sizes = _sizes_by_quality(info)
+        sizes = _sizes_by_quality(info, sanitized=sanitized_info)
         if sizes:
             picked["sizes_by_quality"] = sizes
         languages = _audio_languages(info)

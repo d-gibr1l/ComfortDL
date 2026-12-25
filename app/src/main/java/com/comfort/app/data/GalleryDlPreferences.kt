@@ -729,7 +729,12 @@ object GalleryDlPreferences {
             val trimmed = rawLine.trimEnd('\r')
             val dataLine = trimmed.removePrefix("#HttpOnly_")
             if (trimmed.isBlank() || (dataLine.startsWith("#") && dataLine == trimmed)) return@filter true
-            val domainField = dataLine.split(Regex("\\s+")).firstOrNull() ?: return@filter true
+            var start = 0
+            while (start < dataLine.length && dataLine[start].isWhitespace()) start++
+            var end = start
+            while (end < dataLine.length && !dataLine[end].isWhitespace()) end++
+            if (start >= end) return@filter true
+            val domainField = dataLine.substring(start, end)
             val registrable = CookieStore.registrableDomain(domainField)
             registrable !in disabledDomains
         }.joinToString("\n")

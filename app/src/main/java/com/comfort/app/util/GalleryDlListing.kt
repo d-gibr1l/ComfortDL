@@ -254,13 +254,23 @@ object GalleryDlListing {
      * unlocked when the real download wouldn't actually send them either. Always a temp copy, even
      * with nothing toggled off: the engines write their cookie jar back to the file they're given,
      * and a preview running beside a download could empty the shared cookies.txt. */
+    private data class FilteredCookieCache(val lastModified: Long, val length: Long, val disabled: Set<String>, val content: String)
+    @Volatile private var filteredCookieCache: FilteredCookieCache? = null
+
     internal fun effectiveCookiesPath(context: Context): Pair<String, java.io.File?> {
         val cookiesPath = CookieStore.file(context)
         if (!cookiesPath.exists() || cookiesPath.length() <= 0) return "" to null
         val disabledDomains = GalleryDlPreferences.getDisabledCookieDomains(context)
-        val filtered = GalleryDlPreferences.filterCookiesByDisabledDomains(
-            cookiesPath.readText().replace("\r\n", "\n"), disabledDomains,
-        )
+        val mtime = cookiesPath.lastModified()
+        val len = cookiesPath.length()
+        val cached = filteredCookieCache
+        val filtered = if (cached != null && cached.lastModified == mtime && cached.length == len && cached.disabled == disabledDomains) {
+            cached.content
+        } else {
+            GalleryDlPreferences.filterCookiesByDisabledDomains(
+                cookiesPath.readText().replace("\r\n", "\n"), disabledDomains,
+            ).also { filteredCookieCache = FilteredCookieCache(mtime, len, disabledDomains, it) }
+        }
         // Unique per call, not a fixed name - two listing calls (e.g. a paste and a share-sheet
         // open) can genuinely run concurrently, and a shared filename would let one overwrite the
         // other mid-read. Returned back to the caller so it can be deleted after the Python run.
@@ -401,11 +411,22 @@ object GalleryDlListing {
     private fun ytDlpOn(context: Context) = GalleryDlPreferences.isEngineEnabled(context, DownloadEngine.YT_DLP)
 
     suspend fun listItems(context: Context, url: String): ListingResult = withContext(Dispatchers.IO) {
+        val now = System.currentTimeMillis()
         listingCache[url]?.let { cached ->
-            if (System.currentTimeMillis() - cached.atMs < LISTING_CACHE_MS) return@withContext cached.result
+            if (now - cached.atMs < LISTING_CACHE_MS) return@withContext cached.result
+            listingCache.remove(url, cached)
         }
         listItemsUncached(context, url).also { result ->
-            if (result.items.isNotEmpty()) listingCache[url] = CachedListing(result, System.currentTimeMillis())
+            if (result.items.isNotEmpty()) {
+                val ts = System.currentTimeMillis()
+                if (listingCache.size >= 32) {
+                    listingCache.entries.removeIf { ts - it.value.atMs >= LISTING_CACHE_MS }
+                    if (listingCache.size >= 32) {
+                        listingCache.entries.minByOrNull { it.value.atMs }?.key?.let { listingCache.remove(it) }
+                    }
+                }
+                listingCache[url] = CachedListing(result, ts)
+            }
         }
     }
 
@@ -434,7 +455,14 @@ object GalleryDlListing {
         val got = runCatching {
             BackgroundBrowserExtractor.extractInstagram(context, url, quality, capMs = BROWSER_LISTING_CAP_MS)
         }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
-        browserCache[url] = CachedBrowser(got, quality, System.currentTimeMillis())
+        val ts = System.currentTimeMillis()
+        if (browserCache.size >= 32) {
+            browserCache.entries.removeIf { ts - it.value.atMs >= BROWSER_CACHE_MS }
+            if (browserCache.size >= 32) {
+                browserCache.entries.minByOrNull { it.value.atMs }?.key?.let { browserCache.remove(it) }
+            }
+        }
+        browserCache[url] = CachedBrowser(got, quality, ts)
         return got
     }
     private const val BROWSER_LISTING_CAP_MS = 16_000L
@@ -495,7 +523,7 @@ object GalleryDlListing {
                     // Start yt-dlp metadata extraction alongside gallery-dl's listing. Mixed
                     // carousels previously waited for one complete Python/network round trip and
                     // only then started a second one for video thumbnails and sizes.
-                    val videoInfo = if (!VideoSiteRouter.isGalleryDlOnly(url)) {
+                    val videoInfo = if (!VideoSiteRouter.isGalleryDlOnly(url) && ytDlpOn(context)) {
                         async { runYtDlpListInfo(context, url) }
                     } else null
                     val result = listViaGalleryDl(context, url)
@@ -507,9 +535,12 @@ object GalleryDlListing {
                             result
                         }
                     } else {
-                        videoInfo?.cancel()
-                        // Match DownloadWorker's yt-dlp fallback when gallery-dl found no items.
-                        val fallback = listViaYtDlp(context, url)
+                        // Reuse the in-flight yt-dlp extraction instead of killing and restarting it.
+                        val fallback = if (videoInfo != null) {
+                            parseYtDlpListing(context, videoInfo.await())
+                        } else {
+                            listViaYtDlp(context, url)
+                        }
                         if (fallback.items.isNotEmpty()) fallback
                         else if (result.errorMessage != null) result else fallback
                     }
@@ -700,7 +731,13 @@ object GalleryDlListing {
         // A channel only needs its first page to be routed to the preview sheet, which lists the
         // rest on request (PreviewSheetViewModel); listed whole, it ran past the 20 s cap here.
         val info = runYtDlpListInfo(context, url, limit = if (VideoSiteRouter.isYouTubeChannel(url)) CHANNEL_ROUTING_PAGE else null)
-            ?: return ListingResult(emptyList(), errorMessage = context.getString(com.comfort.app.R.string.listing_couldnt_check))
+        return parseYtDlpListing(context, info)
+    }
+
+    private fun parseYtDlpListing(context: Context, info: JSONObject?): ListingResult {
+        if (info == null) {
+            return ListingResult(emptyList(), errorMessage = context.getString(com.comfort.app.R.string.listing_couldnt_check))
+        }
         val entries = info.optJSONArray("entries")
         if (entries != null) {
             val items = mutableListOf<GalleryItem>()
@@ -772,32 +809,28 @@ object GalleryDlListing {
         val extraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
         val jsRuntimeArg = QuickJsRuntime.getExecutablePath(context).orEmpty()
 
-        val (cookiesArg, tempCookieFile) = effectiveCookiesPath(context)
-        try {
-            val lines = mutableListOf<String>()
-            val lastLine = runCatching {
-                PythonRuntime.run(context, "spotify_wrapper.py", listOf("list", url, cookiesArg, extraArgs, jsRuntimeArg)) { line ->
-                    lines.add(line)
-                    (com.comfort.app.worker.EngineEventParser.parse(line) as? com.comfort.app.worker.EngineEvent.Status)?.let { onStatus?.invoke(it.message) }
-                }
-                lines.lastOrNull { it.isNotBlank() }
-            }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
-    
-            val parsed = runCatching { JSONObject(lastLine.trim()) }.getOrElse {
-                android.util.Log.w("GalleryDlListing", "Failed to parse Spotify JSON while listing $url (all ${lines.size} lines):\n${lines.joinToString("\n")}", it)
-                null
+        // spotify_wrapper.py list_info() scrapes public Spotify pages and never reads cookies_path.
+        val lines = mutableListOf<String>()
+        val lastLine = runCatching {
+            PythonRuntime.run(context, "spotify_wrapper.py", listOf("list", url, "", extraArgs, jsRuntimeArg)) { line ->
+                lines.add(line)
+                (com.comfort.app.worker.EngineEventParser.parse(line) as? com.comfort.app.worker.EngineEvent.Status)?.let { onStatus?.invoke(it.message) }
             }
-            if (parsed != null && !parsed.has("error")) {
-                if (spotifyInfoCache.size >= 32) {
-                    val oldest = spotifyInfoCache.entries.minByOrNull { it.value.atMs }?.key
-                    if (oldest != null) spotifyInfoCache.remove(oldest)
-                }
-                spotifyInfoCache[url] = CachedYtDlpInfo(parsed, System.currentTimeMillis())
-            }
-            return parsed
-        } finally {
-            tempCookieFile?.delete()
+            lines.lastOrNull { it.isNotBlank() }
+        }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
+
+        val parsed = runCatching { JSONObject(lastLine.trim()) }.getOrElse {
+            android.util.Log.w("GalleryDlListing", "Failed to parse Spotify JSON while listing $url (all ${lines.size} lines):\n${lines.joinToString("\n")}", it)
+            null
         }
+        if (parsed != null && !parsed.has("error")) {
+            if (spotifyInfoCache.size >= 32) {
+                val oldest = spotifyInfoCache.entries.minByOrNull { it.value.atMs }?.key
+                if (oldest != null) spotifyInfoCache.remove(oldest)
+            }
+            spotifyInfoCache[url] = CachedYtDlpInfo(parsed, System.currentTimeMillis())
+        }
+        return parsed
     }
 
     private fun entryToGalleryItem(entry: JSONObject, num: Int, listIndex: Int): GalleryItem {

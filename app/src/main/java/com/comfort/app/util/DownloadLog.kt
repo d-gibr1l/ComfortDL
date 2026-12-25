@@ -36,18 +36,26 @@ object DownloadLog {
         if (on) incognito.add(downloadId) else incognito.remove(downloadId)
     }
 
+    private var lastFlushMs = 0L
+
     /** Adds [text] for download [downloadId]. Never throws: a log that can't be written mustn't
      * fail the download. */
     fun line(context: Context, downloadId: String, text: String) {
         if (downloadId in incognito) return
         // Without the 0x1E an engine's report line starts with (comfort_events.py): it's only there
         // to tell those apart on the pipe.
-        val entry = "${time.format(Date())} ${downloadId.take(8)} ${text.trimStart('\u001E').replace('\n', ' ')}\n"
+        val body = text.trimStart('\u001E').replace('\n', ' ')
+        val isProgress = body.startsWith("{\"event\":\"progress\"") || body.startsWith("{\"event\": \"progress\"")
         synchronized(lock) {
             runCatching {
+                val entry = "${time.format(Date())} ${downloadId.take(8)} $body\n"
                 val out = writer ?: open(context)
                 out.write(entry)
-                out.flush()
+                val now = System.currentTimeMillis()
+                if (!isProgress || now - lastFlushMs >= 1_500L) {
+                    out.flush()
+                    lastFlushMs = now
+                }
                 size += entry.length
                 if (size > MAX_FILE_BYTES) rotate(context)
             }.onFailure { close() }
