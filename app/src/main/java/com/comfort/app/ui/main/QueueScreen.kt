@@ -18,9 +18,15 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -47,11 +53,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -64,6 +72,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -82,6 +91,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 // The Scaffold has no top or bottom bar: the collapsing header measures the status bar itself and
@@ -132,6 +142,21 @@ fun QueueScreen(
     // better-interface review: the scroll rise motion and the wavy progress indicator's wave
     // motion in QueueItemCard respect the OS-level reduce-motion setting.
     val reducedMotion = rememberIsReducedMotionEnabled()
+    // Starts the delete exit animation immediately on tap (before hideForDeletion's 120 ms delay)
+    // so the card responds on frame 0 instead of pausing before fading/collapsing out.
+    val deleteAnimScope = rememberCoroutineScope()
+    var pendingDeleteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    fun deleteWithAnimation(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        if (!reducedMotion) {
+            pendingDeleteIds = pendingDeleteIds + ids
+            deleteAnimScope.launch {
+                delay(600L)
+                pendingDeleteIds = pendingDeleteIds - ids
+            }
+        }
+        requestDelete(ids)
+    }
     var selectedFilter by remember { mutableStateOf("Running") }
     val filters = listOf("Running", "In Queue", "Paused", "Scheduled", "Errored", "Cancelled")
 
@@ -346,7 +371,7 @@ fun QueueScreen(
                     // Not cancelled first: the delete that runs once the Undo snackbar passes
                     // (DownloadDispatcher.deleteDownload) stops each one's job itself. Cancelling
                     // up front meant Undo brought running downloads back cancelled.
-                    onDelete = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); requestDelete(selection); selectedIds = emptySet() },
+                    onDelete = { queueHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm); deleteWithAnimation(selection); selectedIds = emptySet() },
                 )
             }
             if (!selectionMode) {
@@ -723,6 +748,40 @@ fun QueueScreen(
                 val pageItems = remember(queueItems, filter) { itemsFor(filter) }
                 val pageListState = listStateFor(filter)
                 val pageRiseClock = rememberRiseClock(pageListState)
+                val exitTracker = remember { QueueExitTracker() }
+                var exitingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+                val currentLiveIds = remember(pageItems) { pageItems.mapTo(HashSet(pageItems.size)) { it.id } }
+                val activeTab = isVisible && filter == selectedFilter && !reducedMotion
+                val effectiveExitingIds: Set<String> = if (!activeTab) {
+                    emptySet()
+                } else {
+                    val removed = if (exitTracker.initialized) exitTracker.lastLiveIds - currentLiveIds else emptySet()
+                    val returned = if (exitTracker.initialized) (currentLiveIds - exitTracker.lastLiveIds) intersect exitingIds else emptySet()
+                    val hasPendingForTab = pendingDeleteIds.isNotEmpty() && pendingDeleteIds.any { it in currentLiveIds }
+                    val visibleKeys = if (removed.isNotEmpty() || hasPendingForTab) {
+                        Snapshot.withoutReadObservation {
+                            pageListState.layoutInfo.visibleItemsInfo.mapTo(HashSet()) { it.key }
+                        }
+                    } else {
+                        emptySet()
+                    }
+                    val newlyExiting = removed.filterTo(HashSet()) { it in visibleKeys }
+                    val startingDelete = if (hasPendingForTab) {
+                        pendingDeleteIds.filterTo(HashSet()) { it in currentLiveIds && it in visibleKeys }
+                    } else {
+                        emptySet()
+                    }
+                    (exitingIds - returned) + newlyExiting + startingDelete
+                }
+                val displayItems = mergeQueueDisplayItems(exitTracker.lastDisplay, pageItems, effectiveExitingIds)
+                SideEffect {
+                    exitTracker.lastDisplay = displayItems
+                    exitTracker.lastLiveIds = currentLiveIds
+                    exitTracker.initialized = true
+                    if (exitingIds != effectiveExitingIds) {
+                        exitingIds = effectiveExitingIds
+                    }
+                }
                 // Opened over the Library (no bar over it), the list keeps the bar's bottom
                 // padding to scroll clear of Retry All, but nothing covers that space: cards rise
                 // from the screen's real bottom. Measured from the padding, a card resting there in
@@ -741,7 +800,11 @@ fun QueueScreen(
                         }
                     )
                 ) {
-                if (pageItems.isEmpty()) {
+                AnimatedVisibility(
+                    visible = displayItems.isEmpty(),
+                    enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(240, easing = FastOutSlowInEasing)),
+                    exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(120)),
+                ) {
                     // Outside the list, centered in the space actually left below the header (and
                     // above the bottom nav), so it moves down along with the taller header.
                     // Tab-specific copy — "Paste a link on Home to start one" only actually helps on
@@ -784,9 +847,9 @@ fun QueueScreen(
                     // action buttons unreachable. navBarClearance() (not a flat 100dp guess) so this
                     // also clears the real system nav bar inset on devices where it's taller than this
                     // app's own FAB assumed — see its doc comment (MainScreen.kt) for the full story.
-                    // Cards get their 16dp horizontal inset individually (see animateItem below).
-                    contentPadding = PaddingValues(bottom = navBarClearance()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    // Each card carries its own 12dp bottom spacing inside its collapsing wrapper so
+                    // removing a card collapses the full card+gap height to 0px with no jump.
+                    contentPadding = PaddingValues(bottom = (navBarClearance() - 12.dp).coerceAtLeast(0.dp)),
                     // While a drag selects, the list doesn't scroll by the finger (DragSelect.kt).
                     userScrollEnabled = !dragSelect.active,
                     modifier = Modifier.fillMaxSize().dragToSelect(
@@ -804,19 +867,45 @@ fun QueueScreen(
                     // screen. With the first *card* as item 0, a card shorter than the 120dp collapse
                     // range scrolled off part-way through, the index ticked to 1, and collapseFraction
                     // jumped straight to 1 — reported live as the header snapping into its compact form.
-                    // This spacer is always taller than that range. Minus the 12dp item spacing that
-                    // follows it, so the first card still starts exactly topReserve + 8dp down.
+                    // This spacer is always taller than that range.
                     item(key = "queue-header-space", contentType = "header") {
                         // Clamped: topReserve is 0 until the header's first measure.
-                        Spacer(Modifier.height((topReserve + 8.dp - 12.dp).coerceAtLeast(0.dp)))
+                        Spacer(Modifier.height((topReserve + 8.dp).coerceAtLeast(0.dp)))
                     }
                         items(
-                            pageItems,
+                            displayItems,
                             key = { it.id },
                             contentType = { if (it.status == DownloadStatus.CANCELLED || it.status == DownloadStatus.PAUSED) "stopped" else "card" },
                         ) { item ->
                             val riseSlot = remember(item.id) { RiseSlot() }
                             val isSelected = item.id in selectedIds
+                            val isExiting = item.id in effectiveExitingIds
+                            val inLiveItemsState = rememberUpdatedState(item.id in currentLiveIds)
+                            val exitProgress = remember(item.id) { Animatable(0f) }
+                            LaunchedEffect(isExiting, reducedMotion) {
+                                if (reducedMotion) {
+                                    exitProgress.snapTo(0f)
+                                } else if (isExiting) {
+                                    exitProgress.animateTo(1f, tween(QUEUE_EXIT_DURATION_MS, easing = FastOutSlowInEasing))
+                                    if (inLiveItemsState.value) {
+                                        kotlinx.coroutines.withTimeoutOrNull(400L) {
+                                            snapshotFlow { inLiveItemsState.value }.first { !it }
+                                        }
+                                    }
+                                    exitingIds = exitingIds - item.id
+                                    pendingDeleteIds = pendingDeleteIds - item.id
+                                } else if (exitProgress.value > 0f) {
+                                    // Restored mid-exit (e.g. Undo): smoothly expand and fade back in.
+                                    exitProgress.animateTo(0f, tween(QUEUE_ENTER_DURATION_MS, easing = FastOutSlowInEasing))
+                                }
+                            }
+                            DisposableEffect(item.id) {
+                                onDispose {
+                                    if (!inLiveItemsState.value && item.id in exitingIds) {
+                                        exitingIds = exitingIds - item.id
+                                    }
+                                }
+                            }
                             val stopped = item.status == DownloadStatus.CANCELLED || item.status == DownloadStatus.PAUSED
                             // No swipe-to-remove on Queue cards: a sideways swipe anywhere here moves
                             // between the filters (PageSwipe.kt). On a card it went to the card's own
@@ -830,11 +919,21 @@ fun QueueScreen(
                             // deepest element takes a tap first), so they keep working outside it.
                             Box(
                                 Modifier
-                                    .animateItem(fadeInSpec = null, fadeOutSpec = null)
-                                    .riseIn(pageRiseClock, item.id, riseSlot, enabled = !reducedMotion, coveredBottom = riseCovered)
-                                    .padding(horizontal = 16.dp)
+                                    .animateItem(
+                                        fadeInSpec = if (reducedMotion) null else tween(QUEUE_ENTER_DURATION_MS, easing = FastOutSlowInEasing),
+                                        placementSpec = if (reducedMotion) null else spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow,
+                                            visibilityThreshold = IntOffset.VisibilityThreshold,
+                                        ),
+                                        fadeOutSpec = if (reducedMotion) null else tween(QUEUE_FALLBACK_FADE_OUT_MS, easing = FastOutSlowInEasing),
+                                    )
+                                    .queueCardExit(exitProgress = { exitProgress.value }, isExiting = isExiting)
+                                    .riseIn(pageRiseClock, item.id, riseSlot, enabled = !reducedMotion && !isExiting, coveredBottom = riseCovered)
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
                                     .clip(if (stopped) MaterialTheme.shapes.large else MaterialTheme.shapes.medium)
                                     .combinedClickable(
+                                        enabled = !isExiting,
                                         onClick = { if (selectionMode) toggleSelected(item.id) },
                                         onLongClick = { selectedIds = dragSelect.start(item.id, selectedIds) },
                                     )
@@ -848,14 +947,14 @@ fun QueueScreen(
                                 if (stopped) {
                                     StoppedRow(
                                         item = item,
-                                        onResume = { viewModel.retryDownload(item.id) },
-                                        onStartNow = { viewModel.startNow(item.id) },
-                                        onStartAt = { startAtItemId = item.id },
-                                        onDelete = { requestDelete(setOf(item.id)) },
+                                        onResume = { if (!isExiting) viewModel.retryDownload(item.id) },
+                                        onStartNow = { if (!isExiting) viewModel.startNow(item.id) },
+                                        onStartAt = { if (!isExiting) startAtItemId = item.id },
+                                        onDelete = { if (!isExiting) deleteWithAnimation(setOf(item.id)) },
                                         selecting = selecting,
                                         selected = { item.id in selectedIds },
                                         selectionProgress = selectionProgress,
-                                        onToggleSelect = { toggleSelected(item.id) },
+                                        onToggleSelect = { if (!isExiting) toggleSelected(item.id) },
                                     )
                                 } else {
                                     QueueItemCard(
@@ -864,22 +963,24 @@ fun QueueScreen(
                                         reducedMotion = reducedMotion,
                                         currentItemName = downloadItemNames[item.id]?.takeIf { privateUnlocked || !item.isPrivate },
                                         downloadNote = downloadNotes[item.id]?.takeIf { privateUnlocked || !item.isPrivate },
-                                        onCancel = { viewModel.cancelDownload(item.id) },
-                                        onDelete = { requestDelete(setOf(item.id)) },
-                                        onPauseResume = { viewModel.pauseDownload(item.id) },
-                                        onRetry = { viewModel.retryDownload(item.id) },
-                                        onStartNow = { viewModel.startNow(item.id) },
-                                        onStartAt = { startAtItemId = item.id },
+                                        onCancel = { if (!isExiting) viewModel.cancelDownload(item.id) },
+                                        onDelete = { if (!isExiting) deleteWithAnimation(setOf(item.id)) },
+                                        onPauseResume = { if (!isExiting) viewModel.pauseDownload(item.id) },
+                                        onRetry = { if (!isExiting) viewModel.retryDownload(item.id) },
+                                        onStartNow = { if (!isExiting) viewModel.startNow(item.id) },
+                                        onStartAt = { if (!isExiting) startAtItemId = item.id },
                                         onAddCookies = {
-                                            val host = runCatching { android.net.Uri.parse(item.url).host }.getOrNull()
-                                            val targetUrl = if (!host.isNullOrBlank()) "https://$host" else item.url
-                                            cookieLoginTarget = targetUrl to item.id
+                                            if (!isExiting) {
+                                                val host = runCatching { android.net.Uri.parse(item.url).host }.getOrNull()
+                                                val targetUrl = if (!host.isNullOrBlank()) "https://$host" else item.url
+                                                cookieLoginTarget = targetUrl to item.id
+                                            }
                                         },
-                                        onShowError = { errorSheetItemId = item.id },
+                                        onShowError = { if (!isExiting) errorSheetItemId = item.id },
                                         selecting = selecting,
                                         selected = { item.id in selectedIds },
                                         selectionProgress = selectionProgress,
-                                        onToggleSelect = { toggleSelected(item.id) },
+                                        onToggleSelect = { if (!isExiting) toggleSelected(item.id) },
                                     )
                                 }
                             }
@@ -1071,3 +1172,83 @@ private fun queueFilterLabel(filter: String): String = stringResource(
         else -> R.string.queue_filter_cancelled
     }
 )
+
+private const val QUEUE_EXIT_DURATION_MS = 260
+private const val QUEUE_ENTER_DURATION_MS = 220
+private const val QUEUE_FALLBACK_FADE_OUT_MS = 180
+
+private class QueueExitTracker {
+    var lastDisplay: List<DownloadEntity> = emptyList()
+    var lastLiveIds: Set<String> = emptySet()
+    var initialized: Boolean = false
+}
+
+/** Merges [current] live items with any [exitingIds] snapshots from [previous] that have already
+ * left [current], keeping each exiting card anchored at its exact original position until its
+ * collapse animation finishes. */
+internal fun mergeQueueDisplayItems(
+    previous: List<DownloadEntity>,
+    current: List<DownloadEntity>,
+    exitingIds: Set<String>,
+): List<DownloadEntity> {
+    if (exitingIds.isEmpty()) return current
+    val currentIds = current.mapTo(HashSet(current.size)) { it.id }
+    val beforeAnchor = HashMap<String?, MutableList<DownloadEntity>>()
+    val pending = mutableListOf<DownloadEntity>()
+    for (item in previous) {
+        if (item.id in currentIds) {
+            if (pending.isNotEmpty()) {
+                beforeAnchor.getOrPut(item.id) { mutableListOf() }.addAll(pending)
+                pending.clear()
+            }
+        } else if (item.id in exitingIds) {
+            pending.add(item)
+        }
+    }
+    if (pending.isNotEmpty()) {
+        beforeAnchor.getOrPut(null) { mutableListOf() }.addAll(pending)
+    }
+    if (beforeAnchor.isEmpty()) return current
+    val merged = ArrayList<DownloadEntity>(current.size + exitingIds.size)
+    for (item in current) {
+        beforeAnchor[item.id]?.let { merged.addAll(it) }
+        merged.add(item)
+    }
+    beforeAnchor[null]?.let { merged.addAll(it) }
+    return merged
+}
+
+/** Smooth exit animation for a Queue card leaving its tab: fades out, lifts slightly, and subtly
+ * scales down while smoothly collapsing its full height (including bottom spacing) to zero so
+ * remaining cards below glide upward in lockstep without overlap or snapping. */
+internal fun Modifier.queueCardExit(
+    exitProgress: () -> Float,
+    isExiting: Boolean,
+): Modifier = this
+    .then(if (isExiting) Modifier.clipToBounds() else Modifier)
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        val p = exitProgress().coerceIn(0f, 1f)
+        if (p <= 0f) {
+            layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+        } else {
+            val collapseT = ((p - 0.15f) / 0.85f).coerceIn(0f, 1f)
+            val eased = collapseT * collapseT * (3f - 2f * collapseT)
+            val h = (placeable.height * (1f - eased)).toInt().coerceAtLeast(0)
+            layout(placeable.width, h) {
+                if (h > 0) placeable.place(0, 0)
+            }
+        }
+    }
+    .graphicsLayer {
+        val p = exitProgress().coerceIn(0f, 1f)
+        if (p > 0f) {
+            val fadeT = (p / 0.65f).coerceIn(0f, 1f)
+            alpha = 1f - fadeT
+            val scaleT = (p / 0.70f).coerceIn(0f, 1f)
+            val s = 1f - 0.06f * scaleT
+            scaleX = s
+            scaleY = s
+            translationY = -6.dp.toPx() * fadeT
+        }
+    }
