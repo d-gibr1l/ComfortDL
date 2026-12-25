@@ -902,11 +902,12 @@ object GalleryDlListing {
         /** List only a playlist's first this-many entries (see [PreviewInfo.hasMore]); null for all. */
         limit: Int? = null,
     ): PreviewInfo? = withContext(Dispatchers.IO) {
-        kotlinx.coroutines.withTimeoutOrNull(SHEET_LISTING_CAP_MS) {
+        try {
+            kotlinx.coroutines.withTimeout(SHEET_LISTING_CAP_MS) {
             // An Instagram post: from the app's browser, as its listing (a single video's sheet).
             if (VideoSiteRouter.isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)) {
                 browserExtraction(context, url)?.let { media ->
-                    if (media.carouselSlides.size <= 1) return@withTimeoutOrNull PreviewInfo(
+                    if (media.carouselSlides.size <= 1) return@withTimeout PreviewInfo(
                         title = media.pageTitle.ifBlank { null },
                         uploader = media.uploader.ifBlank { null },
                         thumbnail = media.coverUrl,
@@ -917,7 +918,7 @@ object GalleryDlListing {
                     // Several: the browser's own list, as a checklist. Falling through reached yt-dlp,
                     // which takes a /reel/ link for its first video only (a 5-video post previewed as
                     // one, then downloaded as five).
-                    return@withTimeoutOrNull fetchGalleryDlPreviewInfo(context, url)
+                    return@withTimeout fetchGalleryDlPreviewInfo(context, url)
                 }
             }
             // GALLERY_DL is the real download engine for a multi-item Instagram/TikTok *post* (not a
@@ -935,18 +936,18 @@ object GalleryDlListing {
             // A blocked Instagram post previews from Instaloader's listing (through listItems) even with
             // gallery-dl off, and never from yt-dlp.
             val instaloaderOnly = VideoSiteRouter.isInstaloaderOnly(context, url)
-            if (instaloaderOnly && ytDlpOnly) return@withTimeoutOrNull null
+            if (instaloaderOnly && ytDlpOnly) return@withTimeout null
             if (instaloaderOnly || (!ytDlpOnly && galleryDlRoute && GalleryDlPreferences.isEngineEnabled(context, DownloadEngine.GALLERY_DL))) {
-                return@withTimeoutOrNull fetchGalleryDlPreviewInfo(context, url)
+                return@withTimeout fetchGalleryDlPreviewInfo(context, url)
             }
             // Everything below runs yt-dlp (Spotify's preview too) — nothing to show while it's off, or
             // for a site the user set to gallery-dl only.
-            if (!ytDlpOn(context) || VideoSiteRouter.isGalleryDlOnly(url)) return@withTimeoutOrNull null
+            if (!ytDlpOn(context) || VideoSiteRouter.isGalleryDlOnly(url)) return@withTimeout null
             val classified = VideoSiteRouter.classify(url)
             val json = when (classified) {
                 DownloadEngine.SPOTIFY -> runSpotifyListInfo(context, url, onStatus)
                 else -> runYtDlpListInfo(context, url, onStatus, limit)
-            } ?: return@withTimeoutOrNull PreviewInfo.error(
+            } ?: return@withTimeout PreviewInfo.error(
                 context.getString(
                     if (classified == DownloadEngine.SPOTIFY) com.comfort.app.R.string.listing_couldnt_check_spotify
                     else com.comfort.app.R.string.listing_couldnt_check
@@ -957,7 +958,7 @@ object GalleryDlListing {
             val entriesArray = json.optJSONArray("entries")
             val error = json.optString("error", "").takeIf { it.isNotBlank() }
             if (entriesArray == null && error != null) {
-                return@withTimeoutOrNull PreviewInfo.error(sanitizeErrorMessage(error, context.resources) ?: error)
+                return@withTimeout PreviewInfo.error(sanitizeErrorMessage(error, context.resources) ?: error)
             }
             if (classified == DownloadEngine.SPOTIFY && entriesArray == null && !json.has("error")) {
                 prefetchSpotifyMatch(context, url)
@@ -1036,13 +1037,16 @@ object GalleryDlListing {
                 language = entry.optString("language").blankToNull(),
                 subtitleTranslations = entry.optBoolean("subtitle_translations", false),
             )
-        } ?: PreviewInfo.error(
-            context.getString(
-                com.comfort.app.R.string.site_taking_too_long,
-                VideoSiteRouter.siteName(url, context.getString(com.comfort.app.R.string.this_link)),
-            ),
-            timedOut = true,
-        )
+        }
+        } catch (_: kotlinx.coroutines.TimeoutCancellationException) {
+            PreviewInfo.error(
+                context.getString(
+                    com.comfort.app.R.string.site_taking_too_long,
+                    VideoSiteRouter.siteName(url, context.getString(com.comfort.app.R.string.this_link)),
+                ),
+                timedOut = true,
+            )
+        }
     }
 
     /** The GALLERY_DL-engine counterpart to fetchPreviewInfo's own general (Spotify/yt-dlp) path —
