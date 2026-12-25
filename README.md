@@ -395,6 +395,8 @@ not just emulators) and `x86_64`, plus a universal APK with all three.
   — synced and word-timed lyrics
 - [@Vmratef](https://github.com/Vmratef) — Android 9 fixes, faster previews and saving music to the
   Music folder
+- [@AMOXMorad](https://github.com/AMOXMorad) — YouTube music video lyrics alignment, synced lyrics
+  cleanup, and faster Share and Configure flows
 
 ## License
 
