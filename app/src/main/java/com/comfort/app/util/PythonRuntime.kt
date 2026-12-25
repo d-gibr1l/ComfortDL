@@ -785,9 +785,15 @@ object PythonRuntime {
             runViaServer(context, script, args, onLine)?.let { return@withContext it }
             restartServer() // it didn't take the job; start over below
         }
-        // Not up: bring it up for the next job, but don't make this one wait for it.
-        backgroundScope.launch { startServer(context.applicationContext) }
-        runDirect(context, script, args, onLine)
+        // Not up: run this job directly first so it gets 100% CPU without fighting a concurrent
+        // py_server.py boot, then bring the fork server up in the background for the next job.
+        try {
+            runDirect(context, script, args, onLine)
+        } finally {
+            if (USE_FORK_SERVER && server?.isRunning() != true) {
+                backgroundScope.launch { startServer(context.applicationContext) }
+            }
+        }
     }
 
     /** One job as its own fresh interpreter process. */

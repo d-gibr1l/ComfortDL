@@ -1824,4 +1824,10 @@
     <string name="exact_alarms_title">Sveglie esatte per i download programmati</string>
     <string name="exact_alarms_description">Senza questa autorizzazione, Android può ritardare i download programmati di diversi minuti o saltarli mentre il telefono è in standby.</string>
     <string name="allow_exact_alarms">Consenti sveglie esatte</string>
+    <string name="lyrics_plain_lrc">LRC semplice sincronizzato per riga</string>
+    <string name="lyrics_plain_lrc_subtitle">Rimuovi i timestamp per parola e i tag duetto per i player esterni (disattiva la sincronizzazione parola per parola in Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc semplice riga rimuovi tag player esterno</string>
+    <string name="lyrics_sponsorblock">Allinea i testi con SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">Interroga SponsorBlock (sponsor.ajay.app) per le intro dei video musicali quando i sottotitoli YouTube non sono disponibili</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock testi allinea intro video musicale sincronizza</string>
 </resources>

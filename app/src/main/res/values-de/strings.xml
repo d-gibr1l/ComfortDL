@@ -1811,4 +1811,10 @@
     <string name="exact_alarms_title">Exakte Alarme für geplante Downloads</string>
     <string name="exact_alarms_description">Ohne diese Berechtigung kann Android geplante Downloads um mehrere Minuten verzögern oder im Ruhemodus verpassen.</string>
     <string name="allow_exact_alarms">Exakte Alarme erlauben</string>
+    <string name="lyrics_plain_lrc">Einfaches zeilensynchrones LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">Wortzeitstempel und Duett-Tags für externe Player entfernen (deaktiviert Wort-für-Wort-Sync in Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">einfaches lrc wort zeitstempel tags externer player</string>
+    <string name="lyrics_sponsorblock">Liedtexte mit SponsorBlock ausrichten</string>
+    <string name="lyrics_sponsorblock_subtitle">SponsorBlock (sponsor.ajay.app) für Musikvideo-Intros abfragen, wenn keine YouTube-Untertitel verfügbar sind</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock liedtexte ausrichten intro musikvideo sync</string>
 </resources>

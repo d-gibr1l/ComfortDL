@@ -1768,4 +1768,10 @@
     <string name="exact_alarms_title">予約ダウンロードの正確なアラーム</string>
     <string name="exact_alarms_description">これがないと、スリープ中に Android が予約ダウンロードを数分遅らせたり実行し忘れたりすることがあります。</string>
     <string name="allow_exact_alarms">正確なアラームを許可</string>
+    <string name="lyrics_plain_lrc">通常の行同期LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">外部プレーヤー向けに単語タイムスタンプとデュエットタグを削除（Comfortの単語単位同期は無効になります）</string>
+    <string name="clues_lyrics_plain_lrc">lrc 行同期 単語 タグ 削除 外部プレーヤー</string>
+    <string name="lyrics_sponsorblock">SponsorBlockで歌詞を同期</string>
+    <string name="lyrics_sponsorblock_subtitle">YouTube字幕がない場合にMVのイントロ長をSponsorBlock (sponsor.ajay.app)に問い合わせる</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock 歌詞 同期 イントロ MV ずれ</string>
 </resources>

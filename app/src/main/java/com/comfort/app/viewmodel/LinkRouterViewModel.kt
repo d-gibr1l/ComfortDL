@@ -67,6 +67,17 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
             _route.value = LinkRoute.Blocked(trimmed, site)
             return
         }
+        val resolved = VideoSiteRouter.resolveEngine(context, trimmed)
+        val directPreview = shouldDirectPreview(
+            resolvedEngine = resolved,
+            url = trimmed,
+            ytDlpEnabled = com.comfort.app.data.GalleryDlPreferences.isEngineEnabled(context, com.comfort.app.data.DownloadEngine.YT_DLP),
+        )
+        if (directPreview) {
+            _isDuplicate.value = false
+            _route.value = LinkRoute.Preview(trimmed)
+            return
+        }
         _route.value = LinkRoute.Listing(trimmed)
         _isDuplicate.value = false
         listing = viewModelScope.launch {
@@ -123,6 +134,18 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
             else -> {}
+        }
+    }
+
+    /** Falls back from [LinkRoute.Preview] to [LinkRoute.Picker]'s error card when preview
+     * extraction fails or times out on the direct-preview path. */
+    fun fallbackToError(url: String, errorMessage: String, timedOut: Boolean = false) {
+        val current = _route.value
+        if (current is LinkRoute.Preview && current.url == url) {
+            _route.value = LinkRoute.Picker(
+                url = url,
+                listing = ListingResult(items = emptyList(), errorMessage = errorMessage, timedOut = timedOut),
+            )
         }
     }
 
@@ -241,7 +264,7 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
         EnqueueResult.Failed(e)
     }
 
-    private fun PreviewInfo.hasContent() = title != null || thumbnail != null || streamUrls.isNotEmpty()
+    private fun PreviewInfo.hasContent() = errorMessage == null && (title != null || thumbnail != null || streamUrls.isNotEmpty())
 
     private companion object {
         const val YT_DLP_PREVIEW_CAP_MS = 30_000L
@@ -255,6 +278,19 @@ class LinkRouterViewModel(application: Application) : AndroidViewModel(applicati
 
     private fun titleFor(url: String) = getApplication<Application>().getString(com.comfort.app.R.string.downloading_from_x, VideoSiteRouter.siteName(url, getApplication<Application>().getString(com.comfort.app.R.string.this_link)))
 }
+
+/** Returns true when [url] can skip the gallery-dl listing pass and open [LinkRoute.Preview]
+ * directly. Excludes Instagram hosts so Reels stay on the listing/Instaloader error path. */
+internal fun shouldDirectPreview(
+    resolvedEngine: com.comfort.app.data.DownloadEngine,
+    url: String,
+    ytDlpEnabled: Boolean,
+): Boolean =
+    (resolvedEngine == com.comfort.app.data.DownloadEngine.YT_DLP ||
+        resolvedEngine == com.comfort.app.data.DownloadEngine.SPOTIFY) &&
+        !VideoSiteRouter.isInstagramHost(url) &&
+        ytDlpEnabled &&
+        !VideoSiteRouter.isGalleryDlOnly(url)
 
 /** The Toast after a one-tap download: duplicates are skipped and recorded under Library >
  * Duplicates (DownloadDispatcher's "Prevent duplicate downloads"). One that waits — Pause all, the

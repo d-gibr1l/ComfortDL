@@ -280,6 +280,8 @@ fun DownloadPreviewSheet(
     preloadedPreview: com.comfort.app.util.PreviewInfo? = null,
     // Mixed photo+video posts: jumps straight to the photo grid configure sheet without re-listing.
     onSwitchToPhotoSheet: (() -> Unit)? = null,
+    // Called when direct preview fails or times out so the router can display the error card.
+    onPreviewError: ((errorMessage: String, timedOut: Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -447,6 +449,10 @@ fun DownloadPreviewSheet(
         key = url,
     ) { com.comfort.app.viewmodel.PreviewSheetViewModel(context.applicationContext as android.app.Application, url, preloadedPreview) }
     val preview by sheet.preview.collectAsState()
+    LaunchedEffect(preview?.errorMessage, preview?.timedOut) {
+        val err = preview?.errorMessage ?: return@LaunchedEffect
+        onPreviewError?.invoke(err, preview?.timedOut == true)
+    }
     // The default segment seeded before the video's length was known (Trim opened while the
     // preview was still loading) is cut down to it once it arrives, without counting as an edit.
     val knownDurationMs = preview?.durationMs?.takeIf { it > 0L }

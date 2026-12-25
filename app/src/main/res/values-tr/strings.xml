@@ -1811,4 +1811,10 @@
     <string name="exact_alarms_title">Zamanlanan indirmeler için tam zamanlı alarmlar</string>
     <string name="exact_alarms_description">Bu izin olmadan Android, telefon uyurken zamanlanan indirmeleri birkaç dakika geciktirebilir veya atlayabilir.</string>
     <string name="allow_exact_alarms">Tam zamanlı alarmlara izin ver</string>
+    <string name="lyrics_plain_lrc">Düz satır senkronlu LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">Harici oynatıcılar için kelime zaman damgalarını ve düet etiketlerini kaldır (Comfort\'ta kelime kelime senkronu kapatır)</string>
+    <string name="clues_lyrics_plain_lrc">duz lrc satir kelime etiket kaldir harici oynatici</string>
+    <string name="lyrics_sponsorblock">Şarkı sözlerini SponsorBlock ile hizala</string>
+    <string name="lyrics_sponsorblock_subtitle">YouTube altyazısı yokken müzik videosu introları için SponsorBlock (sponsor.ajay.app) sorgula</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock sarki sozu hizala intro klip senkron</string>
 </resources>

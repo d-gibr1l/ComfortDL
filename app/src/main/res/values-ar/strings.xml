@@ -1987,4 +1987,10 @@
     <string name="exact_alarms_title">تنبيهات دقيقة للتنزيلات المجدولة</string>
     <string name="exact_alarms_description">بدون هذا الإذن، قد يؤخر Android التنزيلات المجدولة لعدة دقائق أو يفوّتها أثناء وضع السكون.</string>
     <string name="allow_exact_alarms">السماح بالتنبيهات الدقيقة</string>
+    <string name="lyrics_plain_lrc">LRC متزامن بالأسطر فقط</string>
+    <string name="lyrics_plain_lrc_subtitle">إزالة توقيت الكلمات وعلامات الثنائي للمشغلات الخارجية (يعطّل تزامن الكلمات داخل Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc سطر كلمات إزالة علامات مشغل خارجي</string>
+    <string name="lyrics_sponsorblock">مزامنة الكلمات باستخدام SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">الاستعلام من SponsorBlock (sponsor.ajay.app) عن مقدمات الكليبات عند عدم توفر ترجمات YouTube</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock كلمات مزامنة مقدمة فيديو موسيقي توقيت</string>
 </resources>

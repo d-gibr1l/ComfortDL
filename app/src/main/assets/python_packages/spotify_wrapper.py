@@ -195,25 +195,45 @@ def _get_track_metadata(track_id):
     determine comes back None — callers tolerate that the same way the rest of this app's audio
     pipeline tolerates missing metadata, rather than failing the whole track over it."""
     track_url = f"https://open.spotify.com/track/{track_id}"
-    title = artist = thumbnail = None
-    duration = None
-    try:
-        oembed = json.loads(_fetch(f"https://open.spotify.com/oembed?url={track_url}"))
-        title = oembed.get("title")
-        thumbnail = oembed.get("thumbnail_url")
-    except Exception:
-        pass
-    try:
-        entity = _fetch_entity("track", track_id)
-        title = title or entity.get("name")
-        artists = entity.get("artists") or []
-        artist = ", ".join(a.get("name") for a in artists if a.get("name")) or None
-        duration_ms = entity.get("duration")
-        if duration_ms:
-            duration = duration_ms / 1000
-    except Exception:
-        pass
-    return title, artist, duration, thumbnail
+    result = {
+        "oembed_title": None,
+        "thumbnail": None,
+        "entity_title": None,
+        "artist": None,
+        "duration": None,
+    }
+
+    def _fetch_oembed():
+        try:
+            oembed = json.loads(_fetch(f"https://open.spotify.com/oembed?url={track_url}"))
+            result["oembed_title"] = oembed.get("title")
+            result["thumbnail"] = oembed.get("thumbnail_url")
+        except Exception:
+            pass
+
+    def _fetch_track_entity():
+        try:
+            entity = _fetch_entity("track", track_id)
+            result["entity_title"] = entity.get("name")
+            artists = entity.get("artists") or []
+            result["artist"] = ", ".join(a.get("name") for a in artists if a.get("name")) or None
+            duration_ms = entity.get("duration")
+            if duration_ms:
+                result["duration"] = duration_ms / 1000
+        except Exception:
+            pass
+
+    t_oembed = threading.Thread(target=_fetch_oembed, daemon=True)
+    t_entity = threading.Thread(target=_fetch_track_entity, daemon=True)
+    t_oembed.start()
+    t_entity.start()
+    deadline = time.monotonic() + 20.0
+    for t in (t_oembed, t_entity):
+        remaining = deadline - time.monotonic()
+        if remaining > 0:
+            t.join(timeout=remaining)
+    title = result["oembed_title"] or result["entity_title"]
+    return title, result["artist"], result["duration"], result["thumbnail"]
 
 
 def _entity_cover_art(entity):
