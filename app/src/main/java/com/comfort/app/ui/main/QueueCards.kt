@@ -1263,7 +1263,7 @@ internal fun QueueLink(
                 onClick = { if (selecting()) onSelectionTap() else com.comfort.app.util.ExternalLinks.open(context, url) },
                 onLongClick = onLongClick@{
                     if (selecting()) { onSelectionTap(); return@onLongClick }
-                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
                     val copied = runCatching {
                         val cm = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
                             ?: return@runCatching false
