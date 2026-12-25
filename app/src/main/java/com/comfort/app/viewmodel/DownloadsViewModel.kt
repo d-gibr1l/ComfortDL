@@ -295,6 +295,22 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Bulk "Redownload" from the Duplicates multi-select bar — enqueues each selected attempt
+     * past the duplicate check and clears their audit entries in batches. */
+    fun redownloadDuplicates(attempts: Collection<com.comfort.app.data.DuplicateAttempt>) {
+        if (attempts.isEmpty()) return
+        val snapshot = attempts.toList()
+        viewModelScope.launch {
+            val context = getApplication<Application>()
+            snapshot.forEach { attempt ->
+                DownloadDispatcher.enqueueDownload(context, attempt.url, attempt.title, forceDuplicate = true)
+            }
+            snapshot.map { it.id }.chunked(500).forEach { chunk ->
+                dao.deleteDuplicateAttempts(chunk)
+            }
+        }
+    }
+
     /** "Download again" on a download whose file was deleted from the phone: a fresh download of
      * the same link (past the duplicate check, which would otherwise stop it), replacing the old
      * entry. */
@@ -310,6 +326,17 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun dismissDuplicateAttempt(id: String) {
         viewModelScope.launch { dao.deleteDuplicateAttempt(id) }
+    }
+
+    /** Bulk "Remove" from the Duplicates multi-select bar. */
+    fun dismissDuplicateAttempts(ids: Collection<String>) {
+        if (ids.isEmpty()) return
+        val snapshot = ids.toList()
+        viewModelScope.launch {
+            snapshot.chunked(500).forEach { chunk ->
+                dao.deleteDuplicateAttempts(chunk)
+            }
+        }
     }
 
     /** Pauses every currently running/queued download and holds any added afterwards until resumed. */

@@ -106,13 +106,21 @@ import java.util.Locale
  * progress, no size, no favorite/delete state — just "you tried this link and already had it").
  * Each row can redownload anyway (bypassing the duplicate check for just that one link) or be
  * dismissed on its own, independent of the real download it matched. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun DuplicatesList(
     attempts: List<com.comfort.app.data.DuplicateAttempt>,
     contentPadding: PaddingValues,
     onRedownload: (com.comfort.app.data.DuplicateAttempt) -> Unit,
     onDismiss: (String) -> Unit,
+    selectedIds: Set<String> = emptySet(),
+    selectionMode: Boolean = false,
+    swipeToRemove: Boolean = true,
+    userScrollEnabled: Boolean = true,
+    onTap: (com.comfort.app.data.DuplicateAttempt) -> Unit = {},
+    onLongPress: (com.comfort.app.data.DuplicateAttempt) -> Unit = {},
     listState: androidx.compose.foundation.lazy.LazyListState = androidx.compose.foundation.lazy.rememberLazyListState(),
+    modifier: Modifier = Modifier,
 ) {
     val sdf = remember { Locale.getDefault().let { SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(it, "MMMdjmm"), it) } }
     // Same entrance/removal treatment as the real download rows further up (HistoryRow/
@@ -127,9 +135,12 @@ internal fun DuplicatesList(
     val reducedMotion = rememberIsReducedMotionEnabled()
     LazyColumn(
         state = listState,
+        userScrollEnabled = userScrollEnabled,
         contentPadding = contentPadding.let { PaddingValues(top = it.calculateTopPadding(), bottom = it.calculateBottomPadding(), start = 16.dp, end = 16.dp) },
+        modifier = modifier,
     ) {
         items(attempts, key = { it.id }) { attempt ->
+            val selected = attempt.id in selectedIds
             val visibleState = remember(attempt.id) {
                 MutableTransitionState(alreadyAnimatedIds.contains(attempt.id)).apply { targetState = true }
             }
@@ -151,31 +162,76 @@ internal fun DuplicatesList(
             // can't drift out of sync the way two hand-copied literals could.
             SwipeToDeleteCard(
                 onDelete = { onDismiss(attempt.id) },
+                enabled = !selectionMode && swipeToRemove,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                 shape = MaterialTheme.shapes.medium,
             ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                color = if (selected) {
+                    androidx.compose.ui.graphics.lerp(
+                        MaterialTheme.colorScheme.surfaceContainerHigh,
+                        MaterialTheme.colorScheme.primaryContainer,
+                        0.45f,
+                    )
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                },
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (selectionMode) {
+                                Modifier.semantics {
+                                    this.selected = selected
+                                    role = Role.Checkbox
+                                }
+                            } else Modifier
+                        )
+                        .combinedClickable(
+                            onClick = {
+                                if (selectionMode) onTap(attempt)
+                            },
+                            onLongClick = { onLongPress(attempt) },
+                        )
+                        .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (attempt.thumbnailPath != null) {
-                        AsyncImage(
-                            model = attempt.thumbnailPath,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.small),
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier.size(48.dp).clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Box(modifier = Modifier.size(48.dp)) {
+                        if (attempt.thumbnailPath != null) {
+                            AsyncImage(
+                                model = attempt.thumbnailPath,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.small),
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier.fillMaxSize().clip(MaterialTheme.shapes.small).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                        if (selected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopStart)
+                                    .padding(2.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    Icons.Outlined.Check,
+                                    contentDescription = stringResource(R.string.selected),
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
                         }
                     }
                     Spacer(Modifier.width(12.dp))
@@ -195,11 +251,13 @@ internal fun DuplicatesList(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    IconButton(onClick = { onRedownload(attempt) }) {
-                        Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.redownload))
-                    }
-                    IconButton(onClick = { onDismiss(attempt.id) }) {
-                        Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.dismiss))
+                    if (!selectionMode) {
+                        IconButton(onClick = { onRedownload(attempt) }) {
+                            Icon(Icons.Outlined.Restore, contentDescription = stringResource(R.string.redownload))
+                        }
+                        IconButton(onClick = { onDismiss(attempt.id) }) {
+                            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.dismiss))
+                        }
                     }
                 }
             }

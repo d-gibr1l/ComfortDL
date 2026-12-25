@@ -418,6 +418,9 @@ interface DownloadDao {
     @Query("DELETE FROM duplicate_attempts WHERE id = :id")
     suspend fun deleteDuplicateAttempt(id: String)
 
+    @Query("DELETE FROM duplicate_attempts WHERE id IN (:ids)")
+    suspend fun deleteDuplicateAttempts(ids: List<String>)
+
     @Query("DELETE FROM duplicate_attempts")
     suspend fun clearDuplicateAttempts()
 }

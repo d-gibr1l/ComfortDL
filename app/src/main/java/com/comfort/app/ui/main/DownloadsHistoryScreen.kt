@@ -747,6 +747,20 @@ fun DownloadsHistoryScreen(
             .let { list -> sortLibraryItems(list, sortOption, sortShapes.orEmpty(), fileTypePicks) }
     }
     val visibleIds = remember(visibleItems) { visibleItems.map { it.id } }
+    val duplicateIds = remember(duplicateAttempts) { duplicateAttempts.map { it.id } }
+    // Leaving or entering the Duplicates filter always resets selection so DuplicateAttempt ids
+    // and DownloadEntity ids never mix across views.
+    LaunchedEffect(showDuplicatesOnly) { exitSelection() }
+    LaunchedEffect(showDuplicatesOnly, duplicateIds) {
+        if (!showDuplicatesOnly) return@LaunchedEffect
+        if (duplicateIds.isEmpty()) {
+            if (selectionMode) exitSelection()
+        } else if (selectedIds.isNotEmpty()) {
+            val validIds = duplicateIds.toHashSet()
+            val pruned = selectedIds.filterTo(HashSet()) { it in validIds }
+            if (pruned.size != selectedIds.size) selectedIds = pruned
+        }
+    }
     // Both the "duplicates, but none right now" and "nothing matches the current filter" branches
     // below render fullHeaderContent() unconditionally at the top of a plain Column — not as a
     // real list item behind a scroll-position-driven compact bar. Toggling a filter (e.g. tapping
@@ -969,7 +983,31 @@ fun DownloadsHistoryScreen(
                             contentPadding = PaddingValues(bottom = dupNavClearance),
                             onRedownload = { viewModel.redownloadDuplicate(it) },
                             onDismiss = { viewModel.dismissDuplicateAttempt(it) },
+                            selectedIds = selectedIds,
+                            selectionMode = selectionMode,
+                            swipeToRemove = swipeToRemove,
+                            userScrollEnabled = !dragSelect.active,
+                            onTap = { attempt ->
+                                if (selectionMode && !closingTap()) {
+                                    selectedIds = if (attempt.id in selectedIds) selectedIds - attempt.id else selectedIds + attempt.id
+                                }
+                            },
+                            onLongPress = { attempt ->
+                                if (!closingTap()) {
+                                    inSelectionMode = true
+                                    selectedIds = dragSelect.start(attempt.id, selectedIds)
+                                }
+                            },
                             listState = duplicatesListState,
+                            modifier = Modifier.fillMaxSize().dragToSelect(
+                                dragSelect,
+                                duplicateIds,
+                                itemAt = { point -> duplicatesListState.idAt(point) },
+                                scrollBy = { delta -> duplicatesListState.scrollBy(delta) },
+                                onSelectionChange = { selectedIds = it },
+                                topInset = 0.dp,
+                                bottomInset = dupNavClearance,
+                            ),
                         )
                         val dupScrubJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
                         FastScroller(
@@ -983,7 +1021,7 @@ fun DownloadsHistoryScreen(
                                     duplicatesListState.scrubToFraction(frac, duplicateAttempts.size, headerItems = 0)
                                 }
                             },
-                            enabled = duplicateAttempts.isNotEmpty(),
+                            enabled = duplicateAttempts.isNotEmpty() && !dragSelect.active,
                             reducedMotion = reducedMotion,
                             topPadding = 8.dp,
                             bottomPadding = dupNavClearance + 16.dp,
@@ -1879,85 +1917,111 @@ fun DownloadsHistoryScreen(
                 },
                 actions = {
                     val hasSelection = selectedIds.isNotEmpty()
-                    val allSelected = isAllLibraryItemsSelected(selectedIds, visibleIds)
-                    IconButton(onClick = { selectedIds = toggleSelectAllLibraryIds(selectedIds, visibleIds) }) {
+                    val selectableIds = if (showDuplicatesOnly) duplicateIds else visibleIds
+                    val allSelected = isAllLibraryItemsSelected(selectedIds, selectableIds)
+                    IconButton(onClick = { selectedIds = toggleSelectAllLibraryIds(selectedIds, selectableIds) }) {
                         Icon(
                             if (allSelected) Icons.Outlined.Deselect else Icons.Outlined.SelectAll,
                             contentDescription = stringResource(if (allSelected) R.string.deselect_all else R.string.select_all),
                         )
                     }
-                    IconButton(enabled = hasSelection, onClick = {
-                        val candidateItems = (historyItems + deletedItems).filter { it.id in selectedIds && it.status != DownloadStatus.DELETED }
-                        val uris = candidateItems.mapNotNull {
-                            (it.mediaUri ?: it.thumbnailPath)?.takeIf { p -> p.isNotBlank() }?.let { p -> Uri.parse(p) }
+                    if (showDuplicatesOnly) {
+                        IconButton(enabled = hasSelection, onClick = {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                            val picked = duplicateAttempts.filter { it.id in selectedIds }
+                            viewModel.redownloadDuplicates(picked)
+                            exitSelection()
+                        }) {
+                            Icon(
+                                Icons.Outlined.Restore,
+                                contentDescription = stringResource(R.string.redownload),
+                            )
                         }
-                        if (uris.isNotEmpty()) {
-                            val mimeTypes = uris.mapNotNull { context.contentResolver.getType(it) }.toSet()
-                            val resolvedType = when {
-                                mimeTypes.size == 1 -> mimeTypes.single()
-                                mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("image/") } -> "image/*"
-                                mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("video/") } -> "video/*"
-                                mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
-                                else -> "*/*"
-                            }
-                            val intent = if (uris.size == 1) {
-                                Intent(Intent.ACTION_SEND).apply {
-                                    type = resolvedType
-                                    putExtra(Intent.EXTRA_STREAM, uris.first())
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                            } else {
-                                Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                                    type = resolvedType
-                                    putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                }
-                            }
-                            runCatching { context.startActivity(Intent.createChooser(intent, if (uris.size == 1) context.getString(R.string.share) else context.getString(R.string.share_files))) }
+                        IconButton(enabled = hasSelection, onClick = {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                            viewModel.dismissDuplicateAttempts(selectedIds)
+                            exitSelection()
+                        }) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.remove_selected),
+                                tint = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                            )
                         }
-                    }) {
-                        Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share_selected))
-                    }
-                    // Every one selected a favourite already: out of favourites instead (it only ever
-                    // added, so there was no taking them out again here, reported).
-                    val allFavorites = hasSelection && visibleItems.filter { it.id in selectedIds }.let { picked ->
-                        picked.size == selectedIds.size && picked.all { it.isFavorite }
-                    }
-                    IconButton(enabled = hasSelection, onClick = {
-                        haptics.performHapticFeedback(
-                            if (allFavorites) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
-                            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
-                        )
-                        selectedIds.forEach { viewModel.setFavorite(it, !allFavorites) }
-                        exitSelection()
-                    }) {
-                        Icon(
-                            if (allFavorites) Icons.Filled.Favorite else ImageVector.vectorResource(R.drawable.ic_ms_favorite),
-                            contentDescription = stringResource(if (allFavorites) R.string.remove_selected_from_favorites else R.string.add_selected_to_favorites),
-                        )
-                    }
-                    // Into the private folder, or (in the Private filter) back out of it.
-                    IconButton(enabled = hasSelection, onClick = {
-                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
-                        val ids = selectedIds
-                        // Kept selected when it can't go (no screen lock), so nothing seems to have happened to it.
-                        if (privateOnly || com.comfort.app.data.PrivateVault.canLock(context)) exitSelection()
-                        movePrivate(ids, !privateOnly)
-                    }) {
-                        Icon(
-                            if (privateOnly) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
-                            contentDescription = stringResource(if (privateOnly) R.string.unhide else R.string.move_to_private),
-                        )
-                    }
-                    IconButton(enabled = hasSelection, onClick = {
-                        requestDeleteAsSet(selectedIds)
-                        exitSelection()
-                    }) {
-                        Icon(
-                            Icons.Outlined.Delete,
-                            contentDescription = stringResource(R.string.delete),
-                            tint = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
-                        )
+                    } else {
+                        IconButton(enabled = hasSelection, onClick = {
+                            val candidateItems = (historyItems + deletedItems).filter { it.id in selectedIds && it.status != DownloadStatus.DELETED }
+                            val uris = candidateItems.mapNotNull {
+                                (it.mediaUri ?: it.thumbnailPath)?.takeIf { p -> p.isNotBlank() }?.let { p -> Uri.parse(p) }
+                            }
+                            if (uris.isNotEmpty()) {
+                                val mimeTypes = uris.mapNotNull { context.contentResolver.getType(it) }.toSet()
+                                val resolvedType = when {
+                                    mimeTypes.size == 1 -> mimeTypes.single()
+                                    mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("image/") } -> "image/*"
+                                    mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("video/") } -> "video/*"
+                                    mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
+                                    else -> "*/*"
+                                }
+                                val intent = if (uris.size == 1) {
+                                    Intent(Intent.ACTION_SEND).apply {
+                                        type = resolvedType
+                                        putExtra(Intent.EXTRA_STREAM, uris.first())
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                } else {
+                                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                        type = resolvedType
+                                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    }
+                                }
+                                runCatching { context.startActivity(Intent.createChooser(intent, if (uris.size == 1) context.getString(R.string.share) else context.getString(R.string.share_files))) }
+                            }
+                        }) {
+                            Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share_selected))
+                        }
+                        // Every one selected a favourite already: out of favourites instead (it only ever
+                        // added, so there was no taking them out again here, reported).
+                        val allFavorites = hasSelection && visibleItems.filter { it.id in selectedIds }.let { picked ->
+                            picked.size == selectedIds.size && picked.all { it.isFavorite }
+                        }
+                        IconButton(enabled = hasSelection, onClick = {
+                            haptics.performHapticFeedback(
+                                if (allFavorites) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
+                                else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
+                            )
+                            selectedIds.forEach { viewModel.setFavorite(it, !allFavorites) }
+                            exitSelection()
+                        }) {
+                            Icon(
+                                if (allFavorites) Icons.Filled.Favorite else ImageVector.vectorResource(R.drawable.ic_ms_favorite),
+                                contentDescription = stringResource(if (allFavorites) R.string.remove_selected_from_favorites else R.string.add_selected_to_favorites),
+                            )
+                        }
+                        // Into the private folder, or (in the Private filter) back out of it.
+                        IconButton(enabled = hasSelection, onClick = {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
+                            val ids = selectedIds
+                            // Kept selected when it can't go (no screen lock), so nothing seems to have happened to it.
+                            if (privateOnly || com.comfort.app.data.PrivateVault.canLock(context)) exitSelection()
+                            movePrivate(ids, !privateOnly)
+                        }) {
+                            Icon(
+                                if (privateOnly) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                                contentDescription = stringResource(if (privateOnly) R.string.unhide else R.string.move_to_private),
+                            )
+                        }
+                        IconButton(enabled = hasSelection, onClick = {
+                            requestDeleteAsSet(selectedIds)
+                            exitSelection()
+                        }) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.delete),
+                                tint = if (hasSelection) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
