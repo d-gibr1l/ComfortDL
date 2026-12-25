@@ -2,13 +2,49 @@ package com.comfort.app.music.lyrics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LrcWriterTest {
 
     private val inlineStampRegex = Regex("""<\d{2}:\d{2}\.\d{2}>""")
 
-    @Test fun wordAndSyllableSyncedLinesWriteCleanLineSyncedLrc() {
+    @Test fun defaultToLrcTextPreservesWordAndDuetTags() {
+        val lines = listOf(
+            LyricLine(
+                timeMs = 2_270L,
+                text = "Habits trying",
+                words = listOf(
+                    LyricWord(2_270L, 2_900L, "Habits"),
+                    LyricWord(
+                        startMs = 3_050L,
+                        endMs = 3_800L,
+                        text = "trying",
+                        syllables = listOf(
+                            LyricSyllable(startMs = 3_050L, endMs = 3_400L, startChar = 0, endChar = 3),
+                            LyricSyllable(startMs = 3_400L, endMs = 3_800L, startChar = 3, endChar = 6),
+                        ),
+                    ),
+                ),
+            ),
+            LyricLine(
+                timeMs = 6_640L,
+                text = "Lovers admit",
+                alignment = LyricAlignment.End,
+                words = listOf(
+                    LyricWord(6_640L, 7_200L, "Lovers"),
+                    LyricWord(7_500L, 8_100L, "admit"),
+                ),
+            ),
+        )
+
+        val lrc = lines.toLrcText()
+
+        assertTrue("Default toLrcText() should keep inline word stamps:\n$lrc", inlineStampRegex.containsMatchIn(lrc))
+        assertTrue("Default toLrcText() should keep <R> duet marker:\n$lrc", "<R>" in lrc)
+    }
+
+    @Test fun wordAndSyllableSyncedLinesWriteCleanLineSyncedLrcWhenEnhancedFalse() {
         val lines = listOf(
             LyricLine(
                 timeMs = 2_270L,
@@ -78,7 +114,7 @@ class LrcWriterTest {
             ),
         )
 
-        val lrc = lines.toLrcText()
+        val lrc = lines.toLrcText(enhanced = false)
 
         assertEquals(
             """
@@ -115,6 +151,6 @@ class LrcWriterTest {
             LyricLine(timeMs = 14_330L, text = ""),
         )
 
-        assertEquals("[00:02.27]Habits\n[00:14.33]", lines.toLrcText())
+        assertEquals("[00:02.27]Habits\n[00:14.33]", lines.toLrcText(enhanced = false))
     }
 }

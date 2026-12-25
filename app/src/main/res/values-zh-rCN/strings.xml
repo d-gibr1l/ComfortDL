@@ -1768,4 +1768,10 @@
     <string name="exact_alarms_title">定时下载精确闹钟</string>
     <string name="exact_alarms_description">如果没有此权限，手机休眠时 Android 可能会将定时下载延迟几分钟甚至错过。</string>
     <string name="allow_exact_alarms">允许精确闹钟</string>
+    <string name="lyrics_plain_lrc">普通逐行同步 LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">为外部播放器移除逐词时间戳和合唱标签（会禁用 Comfort 内的逐词同步）</string>
+    <string name="clues_lyrics_plain_lrc">lrc 逐行 移除 标签 外部播放器</string>
+    <string name="lyrics_sponsorblock">使用 SponsorBlock 对齐歌词</string>
+    <string name="lyrics_sponsorblock_subtitle">当 YouTube 字幕不可用时，向 SponsorBlock (sponsor.ajay.app) 查询 MV 片头时长</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock 歌词 对齐 片头 MV 同步</string>
 </resources>

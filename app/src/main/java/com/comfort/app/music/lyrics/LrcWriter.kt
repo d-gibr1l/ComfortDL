@@ -2,13 +2,13 @@
 package com.comfort.app.music.lyrics
 
 /**
- * [this] as LRC text: standard `[mm:ss.xx]` line-synced format by default (`enhanced = false`)
- * so exported and embedded LRC stays compatible with external music players without raw
- * `<mm:ss.xx>` word/syllable stamps or `<R>` duet markers. Background vocals are folded into
- * their line. Pass `enhanced = true` to emit word-timed A2 LRC (`<mm:ss.xx>` stamps and `<R>`
- * alignment markers, read back by `LrcLib.parseLrc`). Returns plain lines when nothing is timed.
+ * [this] as LRC text: enhanced word-timed A2 LRC (`<mm:ss.xx>` stamps and `<R>` alignment markers,
+ * read back by `LrcLib.parseLrc`) by default (`enhanced = true`) so Comfort's player keeps
+ * word-by-word sync and duet layout. Pass `enhanced = false` to emit standard `[mm:ss.xx]`
+ * line-synced LRC (with background vocals folded into their line) for external music players.
+ * Returns plain lines when nothing is timed.
  */
-fun List<LyricLine>.toLrcText(enhanced: Boolean = false): String {
+fun List<LyricLine>.toLrcText(enhanced: Boolean = true): String {
     if (isEmpty()) return ""
     if (none { it.timeMs > 0L }) return joinToString("\n") { it.flattened() }
     val useEnhanced = enhanced && any { it.isWordSynced || it.background?.isWordSynced == true }

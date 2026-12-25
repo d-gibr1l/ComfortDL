@@ -1768,4 +1768,10 @@
     <string name="exact_alarms_title">Báo thức chính xác cho lượt tải hẹn giờ</string>
     <string name="exact_alarms_description">Nếu không có quyền này, Android có thể trì hoãn lượt tải hẹn giờ vài phút hoặc bỏ lỡ khi điện thoại đang ngủ.</string>
     <string name="allow_exact_alarms">Cho phép báo thức chính xác</string>
+    <string name="lyrics_plain_lrc">LRC đồng bộ theo dòng đơn giản</string>
+    <string name="lyrics_plain_lrc_subtitle">Xóa dấu thời gian từng từ và thẻ song ca cho trình phát ngoài (tắt đồng bộ từng từ trong Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc don gian dong xoa the trinh phat ngoai</string>
+    <string name="lyrics_sponsorblock">Căn chỉnh lời bằng SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">Hỏi SponsorBlock (sponsor.ajay.app) về phần mở đầu MV khi không có phụ đề YouTube</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock loi bai hat can chinh mo dau mv dong bo</string>
 </resources>

@@ -429,17 +429,23 @@ class DownloadWorker(
                         signalsDeferred.cancel()
                         com.comfort.app.music.lyrics.YouTubeLyricsAligner.Signals()
                     }
+                val plainLrc = GalleryDlPreferences.isLyricsPlainLrc(applicationContext)
+                val sponsorBlockRemovesOfftopic =
+                    GalleryDlPreferences.getSponsorBlockMode(applicationContext) == GalleryDlPreferences.SPONSORBLOCK_REMOVE &&
+                        "music_offtopic" in GalleryDlPreferences.getSponsorBlockCategories(applicationContext)
+                val allowSponsorBlock = GalleryDlPreferences.isLyricsSponsorBlock(applicationContext) && !sponsorBlockRemovesOfftopic
                 val aligned = com.comfort.app.music.lyrics.YouTubeLyricsAligner.align(
                     lines = lines,
                     sourceUrl = videoId,
                     fileDurationMs = seconds * 1000L,
                     preloadedSignals = signals,
+                    allowSponsorBlock = allowSponsorBlock,
                 )
                 val json = org.json.JSONObject()
                     .put("trackName", title)
                     .put("duration", seconds)
                     .put("plainLyrics", aligned.toPlainText())
-                if (aligned.any { it.timeMs > 0 }) json.put("syncedLyrics", aligned.toLrcText())
+                if (aligned.any { it.timeMs > 0 }) json.put("syncedLyrics", aligned.toLrcText(enhanced = !plainLrc))
                 runCatching { cache.writeText(json.toString()) }
             } else {
                 signalsDeferred.cancel()
@@ -571,6 +577,7 @@ class DownloadWorker(
                         song.absolutePath, mode, if (writeLrc) "1" else "0",
                         title.takeIf { it.isNotBlank() }?.forLyricsSearch(artist).orEmpty(), artist.artistForLyricsSearch(),
                         knownTitle.takeIf { it.isNotBlank() }?.forLyricsSearch(knownArtist).orEmpty(), knownArtist.artistForLyricsSearch(), seconds?.toString().orEmpty(), if (prep != null) cachePath else lyricsCache?.absolutePath.orEmpty(),
+                        if (GalleryDlPreferences.isLyricsPlainLrc(applicationContext)) "1" else "0",
                     ),
                 ) { }
             }

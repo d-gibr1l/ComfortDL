@@ -1799,4 +1799,10 @@
     <string name="exact_alarms_title">Alarm tepat waktu untuk unduhan terjadwal</string>
     <string name="exact_alarms_description">Tanpa izin ini, Android dapat menunda unduhan terjadwal selama beberapa menit atau melewatkannya saat ponsel tidur.</string>
     <string name="allow_exact_alarms">Izinkan alarm tepat waktu</string>
+    <string name="lyrics_plain_lrc">LRC sinkron baris biasa</string>
+    <string name="lyrics_plain_lrc_subtitle">Hapus stempel waktu kata dan tag duet untuk pemutar eksternal (menonaktifkan sinkron kata demi kata di Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc biasa baris hapus tag pemutar eksternal</string>
+    <string name="lyrics_sponsorblock">Selaraskan lirik dengan SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">Tanyakan SponsorBlock (sponsor.ajay.app) untuk intro video musik saat teks YouTube tidak tersedia</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock lirik selaraskan intro video musik sinkron</string>
 </resources>

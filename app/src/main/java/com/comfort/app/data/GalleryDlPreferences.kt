@@ -154,6 +154,8 @@ object GalleryDlPreferences {
     const val KEY_EMBED_METADATA = "embed_metadata"
     const val KEY_LYRICS = "lyrics"
     const val KEY_LYRICS_LRC = "lyrics_lrc"
+    const val KEY_LYRICS_PLAIN_LRC = "lyrics_plain_lrc"
+    const val KEY_LYRICS_SPONSORBLOCK = "lyrics_sponsorblock"
     const val KEY_WRITE_INFO_FILES = "write_info_files"
     const val KEY_NO_PLAYLIST = "no_playlist"
     const val KEY_LIVE_FROM_START = "live_from_start"
@@ -763,6 +765,20 @@ object GalleryDlPreferences {
 
     fun setLyricsLrcFile(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_LYRICS_LRC, enabled).apply()
+    }
+
+    /** Whether synced lyrics strip inline word timestamps and duet markers for external players. */
+    fun isLyricsPlainLrc(context: Context): Boolean = prefs(context).getBoolean(KEY_LYRICS_PLAIN_LRC, false)
+
+    fun setLyricsPlainLrc(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LYRICS_PLAIN_LRC, enabled).apply()
+    }
+
+    /** Whether YouTube lyrics alignment may fall back to SponsorBlock (sponsor.ajay.app) intros. */
+    fun isLyricsSponsorBlock(context: Context): Boolean = prefs(context).getBoolean(KEY_LYRICS_SPONSORBLOCK, false)
+
+    fun setLyricsSponsorBlock(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_LYRICS_SPONSORBLOCK, enabled).apply()
     }
 
     /** Whether downloads saved under the old Pictures/Movies/Music folders have been moved into

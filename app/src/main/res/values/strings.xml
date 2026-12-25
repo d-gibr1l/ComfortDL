@@ -1864,4 +1864,10 @@
     <string name="exact_alarms_title">Exact alarms for scheduled downloads</string>
     <string name="exact_alarms_description">Without this, Android can delay scheduled downloads for several minutes or miss them while your phone is asleep.</string>
     <string name="allow_exact_alarms">Allow exact alarms</string>
+    <string name="lyrics_plain_lrc">Plain line-synced LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">Strip word timestamps and duet tags for external players (disables word-by-word sync in Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">plain lrc strip word tags external player</string>
+    <string name="lyrics_sponsorblock">Align lyrics with SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">Ask SponsorBlock (sponsor.ajay.app) for music video intros when YouTube captions aren\'t available</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock lyrics align offset music video intro sync</string>
 </resources>

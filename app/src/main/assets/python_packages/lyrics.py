@@ -194,12 +194,16 @@ def fetch(cache, title, artist, album=None):
 _LINE_STAMPS_RE = re.compile(r"^(\s*(?:\[\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?\])+)(.*)$")
 _ANY_LINE_STAMP_RE = re.compile(r"\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]")
 _WORD_STAMP_RE = re.compile(r"<\d{1,3}:\d{1,2}(?:[.:]\d{1,3})?>")
+_ANY_WORD_STAMP_RE = re.compile(r"<(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?>")
 _VOICE_TAG_RE = re.compile(r"<(?:R|L|D|v\d*:?)>", re.IGNORECASE)
-_META_HEADER_RE = re.compile(r"^\s*\[[a-zA-Z_][a-zA-Z0-9_-]*:.*\]\s*$")
+_META_HEADER_RE = re.compile(
+    r"^\s*\[(?:ar|ti|al|au|lr|length|by|offset|re|tool|ve|la|id|#)\s*:.*\]\s*$",
+    re.IGNORECASE,
+)
 _OFFSET_HEADER_RE = re.compile(r"^\s*\[offset:\s*([+-]?\d+)\s*\]\s*$", re.IGNORECASE)
 
 
-def _shift_stamp_ms(match, offset_ms):
+def _shift_stamp_ms(match, offset_ms, open_ch="[", close_ch="]"):
     m, s, frac = match.group(1), match.group(2), match.group(3) or ""
     if len(frac) == 0:
         frac_ms = 0
@@ -214,7 +218,7 @@ def _shift_stamp_ms(match, offset_ms):
     mm = new_ms // 60000
     ss = (new_ms % 60000) // 1000
     cc = (new_ms % 1000) // 10
-    return f"[{mm:02d}:{ss:02d}.{cc:02d}]"
+    return f"{open_ch}{mm:02d}:{ss:02d}.{cc:02d}{close_ch}"
 
 
 def _clean_line_body(body):
@@ -223,8 +227,13 @@ def _clean_line_body(body):
     return re.sub(r" {2,}", " ", body).strip()
 
 
-def _clean_synced_lrc(text):
-    """Strip enhanced LRC word stamps, voice tags, and metadata headers while keeping line stamps."""
+def _clean_synced_lrc(text, strip_enhanced=False):
+    """Apply [offset:] headers and drop known LRC metadata headers.
+
+    When strip_enhanced is False (default), inline word timestamps (<mm:ss.xx>) and duet/voice
+    markers (<R>, etc.) are preserved and word timestamps are shifted by [offset:] alongside
+    line timestamps. When strip_enhanced is True, those enhanced markers are removed.
+    """
     if not text:
         return ""
     raw_lines = text.splitlines()
@@ -240,12 +249,21 @@ def _clean_synced_lrc(text):
             stamps = m.group(1).lstrip()
             if offset_ms != 0:
                 stamps = _ANY_LINE_STAMP_RE.sub(lambda sm: _shift_stamp_ms(sm, offset_ms), stamps)
-            body = _clean_line_body(m.group(2))
+            raw_body = m.group(2)
+            if strip_enhanced:
+                body = _clean_line_body(raw_body)
+            else:
+                body = raw_body.strip()
+                if offset_ms != 0:
+                    body = _ANY_WORD_STAMP_RE.sub(
+                        lambda wm: _shift_stamp_ms(wm, offset_ms, "<", ">"),
+                        body,
+                    )
             lines.append(stamps + body)
             continue
         if _META_HEADER_RE.match(raw):
             continue
-        cleaned = _clean_line_body(raw)
+        cleaned = _clean_line_body(raw) if strip_enhanced else raw.strip()
         if cleaned:
             lines.append(cleaned)
         elif lines and lines[-1] != "":
@@ -274,7 +292,8 @@ def _clean_plain_lyrics(text):
 
 
 def add_lyrics(path, mode="synced", write_lrc=True, title=None, artist=None,
-               fallback_title=None, fallback_artist=None, fallback_seconds=None, cache=None):
+               fallback_title=None, fallback_artist=None, fallback_seconds=None, cache=None,
+               strip_enhanced=False):
     result = {"lyrics": "none", "lrc": False}
     try:
         t, a, album, seconds = _tags(path)
@@ -288,7 +307,7 @@ def add_lyrics(path, mode="synced", write_lrc=True, title=None, artist=None,
         if hit.get("instrumental") and not hit.get("plainLyrics"):
             result["lyrics"] = "instrumental"
             return result
-        synced = _clean_synced_lrc(hit.get("syncedLyrics") or "")
+        synced = _clean_synced_lrc(hit.get("syncedLyrics") or "", strip_enhanced=strip_enhanced)
         plain = _clean_plain_lyrics(hit.get("plainLyrics") or "")
         text, kind = (synced, "synced") if mode == "synced" and synced else (plain, "plain")
         if not text:
@@ -331,4 +350,5 @@ if __name__ == "__main__":
         fallback_artist=(a[6] or None) if len(a) > 6 else None,
         fallback_seconds=int(a[7]) if len(a) > 7 and a[7].isdigit() else None,
         cache=(a[8] or None) if len(a) > 8 else None,
+        strip_enhanced=(a[9] == "1") if len(a) > 9 else False,
     )), flush=True)

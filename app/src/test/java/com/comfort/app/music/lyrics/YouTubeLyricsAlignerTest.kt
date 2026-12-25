@@ -226,6 +226,91 @@ class YouTubeLyricsAlignerTest {
         assertEquals(0L, YouTubeLyricsAligner.sponsorBlockIntroOffsetMs("not-json", lines, 146_000L))
     }
 
+    @Test fun sponsorBlockIntroOffsetMs_rejectsOffsetBeyondMaxBound() {
+        val json = """[{"segment":[0.0,95.0],"category":"music_offtopic"}]"""
+        val lines = listOf(LyricLine(2_000L, "Intro line"), LyricLine(100_000L, "Final line"))
+
+        assertEquals(0L, YouTubeLyricsAligner.sponsorBlockIntroOffsetMs(json, lines, fileDurationMs = 240_000L))
+    }
+
+    // --- selectCaptionTrack ---
+
+    @Test fun selectCaptionTrack_prefersMatchingLyricLanguageOverEnglish() {
+        val tracks = listOf(
+            YouTubeLyricsAligner.CaptionTrack("en", null, "https://example.com/en"),
+            YouTubeLyricsAligner.CaptionTrack("es", null, "https://example.com/es"),
+            YouTubeLyricsAligner.CaptionTrack("ja", null, "https://example.com/ja"),
+        )
+        val spanishLyrics = listOf(
+            LyricLine(1_000L, "Quiero respirar tu cuello despacito con calma"),
+            LyricLine(5_000L, "Que yo estoy aqui para ti cuando quieras bailar"),
+            LyricLine(9_000L, "Pero sin prisa como siempre en el camino"),
+        )
+        val selected = YouTubeLyricsAligner.selectCaptionTrack(
+            tracks = tracks,
+            originalAudioLanguage = null,
+            defaultCaptionTrackIndex = 0,
+            lyricLines = spanishLyrics,
+        )
+        assertEquals("es", selected?.languageCode)
+    }
+
+    @Test fun selectCaptionTrack_prefersArabicAndJapaneseScriptsOverEnglish() {
+        val arTracks = listOf(
+            YouTubeLyricsAligner.CaptionTrack("en", null, "https://example.com/en"),
+            YouTubeLyricsAligner.CaptionTrack("ar", "asr", "https://example.com/ar"),
+        )
+        val arLyrics = listOf(LyricLine(1_000L, "انا الي الحياه قادم امنت بالسلام والامل"))
+        assertEquals(
+            "ar",
+            YouTubeLyricsAligner.selectCaptionTrack(arTracks, null, 0, arLyrics)?.languageCode,
+        )
+
+        val jaTracks = listOf(
+            YouTubeLyricsAligner.CaptionTrack("en", null, "https://example.com/en"),
+            YouTubeLyricsAligner.CaptionTrack("ja", "asr", "https://example.com/ja"),
+        )
+        val jaLyrics = listOf(LyricLine(1_000L, "君の声が聞こえる夜に"))
+        assertEquals(
+            "ja",
+            YouTubeLyricsAligner.selectCaptionTrack(jaTracks, null, 0, jaLyrics)?.languageCode,
+        )
+    }
+
+    @Test fun selectCaptionTrack_prefersOriginalAudioLanguageWhenNoLyricHint() {
+        val tracks = listOf(
+            YouTubeLyricsAligner.CaptionTrack("en", null, "https://example.com/en"),
+            YouTubeLyricsAligner.CaptionTrack("ko", "asr", "https://example.com/ko-asr"),
+            YouTubeLyricsAligner.CaptionTrack("ko", null, "https://example.com/ko"),
+        )
+        assertEquals(
+            "https://example.com/ko",
+            YouTubeLyricsAligner.selectCaptionTrack(tracks, "ko", 0, emptyList())?.baseUrl,
+        )
+    }
+
+    // --- performance ---
+
+    @Test fun estimateOffsetMs_longRepetitiveChorusIsFastAndAccurate() {
+        val lines = (0 until 80).map { i ->
+            val t = i * 2_000L + 1_000L
+            val text = if (i % 4 == 0) "We are running through the night" else "Verse$i story unfolds number $i"
+            LyricLine(t, text)
+        }
+        val captions = buildList {
+            for (line in lines) {
+                addAll(captionPhrase(line.timeMs + 4_200L, line.text))
+            }
+        }
+
+        val started = System.nanoTime()
+        val offset = YouTubeLyricsAligner.estimateOffsetMs(lines, captions, fileDurationMs = 180_000L)
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000L
+
+        assertTrue("Expected offset near +4200ms, got ${offset}ms", offset in 3_900L..4_500L)
+        assertTrue("Expected fast sliding-window alignment (< 500ms), took ${elapsedMs}ms", elapsedMs < 500L)
+    }
+
     // --- shiftedBy ---
 
     @Test fun shiftedBy_positiveShiftUpdatesLineWordsSyllablesBackgroundAndAddsIntroGap() {

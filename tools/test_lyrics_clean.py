@@ -20,7 +20,7 @@ import lyrics  # noqa: E402
 
 
 class LyricsCleanTest(unittest.TestCase):
-    def _run_add_lyrics(self, hit, mode="synced", write_lrc=True):
+    def _run_add_lyrics(self, hit, mode="synced", write_lrc=True, strip_enhanced=False):
         captured = {"embedded": None, "lrc_text": None, "result": None}
         with tempfile.TemporaryDirectory() as tmp:
             audio_path = os.path.join(tmp, "Habits.m4a")
@@ -43,6 +43,7 @@ class LyricsCleanTest(unittest.TestCase):
                     mode=mode,
                     write_lrc=write_lrc,
                     cache=cache_path,
+                    strip_enhanced=strip_enhanced,
                 )
 
             lrc_path = os.path.splitext(audio_path)[0] + ".lrc"
@@ -51,11 +52,42 @@ class LyricsCleanTest(unittest.TestCase):
                     captured["lrc_text"] = f.read().strip()
         return captured
 
-    def test_synced_mode_strips_enhanced_stamps_headers_and_voice_tags(self):
+    def test_synced_mode_preserves_enhanced_tags_by_default(self):
         raw = "\n".join([
             "[ar:Genevieve Stokes]",
             "[ti:Habits]",
             "[by:LRCLIB]",
+            "[00:02.27]<00:02.27>Habits <00:03.05>I'm <00:03.39>try<00:03.43>ing",
+            "[00:06.64]<R><00:06.64>Lovers <00:08.49>ad<00:08.75>mit",
+        ])
+        expected = "\n".join([
+            "[00:02.27]<00:02.27>Habits <00:03.05>I'm <00:03.39>try<00:03.43>ing",
+            "[00:06.64]<R><00:06.64>Lovers <00:08.49>ad<00:08.75>mit",
+        ])
+
+        out = self._run_add_lyrics({"syncedLyrics": raw, "plainLyrics": ""}, mode="synced", write_lrc=True)
+
+        self.assertEqual(out["result"], {"lyrics": "synced", "lrc": True})
+        self.assertEqual(out["embedded"], expected)
+        self.assertEqual(out["lrc_text"], expected)
+
+    def test_synced_mode_shifts_both_line_and_word_stamps_with_offset(self):
+        raw = "[offset:+1500]\n[00:05.00]<00:05.00>Line <00:05.50>one\n[00:01.00]<00:01.20>Clamped"
+        expected = "[00:03.50]<00:03.50>Line <00:04.00>one\n[00:00.00]<00:00.00>Clamped"
+
+        out = self._run_add_lyrics({"syncedLyrics": raw, "plainLyrics": ""}, mode="synced", write_lrc=True)
+
+        self.assertEqual(out["result"], {"lyrics": "synced", "lrc": True})
+        self.assertEqual(out["embedded"], expected)
+        self.assertEqual(out["lrc_text"], expected)
+
+    def test_synced_mode_strips_enhanced_stamps_headers_and_voice_tags_when_enabled(self):
+        raw = "\n".join([
+            "[ar:Genevieve Stokes]",
+            "[ti:Habits]",
+            "[by:LRCLIB]",
+            "[re:Comfort]",
+            "[ve:1.0]",
             "[00:02.27]<00:02.27>Habits <00:03.05>I'm <00:03.39>try<00:03.43>ing <00:06.18>it <00:06.20>",
             "[00:06.64]<R><00:06.64>Lovers <00:08.49>ad<00:08.75>mit",
             "[00:14.33]<00:14.33>",
@@ -68,11 +100,40 @@ class LyricsCleanTest(unittest.TestCase):
             "[00:05.00][00:20.00]chorus line",
         ])
 
-        out = self._run_add_lyrics({"syncedLyrics": raw, "plainLyrics": ""}, mode="synced", write_lrc=True)
+        out = self._run_add_lyrics(
+            {"syncedLyrics": raw, "plainLyrics": ""},
+            mode="synced",
+            write_lrc=True,
+            strip_enhanced=True,
+        )
 
         self.assertEqual(out["result"], {"lyrics": "synced", "lrc": True})
         self.assertEqual(out["embedded"], expected)
         self.assertEqual(out["lrc_text"], expected)
+
+    def test_section_headers_like_chorus_artist_are_preserved(self):
+        raw = "\n".join([
+            "[ar:Artist Name]",
+            "[ti:Song Title]",
+            "[Chorus: Artist]",
+            "Singing the chorus",
+            "",
+            "[Verse 1: Guest]",
+            "Another line",
+        ])
+        expected = "\n".join([
+            "[Chorus: Artist]",
+            "Singing the chorus",
+            "",
+            "[Verse 1: Guest]",
+            "Another line",
+        ])
+
+        plain_out = self._run_add_lyrics({"syncedLyrics": "", "plainLyrics": raw}, mode="plain", write_lrc=False)
+        self.assertEqual(plain_out["embedded"], expected)
+
+        synced_out = self._run_add_lyrics({"syncedLyrics": raw, "plainLyrics": ""}, mode="synced", write_lrc=True)
+        self.assertEqual(synced_out["embedded"], expected)
 
     def test_plain_mode_strips_headers_timestamps_and_voice_tags(self):
         raw = "\n".join([
