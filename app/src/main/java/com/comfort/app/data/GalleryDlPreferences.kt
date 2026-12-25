@@ -1773,7 +1773,7 @@ object GalleryDlPreferences {
         isDebugBuild(context) || context.resources.getBoolean(com.comfort.app.R.bool.dev_features)
 
     fun isBrowserRouteInstagram(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, false)
+        prefs(context).getBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, true)
 
     fun setBrowserRouteInstagram(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, enabled).apply()
