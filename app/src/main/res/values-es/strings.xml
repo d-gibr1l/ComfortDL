@@ -1855,4 +1855,10 @@
     <string name="exact_alarms_title">Alarmas exactas para descargas programadas</string>
     <string name="exact_alarms_description">Sin esto, Android puede retrasar las descargas programadas varios minutos o omitirlas mientras el teléfono duerme.</string>
     <string name="allow_exact_alarms">Permitir alarmas exactas</string>
+    <string name="lyrics_plain_lrc">LRC simple sincronizado por líneas</string>
+    <string name="lyrics_plain_lrc_subtitle">Quitar marcas de tiempo por palabra y etiquetas de dúo para reproductores externos (desactiva la sincronización palabra por palabra en Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc simple lineas quitar etiquetas reproductor externo</string>
+    <string name="lyrics_sponsorblock">Alinear letras con SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">Consultar SponsorBlock (sponsor.ajay.app) para intros de videoclips cuando no haya subtítulos de YouTube</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock letras alinear intro videoclip sincronizar</string>
 </resources>

@@ -1899,4 +1899,10 @@
     <string name="exact_alarms_title">Точные будильники для запланированных загрузок</string>
     <string name="exact_alarms_description">Без этого Android может задерживать запланированные загрузки на несколько минут или пропускать их в спящем режиме.</string>
     <string name="allow_exact_alarms">Разрешить точные будильники</string>
+    <string name="lyrics_plain_lrc">Обычный построчный LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">Удалять таймкоды слов и теги дуэта для сторонних плееров (отключает пословную синхронизацию в Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc построчный удалить теги сторонний плеер</string>
+    <string name="lyrics_sponsorblock">Выравнивать тексты через SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">Запрашивать интро клипов у SponsorBlock (sponsor.ajay.app), если субтитры YouTube недоступны</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock текст выравнивание интро клип синхронизация</string>
 </resources>

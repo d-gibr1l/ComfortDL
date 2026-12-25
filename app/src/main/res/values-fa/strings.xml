@@ -1811,4 +1811,10 @@
     <string name="exact_alarms_title">زنگ‌های دقیق برای دانلودهای زمان‌بندی‌شده</string>
     <string name="exact_alarms_description">بدون این مجوز، اندروید ممکن است دانلودهای زمان‌بندی‌شده را چند دقیقه به تأخیر بیندازد یا در حالت خواب نادیده بگیرد.</string>
     <string name="allow_exact_alarms">اجازه دادن به زنگ‌های دقیق</string>
+    <string name="lyrics_plain_lrc">LRC ساده با همگام‌سازی خطی</string>
+    <string name="lyrics_plain_lrc_subtitle">حذف زمان‌بندی کلمات و برچسب‌های دونفره برای پخش‌کننده‌های خارجی (همگام‌سازی کلمه‌به‌کلمه در Comfort غیرفعال می‌شود)</string>
+    <string name="clues_lyrics_plain_lrc">lrc ساده خطی حذف برچسب پخش‌کننده خارجی</string>
+    <string name="lyrics_sponsorblock">همگام‌سازی متن با SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">دریافت مقدمه موزیک‌ویدیو از SponsorBlock (sponsor.ajay.app) هنگام نبود زیرنویس YouTube</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock متن همگام‌سازی مقدمه موزیک ویدیو</string>
 </resources>

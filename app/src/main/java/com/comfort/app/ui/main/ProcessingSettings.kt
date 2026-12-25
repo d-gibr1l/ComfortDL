@@ -59,6 +59,8 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
     var formatIdOverride by remember { mutableStateOf(GalleryDlPreferences.getFormatIdOverride(context)) }
     var lyricsMode by remember { mutableStateOf(GalleryDlPreferences.getLyricsMode(context)) }
     var lyricsLrc by remember { mutableStateOf(GalleryDlPreferences.isLyricsLrcFile(context)) }
+    var lyricsPlainLrc by remember { mutableStateOf(GalleryDlPreferences.isLyricsPlainLrc(context)) }
+    var lyricsSponsorBlock by remember { mutableStateOf(GalleryDlPreferences.isLyricsSponsorBlock(context)) }
     var audioFormat by remember { mutableStateOf(GalleryDlPreferences.getAudioFormat(context)) }
     var normalizeAudio by remember { mutableStateOf(GalleryDlPreferences.isNormalizeAudio(context)) }
     var musicTags by remember { mutableStateOf(GalleryDlPreferences.isMusicTags(context)) }
@@ -747,6 +749,38 @@ internal fun ProcessingSettingsScreen(onBack: () -> Unit, highlightKey: String? 
                         onCheckedChange = {
                             lyricsLrc = it
                             GalleryDlPreferences.setLyricsLrcFile(context, it)
+                        },
+                    )
+                }
+
+                ToggleReveal(lyricsMode == GalleryDlPreferences.LYRICS_SYNCED) {
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(Modifier.height(16.dp))
+
+                    IconToggleRow(
+                        icon = Icons.Outlined.Lyrics,
+                        title = stringResource(R.string.lyrics_plain_lrc),
+                        subtitle = stringResource(R.string.lyrics_plain_lrc_subtitle),
+                        checked = lyricsPlainLrc,
+                        onCheckedChange = {
+                            lyricsPlainLrc = it
+                            GalleryDlPreferences.setLyricsPlainLrc(context, it)
+                        },
+                    )
+
+                    Spacer(Modifier.height(16.dp))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Spacer(Modifier.height(16.dp))
+
+                    IconToggleRow(
+                        icon = Icons.Outlined.Schedule,
+                        title = stringResource(R.string.lyrics_sponsorblock),
+                        subtitle = stringResource(R.string.lyrics_sponsorblock_subtitle),
+                        checked = lyricsSponsorBlock,
+                        onCheckedChange = {
+                            lyricsSponsorBlock = it
+                            GalleryDlPreferences.setLyricsSponsorBlock(context, it)
                         },
                     )
                 }

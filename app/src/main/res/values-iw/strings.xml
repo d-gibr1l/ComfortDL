@@ -1855,4 +1855,10 @@
     <string name="exact_alarms_title">התראות מדויקות להורדות מתוזמנות</string>
     <string name="exact_alarms_description">ללא הרשאה זו, Android עשוי לעכב הורדות מתוזמנות בכמה דקות או לפספס אותן בזמן שהטלפון ישן.</string>
     <string name="allow_exact_alarms">אפשר התראות מדויקות</string>
+    <string name="lyrics_plain_lrc">LRC פשוט מסונכרן לפי שורות</string>
+    <string name="lyrics_plain_lrc_subtitle">הסרת חותמות זמן של מילים ותגיות דואט עבור נגנים חיצוניים (מכבה סנכרון מילה-במילה ב-Comfort)</string>
+    <string name="clues_lyrics_plain_lrc">lrc פשוט שורה הסרת תגיות נגן חיצוני</string>
+    <string name="lyrics_sponsorblock">יישור מילים עם SponsorBlock</string>
+    <string name="lyrics_sponsorblock_subtitle">פנייה אל SponsorBlock (sponsor.ajay.app) לפתיחים של קליפים כשכתוביות YouTube אינן זמינות</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock מילים יישור פתיח קליפ סנכרון</string>
 </resources>

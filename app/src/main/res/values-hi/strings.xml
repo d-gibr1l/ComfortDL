@@ -1811,4 +1811,10 @@
     <string name="exact_alarms_title">शेड्यूल किए गए डाउनलोड के लिए सटीक अलार्म</string>
     <string name="exact_alarms_description">इसके बिना, फोन स्लीप मोड में होने पर Android शेड्यूल किए गए डाउनलोड को कई मिनट देर कर सकता है या छोड़ सकता है।</string>
     <string name="allow_exact_alarms">सटीक अलार्म की अनुमति दें</string>
+    <string name="lyrics_plain_lrc">सादा लाइन-सिंक LRC</string>
+    <string name="lyrics_plain_lrc_subtitle">बाहरी प्लेयर के लिए शब्द टाइमस्टैम्प और डुएट टैग हटाएँ (Comfort में शब्द-दर-शब्द सिंक बंद हो जाएगा)</string>
+    <string name="clues_lyrics_plain_lrc">सादा lrc लाइन शब्द टैग हटाएँ बाहरी प्लेयर</string>
+    <string name="lyrics_sponsorblock">SponsorBlock से लिरिक्स अलाइन करें</string>
+    <string name="lyrics_sponsorblock_subtitle">YouTube कैप्शन न होने पर म्यूज़िक वीडियो इंट्रो के लिए SponsorBlock (sponsor.ajay.app) से पूछें</string>
+    <string name="clues_lyrics_sponsorblock">sponsorblock लिरिक्स अलाइन इंट्रो म्यूजिक वीडियो सिंक</string>
 </resources>
