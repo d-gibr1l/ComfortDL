@@ -167,7 +167,7 @@ internal fun ErrorDetailsSheet(
                                 val clipData = android.content.ClipData.newPlainText(context.getString(R.string.error_message), text)
                                 clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(clipData))
                             }.isSuccess
-                            if (copied) {
+                            if (copied && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                 val msg = context.getString(R.string.error_copied)
                                 snackbars.showEvent("error_copied") { snackbars.show(msg) }
                             }

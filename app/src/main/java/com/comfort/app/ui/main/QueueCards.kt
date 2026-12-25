@@ -429,7 +429,7 @@ internal fun StoppedRow(
                                         val copied = runCatching {
                                             clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url))))
                                         }.isSuccess
-                                        if (copied) {
+                                        if (copied && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                                             val msg = context.getString(R.string.link_copied)
                                             snackbars.showEvent("link_copied") { snackbars.show(msg) }
                                         }
@@ -1270,7 +1270,7 @@ internal fun QueueLink(
                         cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.download_link), com.comfort.app.data.LinkCleaner.cleanIfOn(context, url)))
                         true
                     }.getOrDefault(false)
-                    if (copied) {
+                    if (copied && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                         val msg = context.getString(R.string.link_copied)
                         snackbars.showEvent("link_copied") { snackbars.show(msg) }
                     }
