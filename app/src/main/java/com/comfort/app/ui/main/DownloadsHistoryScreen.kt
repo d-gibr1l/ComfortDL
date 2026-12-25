@@ -1877,6 +1877,8 @@ fun DownloadsHistoryScreen(
                     }
                 },
                 shape = CircleShape,
+                containerColor = Color.Black,
+                contentColor = Color.White,
                 modifier = Modifier.reportsFabInset("library_top"),
             ) {
                 Icon(Icons.Outlined.ArrowUpward, contentDescription = stringResource(R.string.scroll_to_top))
