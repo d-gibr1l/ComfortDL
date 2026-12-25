@@ -2546,11 +2546,15 @@ class DownloadWorker(
                     }
                     val bracketIdRe = Regex("""\[([^\]\s]{4,})]""")
                     val mediaIds = nonImageNames.flatMap { name -> bracketIdRe.findAll(name).map { it.groupValues[1] } }.toSet()
+                    val alreadyHeldPaths = synchronized(heldFiles) { heldFiles.mapTo(HashSet()) { it.first.absolutePath } }
+                    val alreadySavedNames = dao.savedFiles(downloadId).mapTo(HashSet()) { it.path }
                     val leftovers = stagingDir.walkTopDown().filter { f ->
                         val ext = f.extension.lowercase()
                         val matchesMediaThumb = f.nameWithoutExtension in mediaStems ||
                             (mediaIds.isNotEmpty() && bracketIdRe.findAll(f.nameWithoutExtension).any { it.groupValues[1] in mediaIds })
                         f.isFile && ext in SWEEP_MEDIA_EXTENSIONS &&
+                            f.absolutePath !in alreadyHeldPaths &&
+                            f.name !in alreadySavedNames &&
                             // yt-dlp's own images are thumbnails (embedded, or the sidecar sweep's).
                             // Spotify's too: it downloads through yt-dlp, which leaves the matched
                             // YouTube upload's thumbnail behind after embedding — saved here as a
@@ -2560,21 +2564,32 @@ class DownloadWorker(
                             !(ytDlpRan && ext in SWEEP_IMAGE_EXTENSIONS && (!galleryDlRan || matchesMediaThumb)) &&
                             // A stream still to be merged, or a file being written.
                             !YTDLP_PART_STREAM.containsMatchIn(f.name) && ".temp." !in f.name && ".part" !in f.name
-                    }.toList()
+                    }.toList().sortedWith { a, b -> naturalFilenameCompare(a.name, b.name) }
                     var swept = 0
-                    for (f in leftovers) {
-                        if (dao.recordDownloadedFile(DownloadedFileRecord(downloadId, f.name)) == -1L) continue
+                    leftovers.forEachIndexed { idx, f ->
+                        // A previous run killed mid-download (e.g. process restart before packComic()
+                        // or saveHeldFiles() ran) already recorded these files in downloaded_files,
+                        // so recordDownloadedFile() returns -1L — still recover them into heldFiles
+                        // since they are neither in heldFiles nor in saved_files yet.
+                        val newlyRecorded = dao.recordDownloadedFile(DownloadedFileRecord(downloadId, f.name)) != -1L
                         val ext = f.extension.lowercase()
                         val isAudio = ext in AUDIO_EXTENSIONS || engine == DownloadEngine.SPOTIFY ||
                             (ext in AUDIO_OR_VIDEO_EXTENSIONS && isAudioOnlyContainer(f))
-                        if (!com.comfort.app.data.DeletedFiles.isSidecarName(f.name)) savedCount.incrementAndGet()
-                        heldFiles += Triple(f, isAudio, saveFailures[f.name] ?: nextPosition())
+                        if (newlyRecorded && !com.comfort.app.data.DeletedFiles.isSidecarName(f.name)) {
+                            savedCount.incrementAndGet()
+                        }
+                        // Earlier-run files get negative positions in natural filename order so they
+                        // precede this run's pages when packComicPages() sorts by position.
+                        val pos = saveFailures[f.name] ?: if (comicMode) (-leftovers.size + idx) else nextPosition()
+                        synchronized(heldFiles) { heldFiles += Triple(f, isAudio, pos) }
                         swept++
                     }
                     if (swept > 0 && !comicMode) {
                         DownloadLog.line(applicationContext, downloadId, "saved $swept file(s) left in staging by an earlier run")
                         withContext(NonCancellable) { saveHeldFiles() }
                         dao.setDownloadedItems(downloadId, savedCount.get())
+                    } else if (swept > 0) {
+                        DownloadLog.line(applicationContext, downloadId, "recovered $swept page(s) left in staging by an earlier run")
                     }
                 }
                 // The chapter's pages as one .cbz (the rest of what was held saved as usual).
@@ -2981,4 +2996,33 @@ private suspend fun DownloadWorker.fetchCover(id: String, url: String): String? 
 private fun pickedSlides(filter: String?): Set<Int>? {
     val inner = Regex("""^\s*num\s+in\s*\{([\d\s,]*)\}\s*$""").find(filter ?: return null)?.groupValues?.get(1) ?: return null
     return inner.split(',').mapNotNull { it.trim().toIntOrNull() }.toSet().ifEmpty { null }
+}
+
+/** Natural filename comparison so numbered pages/slides (e.g. `_2` vs `_10`) sort in numeric order. */
+internal fun naturalFilenameCompare(a: String, b: String): Int {
+    var i = 0
+    var j = 0
+    while (i < a.length && j < b.length) {
+        val ca = a[i]
+        val cb = b[j]
+        if (ca.isDigit() && cb.isDigit()) {
+            var ei = i
+            while (ei < a.length && a[ei].isDigit()) ei++
+            var ej = j
+            while (ej < b.length && b[ej].isDigit()) ej++
+            val na = a.substring(i, ei).trimStart('0')
+            val nb = b.substring(j, ej).trimStart('0')
+            if (na.length != nb.length) return na.length.compareTo(nb.length)
+            val cmp = na.compareTo(nb)
+            if (cmp != 0) return cmp
+            i = ei
+            j = ej
+        } else {
+            val cmp = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+            if (cmp != 0) return cmp
+            i++
+            j++
+        }
+    }
+    return a.length.compareTo(b.length)
 }
