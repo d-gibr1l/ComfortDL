@@ -23,6 +23,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -272,10 +273,17 @@ fun SharePickerScreen(
     // by the navigation bar, and the last row of a gallery that should have fit was cut off.
     var topBarHeight by remember { mutableStateOf(108.dp) }
     var bottomBarHeight by remember { mutableStateOf(124.dp) }
+    val errorNeedsLogin = remember(errorMessage) {
+        errorMessage?.let { msg ->
+            listOf("login", "cookie", "sign in", "sign-in", "authentication").any { msg.contains(it, ignoreCase = true) }
+        } == true
+    }
+
     LaunchedEffect(
         state,
         items.size,
         hasVideoItems,
+        errorNeedsLogin,
         optionsExpanded,
         subScreen,
         configuration.screenWidthDp,
@@ -306,9 +314,9 @@ fun SharePickerScreen(
             val gridHeight = rowHeight * rows + spacing * (rows - 1).coerceAtLeast(0) + gridVerticalPadding
             topBarHeight + qualityStripHeight + gridHeight + bottomBarHeight
         } else if (state == ListingState.ERROR) {
-            // Icon + title + message + up to four stacked buttons (Log in / Retry / Try anyway / Cancel)
-            // needs more room than the plain LOADING/UNAVAILABLE spinner frame below.
-            480.dp
+            // Top bar + icon + title + error message + up to five stacked actions
+            // (Log in when auth-gated, Retry preview, Try downloading anyway, Save for later, Cancel).
+            topBarHeight + if (errorNeedsLogin) 520.dp else 460.dp
         } else {
             280.dp
         }
@@ -854,11 +862,11 @@ fun SharePickerScreen(
                     }
                 }
                 ListingState.ERROR -> {
-                    val needsLogin = errorMessage?.let { msg ->
-                        listOf("login", "cookie", "sign in", "sign-in", "authentication").any { msg.contains(it, ignoreCase = true) }
-                    } == true
                     Column(
-                        modifier = Modifier.fillMaxSize().padding(24.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 24.dp, vertical = 16.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                     ) {
@@ -882,7 +890,7 @@ fun SharePickerScreen(
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                         )
                         Spacer(Modifier.height(20.dp))
-                        if (needsLogin) {
+                        if (errorNeedsLogin) {
                             Button(
                                 onClick = { showLoginDialog = true },
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
