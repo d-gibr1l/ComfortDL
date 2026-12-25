@@ -163,7 +163,12 @@ internal class CompactHeaderReveal {
         else -> 1f
     }
     /** [deltaPx] > 0 = content scrolled toward its end (hides), < 0 = back toward the start (reveals). */
-    fun scrollBy(deltaPx: Float) { rawHiddenPx = (hiddenPx + deltaPx).coerceIn(0f, heightPx) }
+    fun scrollBy(deltaPx: Float) {
+        // Wait until the bar has measured a real height; otherwise coercing into 0f..0f snaps a
+        // hidden bar (rawHiddenPx = +Inf) straight to 0f (fraction = 1f) before it is on screen.
+        if (heightPx <= 0f) return
+        rawHiddenPx = (hiddenPx + deltaPx).coerceIn(0f, heightPx)
+    }
     fun show() { rawHiddenPx = 0f }
     fun hide() { rawHiddenPx = Float.POSITIVE_INFINITY }
 }
