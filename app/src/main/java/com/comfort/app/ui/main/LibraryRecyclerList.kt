@@ -87,6 +87,36 @@ internal class LibraryRecyclerState {
         internal set
     internal var recyclerView: RecyclerView? = null
 
+    internal fun attachRecyclerView(rv: RecyclerView) {
+        recyclerView = rv
+        firstVisibleItemIndex = 0
+        firstVisibleItemScrollOffset = 0
+        scrollFraction = 0f
+        isScrollableEnough = false
+        isScrollInProgress = false
+    }
+
+    internal fun detachRecyclerView(rv: RecyclerView) {
+        if (recyclerView === rv) {
+            recyclerView = null
+            isScrollInProgress = false
+        }
+    }
+
+    internal fun syncPosition(rv: RecyclerView) {
+        val lm = rv.layoutManager as? GridLayoutManager ?: return
+        val firstPos = lm.findFirstVisibleItemPosition()
+        if (firstPos == RecyclerView.NO_POSITION) return
+        val clampedPos = firstPos.coerceAtLeast(0)
+        val newOffset = if (clampedPos == 0) {
+            val firstView = lm.findViewByPosition(0)
+            if (firstView != null) (-firstView.top).coerceAtLeast(0) else 0
+        } else 0
+        if (firstVisibleItemIndex != clampedPos) firstVisibleItemIndex = clampedPos
+        if (firstVisibleItemScrollOffset != newOffset) firstVisibleItemScrollOffset = newOffset
+        syncScrollMetrics(rv)
+    }
+
     internal fun syncScrollMetrics(rv: RecyclerView) {
         val extent = rv.computeVerticalScrollExtent()
         val range = rv.computeVerticalScrollRange()
@@ -213,7 +243,8 @@ internal class LibraryRecyclerState {
             ?: (84 * rv.resources.displayMetrics.density).toInt()
         val targetTop = (landingBottom - estimatedHeight).coerceAtLeast(0)
         lm.scrollToPositionWithOffset(listIndex, targetTop)
-        syncScrollMetrics(rv)
+        syncPosition(rv)
+        rv.post { syncPosition(rv) }
     }
 
     fun scrollToTop(smooth: Boolean = false) {
@@ -597,7 +628,7 @@ internal fun LibraryRecyclerList(
                 }
             })
 
-            state.recyclerView = rv
+            state.attachRecyclerView(rv)
             rv
         },
         update = { rv ->
@@ -619,8 +650,14 @@ internal fun LibraryRecyclerList(
                 newSwipeEnabled = !selectionMode && swipeToRemove,
             )
             adapter.submitModels(rowModels)
-            rv.post { adapter.applyScrollEffects(rv) }
+            rv.post {
+                state.syncPosition(rv)
+                adapter.applyScrollEffects(rv)
+            }
             state.recyclerView = rv
+        },
+        onRelease = { rv ->
+            state.detachRecyclerView(rv)
         },
     )
 }
@@ -900,7 +937,15 @@ private class LibraryRecyclerAdapter(
     }
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        if (position == 0) return
+        if (position == 0) {
+            holder.itemView.visibility = View.VISIBLE
+            holder.itemView.alpha = 1f
+            holder.itemView.scaleX = 1f
+            holder.itemView.scaleY = 1f
+            holder.itemView.translationX = 0f
+            holder.itemView.translationY = 0f
+            return
+        }
         val cardHolder = holder as CardViewHolder
         val model = models[position - 1]
         cardHolder.bind(
@@ -1030,6 +1075,8 @@ private class LibraryRecyclerAdapter(
     }
 
     override fun onViewRecycled(holder: RecyclerView.ViewHolder) {
+        holder.itemView.visibility = View.VISIBLE
+        holder.itemView.alpha = 1f
         holder.itemView.scaleX = 1f
         holder.itemView.scaleY = 1f
         holder.itemView.translationY = 0f
