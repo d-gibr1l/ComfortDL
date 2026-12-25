@@ -329,7 +329,9 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                                 scope.launch {
                                     runCatching {
                                         clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(sensitiveClip(context.getString(R.string.x_cookies, site.label), text)))
-                                        Toast.makeText(context, context.getString(R.string.copied_x_cookies_to_clipboard, site.label), Toast.LENGTH_SHORT).show()
+                                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                                            Toast.makeText(context, context.getString(R.string.copied_x_cookies_to_clipboard, site.label), Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 }
                             }) {
@@ -372,7 +374,9 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                                 scope.launch {
                                     runCatching {
                                         clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(sensitiveClip("cookies.txt", savedCookiesContent)))
-                                        Toast.makeText(context, context.getString(R.string.copied_all_cookies_to_clipboard), Toast.LENGTH_SHORT).show()
+                                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                                            Toast.makeText(context, context.getString(R.string.copied_all_cookies_to_clipboard), Toast.LENGTH_SHORT).show()
+                                        }
                                     }
                                 }
                             },
@@ -409,7 +413,9 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                 scope.launch {
                     runCatching {
                         clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(sensitiveClip(label, text)))
-                        Toast.makeText(context, context.getString(R.string.copied_x_to_clipboard, label), Toast.LENGTH_SHORT).show()
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                            Toast.makeText(context, context.getString(R.string.copied_x_to_clipboard, label), Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             },

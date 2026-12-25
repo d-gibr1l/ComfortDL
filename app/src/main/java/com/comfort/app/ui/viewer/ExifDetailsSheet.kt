@@ -673,7 +673,9 @@ private fun DeepMetadataInspectorSheet(
                         val formattedDump = allTags.joinToString("\n") { "[${it.category}] ${it.tag} = ${it.value}" }
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.exif_dump), formattedDump))
-                        Toast.makeText(context, context.getString(R.string.all_metadata_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                            Toast.makeText(context, context.getString(R.string.all_metadata_copied_to_clipboard), Toast.LENGTH_SHORT).show()
+                        }
                     }
                 ) {
                     Row(
@@ -748,7 +750,9 @@ private fun DeepMetadataInspectorSheet(
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                     clipboard.setPrimaryClip(ClipData.newPlainText(tagItem.tag, tagItem.value))
-                                    Toast.makeText(context, context.getString(R.string.x_copied, tagItem.tag), Toast.LENGTH_SHORT).show()
+                                    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                                        Toast.makeText(context, context.getString(R.string.x_copied, tagItem.tag), Toast.LENGTH_SHORT).show()
+                                    }
                                 }
                         ) {
                             Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
