@@ -221,6 +221,23 @@ fun MainScreen(
     // section in Settings > About always does its own fresh check regardless of this cache.
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    // Reactive MediaStore observer while Comfort is in the foreground (zero background battery
+    // once onStop runs) + immediate verification on ON_RESUME when returning from Gallery / Files.
+    val mainLifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val mediaObserverScope = rememberCoroutineScope()
+    DisposableEffect(mainLifecycleOwner, viewModel) {
+        val observer = com.comfort.app.util.MediaStoreDeleteObserver(
+            context = context.applicationContext,
+            scope = mediaObserverScope,
+            onMediaChanged = { viewModel.onExternalMediaChange() },
+        )
+        mainLifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            mainLifecycleOwner.lifecycle.removeObserver(observer)
+            observer.stop()
+        }
+    }
+
     // Engine and app update checks, once per launch and rate-limited — see UpdatesViewModel.
     val updates = updatesViewModel()
     val anyUpdateAvailable by updates.anyUpdateAvailable.collectAsState()

@@ -9,7 +9,6 @@ import java.io.File
  * file manager, another app): its card counts only what's left, and "Download missing items"
  * fetches exactly those again — see [prepareRedownload]. */
 object DeletedFiles {
-    private const val CHUNK = 500
 
     /** How many files each download has had deleted, by id (only those with any): the Library's
      * cards read it. Kept up by DownloadsViewModel.refreshDeleted. */
@@ -30,7 +29,6 @@ object DeletedFiles {
      * for a file that may not be gone. */
     fun missing(context: Context, files: List<SavedFile>): List<SavedFile> {
         if (files.isEmpty()) return emptyList()
-        val resolver = context.contentResolver
         val gone = ArrayList<SavedFile>()
         val byVolume = HashMap<String, MutableList<Pair<SavedFile, Long>>>()
         for (file in files) {
@@ -44,23 +42,21 @@ object DeletedFiles {
             }
         }
         for ((volume, entries) in byVolume) {
-            val present = HashSet<Long>()
-            var readable = true
-            for (chunk in entries.chunked(CHUNK)) {
-                val ids = chunk.map { it.second }
-                val selection = "${MediaStore.MediaColumns._ID} IN (${ids.joinToString(",") { "?" }})"
-                val rows = runCatching {
-                    resolver.query(
-                        MediaStore.Files.getContentUri(volume), arrayOf(MediaStore.MediaColumns._ID),
-                        selection, ids.map { it.toString() }.toTypedArray(), null,
-                    )?.use { c -> while (c.moveToNext()) present += c.getLong(0); true }
-                }.getOrNull()
-                if (rows != true) { readable = false; break }
+            val presence = com.comfort.app.util.MediaStoreHelper.queryMediaStorePresence(
+                context,
+                volume,
+                entries.map { it.second },
+            )
+            // Trashed rows count as deleted immediately; rows absent from MediaStore are either
+            // permanently gone or hidden foreign-owned files (see MediaStoreHelper.reallyGone).
+            if (presence.readable) {
+                for ((file, id) in entries) {
+                    if (id in presence.present) continue
+                    if (id in presence.trashed || com.comfort.app.util.MediaStoreHelper.reallyGone(context, Uri.parse(file.uri))) {
+                        gone += file
+                    }
+                }
             }
-            // Not in the query: gone, or hidden from the app (see MediaStoreHelper.reallyGone).
-            if (readable) entries.filter { it.second !in present }
-                .filter { com.comfort.app.util.MediaStoreHelper.reallyGone(context, Uri.parse(it.first.uri)) }
-                .forEach { gone += it.first }
         }
         return gone
     }

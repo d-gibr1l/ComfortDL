@@ -40,6 +40,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     private val dao = AppDatabase.getDatabase(application).downloadDao()
     private val shapeCache = ConcurrentHashMap<String, MediaShape>()
     private val isScanning = AtomicBoolean(false)
+    private val rescanRequested = AtomicBoolean(false)
 
     // Both lists at most every LIST_UPDATE_MS (the first change at once): a batch — 200 scheduled
     // downloads let go when their window opens, a Retry All, many finishing together — is one
@@ -837,6 +838,13 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    /** Called on app resume or when MediaStore reports a change while the app is active: runs both
+     * the full-download deletion scan and the multi-item partial-delete refresh right away. */
+    fun onExternalMediaChange() {
+        scanForDeletedMedia()
+        refreshDeleted()
+    }
+
     /** Checks every finished download's file against the actual MediaStore and moves any that no
      * longer resolve — i.e. the user deleted it from their gallery outside the app — into the
      * Deleted section, instead of leaving a permanently broken thumbnail in Library. The file is
@@ -845,108 +853,179 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * whose file is back (restored from the gallery's trash) returns to the Library. */
     /** The first of [downloadId]'s saved files still on the phone (in its order), if any.
      * [visibleOnly]: one this app can see; otherwise one merely hidden from it counts too. */
-    private suspend fun firstFileLeft(context: android.content.Context, downloadId: String, visibleOnly: Boolean): String? =
-        dao.savedFiles(downloadId).sortedBy { it.position }.firstOrNull { file ->
+    private suspend fun firstFileLeft(
+        context: android.content.Context,
+        downloadId: String,
+        visibleOnly: Boolean,
+        preloadedFiles: List<com.comfort.app.data.SavedFile>? = null,
+        presenceByVolume: Map<String, MediaStoreHelper.MediaStorePresence> = emptyMap(),
+    ): String? {
+        val files = preloadedFiles ?: dao.savedFiles(downloadId)
+        if (files.isEmpty()) return null
+        val effectivePresence = if (preloadedFiles != null && presenceByVolume.isNotEmpty()) {
+            presenceByVolume
+        } else {
+            val byVolume = HashMap<String, MutableList<Long>>()
+            for (file in files) {
+                val uri = runCatching { Uri.parse(file.uri) }.getOrNull() ?: continue
+                if (uri.authority != MediaStore.AUTHORITY) continue
+                val id = uri.lastPathSegment?.toLongOrNull() ?: continue
+                val volume = uri.pathSegments.firstOrNull() ?: "external"
+                byVolume.getOrPut(volume) { ArrayList() } += id
+            }
+            byVolume.mapValues { (volume, ids) ->
+                MediaStoreHelper.queryMediaStorePresence(context, volume, ids)
+            }
+        }
+        return files.sortedBy { it.position }.firstOrNull { file ->
             val uri = runCatching { Uri.parse(file.uri) }.getOrNull() ?: return@firstOrNull false
             if (uri.authority != MediaStore.AUTHORITY) return@firstOrNull MediaStoreHelper.exists(context, file.uri, failOpen = false)
+            val id = uri.lastPathSegment?.toLongOrNull()
+            val volume = uri.pathSegments.firstOrNull() ?: "external"
+            val presence = effectivePresence[volume]
+            if (id != null && presence != null && presence.readable) {
+                if (id in presence.present) return@firstOrNull true
+                if (id in presence.trashed) return@firstOrNull false
+                return@firstOrNull !visibleOnly && !MediaStoreHelper.reallyGone(context, uri)
+            }
             val seen = runCatching {
                 context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.moveToFirst() } == true
             }.getOrDefault(false)
             seen || (!visibleOnly && !MediaStoreHelper.reallyGone(context, uri))
         }?.uri
+    }
 
     fun scanForDeletedMedia() {
-        if (!isScanning.compareAndSet(false, true)) return
+        if (!isScanning.compareAndSet(false, true)) {
+            rescanRequested.set(true)
+            return
+        }
         viewModelScope.launch {
             try {
-                val context = getApplication<Application>()
-                val candidates = dao.getHistoryWithThumbnailOnce()
-                val deleted = dao.getDeletedOnce()
-                withContext(Dispatchers.IO) {
-                    val allUris = (candidates + deleted).mapNotNull { it.mediaUri ?: it.thumbnailPath }
-                    val mediaStoreIds = allUris.mapNotNull { uriStr ->
-                        val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
-                        if (uri?.authority == MediaStore.AUTHORITY) uri.lastPathSegment?.toLongOrNull() else null
-                    }.distinct()
+                do {
+                    rescanRequested.set(false)
+                    runDeletedMediaScanOnce()
+                } while (rescanRequested.get())
+            } finally {
+                isScanning.set(false)
+                if (rescanRequested.compareAndSet(true, false)) {
+                    scanForDeletedMedia()
+                }
+            }
+        }
+    }
 
-                    val existingIds = mutableSetOf<Long>()
-                    mediaStoreIds.chunked(500).forEach { ids ->
-                        runCatching {
-                            context.contentResolver.query(
-                                MediaStore.Files.getContentUri("external"),
-                                arrayOf(MediaStore.MediaColumns._ID),
-                                "${MediaStore.MediaColumns._ID} IN (${ids.joinToString(",")})",
-                                null,
-                                null,
-                            )?.use { c ->
-                                while (c.moveToNext()) {
-                                    existingIds.add(c.getLong(0))
-                                }
-                            }
-                        }
-                    }
+    private suspend fun runDeletedMediaScanOnce() {
+        val context = getApplication<Application>()
+        val candidates = dao.getHistoryWithThumbnailOnce()
+        val deleted = dao.getDeletedOnce()
+        if (candidates.isEmpty() && deleted.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            // Batch-load saved_files for already-deleted multi-item downloads so we can check
+            // them in the same MediaStore query instead of issuing O(N) SQL + IPC calls per scan.
+            val deletedSavedByDownload = if (deleted.isEmpty()) {
+                emptyMap()
+            } else {
+                deleted.map { it.id }.chunked(500).flatMap { dao.savedFiles(it) }.groupBy { it.downloadId }
+            }
 
-                    val gone = ArrayList<String>()
-                    candidates.forEach { entity ->
-                        val uriStr = entity.mediaUri ?: entity.thumbnailPath ?: return@forEach
-                        val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
-                        val exists = if (uri?.authority == MediaStore.AUTHORITY) {
-                            val id = uri.lastPathSegment?.toLongOrNull()
-                            // Not in the query: gone, or only hidden from the app (its own files
-                            // from before a reinstall, without media permission) — those stay.
-                            (id != null && id in existingIds) || !MediaStoreHelper.reallyGone(context, uri)
-                        } else {
-                            MediaStoreHelper.exists(context, uriStr)
-                        }
-                        if (!exists) {
-                            // A multi-item download whose card picture went but whose other files
-                            // are still there isn't deleted: its card shows the first one left
-                            // (marked deleted, it sat under Deleted with its files still on the
-                            // phone, and its items sheet still showed them — reported).
-                            val left = firstFileLeft(context, entity.id, visibleOnly = false)
-                            if (left != null) {
-                                dao.setThumbnail(entity.id, left)
-                                if (entity.mediaUri == uriStr) dao.setMediaUri(entity.id, left)
-                            } else {
-                                gone += entity.id
-                            }
-                        }
+            val idsByVolume = HashMap<String, MutableList<Long>>()
+            fun collectMediaStoreUri(uriStr: String?) {
+                if (uriStr == null) return
+                val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return
+                if (uri.authority != MediaStore.AUTHORITY) return
+                val id = uri.lastPathSegment?.toLongOrNull() ?: return
+                val volume = uri.pathSegments.firstOrNull() ?: "external"
+                idsByVolume.getOrPut(volume) { ArrayList() } += id
+            }
+            candidates.forEach { collectMediaStoreUri(it.mediaUri ?: it.thumbnailPath) }
+            deleted.forEach { collectMediaStoreUri(it.mediaUri ?: it.thumbnailPath) }
+            deletedSavedByDownload.values.forEach { files -> files.forEach { collectMediaStoreUri(it.uri) } }
+
+            val presenceByVolume = idsByVolume.mapValues { (volume, ids) ->
+                MediaStoreHelper.queryMediaStorePresence(context, volume, ids)
+            }
+
+            val gone = ArrayList<String>()
+            candidates.forEach { entity ->
+                val uriStr = entity.mediaUri ?: entity.thumbnailPath ?: return@forEach
+                val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
+                val exists = if (uri?.authority == MediaStore.AUTHORITY) {
+                    val id = uri.lastPathSegment?.toLongOrNull()
+                    val volume = uri.pathSegments.firstOrNull() ?: "external"
+                    val presence = presenceByVolume[volume]
+                    when {
+                        presence == null || !presence.readable -> true // fail open
+                        id != null && id in presence.present -> true
+                        id != null && id in presence.trashed -> false
+                        // Absent from MediaStore: either permanently gone, or hidden from the app
+                        // (e.g. saved before a reinstall without media permission).
+                        else -> !MediaStoreHelper.reallyGone(context, uri)
                     }
-                    // Marked leaving first, so their cards fade out as the list drops them.
-                    if (gone.isNotEmpty()) {
-                        com.comfort.app.data.DeletedFiles.leaving.value = com.comfort.app.data.DeletedFiles.leaving.value + gone
-                        kotlinx.coroutines.delay(50)
-                        gone.forEach { dao.updateStatus(it, DownloadStatus.DELETED) }
-                        viewModelScope.launch {
-                            kotlinx.coroutines.delay(1500)
-                            com.comfort.app.data.DeletedFiles.leaving.value = com.comfort.app.data.DeletedFiles.leaving.value - gone.toSet()
-                        }
+                } else {
+                    MediaStoreHelper.exists(context, uriStr)
+                }
+                if (!exists) {
+                    // A multi-item download whose card picture went but whose other files
+                    // are still there isn't deleted: its card shows the first one left
+                    // (marked deleted, it sat under Deleted with its files still on the
+                    // phone, and its items sheet still showed them — reported).
+                    val left = firstFileLeft(context, entity.id, visibleOnly = false)
+                    if (left != null) {
+                        dao.setThumbnail(entity.id, left)
+                        if (entity.mediaUri == uriStr) dao.setMediaUri(entity.id, left)
+                    } else {
+                        gone += entity.id
                     }
-                    deleted.forEach { entity ->
-                        val uriStr = entity.mediaUri ?: entity.thumbnailPath ?: return@forEach
-                        val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
-                        val exists = if (uri?.authority == MediaStore.AUTHORITY) {
-                            val id = uri.lastPathSegment?.toLongOrNull()
-                            id != null && id in existingIds
-                        } else {
-                            MediaStoreHelper.exists(context, uriStr, failOpen = false)
-                        }
-                        if (exists) {
-                            dao.updateStatus(entity.id, DownloadStatus.FINISHED)
-                        } else {
-                            // Its card picture gone, but other files of it still on the phone: back
-                            // in the Library, the card on the first of them.
-                            val left = firstFileLeft(context, entity.id, visibleOnly = true)
-                            if (left != null) {
-                                dao.setThumbnail(entity.id, left)
-                                if (entity.mediaUri == uriStr) dao.setMediaUri(entity.id, left)
-                                dao.updateStatus(entity.id, DownloadStatus.FINISHED)
-                            }
+                }
+            }
+            // Marked leaving first, so their cards fade out as the list drops them.
+            if (gone.isNotEmpty()) {
+                com.comfort.app.data.DeletedFiles.leaving.update { it + gone }
+                kotlinx.coroutines.delay(50)
+                gone.chunked(500).forEach { dao.updateStatuses(it, DownloadStatus.DELETED) }
+                viewModelScope.launch {
+                    kotlinx.coroutines.delay(1500)
+                    com.comfort.app.data.DeletedFiles.leaving.update { it - gone.toSet() }
+                }
+            }
+
+            val restored = ArrayList<String>()
+            deleted.forEach { entity ->
+                val uriStr = entity.mediaUri ?: entity.thumbnailPath ?: return@forEach
+                val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
+                val exists = if (uri?.authority == MediaStore.AUTHORITY) {
+                    val id = uri.lastPathSegment?.toLongOrNull()
+                    val volume = uri.pathSegments.firstOrNull() ?: "external"
+                    val presence = presenceByVolume[volume]
+                    presence != null && presence.readable && id != null && id in presence.present
+                } else {
+                    MediaStoreHelper.exists(context, uriStr, failOpen = false)
+                }
+                if (exists) {
+                    restored += entity.id
+                } else {
+                    // Its card picture gone, but other files of it still on the phone: back
+                    // in the Library, the card on the first of them.
+                    val savedFiles = deletedSavedByDownload[entity.id].orEmpty()
+                    if (savedFiles.isNotEmpty()) {
+                        val left = firstFileLeft(
+                            context,
+                            entity.id,
+                            visibleOnly = true,
+                            preloadedFiles = savedFiles,
+                            presenceByVolume = presenceByVolume,
+                        )
+                        if (left != null) {
+                            dao.setThumbnail(entity.id, left)
+                            if (entity.mediaUri == uriStr) dao.setMediaUri(entity.id, left)
+                            restored += entity.id
                         }
                     }
                 }
-            } finally {
-                isScanning.set(false)
+            }
+            if (restored.isNotEmpty()) {
+                restored.chunked(500).forEach { dao.updateStatuses(it, DownloadStatus.FINISHED) }
             }
         }
     }

@@ -136,16 +136,11 @@ fun HomeScreen(
     // Pre-seeded from RecentDownloadsCache on Frame 1 to prevent content layout shift and pop-in.
     val cachedRecent = remember { com.comfort.app.data.RecentDownloadsCache.get(homeContext) }
     // A file deleted outside the app (the gallery, a file manager) leaves Recently downloaded as Home
-    // shows, or as the app comes back to it, not only once the Library's been opened: the same
-    // check the Library runs, after the page has settled.
-    val homeLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(homeLifecycle) {
-        homeLifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            androidx.compose.runtime.snapshotFlow { active() }.collectLatest { onScreen ->
-                if (!onScreen) return@collectLatest
-                kotlinx.coroutines.delay(600)
-                viewModel.scanForDeletedMedia()
-            }
+    // shows (ON_RESUME and live foreground changes are handled by MediaStoreDeleteObserver in MainScreen).
+    LaunchedEffect(Unit) {
+        androidx.compose.runtime.snapshotFlow { active() }.collectLatest { onScreen ->
+            if (!onScreen) return@collectLatest
+            viewModel.scanForDeletedMedia()
         }
     }
     val recentDownloads = remember(historyItems, cachedRecent) {

@@ -341,26 +341,14 @@ fun DownloadsHistoryScreen(
             title = download.title.ifBlank { download.url },
         )
     }
-    // Files deleted from the phone (multi-item downloads): checked as the Library shows, as the
-    // app comes back (they're deleted elsewhere), and as its downloads' counts change.
+    // Files deleted from the phone (multi-item downloads): checked when Library opens or counts
+    // change; ON_RESUME and live MediaStore changes are handled by MediaStoreDeleteObserver in MainScreen.
     val multiItemKey = remember(historyItems) {
         historyItems.filter { it.downloadedItems > 1 }.joinToString(",") { "${it.id}:${it.downloadedItems}" }
     }
-    // Defer past the opening transition & initial thumbnail load so SQLite/MediaStore checks
-    // don't compete with the first visible frames when moving straight into Library.
     LaunchedEffect(isVisible, multiItemKey) {
         if (!isVisible) return@LaunchedEffect
-        delay(600)
         viewModel.refreshDeleted()
-    }
-    val deletedLifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val currentlyVisible by androidx.compose.runtime.rememberUpdatedState(isVisible)
-    DisposableEffect(deletedLifecycle) {
-        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
-            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME && currentlyVisible) viewModel.refreshDeleted()
-        }
-        deletedLifecycle.lifecycle.addObserver(observer)
-        onDispose { deletedLifecycle.lifecycle.removeObserver(observer) }
     }
     val deletedItems by viewModel.deletedFlow.collectAsStateWithLifecycle()
     val deletedCounts by com.comfort.app.data.DeletedFiles.counts.collectAsStateWithLifecycle()
@@ -701,13 +689,10 @@ fun DownloadsHistoryScreen(
         onDispose { pageSwipe?.blocked = false }
     }
 
-    // Checks each finished download's thumbnail against the real MediaStore once per Library
-    // visit — cheap enough for typical history sizes, and it's the only way to notice a file the
-    // user deleted from their gallery outside the app.
+    // Checks each finished download's file against MediaStore as soon as Library becomes visible
+    // (ON_RESUME and live foreground changes are handled by MediaStoreDeleteObserver in MainScreen).
     LaunchedEffect(isVisible) {
         if (isVisible) {
-            // Allow the page entrance animation (push / swipe) to completely finish before scanning MediaStore
-            delay(600)
             viewModel.scanForDeletedMedia()
         } else {
             // Back to the top only when the list itself is about to change (a filter, search or

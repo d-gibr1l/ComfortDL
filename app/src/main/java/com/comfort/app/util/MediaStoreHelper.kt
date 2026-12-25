@@ -256,6 +256,73 @@ object MediaStoreHelper {
      * deleted it from their gallery (or the SAF folder) outside the app. Errors fail open (return
      * true) since wrongly flagging a still-live file as deleted is worse than occasionally missing
      * a real deletion. [failOpen] false reverses that, for confirming a file is really back. */
+    /** Batch MediaStore lookup result for a set of row ids in one volume: [present] are live rows,
+     * [trashed] are rows moved to Android 11+ Trash (treated as deleted without calling
+     * [reallyGone], since the owning app may still be able to open its own trashed file), and
+     * [readable] is false if any chunk query failed. */
+    data class MediaStorePresence(
+        val present: Set<Long>,
+        val trashed: Set<Long>,
+        val readable: Boolean,
+    )
+
+    /** Batch-checks MediaStore row [ids] in [volume] (e.g. `"external"` or `"external_primary"`).
+     * On Android 11+ (API 30+), includes trashed rows so we can tell a trashed file apart from a
+     * hidden foreign-owned file without slow per-item `openFileDescriptor` probes. */
+    fun queryMediaStorePresence(
+        context: Context,
+        volume: String,
+        ids: Collection<Long>,
+    ): MediaStorePresence {
+        if (ids.isEmpty()) return MediaStorePresence(emptySet(), emptySet(), readable = true)
+        val resolver = context.contentResolver
+        val contentUri = MediaStore.Files.getContentUri(volume)
+        val present = HashSet<Long>(ids.size)
+        val trashed = HashSet<Long>()
+        var readable = true
+        val distinctIds = ids.distinct()
+        for (chunk in distinctIds.chunked(500)) {
+            val selection = "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
+            val selectionArgs = chunk.map { it.toString() }.toTypedArray()
+            val ok = runCatching {
+                val cursor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val args = android.os.Bundle().apply {
+                        putString(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION, selection)
+                        putStringArray(android.content.ContentResolver.QUERY_ARG_SQL_SELECTION_ARGS, selectionArgs)
+                        putInt(MediaStore.QUERY_ARG_MATCH_TRASHED, MediaStore.MATCH_INCLUDE)
+                    }
+                    resolver.query(
+                        contentUri,
+                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.IS_TRASHED),
+                        args,
+                        null,
+                    )
+                } else {
+                    resolver.query(
+                        contentUri,
+                        arrayOf(MediaStore.MediaColumns._ID),
+                        selection,
+                        selectionArgs,
+                        null,
+                    )
+                }
+                cursor?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val isTrashed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && c.getInt(1) != 0
+                        if (isTrashed) trashed += id else present += id
+                    }
+                    true
+                } ?: false
+            }.getOrDefault(false)
+            if (!ok) {
+                readable = false
+                break
+            }
+        }
+        return MediaStorePresence(present = present, trashed = trashed, readable = readable)
+    }
+
     /** Whether a gallery file the app can't see ([uri] missing from its MediaStore queries) is
      * really gone, or only hidden from the app: after a reinstall it no longer owns the files it
      * saved before, and without media permission Android leaves them out of its queries. Opening

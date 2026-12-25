@@ -121,6 +121,9 @@ interface DownloadDao {
 
     @Query("UPDATE downloads SET status = :status WHERE id = :id")
     suspend fun updateStatus(id: String, status: DownloadStatus)
+
+    @Query("UPDATE downloads SET status = :status WHERE id IN (:ids)")
+    suspend fun updateStatuses(ids: List<String>, status: DownloadStatus)
     
     @Query("UPDATE downloads SET status = :status, errorMessage = :errorMessage, erroredAt = :erroredAt WHERE id = :id")
     suspend fun updateError(id: String, status: DownloadStatus, errorMessage: String?, erroredAt: Long = System.currentTimeMillis())
