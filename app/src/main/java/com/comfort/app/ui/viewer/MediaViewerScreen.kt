@@ -216,14 +216,14 @@ fun MediaViewerScreen(
     )
 
     val itemsNow by androidx.compose.runtime.rememberUpdatedState(galleryItems)
-    // The page whose video plays: one swiped 65 % of the way in (it was half way), the one before
-    // playing on until then. Moved here, read only by the pages (see isPageUnderFinger).
+    // Wait until the pager settles before swapping ExoPlayer instances: tearing down the old
+    // player and building/preparing the next one mid-swipe stalls the main thread and makes
+    // swiping between videos stutter compared to photos.
     var playingPage by remember { androidx.compose.runtime.mutableIntStateOf(pagerState.currentPage) }
     LaunchedEffect(Unit) {
-        androidx.compose.runtime.snapshotFlow { pagerState.currentPage + pagerState.currentPageOffsetFraction }
-            .collect { at ->
-                val near = kotlin.math.round(at).toInt()
-                if (kotlin.math.abs(at - near) < 0.35f) playingPage = near
+        androidx.compose.runtime.snapshotFlow { pagerState.isScrollInProgress to pagerState.settledPage }
+            .collect { (scrolling, settled) ->
+                if (!scrolling) playingPage = settled
             }
     }
     // Native screen longest edge for 1x viewing; full Size.ORIGINAL is loaded on demand when
