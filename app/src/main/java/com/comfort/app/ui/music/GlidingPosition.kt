@@ -21,6 +21,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 
 private const val GLIDE_MS = 900f
 // Held at the old place a moment first: run at once, the glide was over behind the player's
@@ -190,4 +191,87 @@ internal fun rememberGlidingFraction(
         }
     }
     return shown
+}
+
+/**
+ * Mirrors [live] ([com.comfort.app.music.MusicState]) while the app is on screen, but freezes the
+ * displayed song and play/pause state on `ON_STOP` so returning to the app after the track changed
+ * (or paused/resumed) in the background holds the last seen thumbnail/title briefly for
+ * [GLIDE_DELAY_MS] and then plays the normal slide/crossfade/scale catch-up instead of having
+ * already snapped while off-screen.
+ */
+@Composable
+internal fun rememberReturnMusicState(
+    live: com.comfort.app.music.MusicState,
+    enabled: Boolean = true,
+): com.comfort.app.music.MusicState {
+    val latestLive = remember { mutableStateOf(live) }
+    latestLive.value = live
+    val latestEnabled = remember { mutableStateOf(enabled) }
+    latestEnabled.value = enabled
+
+    var held by remember { mutableStateOf<com.comfort.app.music.MusicState?>(null) }
+    var returns by remember { mutableIntStateOf(0) }
+    val away = remember { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
+
+    if (!enabled && held != null) {
+        held = null
+    }
+
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    away.value = true
+                    if (latestEnabled.value && latestLive.value.song != null) {
+                        held = latestLive.value
+                    }
+                }
+                Lifecycle.Event.ON_START -> {
+                    away.value = false
+                    val frozen = held
+                    if (frozen != null && latestEnabled.value && cameWithApp()) {
+                        val current = latestLive.value
+                        val changed = current.song != null &&
+                            (current.playId != frozen.playId || current.isPlaying != frozen.isPlaying)
+                        if (changed) {
+                            returns++
+                        } else {
+                            held = null
+                        }
+                    } else {
+                        held = null
+                    }
+                }
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(returns) {
+        if (returns <= 0) return@LaunchedEffect
+        val targetPlayId = latestLive.value.playId
+        val targetPlaying = latestLive.value.isPlaying
+        // Hold the frozen thumbnail/title just long enough for the app-open animation to finish,
+        // matching the seekbar's GLIDE_DELAY_MS — unless the user interacts right away.
+        kotlinx.coroutines.withTimeoutOrNull(GLIDE_DELAY_MS) {
+            snapshotFlow {
+                away.value ||
+                    !latestEnabled.value ||
+                    latestLive.value.song == null ||
+                    latestLive.value.playId != targetPlayId ||
+                    latestLive.value.isPlaying != targetPlaying
+            }.first { it }
+        }
+        if (!away.value) {
+            held = null
+        }
+    }
+
+    val frozen = held
+    if (!enabled || frozen == null || live.song == null) return live
+    return frozen
 }

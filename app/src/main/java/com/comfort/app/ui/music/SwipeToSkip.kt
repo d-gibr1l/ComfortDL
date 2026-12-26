@@ -175,9 +175,9 @@ fun Modifier.swipeToSkip(skip: SwipeSkipState? = null): Modifier {
 fun SongTransition(
     modifier: Modifier = Modifier,
     skip: SwipeSkipState? = null,
+    state: com.comfort.app.music.MusicState = MusicPlayer.state.collectAsState().value,
     content: @Composable (com.comfort.app.music.Song?) -> Unit,
 ) {
-    val state by MusicPlayer.state.collectAsState()
     // Keyed on playId, not the song: going from one queued copy of a song to the next is a change.
     androidx.compose.animation.AnimatedContent(
         targetState = state.playId to state.song,

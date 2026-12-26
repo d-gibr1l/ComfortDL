@@ -61,6 +61,7 @@ val MINI_PLAYER_HEIGHT = 72.dp
 fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val state by MusicPlayer.state.collectAsState()
     val song = state.song ?: return
+    val shownState = rememberReturnMusicState(state)
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val positionState = remember { mutableLongStateOf(MusicPlayer.position()) }
@@ -108,7 +109,7 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             // How far into the song, along the top edge (Auxio's mini player).
             com.comfort.app.ui.MediaLtr {
             LinearProgressIndicator(
-                progress = { if (state.duration > 0) (shownPositionState.value.toFloat() / state.duration).coerceIn(0f, 1f) else 0f },
+                progress = { if (shownState.duration > 0) (shownPositionState.value.toFloat() / shownState.duration).coerceIn(0f, 1f) else 0f },
                 strokeCap = StrokeCap.Butt,
                 gapSize = 0.dp,
                 drawStopIndicator = {},
@@ -121,14 +122,14 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             ) {
                 // Cover and title: swipe them sideways to change song.
                 val skip = rememberSwipeSkipState()
-                SongTransition(modifier = Modifier.weight(1f).swipeToSkip(skip), skip = skip) { shown ->
+                SongTransition(modifier = Modifier.weight(1f).swipeToSkip(skip), skip = skip, state = shownState) { shown ->
                     if (shown != null) Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             Modifier
                                 .size(48.dp)
                                 // Where Now Playing's cover lands as it closes (CoverFlight); hidden
                                 // until it has.
-                                .onGloballyPositioned { if (shown.id == state.song?.id) CoverFlight.miniCover = it.boundsInWindow() }
+                                .onGloballyPositioned { if (shown.id == shownState.song?.id) CoverFlight.miniCover = it.boundsInWindow() }
                                 .graphicsLayer { alpha = if (CoverFlight.flight != null) 0f else 1f }
                                 .clip(RoundedCornerShape(12.dp)),
                         ) {

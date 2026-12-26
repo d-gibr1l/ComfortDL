@@ -160,7 +160,9 @@ private fun NowPlayingContent(
     controlsOffsetY: () -> Float,
 ) {
     val state by MusicPlayer.state.collectAsState()
+    val shownState = rememberReturnMusicState(state, enabled = active)
     val song = state.song
+    val shownSong = shownState.song
     // Back closes it as the chevron does (closeToMini, below).
     val closeToMiniRef = remember { arrayOfNulls<() -> Unit>(1) }
     BackHandler(enabled = active, onBack = { (closeToMiniRef[0] ?: onClose)() })
@@ -248,7 +250,7 @@ private fun NowPlayingContent(
     }
     // The cover eases back a little while paused, as in most music players. Keep at 1f while
     // opening so a brief buffering state on the first song never shrinks the landing cover mid-flight.
-    val coverScale by animateFloatAsState(if (state.isPlaying || (showing && !settled)) 1f else 0.9f, label = "coverScale")
+    val coverScale by animateFloatAsState(if (shownState.isPlaying || (showing && !settled)) 1f else 0.9f, label = "coverScale")
 
     var heldPreviewLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
     var heldPreviewSongId by remember { mutableStateOf<String?>(null) }
@@ -479,9 +481,9 @@ private fun NowPlayingContent(
         val coverBackdrop by com.comfort.app.music.MusicSettings.coverBackground.value.collectAsState()
         // The song before's backdrop stays up while the next one loads (black showed in between).
         val seenBackdrop = remember { arrayOfNulls<String>(1) }
-        val priorBackdrop = remember(song?.id) { seenBackdrop[0].also { seenBackdrop[0] = song?.id } }
+        val priorBackdrop = remember(shownSong?.id) { seenBackdrop[0].also { seenBackdrop[0] = shownSong?.id } }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha() }.background(Paper)) {
-            if (coverBackdrop) CoverImage(song, blurred = true, modifier = Modifier.fillMaxSize().clipToBounds().scale(1.2f), priorId = priorBackdrop)
+            if (coverBackdrop) CoverImage(shownSong, blurred = true, modifier = Modifier.fillMaxSize().clipToBounds().scale(1.2f), priorId = priorBackdrop)
             if (coverBackdrop) Box(Modifier.fillMaxSize().background(BackdropGradientBrush))
         }
 
@@ -693,6 +695,7 @@ private fun NowPlayingContent(
                                     if (settled || (active && openInPlace)) recordSheetCover(it)
                                 },
                                 modifier = Modifier.fillMaxSize(),
+                                displayState = shownState,
                             )
                         }
                         }
@@ -748,7 +751,7 @@ private fun NowPlayingContent(
                         }
                         // Title and artist, left-aligned (Auxio's), with the song's menu.
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SongTransition(modifier = Modifier.weight(1f).sharedBounds(rememberSharedContentState("title"), anim)) { shown ->
+                            SongTransition(modifier = Modifier.weight(1f).sharedBounds(rememberSharedContentState("title"), anim), state = shownState) { shown ->
                                 Column {
                                     // Google Sans, as the lyric lines above: the system font's bold
                                     // looked light beside them.
@@ -786,8 +789,8 @@ private fun NowPlayingContent(
                         Spacer(Modifier.height(16.dp))
                         WavySeekBar(
                             position = seekBarPositionProvider,
-                            duration = state.duration,
-                            playing = active && settled && state.isPlaying && !lyricsFull,
+                            duration = shownState.duration,
+                            playing = active && settled && shownState.isPlaying && !lyricsFull,
                             onDrag = { dragPositionState.value = it },
                             onDragEnd = {
                                 dragPositionState.value?.let { fraction ->
@@ -866,7 +869,7 @@ private fun NowPlayingContent(
                         ) { inQueue ->
                             if (inQueue) {
                                 QueueLayout(
-                                    state = state,
+                                    state = shownState,
                                     position = displayPositionProvider,
                                     onCloseQueue = { showQueue = false },
                                     coverModifier = Modifier,
@@ -883,7 +886,7 @@ private fun NowPlayingContent(
                 }
                     } else {
                         QueueLayout(
-                            state = state,
+                            state = shownState,
                             position = displayPositionProvider,
                             onCloseQueue = { showQueue = false },
                             coverModifier = Modifier.sharedElement(rememberSharedContentState("cover"), anim),
@@ -1329,17 +1332,21 @@ private fun QueueLayout(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Swipe the song (cover and title) sideways to change it, as on the mini player.
-            Row(modifier = Modifier.weight(1f).swipeToSkip(), verticalAlignment = Alignment.CenterVertically) {
-            if (!inPanel) {
-                Box(coverModifier.size(52.dp).clip(RoundedCornerShape(10.dp))) {
-                    CoverImage(state.song, blurred = false, modifier = Modifier.fillMaxSize())
+            val skip = rememberSwipeSkipState()
+            SongTransition(modifier = Modifier.weight(1f).swipeToSkip(skip), skip = skip, state = state) { shown ->
+                val isCurrent = shown?.id == state.song?.id
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!inPanel) {
+                        Box((if (isCurrent) coverModifier else Modifier).size(52.dp).clip(RoundedCornerShape(10.dp))) {
+                            CoverImage(shown, blurred = false, modifier = Modifier.fillMaxSize())
+                        }
+                        Spacer(Modifier.size(12.dp))
+                    }
+                    Column(modifier = Modifier.weight(1f).then(if (isCurrent) titleModifier else Modifier)) {
+                        Text(shown?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        shown?.artist?.let { Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    }
                 }
-                Spacer(Modifier.size(12.dp))
-            }
-            Column(modifier = Modifier.weight(1f).then(titleModifier)) {
-                Text(state.song?.title.orEmpty(), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                state.song?.artist?.let { Text(it, style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-            }
             }
             // Previous, play, next in any language (see MediaLtr).
             com.comfort.app.ui.MediaLtr { Row(verticalAlignment = Alignment.CenterVertically) {
