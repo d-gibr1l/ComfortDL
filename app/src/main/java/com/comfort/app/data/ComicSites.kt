@@ -65,16 +65,26 @@ object ComicSites {
         return sites(context).any { host == it || host.endsWith(".$it") }
     }
 
-    /** Whether a saved file is a comic archive (by its name or type). */
-    fun isComicFile(name: String?, mime: String?): Boolean =
-        mime == MIME || mime == "application/x-cbz" || name?.lowercase()?.endsWith(".cbz") == true
+    private val CBZ_NAME_REGEX = Regex("""\.cbz(\s*\(\d+\))?$""", RegexOption.IGNORE_CASE)
 
-    /** Whether a saved download URI is a comic archive. Checks [fallbackPath] (typically
-     * `DownloadEntity.downloadPath`) and [uri]'s path segment first before falling back to
-     * ContentResolver MIME type and `DISPLAY_NAME`, because MediaStore content URIs have numeric
-     * lastPathSegments and Android often reports generic MIME types like `application/octet-stream`
-     * or `application/zip` for `.cbz` files. */
-    fun isComicUri(context: Context, uri: android.net.Uri, fallbackPath: String? = null): Boolean {
+    /** Whether a saved file is a comic archive (by its name or type). Also matches Android
+     * MediaStore's duplicate naming (`foo.cbz (2)`) when a `.cbz` is downloaded more than once. */
+    fun isComicFile(name: String?, mime: String?): Boolean =
+        mime == MIME || mime == "application/x-cbz" ||
+            (name != null && CBZ_NAME_REGEX.containsMatchIn(name.trim()))
+
+    /** Whether a saved download URI is a comic archive. Checks [thumbnailPath] (Comfort's packed
+     * comic covers), [fallbackPath] (`DownloadEntity.downloadPath`), and [uri]'s path segment
+     * before falling back to ContentResolver MIME type and `DISPLAY_NAME`, because MediaStore
+     * content URIs have numeric lastPathSegments, Android often reports `application/octet-stream`
+     * for `.cbz` files, and duplicate downloads get named `*.cbz (2)`. */
+    fun isComicUri(
+        context: Context,
+        uri: android.net.Uri,
+        fallbackPath: String? = null,
+        thumbnailPath: String? = null,
+    ): Boolean {
+        if (thumbnailPath?.contains("/comic_covers/") == true) return true
         if (isComicFile(fallbackPath, null) || isComicFile(uri.lastPathSegment, null)) return true
         val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
         if (isComicFile(null, mime)) return true

@@ -588,7 +588,7 @@ fun MainScreen(
         fun openResolved(target: com.comfort.app.data.DownloadEntity) {
             selectedTab = 1
             val comicUri = target.mediaUri?.let(android.net.Uri::parse)?.takeIf { uri ->
-                com.comfort.app.data.ComicSites.isComicUri(context, uri, target.downloadPath)
+                com.comfort.app.data.ComicSites.isComicUri(context, uri, target.downloadPath, target.thumbnailPath)
             }
             if (comicUri != null) {
                 com.comfort.app.ui.comic.ComicReaderRequest.request = com.comfort.app.ui.comic.ComicRequest(comicUri, target.title.ifBlank { context.getString(R.string.comic) })
@@ -644,7 +644,7 @@ fun MainScreen(
                 ?: request.downloads.firstOrNull { request.startId.startsWith(it.id + "#") }
             // A comic (a chapter saved as .cbz): the comic reader.
             val comicUri = tapped?.mediaUri?.let(android.net.Uri::parse)?.takeIf { uri ->
-                com.comfort.app.data.ComicSites.isComicUri(context, uri, tapped.downloadPath)
+                com.comfort.app.data.ComicSites.isComicUri(context, uri, tapped.downloadPath, tapped.thumbnailPath)
             }
             if (tapped != null && comicUri != null) {
                 com.comfort.app.ui.comic.ComicReaderRequest.request = com.comfort.app.ui.comic.ComicRequest(comicUri, tapped.title.ifBlank { context.getString(R.string.comic) })
