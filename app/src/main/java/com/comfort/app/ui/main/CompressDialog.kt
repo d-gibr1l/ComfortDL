@@ -48,15 +48,16 @@ internal fun CompressDialog(item: DownloadEntity, fileUri: Uri, onDismiss: () ->
                 val current = info
                 when {
                     running -> {
+                        val shownProgress = com.comfort.app.ui.music.rememberGlidingFraction(target = progress, liveSmoothMs = 250)
                         Text(
                             stringResource(R.string.making_a_x_p_copy, target ?: 0),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(16.dp))
-                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { shownProgress.value }, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(6.dp))
-                        Text(
-                            "${(progress * 100).toInt()}%",
+                        GlidingPercentText(
+                            progress = { shownProgress.value },
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

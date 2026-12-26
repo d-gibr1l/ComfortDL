@@ -90,8 +90,10 @@ internal fun SlidingCoverCarousel(
     coverModifier: Modifier = Modifier,
     onCoverPositioned: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier,
+    displayState: com.comfort.app.music.MusicState = MusicPlayer.state.collectAsState().value,
 ) {
-    val state by MusicPlayer.state.collectAsState()
+    val liveState by MusicPlayer.state.collectAsState()
+    val state = displayState
     val context = LocalContext.current
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
@@ -100,10 +102,15 @@ internal fun SlidingCoverCarousel(
         adjacentSongs(state)
     }
 
-    LaunchedEffect(livePrev?.id, liveNext?.id, settled, coverBackdrop) {
+    LaunchedEffect(liveState.song?.id, livePrev?.id, liveNext?.id, settled, coverBackdrop) {
         if (!settled) return@LaunchedEffect
         val loader = context.imageLoader
-        for (neighbor in listOfNotNull(livePrev, liveNext)) {
+        val targets = listOfNotNull(
+            liveState.song?.takeIf { it.id != state.song?.id },
+            livePrev,
+            liveNext,
+        )
+        for (neighbor in targets) {
             val coverData = neighbor.cover ?: continue
             loader.enqueue(
                 coil.request.ImageRequest.Builder(context)
