@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -885,16 +884,18 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                     overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.height(6.dp))
-                if (progress != null) {
-                    // Same wavy bar as the Queue card (QueueItemCard: tween-smoothed level, explicit
-                    // waveSpeed so it keeps moving while the level sits still, flat near 100%).
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = progress,
-                        animationSpec = tween(durationMillis = 300, easing = androidx.compose.animation.core.LinearEasing),
-                        label = "homeDownloadProgress",
+                val glidingProgressState = if (progress != null) {
+                    com.comfort.app.ui.music.rememberGlidingFraction(
+                        target = progress,
+                        key = item.id,
+                        liveSmoothMs = 300,
                     )
+                } else null
+                if (glidingProgressState != null) {
+                    // Same wavy bar as the Queue card (QueueItemCard: glide-smoothed level, explicit
+                    // waveSpeed so it keeps moving while the level sits still, flat near 100%).
                     LinearWavyProgressIndicator(
-                        progress = { animatedProgress },
+                        progress = { glidingProgressState.value },
                         modifier = Modifier.fillMaxWidth().height(10.dp),
                         color = MaterialTheme.colorScheme.primary,
                         // surfaceContainerHighest, not the older surfaceVariant token — same
@@ -916,9 +917,9 @@ private fun ActiveDownloadCard(item: com.comfort.app.data.DownloadEntity, onClic
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    if (progress != null) {
-                        Text(
-                            "${(progress * 100).toInt()}%",
+                    if (glidingProgressState != null) {
+                        GlidingPercentText(
+                            progress = { glidingProgressState.value },
                             style = MaterialTheme.typography.labelSmall.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,

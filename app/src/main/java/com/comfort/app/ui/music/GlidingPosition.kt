@@ -1,13 +1,18 @@
 package com.comfort.app.ui.music
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -15,6 +20,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.flow.collectLatest
 
 private const val GLIDE_MS = 900f
 // Held at the old place a moment first: run at once, the glide was over behind the player's
@@ -46,25 +52,33 @@ internal fun rememberGlidingPosition(live: () -> Long): State<Long> {
     // Opened from inside the app: at the song's place from the start. Come up with the app (it
     // was reopened): from the start, gliding to it.
     val shown = remember {
-        val withApp = android.os.SystemClock.uptimeMillis() - appStartedAt < CAME_WITH_APP_MS
+        val withApp = cameWithApp()
         mutableLongStateOf(if (withApp) 0L else live())
     }
     // Bumped on each ON_START: the first one comes as the observer is added (the player opening).
     var glides by remember { mutableIntStateOf(0) }
-    val away = remember { booleanArrayOf(false) }
+    val away = remember { mutableStateOf(false) }
+    // Blocks the old snapshotFlow collector from snapping `shown` to a fresh ON_START position
+    // update (e.g. from repeatOnLifecycle) before LaunchedEffect(glides) restarts and glides.
+    val pendingGlide = remember { mutableStateOf(false) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
-                    away[0] = false
+                    away.value = false
                     // Only coming back to the app (the first ON_START also comes as the observer
                     // is added: the player opening, which glides only if the app just came up).
-                    if (android.os.SystemClock.uptimeMillis() - appStartedAt < CAME_WITH_APP_MS) glides++
+                    if (cameWithApp()) {
+                        pendingGlide.value = true
+                        glides++
+                    } else {
+                        pendingGlide.value = false
+                    }
                 }
                 // Kept where it was while the app is away: what's drawn freezes then, and the glide
                 // on coming back starts from it (followed on, it had already jumped by then).
-                Lifecycle.Event.ON_STOP -> away[0] = true
+                Lifecycle.Event.ON_STOP -> away.value = true
                 else -> {}
             }
         }
@@ -78,14 +92,102 @@ internal fun rememberGlidingPosition(live: () -> Long): State<Long> {
             val from = shown.longValue
             kotlinx.coroutines.delay(GLIDE_DELAY_MS)
             val start = withFrameNanos { it }
-            while (true) {
+            while (!away.value) {
                 val t = ((withFrameNanos { it } - start) / 1_000_000f / GLIDE_MS).coerceAtMost(1f)
                 val to = live()
                 shown.longValue = from + ((to - from) * GlideEasing.transform(t)).toLong()
                 if (t >= 1f) break
             }
+            pendingGlide.value = false
         }
-        snapshotFlow { live() }.collect { if (!away[0]) shown.longValue = it }
+        snapshotFlow { if (away.value || pendingGlide.value) null else live() }.collect { pos ->
+            if (pos != null) shown.longValue = pos
+        }
+    }
+    return shown
+}
+
+/**
+ * A 0..1 progress fraction that smoothly glides to [target] when returning to the app (or
+ * reopening it while background work is already in progress), instead of snapping straight there.
+ *
+ * While in the foreground between glides, live updates ease linearly over [liveSmoothMs] so
+ * progress bars move continuously between ticks; reading `.value` inside a `progress = { ... }`
+ * lambda avoids recomposing the enclosing card on every animation frame.
+ */
+@Composable
+internal fun rememberGlidingFraction(
+    target: Float,
+    key: Any? = Unit,
+    liveSmoothMs: Int = 300,
+): State<Float> {
+    val clamped = target.coerceIn(0f, 1f)
+    val latestTarget = remember(key) { mutableFloatStateOf(clamped) }
+    latestTarget.floatValue = clamped
+
+    val shown = remember(key) {
+        mutableFloatStateOf(if (cameWithApp()) 0f else clamped)
+    }
+    var glides by remember(key) { mutableIntStateOf(0) }
+    val away = remember(key) { mutableStateOf(false) }
+    val pendingGlide = remember(key) { mutableStateOf(false) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner, key) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    away.value = false
+                    if (cameWithApp()) {
+                        pendingGlide.value = true
+                        glides++
+                    } else {
+                        pendingGlide.value = false
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> away.value = true
+                else -> {}
+            }
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    LaunchedEffect(key, glides) {
+        if (glides > 0) {
+            val from = shown.floatValue
+            kotlinx.coroutines.delay(GLIDE_DELAY_MS)
+            if (!away.value && kotlin.math.abs(latestTarget.floatValue - from) >= 0.001f) {
+                val start = withFrameNanos { it }
+                while (!away.value) {
+                    val t = ((withFrameNanos { it } - start) / 1_000_000f / GLIDE_MS).coerceAtMost(1f)
+                    val to = latestTarget.floatValue
+                    shown.floatValue = from + (to - from) * GlideEasing.transform(t)
+                    if (t >= 1f) break
+                }
+            }
+            pendingGlide.value = false
+        }
+        if (liveSmoothMs <= 0) {
+            snapshotFlow { if (away.value || pendingGlide.value) null else latestTarget.floatValue }.collect { next ->
+                if (next != null) shown.floatValue = next
+            }
+        } else {
+            val anim = Animatable(shown.floatValue)
+            snapshotFlow { if (away.value || pendingGlide.value) null else latestTarget.floatValue }.collectLatest { next ->
+                if (next == null) return@collectLatest
+                if (kotlin.math.abs(next - shown.floatValue) < 0.0005f) {
+                    shown.floatValue = next
+                    anim.snapTo(next)
+                    return@collectLatest
+                }
+                anim.snapTo(shown.floatValue)
+                anim.animateTo(
+                    targetValue = next,
+                    animationSpec = tween(durationMillis = liveSmoothMs, easing = LinearEasing),
+                ) {
+                    if (!away.value && !pendingGlide.value) shown.floatValue = value
+                }
+            }
+        }
     }
     return shown
 }

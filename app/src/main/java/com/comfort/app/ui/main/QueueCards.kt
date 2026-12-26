@@ -9,7 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -704,15 +703,15 @@ fun QueueItemCard(
                 }
                 val byteProgress = if (byteProgressRaw != null) rawProgress else null
 
-                if (rawProgress != null) {
-                    // Linear-eased slightly longer than the 250 ms progress tick so the bar glides
-                    // continuously from one update into the next instead of speeding up and
-                    // stopping on every tick.
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = rawProgress,
-                        animationSpec = tween(durationMillis = 300, easing = androidx.compose.animation.core.LinearEasing),
-                        label = "downloadProgress",
+                val glidingProgressState = if (rawProgress != null) {
+                    com.comfort.app.ui.music.rememberGlidingFraction(
+                        target = rawProgress,
+                        key = item.id,
+                        liveSmoothMs = 300,
                     )
+                } else null
+
+                if (glidingProgressState != null) {
                     // The wave amplitude tapers to flat as progress nears 100% in the determinate
                     // overload — that's M3 Expressive's own spec, not something tuned here.
                     // waveSpeed/amplitude/wavelength must be passed explicitly (mirroring the
@@ -721,7 +720,7 @@ fun QueueItemCard(
                     // itself changes, which reads as "frozen" on any card whose progress happens to
                     // sit still for a beat.
                     LinearWavyProgressIndicator(
-                        progress = { animatedProgress },
+                        progress = { glidingProgressState.value },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(12.dp),
@@ -789,9 +788,9 @@ fun QueueItemCard(
                     // Only for the genuine single-item byte-progress case (see byteProgress's own
                     // comment above for why item-count downloads don't get one here) — SpaceBetween
                     // naturally lands this between the size and speed text either side of it.
-                    if (byteProgress != null) {
-                        Text(
-                            text = "${(byteProgress * 100).toInt()}%",
+                    if (byteProgress != null && glidingProgressState != null) {
+                        GlidingPercentText(
+                            progress = { glidingProgressState.value },
                             style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary,
@@ -1188,6 +1187,24 @@ private fun ScheduleAccentBlock(
             }
         }
     }
+}
+
+/** Leaf percentage text for a gliding progress indicator so 60 fps catch-up glides only recompose
+ * this single label instead of the enclosing download card. */
+@Composable
+internal fun GlidingPercentText(
+    progress: () -> Float,
+    style: androidx.compose.ui.text.TextStyle,
+    color: Color,
+    fontWeight: FontWeight? = null,
+) {
+    val percent = (progress().coerceIn(0f, 1f) * 100f).toInt()
+    Text(
+        text = "$percent%",
+        style = style,
+        fontWeight = fontWeight,
+        color = color,
+    )
 }
 
 /** A waiting card's Start now: the play icon slides away and "Starting…" with a spinner comes up

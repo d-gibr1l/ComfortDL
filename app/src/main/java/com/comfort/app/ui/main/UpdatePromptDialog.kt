@@ -246,22 +246,29 @@ private fun AppUpdatePrompt(updates: UpdatesViewModel, prompt: UpdatePrompt.App)
             }
         }
         progress?.let { p ->
+            val shownProgress = com.comfort.app.ui.music.rememberGlidingFraction(target = p, liveSmoothMs = 250)
             Spacer(Modifier.height(16.dp))
             // How much of it: "12.3 MB of 34.6 MB".
             val total = status.downloadBytes
-            Text(
-                if (total != null) stringResource(R.string.downloading_x_of_y, formatFileSize((total * p).toLong()), formatFileSize(total))
-                else stringResource(R.string.downloading_the_update),
-                style = MaterialTheme.typography.bodySmall,
-            )
+            AppUpdateProgressLabel(progress = { shownProgress.value }, totalBytes = total)
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(progress = { p }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(progress = { shownProgress.value }, modifier = Modifier.fillMaxWidth())
         }
         error?.takeIf { started }?.let {
             Spacer(Modifier.height(12.dp))
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
     }
+}
+
+@Composable
+private fun AppUpdateProgressLabel(progress: () -> Float, totalBytes: Long?) {
+    val p = progress().coerceIn(0f, 1f)
+    Text(
+        if (totalBytes != null) stringResource(R.string.downloading_x_of_y, formatFileSize((totalBytes * p).toLong()), formatFileSize(totalBytes))
+        else stringResource(R.string.downloading_the_update),
+        style = MaterialTheme.typography.bodySmall,
+    )
 }
 
 /** The notes [plainNotes] left: a line on its own is a section heading, in the theme's colour;

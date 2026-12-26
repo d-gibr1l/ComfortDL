@@ -1286,11 +1286,14 @@ internal fun sleepTimerLabel(): String? {
     val endOfSong by com.comfort.app.music.MusicSettings.sleepAtEndOfSong.collectAsState()
     if (endOfSong) return stringResource(R.string.sleep_end_of_song)
     val until = at ?: return null
-    var now by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(until) {
-        while (true) {
-            now = android.os.SystemClock.elapsedRealtime()
-            kotlinx.coroutines.delay(1000)
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(lifecycleOwner, until) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                now = android.os.SystemClock.elapsedRealtime()
+                kotlinx.coroutines.delay(1000)
+            }
         }
     }
     val left = ((until - now) / 1000).coerceAtLeast(0)

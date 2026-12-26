@@ -135,9 +135,10 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onStart() {
-    super.onStart()
-    // Back from outside the app (or opened): the players glide to the song's position.
+    // Back from outside the app (or opened): mark before super.onStart() so ON_START lifecycle
+    // observers (GlidingPosition) always see the fresh timestamp and glide smoothly.
     com.comfort.app.ui.music.markAppStarted()
+    super.onStart()
     // Private downloads lock if the app was away longer than Settings › Library › Private allows.
     com.comfort.app.data.PrivateVault.onAppStarted()
   }

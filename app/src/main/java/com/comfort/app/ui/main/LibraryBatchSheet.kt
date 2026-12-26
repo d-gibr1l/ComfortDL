@@ -284,8 +284,13 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                             overflow = TextOverflow.Ellipsis,
                         )
                         if (live.totalItems > 0) {
+                            val batchProgressState = com.comfort.app.ui.music.rememberGlidingFraction(
+                                target = (live.downloadedItems.toFloat() / live.totalItems).coerceIn(0f, 1f),
+                                key = live.id,
+                                liveSmoothMs = 300,
+                            )
                             LinearProgressIndicator(
-                                progress = { (live.downloadedItems.toFloat() / live.totalItems).coerceIn(0f, 1f) },
+                                progress = { batchProgressState.value },
                                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                             )
                         }
