@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.sqrt
 
 /**
  * Swiping sideways between pages — the main ones (Home, Library, Settings, in that order), and the
@@ -138,12 +139,32 @@ class PageSwipeState internal constructor(
             }
         }
         settleEnd = end
+        val targetValue = if (commit) toward else 0f
+        val remaining = targetValue - offset
+        val rawVelocity = if (cancelled) 0f else velocity
+        // For a critically damped spring (dampingRatio = 1f), an inward velocity above
+        // sqrt(stiffness) * |remaining| overshoots past the page edge and bounces back.
+        // Clamping only the inward speed keeps fast flicks snappy while guaranteeing a
+        // monotonic, silky deceleration into rest.
+        val maxInwardSpeed = sqrt(SETTLE_STIFFNESS) * abs(remaining)
+        val settleVelocity = when {
+            remaining > 0f && rawVelocity > maxInwardSpeed -> maxInwardSpeed
+            remaining < 0f && rawVelocity < -maxInwardSpeed -> -maxInwardSpeed
+            else -> rawVelocity
+        }
         settleJob = scope.launch {
             animate(
                 initialValue = offset,
-                targetValue = if (commit) toward else 0f,
-                initialVelocity = if (cancelled) 0f else velocity,
-                animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
+                targetValue = targetValue,
+                initialVelocity = settleVelocity,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = SETTLE_STIFFNESS,
+                    // offset is a 0..1 fraction of screen width; Compose's 0.01f default cuts
+                    // off ~11-14px early and snaps the last frame. Sub-pixel threshold lets the
+                    // page glide all the way to a gentle stop.
+                    visibilityThreshold = SETTLE_VISIBILITY_THRESHOLD,
+                ),
             ) { value, _ -> offset = value }
             end()
         }
@@ -154,6 +175,8 @@ class PageSwipeState internal constructor(
         // flick barely moves it before the finger's off); slower, it has to pass half way.
         const val FLING_WIDTHS_PER_SECOND = 0.6f
         const val FLING_MIN_PROGRESS = 0.02f
+        const val SETTLE_STIFFNESS = 280f
+        const val SETTLE_VISIBILITY_THRESHOLD = 0.0005f
     }
 }
 
