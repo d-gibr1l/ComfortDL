@@ -893,6 +893,41 @@ object MediaStoreHelper {
         else -> MediaStore.Files.getContentUri("external")
     }
 
+    /** Android 10+ MediaStore deduplicates colliding filenames by appending ` (N)` *after* the
+     * extension when [MimeTypeMap] doesn't recognize the extension (e.g. `chapter.cbz (2)` instead
+     * of `chapter (2).cbz`). Pre-deduping unknown extensions keeps the real `.cbz` suffix intact
+     * for both Comfort and external readers/file managers. */
+    @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
+    private fun uniqueMediaStoreName(context: Context, relativePath: String, name: String): String {
+        val dot = name.lastIndexOf('.')
+        if (dot <= 0) return name
+        val extNoDot = name.substring(dot + 1).lowercase()
+        if (android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(extNoDot) != null) return name
+        val folder = if (relativePath.endsWith("/")) relativePath else "$relativePath/"
+        val existing = HashSet<String>()
+        runCatching {
+            context.contentResolver.query(
+                MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL),
+                arrayOf(MediaStore.MediaColumns.DISPLAY_NAME),
+                "${MediaStore.MediaColumns.RELATIVE_PATH} = ?",
+                arrayOf(folder),
+                null,
+            )?.use { c ->
+                while (c.moveToNext()) {
+                    c.getString(0)?.lowercase()?.let { existing += it }
+                }
+            }
+        }
+        if (name.lowercase() !in existing) return name
+        val base = name.substring(0, dot)
+        val ext = name.substring(dot)
+        for (index in 1..1000) {
+            val candidate = "$base ($index)$ext"
+            if (candidate.lowercase() !in existing) return candidate
+        }
+        return "$base (${System.currentTimeMillis()})$ext"
+    }
+
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
     private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null, pending: Boolean = false): Uri? {
         val resolver = context.contentResolver
@@ -901,13 +936,12 @@ object MediaStoreHelper {
         // for any file type; the media scanner still files each row by its MIME type.
         val toMusic = !inDownloads && mimeType.startsWith("audio/")
         val collection = if (toMusic) MediaStore.Audio.Media.EXTERNAL_CONTENT_URI else MediaStore.Downloads.EXTERNAL_CONTENT_URI
+        val relativePath = (if (toMusic) MUSIC_RELATIVE_DIR else "$RELATIVE_DIR/${subfolderFor(sourceFile.name, mimeType)}") + (subPath?.let { "/$it" } ?: "")
+        val displayName = uniqueMediaStoreName(context, relativePath, OldNames.visibleName(sourceFile.name))
         val values = ContentValues().apply {
-            put(MediaStore.MediaColumns.DISPLAY_NAME, OldNames.visibleName(sourceFile.name))
+            put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
             put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-            put(
-                MediaStore.MediaColumns.RELATIVE_PATH,
-                (if (toMusic) MUSIC_RELATIVE_DIR else "$RELATIVE_DIR/${subfolderFor(sourceFile.name, mimeType)}") + (subPath?.let { "/$it" } ?: ""),
-            )
+            put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
             put(MediaStore.MediaColumns.IS_PENDING, 1)
         }
         val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return null
