@@ -606,13 +606,11 @@ fun QueueItemCard(
                         if (item.status == DownloadStatus.ERRORED) {
                             val ts = item.erroredAt ?: item.dateAdded
                             val config = androidx.compose.ui.platform.LocalConfiguration.current
-                            val nowDay by produceState(currentCalendarDayKey()) {
-                                while (true) {
-                                    kotlinx.coroutines.delay(60_000L)
-                                    value = currentCalendarDayKey()
-                                }
+                            val sharedTime = LocalQueueTimeContext.current
+                            val nowDay = sharedTime?.dayKey ?: currentCalendarDayKey()
+                            val is24Hour = sharedTime?.is24Hour ?: remember(context, config) {
+                                android.text.format.DateFormat.is24HourFormat(context)
                             }
-                            val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
                             val formattedTime = remember(ts, nowDay, config, is24Hour) {
                                 if (ts > 0L) formatErroredTimestamp(context, ts) else null
                             }
@@ -837,8 +835,14 @@ fun QueueItemCard(
                     // pill row (same rounded-outer/tight-inner shape as the Pause/Cancel chips
                     // below): the site badge is always index 0, so this list's own size decides
                     // where each pill's "outer end" actually falls.
-                    val formatTagList = item.formatTags?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
+                    val formatTagList = remember(item.formatTags) {
+                        item.formatTags?.split("|")?.filter { it.isNotBlank() } ?: emptyList()
+                    }
                     val pillCount = 1 + formatTagList.size
+                    val fallbackSite = stringResource(R.string.this_link)
+                    val siteLabel = remember(item.url, fallbackSite) {
+                        VideoSiteRouter.siteName(item.url, fallbackSite)
+                    }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -852,7 +856,7 @@ fun QueueItemCard(
                             )
                             Spacer(Modifier.width(5.dp))
                             Text(
-                                text = VideoSiteRouter.siteName(item.url, stringResource(R.string.this_link)),
+                                text = siteLabel,
                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -942,15 +946,11 @@ fun QueueItemCard(
 
             if (item.status == DownloadStatus.SCHEDULED) {
                 val context = LocalContext.current
-                val now by produceState(System.currentTimeMillis()) {
-                    while (true) {
-                        kotlinx.coroutines.delay(30_000)
-                        value = System.currentTimeMillis()
-                    }
-                }
-                val scheduleEnabled = com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)
-                val scheduleStartMin = com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
-                val scheduleEndMin = com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
+                val sharedTime = LocalQueueTimeContext.current
+                val now = sharedTime?.nowMs ?: System.currentTimeMillis()
+                val scheduleEnabled = sharedTime?.scheduleEnabled ?: com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)
+                val scheduleStartMin = sharedTime?.scheduleStartMin ?: com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
+                val scheduleEndMin = sharedTime?.scheduleEndMin ?: com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
                 val parts = remember(now, item.scheduledAt, scheduleEnabled, scheduleStartMin, scheduleEndMin) {
                     val random = item.scheduledAt != null && com.comfort.app.data.RandomGaps.isRandomStart(context, item.id)
                     scheduleParts(context, item.scheduledAt, random, now)

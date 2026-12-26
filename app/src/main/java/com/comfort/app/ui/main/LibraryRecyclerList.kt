@@ -368,9 +368,6 @@ internal data class LibraryRowModel(
     val qualityText: String? = null,
     val isCbz: Boolean = false,
     val deletedCount: Int,
-    val selected: Boolean,
-    val selectionMode: Boolean,
-    val menuOpen: Boolean,
 )
 
 /**
@@ -449,9 +446,9 @@ internal fun LibraryRecyclerList(
         }
     }
     val unknownSite = remember(context) { context.getString(R.string.unknown_site) }
-    // Pre-format strings once per item change so onBindViewHolder does zero URI parsing,
-    // regex matching, or SimpleDateFormat formatting during flings.
-    val rowModels = remember(items, shapes, deletedCounts, selectedIds, selectionMode, activeMenuItemId) {
+    // Pre-format immutable row metadata once per item/shape/deletedCount change so selection taps,
+    // drag-select, and menu toggles never re-run URI/date/size formatting or DiffUtil over all N items.
+    val rowModels = remember(items, shapes, deletedCounts) {
         val df = historyDateFormat()
         items.map { item ->
             val domain = runCatching { URI(item.url).host?.removePrefix("www.") }.getOrNull() ?: unknownSite
@@ -466,9 +463,6 @@ internal fun LibraryRecyclerList(
                 qualityText = shapes[item.id]?.takeIf { !item.isAudio && it.durationMs != null }?.shortSide?.let { qualityLabel(it) },
                 isCbz = isCbzDownload(item),
                 deletedCount = deletedCounts[item.id] ?: 0,
-                selected = item.id in selectedIds,
-                selectionMode = selectionMode,
-                menuOpen = item.id == activeMenuItemId,
             )
         }
     }
@@ -571,20 +565,46 @@ internal fun LibraryRecyclerList(
             // cards out higher or lower, no scroll event, and the pictures stood still in their
             // frames, then all jumped ~24 px at the next scroll event at the end.
             var lastParallaxLayout = Long.MIN_VALUE
-            rv.viewTreeObserver.addOnPreDrawListener {
+            fun computeParallaxLayoutKey(recyclerView: RecyclerView): Long {
+                var key = recyclerView.childCount.toLong()
+                for (i in 0 until recyclerView.childCount) {
+                    val c = recyclerView.getChildAt(i)
+                    key = key * 31 + c.top + recyclerView.getChildAdapterPosition(c) * 7919L
+                }
+                return key
+            }
+            val preDrawListener = android.view.ViewTreeObserver.OnPreDrawListener {
                 // Every row's place (the first row is often the header, whose top stays at 0 as
                 // it shrinks and the cards under it move).
-                var key = rv.childCount.toLong()
-                for (i in 0 until rv.childCount) {
-                    val c = rv.getChildAt(i)
-                    key = key * 31 + c.top + rv.getChildAdapterPosition(c) * 7919L
-                }
+                val key = computeParallaxLayoutKey(rv)
                 if (key != lastParallaxLayout) {
                     lastParallaxLayout = key
                     adapter.applyParallaxOnly(rv)
                 }
                 true
             }
+            var preDrawAttached = false
+            fun attachPreDraw() {
+                if (!preDrawAttached && rv.viewTreeObserver.isAlive) {
+                    rv.viewTreeObserver.addOnPreDrawListener(preDrawListener)
+                    preDrawAttached = true
+                }
+            }
+            fun detachPreDraw() {
+                if (preDrawAttached) {
+                    if (rv.viewTreeObserver.isAlive) {
+                        rv.viewTreeObserver.removeOnPreDrawListener(preDrawListener)
+                    }
+                    preDrawAttached = false
+                }
+            }
+            rv.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+                override fun onViewAttachedToWindow(v: View) { attachPreDraw() }
+                override fun onViewDetachedFromWindow(v: View) { detachPreDraw() }
+            })
+            if (rv.isAttachedToWindow) attachPreDraw()
+            rv.onReleasePreDraw = { detachPreDraw() }
+
             rv.addOnScrollListener(object : RecyclerView.OnScrollListener() {
                 override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                     val firstPos = lm.findFirstVisibleItemPosition().coerceAtLeast(0)
@@ -615,6 +635,9 @@ internal fun LibraryRecyclerList(
                     }
                     adapter.scrollingDown = dy > 0
                     adapter.applyScrollEffects(recyclerView)
+                    // Sync the parallax layout key so the immediately following onPreDraw doesn't
+                    // re-run applyParallaxOnly + imageMatrix invalidation twice per scroll frame.
+                    lastParallaxLayout = computeParallaxLayoutKey(recyclerView)
                 }
 
                 override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
@@ -649,14 +672,19 @@ internal fun LibraryRecyclerList(
                 newReducedMotion = reducedMotion,
                 newSwipeEnabled = !selectionMode && swipeToRemove,
             )
-            adapter.submitModels(rowModels)
-            rv.post {
-                state.syncPosition(rv)
-                adapter.applyScrollEffects(rv)
+            val modelsChanged = adapter.submitModels(rowModels)
+            adapter.updateUiState(selectedIds, selectionMode, activeMenuItemId)
+            if (modelsChanged) {
+                rv.post {
+                    state.syncPosition(rv)
+                    adapter.applyScrollEffects(rv)
+                }
             }
             state.recyclerView = rv
         },
         onRelease = { rv ->
+            rv.onReleasePreDraw?.invoke()
+            rv.onReleasePreDraw = null
             state.detachRecyclerView(rv)
         },
     )
@@ -680,6 +708,7 @@ private class LibraryRecyclerView(
     context: Context,
     private val callbacks: LibraryAdapterCallbacks,
 ) : RecyclerView(context) {
+    var onReleasePreDraw: (() -> Unit)? = null
     private var suppressCardPress = false
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
@@ -788,6 +817,7 @@ private class LibraryRecyclerAdapter(
         internal const val VIEW_TYPE_HEADER = 0
         private const val VIEW_TYPE_CARD = 1
         private const val RISE_DURATION_NANOS = 320_000_000L
+        private val PAYLOAD_UI_STATE = Any()
     }
 
     var swipeEnabled: Boolean = true
@@ -804,6 +834,10 @@ private class LibraryRecyclerAdapter(
     private var frameLoopScheduled = false
 
     private var models: List<LibraryRowModel> = emptyList()
+    private var idToIndex: Map<String, Int> = emptyMap()
+    private var selectedIds: Set<String> = emptySet()
+    private var selectionMode: Boolean = false
+    private var activeMenuItemId: String? = null
     private val appContext = context.applicationContext
 
     init {
@@ -840,9 +874,9 @@ private class LibraryRecyclerAdapter(
         if (attachedRv === recyclerView) attachedRv = null
     }
 
-    fun submitModels(newModels: List<LibraryRowModel>) {
+    fun submitModels(newModels: List<LibraryRowModel>): Boolean {
         val oldModels = models
-        if (oldModels === newModels) return
+        if (oldModels === newModels) return false
         // At the top (the header showing), kept there: with many cards at the top gone at once (a
         // big selection moved to private) the list settled far down on one further on, the header
         // scrolled away without the compact bar coming (it's shown by scrolling), a blank band left
@@ -861,14 +895,21 @@ private class LibraryRecyclerAdapter(
                 oldModels[oldItemPosition] == newModels[newItemPosition]
         }, false)
         models = newModels
+        idToIndex = HashMap<String, Int>(newModels.size * 2).apply {
+            for (i in newModels.indices) put(newModels[i].item.id, i)
+        }
         // Only cards leaving for files deleted outside the app animate: a fade, then the rest
         // close up. Filters, searches and the like stay instant.
         (attachedRv?.itemAnimator as? LibraryLeaveAnimator)?.let { animator ->
-            val oldIds = oldModels.mapTo(HashSet()) { it.item.id }
-            val newIds = newModels.mapTo(HashSet()) { it.item.id }
-            val removed = oldIds - newIds
             val leaving = com.comfort.app.data.DeletedFiles.leaving.value
-            animator.active = !reducedMotion && removed.isNotEmpty() && newIds.all { it in oldIds } && leaving.containsAll(removed)
+            if (reducedMotion || leaving.isEmpty() || newModels.size >= oldModels.size) {
+                animator.active = false
+            } else {
+                val oldIds = oldModels.mapTo(HashSet(oldModels.size * 2)) { it.item.id }
+                val newIds = newModels.mapTo(HashSet(newModels.size * 2)) { it.item.id }
+                val removed = oldIds - newIds
+                animator.active = removed.isNotEmpty() && newIds.all { it in oldIds } && leaving.containsAll(removed)
+            }
         }
         diff.dispatchUpdatesTo(object : androidx.recyclerview.widget.ListUpdateCallback {
             override fun onInserted(position: Int, count: Int) = notifyItemRangeInserted(position + 1, count)
@@ -877,10 +918,43 @@ private class LibraryRecyclerAdapter(
             override fun onChanged(position: Int, count: Int, payload: Any?) = notifyItemRangeChanged(position + 1, count, payload)
         })
         if (wasAtTop) attachedRv?.scrollToPosition(0)
+        return true
+    }
+
+    fun updateUiState(
+        newSelectedIds: Set<String>,
+        newSelectionMode: Boolean,
+        newActiveMenuItemId: String?,
+    ) {
+        val oldSelected = selectedIds
+        val oldSelectionMode = selectionMode
+        val oldMenuId = activeMenuItemId
+        if (oldSelected == newSelectedIds && oldSelectionMode == newSelectionMode && oldMenuId == newActiveMenuItemId) {
+            return
+        }
+        selectedIds = newSelectedIds
+        selectionMode = newSelectionMode
+        activeMenuItemId = newActiveMenuItemId
+        if (models.isEmpty()) return
+        if (oldSelectionMode != newSelectionMode) {
+            notifyItemRangeChanged(1, models.size, PAYLOAD_UI_STATE)
+            return
+        }
+        val changedIds = HashSet<String>()
+        for (id in oldSelected) if (id !in newSelectedIds) changedIds.add(id)
+        for (id in newSelectedIds) if (id !in oldSelected) changedIds.add(id)
+        if (oldMenuId != newActiveMenuItemId) {
+            if (oldMenuId != null) changedIds.add(oldMenuId)
+            if (newActiveMenuItemId != null) changedIds.add(newActiveMenuItemId)
+        }
+        for (id in changedIds) {
+            val idx = idToIndex[id] ?: continue
+            notifyItemChanged(idx + 1, PAYLOAD_UI_STATE)
+        }
     }
 
     /** Where the download [id]'s card is in the adapter, or -1. */
-    fun positionOfId(id: String): Int = models.indexOfFirst { it.item.id == id }.let { if (it < 0) -1 else it + 1 }
+    fun positionOfId(id: String): Int = idToIndex[id]?.let { it + 1 } ?: -1
 
     fun modelAtAdapterPosition(pos: Int): LibraryRowModel? =
         if (pos in 1..models.size) models[pos - 1] else null
@@ -936,6 +1010,22 @@ private class LibraryRecyclerAdapter(
         }
     }
 
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int, payloads: MutableList<Any>) {
+        if (position > 0 && payloads.isNotEmpty() && holder is CardViewHolder) {
+            val model = models[position - 1]
+            holder.bindUiState(
+                model = model,
+                selected = model.item.id in selectedIds,
+                selectionMode = selectionMode,
+                menuOpen = model.item.id == activeMenuItemId,
+                colors = colors,
+                icons = iconBitmaps,
+            )
+            return
+        }
+        onBindViewHolder(holder, position)
+    }
+
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
         if (position == 0) {
             holder.itemView.visibility = View.VISIBLE
@@ -950,6 +1040,9 @@ private class LibraryRecyclerAdapter(
         val model = models[position - 1]
         cardHolder.bind(
             model = model,
+            selected = model.item.id in selectedIds,
+            selectionMode = selectionMode,
+            menuOpen = model.item.id == activeMenuItemId,
             colors = colors,
             icons = iconBitmaps,
             twoColumns = twoColumns,
@@ -1234,6 +1327,7 @@ private class CardViewHolder(
     private var parallaxEnabled: Boolean = false
 
     private var currentModel: LibraryRowModel? = null
+    private var currentSelectionMode: Boolean = false
     private var lastAppliedColors: LibraryCardColors? = null
     private var lastAppliedIcons: CardIconBitmaps? = null
     private var lastAppliedCardBg: Int = 0
@@ -1510,7 +1604,7 @@ private class CardViewHolder(
         // Bind click listeners ONCE (zero lambda allocations during scroll)
         cardRow.setOnClickListener {
             val m = currentModel ?: return@setOnClickListener
-            if (m.selectionMode) {
+            if (currentSelectionMode) {
                 callbacks.onTap(m.item)
             } else if (!m.item.thumbnailPath.isNullOrBlank() && m.item.status != DownloadStatus.DELETED) {
                 // The thumbnail's place: the viewer grows out of it (ViewerOrigin).
@@ -1640,14 +1734,61 @@ private class CardViewHolder(
         updateThumbMatrix()
     }
 
+    fun bindUiState(
+        model: LibraryRowModel,
+        selected: Boolean,
+        selectionMode: Boolean,
+        menuOpen: Boolean,
+        colors: LibraryCardColors,
+        icons: CardIconBitmaps,
+    ) {
+        currentModel = model
+        currentSelectionMode = selectionMode
+        val item = model.item
+
+        val bg = if (selected) colors.cardSelectedBg else colors.cardBg
+        if (lastAppliedCardBg != bg) {
+            lastAppliedCardBg = bg
+            cardBgDrawable.setColor(bg)
+        }
+        val targetMask = if (selected) icons.archMaskSelected else icons.archMaskNormal
+        if (thumbClip.maskBitmap !== targetMask) {
+            thumbClip.maskBitmap = targetMask
+        }
+
+        // Favorite & selection badges
+        favBadge.visibility = if (item.isFavorite && !selected) View.VISIBLE else View.GONE
+        selectedBadge.visibility = if (selected) View.VISIBLE else View.GONE
+
+        // Trailing buttons
+        batchButton.visibility = if (!selectionMode && item.downloadedItems > 1 && item.status != DownloadStatus.DELETED) {
+            View.VISIBLE
+        } else View.GONE
+        menuButton.visibility = if (!selectionMode) View.VISIBLE else View.GONE
+        if (lastMenuOpen != menuOpen) {
+            lastMenuOpen = menuOpen
+            if (menuOpen) {
+                menuButton.background = menuOpenBgDrawable
+                menuButton.setImageDrawable(icons.moreOpen)
+            } else {
+                menuButton.setBackgroundResource(menuIdleBgResId)
+                menuButton.setImageDrawable(icons.more)
+            }
+        }
+    }
+
     fun bind(
         model: LibraryRowModel,
+        selected: Boolean,
+        selectionMode: Boolean,
+        menuOpen: Boolean,
         colors: LibraryCardColors,
         icons: CardIconBitmaps,
         twoColumns: Boolean,
         thumbPx: Int,
     ) {
         currentModel = model
+        currentSelectionMode = selectionMode
         val item = model.item
         val hasThumbnail = !item.thumbnailPath.isNullOrBlank() && item.status != DownloadStatus.DELETED
 
@@ -1663,15 +1804,7 @@ private class CardViewHolder(
             (cardRow.layoutParams as RecyclerView.LayoutParams).setMargins(side, dp(4f), side, dp(4f))
         }
 
-        val bg = if (model.selected) colors.cardSelectedBg else colors.cardBg
-        if (lastAppliedCardBg != bg) {
-            lastAppliedCardBg = bg
-            cardBgDrawable.setColor(bg)
-        }
-        val targetMask = if (model.selected) icons.archMaskSelected else icons.archMaskNormal
-        if (thumbClip.maskBitmap !== targetMask) {
-            thumbClip.maskBitmap = targetMask
-        }
+        bindUiState(model, selected, selectionMode, menuOpen, colors, icons)
 
         // Thumbnail (hardware-backed bitmap, clipped by ViewOutlineProvider's hardware RoundRect)
         if (hasThumbnail) {
@@ -1763,10 +1896,6 @@ private class CardViewHolder(
             countBadge.visibility = View.GONE
         }
 
-        // Favorite & selection badges
-        favBadge.visibility = if (item.isFavorite && !model.selected) View.VISIBLE else View.GONE
-        selectedBadge.visibility = if (model.selected) View.VISIBLE else View.GONE
-
         // Text fields (pre-formatted in LibraryRowModel)
         titleView.text = model.displayTitle
         subtitleView.text = model.subtitle
@@ -1792,22 +1921,6 @@ private class CardViewHolder(
             )
         } else {
             warnText.visibility = View.GONE
-        }
-
-        // Trailing buttons
-        batchButton.visibility = if (!model.selectionMode && item.downloadedItems > 1 && item.status != DownloadStatus.DELETED) {
-            View.VISIBLE
-        } else View.GONE
-        menuButton.visibility = if (!model.selectionMode) View.VISIBLE else View.GONE
-        if (lastMenuOpen != model.menuOpen) {
-            lastMenuOpen = model.menuOpen
-            if (model.menuOpen) {
-                menuButton.background = menuOpenBgDrawable
-                menuButton.setImageDrawable(icons.moreOpen)
-            } else {
-                menuButton.setBackgroundResource(menuIdleBgResId)
-                menuButton.setImageDrawable(icons.more)
-            }
         }
     }
 }

@@ -1161,12 +1161,14 @@ internal fun LibraryThumbnail(
     }
 }
 
+private val SONG_TITLE_SEP_RE = Regex("""^\s*[-–—]\s*""")
+
 /** [title] without its leading "[artist] - " (any case, any dash), when it has one and something
  * is left after it; otherwise [title] as it is. */
 internal fun songTitle(title: String, artist: String?): String {
     val name = artist?.trim()?.takeIf { it.isNotEmpty() } ?: return title
     if (!title.startsWith(name, ignoreCase = true)) return title
     val rest = title.substring(name.length)
-    val m = Regex("""^\s*[-–—]\s*""").find(rest) ?: return title
+    val m = SONG_TITLE_SEP_RE.find(rest) ?: return title
     return rest.substring(m.range.last + 1).trim().ifEmpty { title }
 }

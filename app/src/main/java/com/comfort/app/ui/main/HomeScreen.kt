@@ -128,11 +128,7 @@ fun HomeScreen(
         return if (clip.clipData.itemCount > 0) clip.clipData.getItemAt(0)?.text?.toString()?.trim() else null
     }
     var clipboardSuggestion by remember { mutableStateOf<String?>(null) }
-    val queueItems by viewModel.queueShownFlow.collectAsStateWithLifecycle()
     val historyItems by viewModel.historyFlow.collectAsStateWithLifecycle()
-    // Most-recent RUNNING item — a summary screen only ever needs to surface one at a time; the
-    // full Queue is one tap away (onOpenQueue) for anything more than that.
-    val activeDownload = remember(queueItems) { queueItems.firstOrNull { it.status == DownloadStatus.RUNNING } }
     // Pre-seeded from RecentDownloadsCache on Frame 1 to prevent content layout shift and pop-in.
     val cachedRecent = remember { com.comfort.app.data.RecentDownloadsCache.get(homeContext) }
     // A file deleted outside the app (the gallery, a file manager) leaves Recently downloaded as Home
@@ -595,67 +591,10 @@ fun HomeScreen(
                 }
             }
 
-            // Slides in as a download starts and out as the last one ends, opening and closing its
-            // space, instead of the page jumping by the card's height. The card kept for the slide
-            // out is the last one shown (activeDownload is null by then). Reduced motion: at once.
-            val lastActive = remember { arrayOfNulls<com.comfort.app.data.DownloadEntity>(1) }
-            if (activeDownload != null) lastActive[0] = activeDownload
-            val activeCardReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
-            androidx.compose.animation.AnimatedVisibility(
-                visible = activeDownload != null,
-                enter = if (activeCardReducedMotion) androidx.compose.animation.EnterTransition.None else
-                    androidx.compose.animation.expandVertically(
-                        androidx.compose.animation.core.spring(
-                            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                        ),
-                        expandFrom = Alignment.Top,
-                    ) + slideInVertically(
-                        androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                    ) { -it / 3 } + androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)),
-                exit = if (activeCardReducedMotion) androidx.compose.animation.ExitTransition.None else
-                    androidx.compose.animation.shrinkVertically(tween(260), shrinkTowards = Alignment.Top) +
-                        slideOutVertically(tween(260)) { -it / 3 } + androidx.compose.animation.fadeOut(tween(160)),
-            ) {
-                Column {
-                    Spacer(Modifier.height(24.dp))
-                    lastActive[0]?.let { ActiveDownloadCard(item = it, onClick = onOpenQueue) }
-                }
-            }
-
-            // Downloads held for a connection: WorkManager won't start them without one, and with
-            // nothing running Home otherwise looked idle while the Queue had work in it.
-            val networkOk = com.comfort.app.util.rememberIsNetworkAvailable()
-            val waitingCount = remember(queueItems) { queueItems.count { it.status == DownloadStatus.QUEUED } }
-            if (activeDownload == null && waitingCount > 0 && !networkOk) {
-                Spacer(Modifier.height(24.dp))
-                Surface(
-                    onClick = onOpenQueue,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.errorContainer,
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
-                        Spacer(Modifier.width(14.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.waiting_for_a_network_connection),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                            Text(
-                                networkWaitSubtitle(homeContext, waitingCount),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                            )
-                        }
-                    }
-                }
-            }
+            HomeActiveDownloadSection(
+                viewModel = viewModel,
+                onOpenQueue = onOpenQueue,
+            )
 
             if (recentDownloads.isNotEmpty()) {
                 Spacer(Modifier.height(24.dp))
@@ -836,7 +775,7 @@ fun HomeScreen(
             }
 
             Spacer(Modifier.height(24.dp))
-            HomeTipsCarousel()
+            HomeTipsCarousel(active = active)
 
             // Matches navBarClearance() below — content needs to be able to scroll clear
             // of the floating pill now that it overlays on top instead of reserving its own
@@ -1047,13 +986,90 @@ private fun RecentDownloadThumbnail(item: com.comfort.app.data.DownloadEntity, o
 // loading/error-icon pattern QueueScreen's own QueueThumbnail does). Matches both of those instead
 // of being the one thumbnail spot in the app with no fallback.
 @Composable
+private fun HomeActiveDownloadSection(
+    viewModel: DownloadsViewModel,
+    onOpenQueue: () -> Unit,
+) {
+    val homeContext = androidx.compose.ui.platform.LocalContext.current
+    val queueItems by viewModel.queueShownFlow.collectAsStateWithLifecycle()
+    // Most-recent RUNNING item — a summary screen only ever needs to surface one at a time; the
+    // full Queue is one tap away (onOpenQueue) for anything more than that.
+    val activeDownload = remember(queueItems) { queueItems.firstOrNull { it.status == DownloadStatus.RUNNING } }
+    // Slides in as a download starts and out as the last one ends, opening and closing its
+    // space, instead of the page jumping by the card's height. The card kept for the slide
+    // out is the last one shown (activeDownload is null by then). Reduced motion: at once.
+    val lastActive = remember { arrayOfNulls<com.comfort.app.data.DownloadEntity>(1) }
+    if (activeDownload != null) lastActive[0] = activeDownload
+    val activeCardReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
+    androidx.compose.animation.AnimatedVisibility(
+        visible = activeDownload != null,
+        enter = if (activeCardReducedMotion) androidx.compose.animation.EnterTransition.None else
+            androidx.compose.animation.expandVertically(
+                androidx.compose.animation.core.spring(
+                    dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                    stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+                ),
+                expandFrom = Alignment.Top,
+            ) + slideInVertically(
+                androidx.compose.animation.core.spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
+            ) { -it / 3 } + androidx.compose.animation.fadeIn(tween(220, delayMillis = 60)),
+        exit = if (activeCardReducedMotion) androidx.compose.animation.ExitTransition.None else
+            androidx.compose.animation.shrinkVertically(tween(260), shrinkTowards = Alignment.Top) +
+                slideOutVertically(tween(260)) { -it / 3 } + androidx.compose.animation.fadeOut(tween(160)),
+    ) {
+        Column {
+            Spacer(Modifier.height(24.dp))
+            lastActive[0]?.let { ActiveDownloadCard(item = it, onClick = onOpenQueue) }
+        }
+    }
+
+    // Downloads held for a connection: WorkManager won't start them without one, and with
+    // nothing running Home otherwise looked idle while the Queue had work in it.
+    val networkOk = com.comfort.app.util.rememberIsNetworkAvailable()
+    val waitingCount = remember(queueItems) { queueItems.count { it.status == DownloadStatus.QUEUED } }
+    if (activeDownload == null && waitingCount > 0 && !networkOk) {
+        Spacer(Modifier.height(24.dp))
+        Surface(
+            onClick = onOpenQueue,
+            modifier = Modifier.fillMaxWidth(),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.errorContainer,
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.waiting_for_a_network_connection),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    Text(
+                        networkWaitSubtitle(homeContext, waitingCount),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun HomeCardThumbnail(path: String?, refererUrl: String, title: String, modifier: Modifier = Modifier) {
-    coil.compose.SubcomposeAsyncImage(
-        model = coil.request.ImageRequest.Builder(androidx.compose.ui.platform.LocalContext.current)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val model = remember(context, path, refererUrl) {
+        coil.request.ImageRequest.Builder(context)
             .data(path)
             .addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
             .addHeader("Referer", refererUrl)
-            .build(),
+            .build()
+    }
+    coil.compose.SubcomposeAsyncImage(
+        model = model,
         contentDescription = title,
         contentScale = ContentScale.Crop,
         modifier = modifier,
@@ -1087,16 +1103,21 @@ private val HOME_TIPS = listOf(
 )
 
 @Composable
-private fun HomeTipsCarousel() {
+private fun HomeTipsCarousel(active: () -> Boolean) {
     var index by remember { mutableIntStateOf(0) }
     val reducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
     val windowInfo = androidx.compose.ui.platform.LocalWindowInfo.current
-    LaunchedEffect(reducedMotion, windowInfo.isWindowFocused) {
-        if (reducedMotion || !windowInfo.isWindowFocused) return@LaunchedEffect
-        while (true) {
-            kotlinx.coroutines.delay(6000)
-            index = (index + 1) % HOME_TIPS.size
-        }
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) return@LaunchedEffect
+        snapshotFlow { windowInfo.isWindowFocused && active() }
+            .distinctUntilChanged()
+            .collectLatest { visible ->
+                if (!visible) return@collectLatest
+                while (true) {
+                    kotlinx.coroutines.delay(6000)
+                    index = (index + 1) % HOME_TIPS.size
+                }
+            }
     }
     Surface(
         modifier = Modifier

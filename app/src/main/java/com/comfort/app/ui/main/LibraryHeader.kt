@@ -283,8 +283,9 @@ internal fun LibraryHeader(
             // (reported live, and true of the analogous Queue-screen fix too) stopped short of
             // actually revealing the last chip.
             val toolbarScrollState = rememberScrollState(initial = initialToolbarScroll)
-            LaunchedEffect(toolbarScrollState.value) {
-                onToolbarScrollChanged(toolbarScrollState.value)
+            val latestToolbarScrollChanged by androidx.compose.runtime.rememberUpdatedState(onToolbarScrollChanged)
+            LaunchedEffect(toolbarScrollState) {
+                androidx.compose.runtime.snapshotFlow { toolbarScrollState.value }.collect { latestToolbarScrollChanged(it) }
             }
             LaunchedEffect(hasNudgedToolbar) {
                 if (hasNudgedToolbar) return@LaunchedEffect

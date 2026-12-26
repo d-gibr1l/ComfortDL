@@ -56,7 +56,7 @@ internal object BatchViewRequest {
  * the Library's pictures and videos, around it); a song in the music player, the playlist's songs as
  * the queue (a song's lyrics file plays its song). */
 @Composable
-internal fun BatchViewHost(libraryItems: List<DownloadEntity>) {
+internal fun BatchViewHost(libraryItemsProvider: () -> List<DownloadEntity>) {
     val openViewer = com.comfort.app.ui.viewer.LocalOpenMediaViewer.current
     BatchViewRequest.download?.let { batch ->
         LibraryBatchSheet(
@@ -72,7 +72,7 @@ internal fun BatchViewHost(libraryItems: List<DownloadEntity>) {
                     // Library's first one. Its song isn't a page (galleryItemsFor).
                     openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(downloads = listOf(batch.copy(isAudio = false)), startId = pageId))
                 } else {
-                    val visual = libraryItems.filter { !it.isAudio && it.id != batch.id } + batch
+                    val visual = libraryItemsProvider().filter { !it.isAudio && it.id != batch.id } + batch
                     openViewer(com.comfort.app.ui.viewer.MediaViewerRequest(downloads = visual, startId = pageId))
                 }
             },

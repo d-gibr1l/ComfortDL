@@ -117,10 +117,6 @@ fun QueueScreen(
     // A locked private download's card says nothing of what it's fetching (queueShownFlow): not
     // the song or video it's on, nor an engine's note, which can name it.
     val privateUnlocked by com.comfort.app.data.PrivateVault.unlocked.collectAsStateWithLifecycle()
-    // Only watched here for the finished-download toast below — the Queue's own list is
-    // everything NOT finished/saved/deleted (see DownloadDao.getQueueFlow), so a finished item is
-    // only ever visible via historyFlow, never queueItems itself.
-    val historyItems by viewModel.historyFlow.collectAsStateWithLifecycle()
     // The app's one snackbar host (MainScreen's): drawn here while the Queue is open, and under the
     // pages again once it closes, so a delete's Undo carries on there instead of being committed.
     val snackbars = LocalAppSnackbars.current
@@ -495,15 +491,14 @@ fun QueueScreen(
             androidx.compose.animation.core.animate(1f, 0f, animationSpec = androidx.compose.animation.core.tween(280, easing = androidx.compose.animation.core.FastOutSlowInEasing)) { v, _ -> headerCarry.floatValue = v }
             headerFrom[0] = 0f; headerFrom[1] = 0f
         }
-        val shownCollapseFraction = shownCollapse()
-        headerShown[0] = shownCollapseFraction
-        headerShown[1] = swipeToward()
         val headerExpandedTop = landscapeHeaderTop(76.dp)
-        val shownTopPadding = androidx.compose.ui.unit.lerp(headerExpandedTop, 8.dp, shownCollapseFraction)
         val scrollConnection = remember(selectionMode, headerState.nestedScrollConnection) {
             if (selectionMode) object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {}
             else headerState.nestedScrollConnection!!
         }
+        val queueConfig = androidx.compose.ui.platform.LocalConfiguration.current
+        val countFormatter = remember(queueConfig) { java.text.NumberFormat.getIntegerInstance() }
+        val sharedTimeContext = rememberQueueTimeContext(queueContext, isVisible, queueConfig)
         Box(modifier = Modifier.fillMaxSize().nestedScroll(scrollConnection).pageSwipeArea(filterSwipe)) {
             // better-interface review: this filter row (6 chips: Running/In Queue/Scheduled/
             // Paused/Errored/Cancelled) has the same undiscoverable-overflow problem the Library
@@ -571,23 +566,16 @@ fun QueueScreen(
                 // and dropping one or the other was most of the long frame starting or ending a
                 // selection. The selection bar sits at the top of the header's space, where it always was.
                 Box(contentAlignment = Alignment.BottomStart) {
-                    SettingsSubPageHeader(
-                        title = stringResource(R.string.queue),
-                        topicIcon = Icons.Outlined.DownloadForOffline,
+                    QueueCollapsingHeader(
+                        headerState = headerState,
+                        headerExpandedTop = headerExpandedTop,
+                        shownCollapse = ::shownCollapse,
+                        swipeToward = ::swipeToward,
+                        headerShown = headerShown,
+                        asTab = asTab,
                         onBack = onBack,
-                        showBack = !asTab,
-                        topPadding = shownTopPadding,
-                        bottomPadding = headerState.bottomPadding,
-                        collapseFraction = shownCollapseFraction,
-                        includeHorizontalPadding = true,
-                        // What the Queue's controls do and what its errors mean (QueueHelpSheet).
-                        trailing = {
-                            IconButton(onClick = { helpOpen = true }) {
-                                Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.queue_help_title), modifier = Modifier.size(26.dp))
-                            }
-                        },
-                        // Collapsed while selecting: no space left between the bar and the chips.
-                        modifier = Modifier.hiddenWhile(selecting, collapse = true),
+                        onHelpOpen = { helpOpen = true },
+                        selecting = selecting,
                     )
                     TopAppBar(
                         // The count rolls up or down as cards are picked, rather than the text just
@@ -705,7 +693,7 @@ fun QueueScreen(
                                     // The full count, not badgeCountText's "99+": a chip has room
                                     // for it, unlike the icon badges that cap is for.
                                     Text(
-                                        java.text.NumberFormat.getIntegerInstance().format(count),
+                                        countFormatter.format(count),
                                         fontFamily = com.comfort.app.theme.HeaderFontFamily,
                                     )
                                 }
@@ -742,7 +730,10 @@ fun QueueScreen(
                     listOfNotNull(filters.getOrNull(currentIndex - 1), filters.getOrNull(currentIndex + 1), filterSwipe.neighbor?.let { filters[it] })
             ).distinct()
             val outerPageSwipe = LocalPageSwipe.current
-            CompositionLocalProvider(LocalPageSwipe provides if (swipeQueueTabs) filterSwipe else outerPageSwipe) {
+            CompositionLocalProvider(
+                LocalPageSwipe provides if (swipeQueueTabs) filterSwipe else outerPageSwipe,
+                LocalQueueTimeContext provides sharedTimeContext,
+            ) {
             for (filter in shownFilters) key(filter) {
                 val pageIndex = filters.indexOf(filter)
                 val pageItems = remember(queueItems, filter) { itemsFor(filter) }
@@ -1252,3 +1243,89 @@ internal fun Modifier.queueCardExit(
             translationY = -6.dp.toPx() * fadeT
         }
     }
+
+/** Non-inline header wrapper that reads [shownCollapse] and [headerState.bottomPadding] inside
+ * its own restart scope so vertical scrolling and filter swipes don't recompose QueueScreen's lists. */
+@Composable
+private fun QueueCollapsingHeader(
+    headerState: CollapsingHeaderState,
+    headerExpandedTop: androidx.compose.ui.unit.Dp,
+    shownCollapse: () -> Float,
+    swipeToward: () -> Float,
+    headerShown: FloatArray,
+    asTab: Boolean,
+    onBack: () -> Unit,
+    onHelpOpen: () -> Unit,
+    selecting: () -> Boolean,
+) {
+    val shownCollapseFraction = shownCollapse()
+    headerShown[0] = shownCollapseFraction
+    headerShown[1] = swipeToward()
+    val shownTopPadding = androidx.compose.ui.unit.lerp(headerExpandedTop, 8.dp, shownCollapseFraction)
+    SettingsSubPageHeader(
+        title = stringResource(R.string.queue),
+        topicIcon = Icons.Outlined.DownloadForOffline,
+        onBack = onBack,
+        showBack = !asTab,
+        topPadding = shownTopPadding,
+        bottomPadding = headerState.bottomPadding,
+        collapseFraction = shownCollapseFraction,
+        includeHorizontalPadding = true,
+        // What the Queue's controls do and what its errors mean (QueueHelpSheet).
+        trailing = {
+            IconButton(onClick = onHelpOpen) {
+                Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.queue_help_title), modifier = Modifier.size(26.dp))
+            }
+        },
+        // Collapsed while selecting: no space left between the bar and the chips.
+        modifier = Modifier.hiddenWhile(selecting, collapse = true),
+    )
+}
+
+@Immutable
+internal data class QueueTimeContext(
+    val nowMs: Long,
+    val dayKey: Long,
+    val is24Hour: Boolean,
+    val scheduleEnabled: Boolean,
+    val scheduleStartMin: Int,
+    val scheduleEndMin: Int,
+)
+
+internal val LocalQueueTimeContext = compositionLocalOf<QueueTimeContext?> { null }
+
+@Composable
+private fun rememberQueueTimeContext(
+    context: android.content.Context,
+    isVisible: Boolean,
+    config: android.content.res.Configuration,
+): QueueTimeContext {
+    var nowMs by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
+    var dayKey by remember { androidx.compose.runtime.mutableLongStateOf(currentCalendarDayKey()) }
+    var scheduleEnabled by remember(context) { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)) }
+    var scheduleStartMin by remember(context) { androidx.compose.runtime.mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)) }
+    var scheduleEndMin by remember(context) { androidx.compose.runtime.mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)) }
+    val is24Hour = remember(context, config, isVisible) { android.text.format.DateFormat.is24HourFormat(context) }
+    LaunchedEffect(isVisible, context) {
+        if (!isVisible) return@LaunchedEffect
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            dayKey = currentCalendarDayKey()
+            scheduleEnabled = com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)
+            scheduleStartMin = com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
+            scheduleEndMin = com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
+            delay(30_000L)
+        }
+    }
+    return remember(nowMs, dayKey, is24Hour, scheduleEnabled, scheduleStartMin, scheduleEndMin) {
+        QueueTimeContext(
+            nowMs = nowMs,
+            dayKey = dayKey,
+            is24Hour = is24Hour,
+            scheduleEnabled = scheduleEnabled,
+            scheduleStartMin = scheduleStartMin,
+            scheduleEndMin = scheduleEndMin,
+        )
+    }
+}
+

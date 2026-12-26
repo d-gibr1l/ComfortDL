@@ -819,7 +819,7 @@ fun DownloadsHistoryScreen(
         // it's skipped entirely (TopAppBar takes over up top instead, see the bottom of this
         // function) rather than kept as a list item nobody can see space for correctly.
         var hasNudgedToolbar by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
-        var toolbarScrollPx by remember { mutableIntStateOf(0) }
+        val toolbarScrollPx = remember { IntArray(1) }
         // Hoisted to the screen's own live composition so toggling selection mode while
         // RecyclerView's header ComposeView is detached in the pool can never leave collapse stuck.
         val headerCollapse by androidx.compose.animation.core.animateFloatAsState(
@@ -919,8 +919,8 @@ fun DownloadsHistoryScreen(
                     },
                     hasNudgedToolbar = if (isPinchOverlay) true else hasNudgedToolbar,
                     onToolbarNudged = { if (!isPinchOverlay) hasNudgedToolbar = true },
-                    initialToolbarScroll = toolbarScrollPx,
-                    onToolbarScrollChanged = { if (!isPinchOverlay) toolbarScrollPx = it },
+                    initialToolbarScroll = toolbarScrollPx[0],
+                    onToolbarScrollChanged = { if (!isPinchOverlay) toolbarScrollPx[0] = it },
                     // Its bottom (under the chips), for the filter switch's fade (filterReveal) to
                     // start under it: what's below, the Audio filter's Play all row included,
                     // belongs to the filter and fades in with it.
@@ -1166,19 +1166,22 @@ fun DownloadsHistoryScreen(
             }
 
             fun currentPinchProgress(): Float = if (pinchActive) livePinchProgress else pinchAnim.value
-            val isPinchMorphing = !reducedMotion && (pinchActive || pinchSettling)
-            val morphTargetSize: Int? = if (!isPinchMorphing) {
-                null
-            } else {
-                val p = currentPinchProgress()
-                val dir = when {
-                    p > 0.005f -> +1
-                    p < -0.005f -> -1
-                    else -> 0
-                }
-                if (dir == 0) null else {
-                    val next = (gridSize + dir).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)
-                    if (next != gridSize) next else null
+            val morphTargetSize: Int? by remember(gridSize, reducedMotion) {
+                derivedStateOf {
+                    if (reducedMotion || (!pinchActive && !pinchSettling)) {
+                        null
+                    } else {
+                        val p = currentPinchProgress()
+                        val dir = when {
+                            p > 0.005f -> +1
+                            p < -0.005f -> -1
+                            else -> 0
+                        }
+                        if (dir == 0) null else {
+                            val next = (gridSize + dir).coerceIn(0, LIBRARY_GRID_SIZES.lastIndex)
+                            if (next != gridSize) next else null
+                        }
+                    }
                 }
             }
             // Exact visual ratio between adjacent LIBRARY_GRID_SIZES levels (~1.54x) so Layer A
@@ -1954,28 +1957,32 @@ fun DownloadsHistoryScreen(
                                 (it.mediaUri ?: it.thumbnailPath)?.takeIf { p -> p.isNotBlank() }?.let { p -> Uri.parse(p) }
                             }
                             if (uris.isNotEmpty()) {
-                                val mimeTypes = uris.mapNotNull { context.contentResolver.getType(it) }.toSet()
-                                val resolvedType = when {
-                                    mimeTypes.size == 1 -> mimeTypes.single()
-                                    mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("image/") } -> "image/*"
-                                    mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("video/") } -> "video/*"
-                                    mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
-                                    else -> "*/*"
-                                }
-                                val intent = if (uris.size == 1) {
-                                    Intent(Intent.ACTION_SEND).apply {
-                                        type = resolvedType
-                                        putExtra(Intent.EXTRA_STREAM, uris.first())
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                scrollTopScope.launch {
+                                    val mimeTypes = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        uris.mapNotNull { runCatching { context.contentResolver.getType(it) }.getOrNull() }.toSet()
                                     }
-                                } else {
-                                    Intent(Intent.ACTION_SEND_MULTIPLE).apply {
-                                        type = resolvedType
-                                        putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                    val resolvedType = when {
+                                        mimeTypes.size == 1 -> mimeTypes.single()
+                                        mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("image/") } -> "image/*"
+                                        mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("video/") } -> "video/*"
+                                        mimeTypes.isNotEmpty() && mimeTypes.all { it.startsWith("audio/") } -> "audio/*"
+                                        else -> "*/*"
                                     }
+                                    val intent = if (uris.size == 1) {
+                                        Intent(Intent.ACTION_SEND).apply {
+                                            type = resolvedType
+                                            putExtra(Intent.EXTRA_STREAM, uris.first())
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    } else {
+                                        Intent(Intent.ACTION_SEND_MULTIPLE).apply {
+                                            type = resolvedType
+                                            putParcelableArrayListExtra(Intent.EXTRA_STREAM, ArrayList(uris))
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                    }
+                                    runCatching { context.startActivity(Intent.createChooser(intent, if (uris.size == 1) context.getString(R.string.share) else context.getString(R.string.share_files))) }
                                 }
-                                runCatching { context.startActivity(Intent.createChooser(intent, if (uris.size == 1) context.getString(R.string.share) else context.getString(R.string.share_files))) }
                             }
                         }) {
                             Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share_selected))
@@ -2327,7 +2334,7 @@ private class TileSize {
     var target: androidx.compose.ui.unit.IntSize? = null
     var from = androidx.compose.ui.unit.IntSize.Zero
     var job: kotlinx.coroutines.Job? = null
-    val anim = androidx.compose.animation.core.Animatable(0f)
+    var anim: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>? = null
 }
 
 private fun Modifier.smoothTileSize(
@@ -2351,8 +2358,9 @@ private fun Modifier.smoothTileSize(
         // fraction, read here so each frame lays it out again), else its size.
         fun shown(): androidx.compose.ui.unit.IntSize {
             val to = state.target ?: return target
+            val anim = state.anim ?: return to
             if (state.job?.isActive != true) return to
-            val t = state.anim.value
+            val t = anim.value
             return androidx.compose.ui.unit.IntSize(
                 (state.from.width + (to.width - state.from.width) * t).let { kotlin.math.round(it).toInt() },
                 (state.from.height + (to.height - state.from.height) * t).let { kotlin.math.round(it).toInt() },
@@ -2365,10 +2373,11 @@ private fun Modifier.smoothTileSize(
             state.target = target
             if (latestAnimate()) {
                 state.from = from
+                val anim = state.anim ?: androidx.compose.animation.core.Animatable(0f).also { state.anim = it }
                 // From 0 now, so this frame draws it where it was (not a frame at the new size).
                 state.job = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
-                    state.anim.snapTo(0f)
-                    state.anim.animateTo(1f, androidx.compose.animation.core.tween(latestDurationMs, delayMillis = latestDelayMs, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    anim.snapTo(0f)
+                    anim.animateTo(1f, androidx.compose.animation.core.tween(latestDurationMs, delayMillis = latestDelayMs, easing = androidx.compose.animation.core.FastOutSlowInEasing))
                 }
             } else {
                 state.job = null
