@@ -60,11 +60,12 @@ internal fun seekBarFraction(position: Long, duration: Long): Float =
     if (duration <= 0L) 0f else (position.toFloat() / duration).coerceIn(0f, 1f)
 
 @Composable
-internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDrag: (Float) -> Unit, onDragEnd: () -> Unit, compact: Boolean = false) {
+internal fun WavySeekBar(position: () -> Long, duration: Long, playing: Boolean, onDrag: (Float) -> Unit, onDragEnd: () -> Unit, compact: Boolean = false) {
     // Landscape (compact): a shorter handle, for the shorter screen.
     val thumbHeight = if (compact) SEEK_THUMB_HEIGHT * 0.75f else SEEK_THUMB_HEIGHT
-    val fraction = seekBarFraction(position, duration)
     val amplitude by animateFloatAsState(if (playing) 1f else 0f, label = "waveAmplitude")
+    val currentPositionProvider by androidx.compose.runtime.rememberUpdatedState(position)
+    val fractionProvider = remember(duration) { { seekBarFraction(currentPositionProvider(), duration) } }
     com.comfort.app.ui.MediaLtr {
     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth().height(if (compact) 32.dp else 40.dp)) {
         // The wave drifts while it shows (playing, or flattening out after a pause) and stands still
@@ -74,7 +75,7 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
         val moving = playing || amplitude > 0.01f
         androidx.compose.runtime.key(moving) {
         androidx.compose.material3.LinearWavyProgressIndicator(
-            progress = { fraction },
+            progress = fractionProvider,
             amplitude = { amplitude },
             // Calmer than the default (a wavelength a second): longer waves, drifting slowly.
             wavelength = 40.dp,
@@ -94,7 +95,7 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
                 .drawWithContent {
                     drawContent()
                     val gap = SEEK_THUMB_WIDTH.toPx() / 2 + 4.dp.toPx()
-                    val x = fraction * size.width
+                    val x = fractionProvider() * size.width
                     drawRect(
                         Color.Black,
                         topLeft = androidx.compose.ui.geometry.Offset(x - gap, 0f),
@@ -104,50 +105,79 @@ internal fun WavySeekBar(position: Long, duration: Long, playing: Boolean, onDra
                 },
         )
         }
-        val thumbInteraction = remember { MutableInteractionSource() }
-        val colors = SliderDefaults.colors(
-            thumbColor = Ink,
-            activeTrackColor = Color.Transparent,
-            inactiveTrackColor = Color.Transparent,
-        )
-        val seekHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-        val seekGrabbed = remember { booleanArrayOf(false) }
-        Slider(
-            value = fraction,
-            onValueChange = {
-                if (!seekGrabbed[0]) {
-                    seekGrabbed[0] = true
-                    seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                }
-                onDrag(it)
-            },
-            onValueChangeFinished = {
-                seekGrabbed[0] = false
-                seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
-                onDragEnd()
-            },
-            colors = colors,
-            interactionSource = thumbInteraction,
-            // A thicker handle than the default 4 dp, an upright continuous pill (no square-ish
-            // corners), a little narrower while it's held, as Material's.
-            thumb = {
-                val held by thumbInteraction.collectIsDraggedAsState()
-                val pressed by thumbInteraction.collectIsPressedAsState()
-                val width by androidx.compose.animation.core.animateDpAsState(if (held || pressed) SEEK_THUMB_WIDTH - 2.dp else SEEK_THUMB_WIDTH, label = "thumbWidth")
-                Box(
-                    Modifier
-                        .size(width, thumbHeight)
-                        .background(Ink, com.comfort.app.theme.VerticalContinuousCapsuleShape),
-                )
-            },
-            modifier = Modifier.fillMaxWidth(),
+        WavySeekSlider(
+            fractionProvider = fractionProvider,
+            thumbHeight = thumbHeight,
+            onDrag = onDrag,
+            onDragEnd = onDragEnd,
         )
     }
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(formatTime(position), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f))
+        ElapsedTimeText(position = position)
         Text(formatTime(duration), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = Ink.copy(alpha = 0.7f))
     }
     }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun WavySeekSlider(
+    fractionProvider: () -> Float,
+    thumbHeight: androidx.compose.ui.unit.Dp,
+    onDrag: (Float) -> Unit,
+    onDragEnd: () -> Unit,
+) {
+    val thumbInteraction = remember { MutableInteractionSource() }
+    val colors = SliderDefaults.colors(
+        thumbColor = Ink,
+        activeTrackColor = Color.Transparent,
+        inactiveTrackColor = Color.Transparent,
+    )
+    val seekHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    val seekGrabbed = remember { booleanArrayOf(false) }
+    Slider(
+        value = fractionProvider(),
+        onValueChange = {
+            if (!seekGrabbed[0]) {
+                seekGrabbed[0] = true
+                seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+            }
+            onDrag(it)
+        },
+        onValueChangeFinished = {
+            seekGrabbed[0] = false
+            seekHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
+            onDragEnd()
+        },
+        colors = colors,
+        interactionSource = thumbInteraction,
+        // A thicker handle than the default 4 dp, an upright continuous pill (no square-ish
+        // corners), a little narrower while it's held, as Material's.
+        thumb = {
+            val held by thumbInteraction.collectIsDraggedAsState()
+            val pressed by thumbInteraction.collectIsPressedAsState()
+            val width by androidx.compose.animation.core.animateDpAsState(if (held || pressed) SEEK_THUMB_WIDTH - 2.dp else SEEK_THUMB_WIDTH, label = "thumbWidth")
+            Box(
+                Modifier
+                    .size(width, thumbHeight)
+                    .background(Ink, com.comfort.app.theme.VerticalContinuousCapsuleShape),
+            )
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+@Composable
+private fun ElapsedTimeText(position: () -> Long) {
+    val currentProvider by androidx.compose.runtime.rememberUpdatedState(position)
+    val seconds by remember {
+        androidx.compose.runtime.derivedStateOf { (currentProvider() / 1000L).coerceAtLeast(0L) }
+    }
+    Text(
+        formatTime(seconds * 1000L),
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+        color = Ink.copy(alpha = 0.7f),
+    )
 }
 
 /** Auxio's row of controls: shuffle and repeat as outlined toggles at the ends (shuffle on the

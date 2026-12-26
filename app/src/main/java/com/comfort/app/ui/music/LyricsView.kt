@@ -1,6 +1,8 @@
 package com.comfort.app.ui.music
 
 import androidx.compose.animation.animateColorAsState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.animateFloatAsState
@@ -75,7 +77,9 @@ internal fun LyricsView(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
     // Synced: Mixify's lyrics panel (LyricsPanel.kt).
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
-        androidx.compose.runtime.produceState(flow.value.isPlaying, flow) { flow.collect { value = it.isPlaying } }
+        androidx.compose.runtime.produceState(flow.value.isPlaying, flow) {
+            flow.map { it.isPlaying }.distinctUntilChanged().collect { value = it }
+        }
     }
     LyricsPanel(panelLines, rememberSongKey(lyrics), positionMs, playing, zoom.factor, onSeek, modifier.pinchToZoomText(zoom), anchorThird = true, anchorFollowsHeight = anchorFollowsHeight)
 }
@@ -108,7 +112,9 @@ internal fun LyricsPreview(
     if (lyrics.lines.isNullOrEmpty()) return
     val panelLines = remember(lyrics) { lyrics.panelLines() }
     val playing by com.comfort.app.music.MusicPlayer.state.let { flow ->
-        androidx.compose.runtime.produceState(flow.value.isPlaying, flow) { flow.collect { value = it.isPlaying } }
+        androidx.compose.runtime.produceState(flow.value.isPlaying, flow) {
+            flow.map { it.isPlaying }.distinctUntilChanged().collect { value = it }
+        }
     }
     val size = if (compact) 18.sp else 22.sp
     val leading = if (compact) 24.sp else 28.sp
@@ -158,7 +164,9 @@ private val PREVIEW_FADE_ROOM = 28.dp
 @Composable
 private fun rememberSongKey(lyrics: Lyrics): Any {
     val songId by com.comfort.app.music.MusicPlayer.state.let { flow ->
-        androidx.compose.runtime.produceState(flow.value.song?.id, flow) { flow.collect { value = it.song?.id } }
+        androidx.compose.runtime.produceState(flow.value.song?.id, flow) {
+            flow.map { it.song?.id }.distinctUntilChanged().collect { value = it }
+        }
     }
     return songId ?: lyrics
 }

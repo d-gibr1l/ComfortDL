@@ -306,11 +306,11 @@ data class LyricLine(
                 .coerceIn(0f, 1f) * text.length
         }
         if (words.isEmpty()) return if (positionMs >= timeMs) text.length.toFloat() else 0f
-        var offset = 0
-        words.forEachIndexed { index, word ->
-            // Where this word sits in [text]. Built by walking rather than
-            // searching, so a word repeated in the line still lines up.
-            val start = text.indexOf(word.text, offset).takeIf { it >= 0 } ?: offset
+        val spans = wordSpans
+        for (index in words.indices) {
+            val word = words[index]
+            val span = spans[index]
+            val start = span.first
             val end = start + word.text.length
             if (positionMs < word.startMs) return start.toFloat()
             if (positionMs < word.endMs) return start + word.charsSungAt(positionMs)
@@ -319,12 +319,11 @@ data class LyricLine(
             // on the word's last letter.
             val next = words.getOrNull(index + 1)
             if (next != null && positionMs < next.startMs) {
-                val gapStart = text.indexOf(next.text, end).takeIf { it >= 0 } ?: end
+                val gapStart = spans[index + 1].first
                 val pause = (next.startMs - word.endMs).coerceAtLeast(1L)
                 val through = (positionMs - word.endMs).toFloat() / pause
                 return end + through * (gapStart - end)
             }
-            offset = end
         }
         return text.length.toFloat()
     }
@@ -364,9 +363,15 @@ data class LyricLine(
         }
     }
 
+    private val growingByWord: Array<GrowingWord?> by lazy(LazyThreadSafetyMode.NONE) {
+        arrayOfNulls<GrowingWord>(words.size).also { table ->
+            for (g in growingWords) table[g.index] = g
+        }
+    }
+
     /** The letter-by-letter treatment for word [index], where it has earned one. */
     fun growingAt(index: Int): GrowingWord? =
-        growingWords.firstOrNull { it.index == index }
+        if (growingWords.isEmpty()) null else growingByWord.getOrNull(index)
 
     /**
      * Whether any word on this line is mid-flight at [positionMs]. Answered
