@@ -40,14 +40,19 @@ class ComfortApp : Application() {
         super.onCreate()
         // First: a crash anywhere after this is kept for the next launch (CrashReportDialog).
         com.comfort.app.util.CrashReport.install(this)
-        // The swipe switches (Settings › Look & feel › Gestures), read before any screen is built.
+        // Only settings read on Frame 1 stay synchronous; everything else loads off the main thread.
         com.comfort.app.data.GestureSettings.init(this)
         com.comfort.app.theme.AppSize.init(this)
         com.comfort.app.data.LibrarySettings.init(this)
         com.comfort.app.data.PrivateVault.init(this)
-        com.comfort.app.data.PlayerChoice.init(this)
-        com.comfort.app.ui.viewer.VideoSettings.init(this)
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+        val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        appScope.launch {
+            com.comfort.app.data.PlayerChoice.init(this@ComfortApp)
+            com.comfort.app.ui.viewer.VideoSettings.init(this@ComfortApp)
+            VideoSiteRouter.loadSiteRules(this@ComfortApp)
+            com.comfort.app.theme.ThemePreferences.applyNightMode(this@ComfortApp)
+        }
+        appScope.launch {
             // Copies a move to or from private left behind when it was cut off (the app ended).
             runCatching { com.comfort.app.data.PrivateMoves.removeLeftovers(this@ComfortApp) }
             // Once: cards that showed a later file than their first (see pointThumbnailsAtFirstItem).
@@ -56,38 +61,13 @@ class ComfortApp : Application() {
                 runCatching { com.comfort.app.data.AppDatabase.getDatabase(this@ComfortApp).downloadDao().pointThumbnailsAtFirstItem() }
                     .onSuccess { prefs.edit().putBoolean("thumbnails_first_item", true).apply() }
             }
-            // Once, Android 7-9: songs and files saved before the scanner indexed them (see
-            // MediaStoreHelper.rescanLegacySavedFiles). Later, so it doesn't slow the first screens.
-            if (!prefs.getBoolean("legacy_media_rescanned", false)) {
-                kotlinx.coroutines.delay(5_000)
-                runCatching { MediaStoreHelper.rescanLegacySavedFiles(this@ComfortApp) }
-                    .onSuccess { prefs.edit().putBoolean("legacy_media_rescanned", true).apply() }
-            }
-        }
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            VideoSiteRouter.loadSiteRules(this@ComfortApp)
-            com.comfort.app.theme.ThemePreferences.applyNightMode(this@ComfortApp)
-        }
-        // Every process start, not just the main screen's: the app can run for days on
-        // downloads and shares alone. The shortcut clean-up too, but off the main thread: it's
-        // binder calls to the system's ShortcutManager, before the first frame on a cold start.
-        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
-            kotlinx.coroutines.delay(3_000)
-            removeStaleShortcuts()
-            runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCache(this@ComfortApp) }
-            runCatching { com.comfort.app.worker.EngineUpdateWorker.schedule(this@ComfortApp) }
-            runCatching { com.comfort.app.worker.AppUpdateWorker.schedule(this@ComfortApp) }
-        }
-        if (!GalleryDlPreferences.isSavedFilesUnhidden(this)) {
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            if (!GalleryDlPreferences.isSavedFilesUnhidden(this@ComfortApp)) {
                 runCatching { MediaStoreHelper.unhideSavedFiles(this@ComfortApp) }
                 GalleryDlPreferences.setSavedFilesUnhidden(this@ComfortApp)
             }
-        }
-        val organize = !GalleryDlPreferences.isSavedFilesOrganized(this)
-        val rename = !GalleryDlPreferences.isOldNamesTidied(this)
-        if (organize || rename) {
-            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            val organize = !GalleryDlPreferences.isSavedFilesOrganized(this@ComfortApp)
+            val rename = !GalleryDlPreferences.isOldNamesTidied(this@ComfortApp)
+            if (organize || rename) {
                 if (organize) {
                     MediaStoreHelper.organizeSavedFiles(this@ComfortApp)
                     GalleryDlPreferences.setSavedFilesOrganized(this@ComfortApp)
@@ -104,6 +84,21 @@ class ComfortApp : Application() {
                     }
                     GalleryDlPreferences.setOldNamesTidied(this@ComfortApp)
                 }
+            }
+            // Every process start, not just the main screen's: the app can run for days on
+            // downloads and shares alone. The shortcut clean-up too, but off the main thread: it's
+            // binder calls to the system's ShortcutManager, before the first frame on a cold start.
+            kotlinx.coroutines.delay(3_000)
+            removeStaleShortcuts()
+            runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCache(this@ComfortApp) }
+            runCatching { com.comfort.app.worker.EngineUpdateWorker.schedule(this@ComfortApp) }
+            runCatching { com.comfort.app.worker.AppUpdateWorker.schedule(this@ComfortApp) }
+            // Once, Android 7-9: songs and files saved before the scanner indexed them (see
+            // MediaStoreHelper.rescanLegacySavedFiles). Later, so it doesn't slow the first screens.
+            if (!prefs.getBoolean("legacy_media_rescanned", false)) {
+                kotlinx.coroutines.delay(2_000)
+                runCatching { MediaStoreHelper.rescanLegacySavedFiles(this@ComfortApp) }
+                    .onSuccess { prefs.edit().putBoolean("legacy_media_rescanned", true).apply() }
             }
         }
     }

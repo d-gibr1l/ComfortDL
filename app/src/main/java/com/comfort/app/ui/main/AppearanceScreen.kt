@@ -288,20 +288,13 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
         }
         }
         StatusBarScrim(alpha = { 1f - headerState.reveal.fraction }, modifier = Modifier.align(Alignment.TopStart))
-        SettingsSubPageHeader(
+        CollapsingSubPageHeader(
             title = stringResource(R.string.look_and_feel),
             topicIcon = Icons.Outlined.WbSunny,
             onBack = onBack,
-            topPadding = headerState.topPadding,
-            bottomPadding = headerState.bottomPadding,
-            collapseFraction = headerState.collapseFraction,
-            includeHorizontalPadding = true,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .compactHeaderReveal(headerState.reveal)
-                .background(MaterialTheme.colorScheme.background)
-                .onSizeChanged { maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it.height) }
-                .windowInsetsPadding(WindowInsets.statusBars),
+            headerState = headerState,
+            onHeaderHeightPx = { maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it) },
+            modifier = Modifier.align(Alignment.TopStart),
         )
     }
 }

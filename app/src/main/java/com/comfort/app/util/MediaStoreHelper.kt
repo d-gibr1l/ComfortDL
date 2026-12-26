@@ -68,6 +68,10 @@ object MediaStoreHelper {
             // that isn't there at all counts as not the app's. Unlinking the hidden ones lost a
             // restored Library's songs and pictures (reported).
             ?: return !reallyGone(context, uri)
+        return isComfortRelativePath(path)
+    }
+
+    internal fun isComfortRelativePath(path: String): Boolean {
         val folder = path.trimStart('/')
         return folder.startsWith("$RELATIVE_DIR/") || OLD_RELATIVE_DIRS.any { folder.startsWith(it) }
     }
@@ -356,15 +360,67 @@ object MediaStoreHelper {
      * another app (or an earlier install) saved, whatever its owner. A file whose owner can't be
      * read counts when it's on the phone but closed to this app. */
     fun needsDeleteConsent(context: Context, uris: Collection<Uri>): List<Uri> {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
-        return uris.filter { uri ->
-            if (uri.authority != MediaStore.AUTHORITY) return@filter false
-            val foreign = runCatching {
-                context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)
-                    ?.use { c -> if (c.moveToFirst()) c.getString(0) != context.packageName else null }
-            }.getOrNull()
-            foreign ?: !reallyGone(context, uri)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || uris.isEmpty()) return emptyList()
+        val mediaUris = uris.filter { it.authority == MediaStore.AUTHORITY }
+        if (mediaUris.isEmpty()) return emptyList()
+
+        val resolver = context.contentResolver
+        val ownPkg = context.packageName
+        val byVolume = HashMap<String, MutableList<Pair<Uri, Long>>>()
+        val fallbackUris = ArrayList<Uri>()
+        for (uri in mediaUris) {
+            val id = uri.lastPathSegment?.toLongOrNull()
+            val volume = uri.pathSegments.firstOrNull()
+            if (id != null && volume != null) {
+                byVolume.getOrPut(volume) { ArrayList() } += uri to id
+            } else {
+                fallbackUris += uri
+            }
         }
+
+        val ownerByVolumeId = HashMap<Pair<String, Long>, String?>()
+        val foundIds = HashSet<Pair<String, Long>>()
+        for ((volume, entries) in byVolume) {
+            val contentUri = MediaStore.Files.getContentUri(volume)
+            val distinctIds = entries.map { it.second }.distinct()
+            for (chunk in distinctIds.chunked(500)) {
+                val selection = "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
+                val selectionArgs = chunk.map { it.toString() }.toTypedArray()
+                runCatching {
+                    resolver.query(
+                        contentUri,
+                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.OWNER_PACKAGE_NAME),
+                        selection,
+                        selectionArgs,
+                        null,
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val key = volume to c.getLong(0)
+                            foundIds += key
+                            ownerByVolumeId[key] = c.getString(1)
+                        }
+                    }
+                }
+            }
+        }
+
+        val result = ArrayList<Uri>()
+        for (uri in mediaUris) {
+            val id = uri.lastPathSegment?.toLongOrNull()
+            val volume = uri.pathSegments.firstOrNull()
+            val key = if (id != null && volume != null) volume to id else null
+            val needs = if (key != null && key in foundIds) {
+                ownerByVolumeId[key] != ownPkg
+            } else {
+                val foreign = runCatching {
+                    resolver.query(uri, arrayOf(MediaStore.MediaColumns.OWNER_PACKAGE_NAME), null, null, null)
+                        ?.use { c -> if (c.moveToFirst()) c.getString(0) != ownPkg else null }
+                }.getOrNull()
+                foreign ?: !reallyGone(context, uri)
+            }
+            if (needs) result += uri
+        }
+        return result
     }
 
     /** Deletes saved files from the phone (the Library's "Delete from phone"): a gallery file
@@ -610,12 +666,53 @@ object MediaStoreHelper {
             // (download ids are UUIDs, no "_").
             val song = savedUri.lastPathSegment?.filter { it.isLetterOrDigit() }?.takeIf { it.isNotEmpty() }
             val file = File(dir, if (song != null) "${downloadId}_$song.jpg" else "$downloadId.jpg")
-            file.writeBytes(art)
+            writeDownscaledArtwork(art, file, maxDim = 1024)
             androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
         } catch (e: Exception) {
             null
         } finally {
             retriever.release()
+        }
+    }
+
+    /** Writes [art] to [target], downscaling only when either edge exceeds [maxDim] px so multi-megapixel
+     * embedded PNG/JPEG covers don't bloat cache or trigger large bitmap spikes on load. */
+    private fun writeDownscaledArtwork(art: ByteArray, target: File, maxDim: Int) {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        android.graphics.BitmapFactory.decodeByteArray(art, 0, art.size, bounds)
+        val w = bounds.outWidth
+        val h = bounds.outHeight
+        if (w <= 0 || h <= 0 || (w <= maxDim && h <= maxDim)) {
+            target.writeBytes(art)
+            return
+        }
+        var sample = 1
+        while (w / (sample * 2) >= maxDim || h / (sample * 2) >= maxDim) {
+            sample *= 2
+        }
+        val decoded = android.graphics.BitmapFactory.decodeByteArray(
+            art, 0, art.size,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = sample },
+        )
+        if (decoded == null) {
+            target.writeBytes(art)
+            return
+        }
+        var outBmp = decoded
+        try {
+            val longest = maxOf(decoded.width, decoded.height)
+            if (longest > maxDim) {
+                val scale = maxDim.toFloat() / longest.toFloat()
+                val nw = (decoded.width * scale).toInt().coerceAtLeast(1)
+                val nh = (decoded.height * scale).toInt().coerceAtLeast(1)
+                outBmp = android.graphics.Bitmap.createScaledBitmap(decoded, nw, nh, true)
+            }
+            target.outputStream().buffered().use { out ->
+                outBmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+            }
+        } finally {
+            if (outBmp !== decoded) outBmp.recycle()
+            decoded.recycle()
         }
     }
 

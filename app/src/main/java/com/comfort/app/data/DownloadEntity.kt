@@ -33,6 +33,7 @@ enum class DownloadStatus {
         Index(value = ["status", "dateAdded"]),
         Index(value = ["status", "queueOrder", "dateAdded"]),
         Index(value = ["status", "erroredAt"]),
+        Index(value = ["urlKey", "status"]),
     ],
 )
 data class DownloadEntity(
@@ -205,6 +206,10 @@ data class DownloadEntity(
      * it waits until then, then starts whether the window is open or not. Ended by a pause or
      * Start now (DownloadDispatcher). */
     val scheduledAt: Long? = null,
+    /** Normalized [UrlKey.of] of [url], indexed with [status] so duplicate and subscription
+     * lookups avoid full-table LIKE scans. Backfilled in MIGRATION_35_36. */
+    @ColumnInfo(defaultValue = "")
+    val urlKey: String = "",
 ) {
     /** When this download actually happened, not when the link was submitted — those can differ
      * a lot with Wi-Fi-only or a schedule window in play, where a download can sit QUEUED for

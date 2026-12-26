@@ -149,6 +149,7 @@ object VideoCompressor {
                     downloadStartTime = now,
                     totalBytes = output.length(),
                     artist = item.artist,
+                    urlKey = com.comfort.app.data.UrlKey.of(item.url),
                 ),
             )
             saved

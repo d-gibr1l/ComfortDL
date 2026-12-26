@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -70,13 +71,23 @@ object AdBlockList {
         return out
     }
 
+    private const val META_PREFS = "adblock_list_meta"
+    private const val KEY_COUNT = "count"
+    private const val KEY_MTIME = "mtime"
+    private val metaScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+    private fun saveMeta(context: Context, count: Int, mtime: Long) {
+        context.applicationContext.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+            .edit().putInt(KEY_COUNT, count).putLong(KEY_MTIME, mtime).apply()
+    }
+
     /** Loads the saved list into memory (once) and fetches a new one if it's missing or a week
      * old. Safe to call whenever the browser opens with the blocker on. */
     suspend fun ensure(context: Context) = withContext(Dispatchers.IO) {
         val app = context.applicationContext
         mutex.withLock {
             val f = file(app)
-            if (domains.isEmpty() && f.isFile) load(f)
+            if (domains.isEmpty() && f.isFile) load(app, f)
             if (!f.isFile || System.currentTimeMillis() - f.lastModified() > MAX_AGE_MS) download(app)
         }
     }
@@ -86,22 +97,52 @@ object AdBlockList {
         mutex.withLock { download(context.applicationContext) }
     }
 
-    /** What's on disk, without loading it: for the settings page. */
+    /** What's on disk, without loading it: for the settings page. Never reads the multi-MB
+     * domains file synchronously on the Main thread. */
     fun refreshState(context: Context) {
-        val f = file(context)
+        val app = context.applicationContext
         if (_state.value is State.Downloading) return
         if (domains.isNotEmpty()) {
-            _state.value = State.Ready(domains.size, f.lastModified())
-        } else if (f.isFile) {
-            _state.value = State.Ready(f.useLines { s -> s.count { it.isNotBlank() } }, f.lastModified())
+            _state.value = State.Ready(domains.size, file(app).lastModified())
+            return
+        }
+        val prefs = app.getSharedPreferences(META_PREFS, Context.MODE_PRIVATE)
+        val cachedCount = prefs.getInt(KEY_COUNT, -1)
+        val cachedMtime = prefs.getLong(KEY_MTIME, 0L)
+        if (cachedCount > 0 && cachedMtime > 0L) {
+            _state.value = State.Ready(cachedCount, cachedMtime)
+        }
+        metaScope.launch {
+            if (_state.value is State.Downloading) return@launch
+            val f = file(app)
+            if (!f.isFile) {
+                if (domains.isEmpty()) _state.value = State.NotDownloaded
+                return@launch
+            }
+            val mtime = f.lastModified()
+            if (domains.isNotEmpty()) {
+                _state.value = State.Ready(domains.size, mtime)
+                return@launch
+            }
+            if (cachedCount > 0 && cachedMtime == mtime) {
+                _state.value = State.Ready(cachedCount, mtime)
+                return@launch
+            }
+            val count = runCatching { f.useLines { s -> s.count { it.isNotBlank() } } }.getOrDefault(0)
+            if (count > 0) saveMeta(app, count, mtime)
+            if (_state.value !is State.Downloading) {
+                _state.value = State.Ready(count, mtime)
+            }
         }
     }
 
-    private fun load(f: File) {
+    private fun load(context: Context, f: File) {
         val set = HashSet<String>(100_000)
         f.forEachLine { if (it.isNotBlank()) set += it.trim() }
         domains = set
-        _state.value = State.Ready(set.size, f.lastModified())
+        val mtime = f.lastModified()
+        saveMeta(context, set.size, mtime)
+        _state.value = State.Ready(set.size, mtime)
     }
 
     private fun download(context: Context) {
@@ -120,7 +161,9 @@ object AdBlockList {
         f.delete()
         part.renameTo(f)
         domains = parsed
-        _state.value = State.Ready(parsed.size, f.lastModified())
+        val mtime = f.lastModified()
+        saveMeta(context, parsed.size, mtime)
+        _state.value = State.Ready(parsed.size, mtime)
     }
 
     private fun fetchDomains(retries: Int = 3): Set<String>? {

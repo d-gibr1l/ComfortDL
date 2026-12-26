@@ -132,14 +132,23 @@ fun highlightRowModifier(title: String): Modifier {
 // every Settings page's header (root included) so they all collapse/expand identically. See
 // SettingsSubScaffold's own doc comment for why this is one continuously-interpolated instance
 // rather than two separate composables crossfading against each other.
-internal data class CollapsingHeaderState(
+@androidx.compose.runtime.Stable
+internal class CollapsingHeaderState(
     val reveal: CompactHeaderReveal,
-    val topPadding: androidx.compose.ui.unit.Dp,
-    val bottomPadding: androidx.compose.ui.unit.Dp,
-    val collapseFraction: Float,
+    private val expandedTopPadding: androidx.compose.ui.unit.Dp,
+    private val collapsedTopPadding: androidx.compose.ui.unit.Dp,
+    private val expandedBottomPadding: androidx.compose.ui.unit.Dp,
+    private val collapsedBottomPadding: androidx.compose.ui.unit.Dp,
+    private val collapseFractionState: State<Float>,
     // Lazy lists only (see rememberLazyCollapsingHeaderState) — attach to an ancestor of the list.
     val nestedScrollConnection: androidx.compose.ui.input.nestedscroll.NestedScrollConnection? = null,
-)
+) {
+    val collapseFraction: Float get() = collapseFractionState.value
+    val topPadding: androidx.compose.ui.unit.Dp
+        get() = androidx.compose.ui.unit.lerp(expandedTopPadding, collapsedTopPadding, collapseFraction)
+    val bottomPadding: androidx.compose.ui.unit.Dp
+        get() = androidx.compose.ui.unit.lerp(expandedBottomPadding, collapsedBottomPadding, collapseFraction)
+}
 
 /** How far a pinned compact header has slid up out of view, driven 1:1 by scroll distance instead
  * of a timed show/hide: scrolling toward the end pushes it up by exactly as many pixels as the
@@ -213,13 +222,19 @@ internal fun rememberCollapsingHeaderState(
             previous = current
         }
     }
-    val collapseFraction = (scrollState.value / collapseRangePx).coerceIn(0f, 1f)
-    return CollapsingHeaderState(
-        reveal = reveal,
-        topPadding = androidx.compose.ui.unit.lerp(expandedTopPadding, collapsedTopPadding, collapseFraction),
-        bottomPadding = androidx.compose.ui.unit.lerp(expandedBottomPadding, collapsedBottomPadding, collapseFraction),
-        collapseFraction = collapseFraction,
-    )
+    val collapseFractionState = remember(scrollState, collapseRangePx) {
+        derivedStateOf { (scrollState.value / collapseRangePx).coerceIn(0f, 1f) }
+    }
+    return remember(reveal, expandedTopPadding, collapsedTopPadding, expandedBottomPadding, collapsedBottomPadding, collapseFractionState) {
+        CollapsingHeaderState(
+            reveal = reveal,
+            expandedTopPadding = expandedTopPadding,
+            collapsedTopPadding = collapsedTopPadding,
+            expandedBottomPadding = expandedBottomPadding,
+            collapsedBottomPadding = collapsedBottomPadding,
+            collapseFractionState = collapseFractionState,
+        )
+    }
 }
 
 /** [rememberCollapsingHeaderState] for a LazyColumn (the Download Queue) instead of a
@@ -265,14 +280,48 @@ internal fun rememberLazyCollapsingHeaderState(
     LaunchedEffect(listState) {
         snapshotFlow { nearTop() }.collect { if (it) reveal.show() }
     }
-    val collapseFraction = if (listState.firstVisibleItemIndex > 0) 1f
-        else (listState.firstVisibleItemScrollOffset / collapseRangePx).coerceIn(0f, 1f)
-    return CollapsingHeaderState(
-        reveal = reveal,
-        topPadding = androidx.compose.ui.unit.lerp(expandedTopPadding, collapsedTopPadding, collapseFraction),
-        bottomPadding = androidx.compose.ui.unit.lerp(expandedBottomPadding, collapsedBottomPadding, collapseFraction),
-        collapseFraction = collapseFraction,
-        nestedScrollConnection = connection,
+    val collapseFractionState = remember(listState, collapseRangePx) {
+        derivedStateOf {
+            if (listState.firstVisibleItemIndex > 0) 1f
+            else (listState.firstVisibleItemScrollOffset / collapseRangePx).coerceIn(0f, 1f)
+        }
+    }
+    return remember(reveal, expandedTopPadding, collapsedTopPadding, expandedBottomPadding, collapsedBottomPadding, collapseFractionState, connection) {
+        CollapsingHeaderState(
+            reveal = reveal,
+            expandedTopPadding = expandedTopPadding,
+            collapsedTopPadding = collapsedTopPadding,
+            expandedBottomPadding = expandedBottomPadding,
+            collapsedBottomPadding = collapsedBottomPadding,
+            collapseFractionState = collapseFractionState,
+            nestedScrollConnection = connection,
+        )
+    }
+}
+
+/** Non-inline wrapper isolating [CollapsingHeaderState] scroll-fraction reads to the header alone. */
+@Composable
+internal fun CollapsingSubPageHeader(
+    title: String,
+    topicIcon: androidx.compose.ui.graphics.vector.ImageVector,
+    onBack: () -> Unit,
+    headerState: CollapsingHeaderState,
+    onHeaderHeightPx: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SettingsSubPageHeader(
+        title = title,
+        topicIcon = topicIcon,
+        onBack = onBack,
+        topPadding = headerState.topPadding,
+        bottomPadding = headerState.bottomPadding,
+        collapseFraction = headerState.collapseFraction,
+        includeHorizontalPadding = true,
+        modifier = modifier
+            .compactHeaderReveal(headerState.reveal)
+            .background(MaterialTheme.colorScheme.background)
+            .onSizeChanged { onHeaderHeightPx(it.height) }
+            .windowInsetsPadding(WindowInsets.statusBars),
     )
 }
 
@@ -522,26 +571,19 @@ internal fun SettingsSubScaffold(
             }
         }
         StatusBarScrim(alpha = { 1f - headerState.reveal.fraction }, modifier = Modifier.align(Alignment.TopStart))
-        SettingsSubPageHeader(
+        // Measuring outside windowInsetsPadding, not inside it — inside, onSizeChanged only
+        // sees the header's own topPadding+row+bottomPadding and never learns about the
+        // status bar inset windowInsetsPadding adds beyond that, so the reserved space below
+        // undercounted by exactly the status bar's height. Reproduced live: the first
+        // section's own label (e.g. "SHARING") rendered a status-bar's-worth of pixels too
+        // high, right underneath the opaque header.
+        CollapsingSubPageHeader(
             title = title,
             topicIcon = topicIcon,
             onBack = onBack,
-            topPadding = headerState.topPadding,
-            bottomPadding = headerState.bottomPadding,
-            collapseFraction = headerState.collapseFraction,
-            includeHorizontalPadding = true,
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .compactHeaderReveal(headerState.reveal)
-                .background(MaterialTheme.colorScheme.background)
-                // Measuring outside windowInsetsPadding, not inside it — inside, onSizeChanged only
-                // sees the header's own topPadding+row+bottomPadding and never learns about the
-                // status bar inset windowInsetsPadding adds beyond that, so the reserved space below
-                // undercounted by exactly the status bar's height. Reproduced live: the first
-                // section's own label (e.g. "SHARING") rendered a status-bar's-worth of pixels too
-                // high, right underneath the opaque header.
-                .onSizeChanged { maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it.height) }
-                .windowInsetsPadding(WindowInsets.statusBars),
+            headerState = headerState,
+            onHeaderHeightPx = { maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it) },
+            modifier = Modifier.align(Alignment.TopStart),
         )
     }
 }

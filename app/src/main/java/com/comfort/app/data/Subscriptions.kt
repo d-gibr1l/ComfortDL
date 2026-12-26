@@ -179,8 +179,9 @@ object Subscriptions {
                 dao.setCheckResult(id, System.currentTimeMillis(), error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName)
                 return@withLock null
             }
+            val seen = dao.getSeenIds(id).toSet()
             val plan = SubscriptionChecks.plan(
-                feed.entries, dao.getSeenIds(id).toSet(), subscription.initialized,
+                feed.entries, seen, subscription.initialized,
                 newestLast = SubscriptionChecks.isPlaylist(subscription.url),
                 backfill = subscription.backfill,
             )
@@ -188,14 +189,12 @@ object Subscriptions {
             // among the newest few: a playlist's thousand entries aren't looked up every check.
             val retries = if (!subscription.retryFailed || !subscription.initialized) emptyList() else {
                 val planned = plan.toDownload.map { it.id }.toSet()
-                val seen = dao.getSeenIds(id).toSet()
                 val downloads = AppDatabase.getDatabase(context).downloadDao()
                 val newestFirst = if (SubscriptionChecks.isPlaylist(subscription.url)) feed.entries.reversed() else feed.entries
                 newestFirst.take(SubscriptionChecks.FETCH_LIMIT)
                     .filter { it.id in seen && it.id !in planned }
                     .filter { entry ->
-                        val key = UrlKey.of(entry.url)
-                        val statuses = downloads.findAllLike(UrlKey.likePattern(entry.url)).filter { UrlKey.of(it.url) == key }.map { it.status }
+                        val statuses = downloads.findAllByUrlKey(UrlKey.of(entry.url)).map { it.status }
                         SubscriptionChecks.shouldRetry(statuses)
                     }
                     .take((SubscriptionChecks.MAX_NEW_PER_CHECK - plan.toDownload.size).coerceAtLeast(0))

@@ -1,6 +1,7 @@
 package com.comfort.app.data
 
 import androidx.room.Entity
+import androidx.room.Index
 
 /** Tracks which source filenames have already been moved into the gallery for a given download,
  * independent of gallery-dl's own --download-archive. That archive isn't reliably updated before
@@ -8,7 +9,11 @@ import androidx.room.Entity
  * re-announced as "fresh" by gallery-dl on a later resume, which would otherwise double-count it
  * and save a duplicate copy. This table is the actual source of truth for "have we already
  * handled this specific file for this download". */
-@Entity(tableName = "downloaded_files", primaryKeys = ["downloadId", "filename"])
+@Entity(
+    tableName = "downloaded_files",
+    primaryKeys = ["downloadId", "filename"],
+    indices = [Index(value = ["filename"])],
+)
 data class DownloadedFileRecord(
     val downloadId: String,
     val filename: String,

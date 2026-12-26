@@ -71,8 +71,12 @@ internal fun SitesSection() {
             loadFailed = engineSites == null
         }
     }
-    val lists = remember(engineSites, revision) {
-        engineSites?.let { com.comfort.app.data.VideoSiteRouter.siteLists(it.galleryDlOnly, it.ytDlpOnly, it.both) }
+    var lists by remember { mutableStateOf<Map<com.comfort.app.data.VideoSiteRouter.SiteRoute, List<String>>?>(null) }
+    LaunchedEffect(engineSites, revision) {
+        val loaded = engineSites
+        lists = if (loaded == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.comfort.app.data.VideoSiteRouter.siteLists(loaded.galleryDlOnly, loaded.ytDlpOnly, loaded.both)
+        }
     }
     val changes = remember(revision) { com.comfort.app.data.VideoSiteRouter.siteChangeCount() }
     fun route(host: String, to: com.comfort.app.data.VideoSiteRouter.SiteRoute?) {
@@ -398,9 +402,9 @@ private fun SiteListSheet(
             Spacer(Modifier.height(8.dp))
             androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
             androidx.compose.animation.AnimatedVisibility(visible = selecting) {
-                val allShown = shown.isNotEmpty() && selected.containsAll(shown)
+                val allShown = remember(selected, shown) { shown.isNotEmpty() && selected.containsAll(shown) }
                 var batchMenu by remember { mutableStateOf(false) }
-                val anyChanged = selected.any { com.comfort.app.data.VideoSiteRouter.siteOverride(it) != null }
+                val anyChanged = remember(selected, sites) { selected.any { com.comfort.app.data.VideoSiteRouter.siteOverride(it) != null } }
                 androidx.compose.material3.Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.secondaryContainer,

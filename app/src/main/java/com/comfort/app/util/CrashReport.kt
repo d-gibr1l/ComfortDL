@@ -62,7 +62,12 @@ object CrashReport {
 @Composable
 fun CrashReportDialog() {
     val context = LocalContext.current
-    var report by remember { mutableStateOf(CrashReport.pending(context)) }
+    var report by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(context) {
+        report = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            CrashReport.pending(context)
+        }
+    }
     val text = report ?: return
     fun done() {
         CrashReport.clear(context)

@@ -1278,6 +1278,23 @@ object GalleryDlPreferences {
         prefs(context).edit().putStringSet(key, hosts).apply()
     }
 
+    fun setAllSiteHostSets(
+        context: Context,
+        yt: Set<String>,
+        gdl: Set<String>,
+        removed: Set<String>,
+        both: Set<String>,
+        deleted: Set<String>,
+    ) {
+        prefs(context).edit()
+            .putStringSet(KEY_SITES_YT_DLP, yt)
+            .putStringSet(KEY_SITES_GALLERY_DL, gdl)
+            .putStringSet(KEY_SITES_YT_DLP_REMOVED, removed)
+            .putStringSet(KEY_SITES_BOTH, both)
+            .putStringSet(KEY_SITES_DELETED, deleted)
+            .apply()
+    }
+
     /** The order engines try a link more than one of them handles, as DownloadEngine names; null
      * until the user reorders (callers use the default order). */
     fun getEngineOrder(context: Context): List<String>? =

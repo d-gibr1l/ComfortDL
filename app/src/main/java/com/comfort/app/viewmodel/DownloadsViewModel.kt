@@ -111,7 +111,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
         // Start warming tile dimensions on Dispatchers.IO as soon as Room emits history on launch,
         // so Library's grid already has every tile's shape on frame 0 instead of re-laying out after open.
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyMap())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     // Private ones only while private downloads are unlocked, as in historyFlow: a private download
     // deleted from the phone showed its title and picture under Deleted with them locked.
@@ -526,12 +526,14 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 // Lyrics, subtitles and a song's saved thumbnail aren't items: taken off a count that
                 // included them (only where the count is still every saved file, so it's done once;
                 // a new download's song cover is counted as it arrives and comes off here).
+                val historySnapshot = historyFlow.value
+                val historyById = historySnapshot.associateBy { it.id }
                 for ((id, saved) in byDownload) {
                     val sidecars = saved.count {
                         com.comfort.app.data.DeletedFiles.isSidecarName(it.path) || com.comfort.app.data.DeletedFiles.isSongCover(it, saved)
                     }
                     if (sidecars == 0) continue
-                    val entity = historyFlow.value.firstOrNull { it.id == id } ?: continue
+                    val entity = historyById[id] ?: continue
                     if (entity.downloadedItems == saved.size) dao.setDownloadedItems(id, saved.size - sidecars)
                 }
                 val gone = com.comfort.app.data.DeletedFiles.missing(getApplication(), files)
@@ -541,8 +543,8 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                     .groupingBy { it.downloadId }.eachCount()
                 // A card whose picture was a deleted file shows the first of its files that's
                 // left (it went blank, and opened on the Library's first item).
-                val goneUris = gone.map { it.uri }.toSet()
-                for (entity in historyFlow.value) {
+                val goneUris = gone.mapTo(HashSet(gone.size * 2)) { it.uri }
+                for (entity in historySnapshot) {
                     val thumb = entity.thumbnailPath ?: continue
                     if (entity.isAudio || thumb !in goneUris) continue
                     val left = byDownload[entity.id].orEmpty().sortedBy { it.position }.firstOrNull { it.uri !in goneUris } ?: continue
@@ -578,7 +580,8 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
         // A finished download ("Download the missing items") isn't on the Queue.
         viewModelScope.launch {
-            dispatchRetries(listed + missing.mapNotNull { dao.getById(it) }, userInitiated = true)
+            val fetched = missing.toList().chunked(500).flatMap { dao.getByIds(it) }
+            dispatchRetries(listed + fetched, userInitiated = true)
         }
     }
 
@@ -594,8 +597,12 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * (running ones are left alone, their engine already has its options). Each takes them when it
      * next starts. */
     fun editDownloads(ids: Collection<String>, quality: Change?, outputFormat: Change?, audioFormat: Change?) {
+        if (ids.isEmpty()) return
         viewModelScope.launch {
-            val waiting = dao.getAllOnce().filter { it.id in ids && it.status != DownloadStatus.RUNNING }.map { it.id }
+            val waiting = ids.distinct().chunked(500)
+                .flatMap { dao.getByIds(it) }
+                .filter { it.status != DownloadStatus.RUNNING }
+                .map { it.id }
             if (waiting.isEmpty()) return@launch
             quality?.let { dao.setVideoQuality(waiting, it.value) }
             outputFormat?.let { dao.setOutputFormat(waiting, it.value) }
@@ -806,14 +813,19 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
             hidden(ids)
             try {
                 val needConsent = withContext(Dispatchers.IO) {
-                    val uris = ids.flatMap { DownloadDispatcher.savedFileUris(context, it) }
+                    val uris = DownloadDispatcher.savedFileUris(context, ids)
                     MediaStoreHelper.deleteSavedFiles(context, uris)
                 }
-                ids.map { id ->
-                    async {
-                        if (dao.getById(id)?.status == DownloadStatus.FINISHED) dao.updateStatus(id, DownloadStatus.DELETED)
-                        else DownloadDispatcher.deleteDownload(context, id)
-                    }
+                val idList = ids.toList()
+                val entities = idList.chunked(500).flatMap { dao.getByIds(it) }
+                val finishedIds = entities.filter { it.status == DownloadStatus.FINISHED }.map { it.id }
+                val finishedSet = finishedIds.toHashSet()
+                if (finishedIds.isNotEmpty()) {
+                    finishedIds.chunked(500).forEach { dao.updateStatuses(it, DownloadStatus.DELETED) }
+                }
+                val otherIds = idList.filter { it !in finishedSet }
+                otherIds.map { id ->
+                    async { DownloadDispatcher.deleteDownload(context, id) }
                 }.awaitAll()
                 if (needConsent.isNotEmpty() && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
                     runCatching {
@@ -841,7 +853,7 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * the card stays until the user allows it, and stays put if they don't. */
     suspend fun filesNeedingDeleteOk(ids: Set<String>): List<Uri> = withContext(Dispatchers.IO) {
         val context = getApplication<Application>()
-        MediaStoreHelper.needsDeleteConsent(context, ids.flatMap { DownloadDispatcher.savedFileUris(context, it) })
+        MediaStoreHelper.needsDeleteConsent(context, DownloadDispatcher.savedFileUris(context, ids))
     }
 
     /** The Library's "Move to private" (PrivateVault) and, in its Private filter, "Unhide". */
