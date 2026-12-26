@@ -150,6 +150,84 @@ fun VideoPlayerItemWithResolvedUri(
     timingControls: (@Composable () -> Unit)? = null,
     sideControls: VideoSideControls? = null,
 ) {
+    // Only allocate a hardware ExoPlayer & MediaCodec when this page is actually current; offscreen
+    // pager neighbors render their cached first frame so swiping between videos never opens 3 codecs.
+    if (!isCurrentPage) {
+        val context = LocalContext.current
+        LaunchedEffect(Unit) { sideControls?.unlockSpeed() }
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .background(Color.Transparent),
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize().then(videoModifier),
+                contentAlignment = Alignment.Center,
+            ) {
+                coil.compose.AsyncImage(
+                    model = remember(uri) {
+                        coil.request.ImageRequest.Builder(context).data(uri).size(720)
+                            .setParameter(com.comfort.app.util.AppImageLoader.PARAM_VIDEO_FRAME, true, memoryCacheKey = "frame")
+                            .placeholderMemoryCacheKey(viewerOpeningKey(uri.toString()))
+                            .crossfade(false)
+                            .build()
+                    },
+                    contentDescription = null,
+                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    onSuccess = { state ->
+                        val sz = state.painter.intrinsicSize
+                        if (sz.width > 0f && sz.height > 0f && sz.width.isFinite() && sz.height.isFinite()) {
+                            onAspectRatio(sz.width / sz.height)
+                        }
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        return
+    }
+    ActiveVideoPlayerItem(
+        uri = uri,
+        isCurrentPage = true,
+        showControls = showControls,
+        modifier = modifier,
+        controlsBottomPadding = controlsBottomPadding,
+        muted = muted,
+        onMutedChange = onMutedChange,
+        onPlayingChange = onPlayingChange,
+        onPlayPausePressed = onPlayPausePressed,
+        onTracksChange = onTracksChange,
+        onAspectRatio = onAspectRatio,
+        controlsAlpha = controlsAlpha,
+        videoModifier = videoModifier,
+        onTap = onTap,
+        subtitleOffsetMs = subtitleOffsetMs,
+        timingControls = timingControls,
+        sideControls = sideControls,
+    )
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@Composable
+private fun ActiveVideoPlayerItem(
+    uri: Uri,
+    isCurrentPage: Boolean,
+    showControls: Boolean,
+    modifier: Modifier = Modifier,
+    controlsBottomPadding: androidx.compose.ui.unit.Dp = 64.dp,
+    muted: Boolean = true,
+    onMutedChange: (Boolean) -> Unit = {},
+    onPlayingChange: (Boolean) -> Unit = {},
+    onPlayPausePressed: () -> Unit = {},
+    onTracksChange: (VideoTracks?) -> Unit = {},
+    onAspectRatio: (Float) -> Unit = {},
+    controlsAlpha: () -> Float = { 1f },
+    videoModifier: Modifier = Modifier,
+    onTap: (() -> Unit)? = null,
+    subtitleOffsetMs: Long = 0L,
+    timingControls: (@Composable () -> Unit)? = null,
+    sideControls: VideoSideControls? = null,
+) {
     val context = LocalContext.current
     val exoPlayer = remember(uri) {
         val renderersFactory = androidx.media3.exoplayer.DefaultRenderersFactory(context)
@@ -157,7 +235,7 @@ fun VideoPlayerItemWithResolvedUri(
 
         val builder = ExoPlayer.Builder(context)
             .setRenderersFactory(renderersFactory)
-            
+
         builder.build().apply {
             // Lands on the frame asked for, not the nearest keyframe before it.
             setSeekParameters(androidx.media3.exoplayer.SeekParameters.EXACT)
@@ -199,14 +277,14 @@ fun VideoPlayerItemWithResolvedUri(
     }
 
     LaunchedEffect(uri) {
+        if (videoAspectRatio != null) return@LaunchedEffect
         withContext(Dispatchers.IO) {
+            val retriever = android.media.MediaMetadataRetriever()
             try {
-                val retriever = android.media.MediaMetadataRetriever()
                 retriever.setDataSource(context, uri)
                 val widthStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH)
                 val heightStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)
                 val rotationStr = retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_VIDEO_ROTATION)
-                retriever.release()
                 val w = widthStr?.toFloatOrNull() ?: 0f
                 val h = heightStr?.toFloatOrNull() ?: 0f
                 val rot = rotationStr?.toIntOrNull() ?: 0
@@ -218,7 +296,10 @@ fun VideoPlayerItemWithResolvedUri(
                         }
                     }
                 }
-            } catch (_: Throwable) {}
+            } catch (_: Throwable) {
+            } finally {
+                runCatching { retriever.release() }
+            }
         }
     }
 
@@ -271,14 +352,13 @@ fun VideoPlayerItemWithResolvedUri(
         onDispose {
             exoPlayer.removeListener(listener)
             // stop() tears down the hardware MediaCodec asynchronously on ExoPlayer's playback
-            // thread (< 1 ms on UI thread); deferring release() avoids the 50–100 ms synchronous
-            // main-thread decoder-teardown stall that froze horizontal swipes and the filmstrip
-            // entrance bounce whenever a video page left beyondViewportPageCount.
+            // thread (< 1 ms on UI thread); briefly deferring release() avoids a synchronous
+            // main-thread decoder-teardown stall during horizontal swipe transitions.
             exoPlayer.stop()
             exoPlayer.clearVideoSurface()
             android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                 runCatching { exoPlayer.release() }
-            }, 350L)
+            }, 120L)
         }
     }
     // Closing: stopped ahead of the release (see ViewerOrigin.stopVideos).
