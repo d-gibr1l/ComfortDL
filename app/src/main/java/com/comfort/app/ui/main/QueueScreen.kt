@@ -50,6 +50,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -1306,15 +1307,18 @@ private fun rememberQueueTimeContext(
     var scheduleStartMin by remember(context) { androidx.compose.runtime.mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)) }
     var scheduleEndMin by remember(context) { androidx.compose.runtime.mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)) }
     val is24Hour = remember(context, config, isVisible) { android.text.format.DateFormat.is24HourFormat(context) }
-    LaunchedEffect(isVisible, context) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, isVisible, context) {
         if (!isVisible) return@LaunchedEffect
-        while (true) {
-            nowMs = System.currentTimeMillis()
-            dayKey = currentCalendarDayKey()
-            scheduleEnabled = com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)
-            scheduleStartMin = com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
-            scheduleEndMin = com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
-            delay(30_000L)
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                nowMs = System.currentTimeMillis()
+                dayKey = currentCalendarDayKey()
+                scheduleEnabled = com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)
+                scheduleStartMin = com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)
+                scheduleEndMin = com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)
+                delay(30_000L)
+            }
         }
     }
     return remember(nowMs, dayKey, is24Hour, scheduleEnabled, scheduleStartMin, scheduleEndMin) {

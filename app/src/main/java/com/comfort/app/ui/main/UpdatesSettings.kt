@@ -861,13 +861,16 @@ private fun AppUpdateRow(status: AppUpdater.UpdateStatus, downloadProgress: Floa
             )
         }
         when {
-            downloadProgress != null -> CircularProgressIndicator(
-                progress = { downloadProgress },
-                modifier = Modifier.size(20.dp),
-                strokeWidth = 2.dp,
-                // Not surfaceVariant: in the light themes that's the card's own colour, and the track vanished.
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
+            downloadProgress != null -> {
+                val shownProgress = com.comfort.app.ui.music.rememberGlidingFraction(target = downloadProgress, liveSmoothMs = 250)
+                CircularProgressIndicator(
+                    progress = { shownProgress.value },
+                    modifier = Modifier.size(20.dp),
+                    strokeWidth = 2.dp,
+                    // Not surfaceVariant: in the light themes that's the card's own colour, and the track vanished.
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
             status.updateAvailable -> Button(
                 onClick = onUpdate,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),

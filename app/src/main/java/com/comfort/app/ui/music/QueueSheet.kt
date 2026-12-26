@@ -1064,8 +1064,10 @@ private fun QueueRowContent(
 /** Three bars rising and falling over the playing song's cover (Auxio's playing indicator). */
 @Composable
 private fun PlayingBars(animating: Boolean) {
-    // Paused: still bars, and no animation running every frame.
-    if (!animating) {
+    val lifecycleState by androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle.currentStateFlow.collectAsState()
+    val foreground = lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)
+    // Paused or backgrounded: still bars, and no infinite animation ticking every frame.
+    if (!animating || !foreground) {
         StaticBars(listOf(0.5f, 0.8f, 0.6f))
         return
     }

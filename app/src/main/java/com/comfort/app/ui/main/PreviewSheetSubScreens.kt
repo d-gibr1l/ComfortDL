@@ -6,6 +6,7 @@ import androidx.compose.ui.res.pluralStringResource
 import com.comfort.app.R
 import com.comfort.app.viewmodel.rememberSheetViewModelStoreOwner
 import androidx.activity.compose.BackHandler
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animate
@@ -373,13 +374,15 @@ internal fun TrimVideoScreen(
     val sliderInteractionSource = remember { MutableInteractionSource() }
     val isDraggingSlider by sliderInteractionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(exoPlayer, streamUrls, streamLoadFailed, playerPlaying, isDraggingSlider) {
+    LaunchedEffect(lifecycleOwner, exoPlayer, streamUrls, streamLoadFailed, playerPlaying, isDraggingSlider) {
         if (exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed && playerPlaying && !isDraggingSlider) {
-            while (true) {
-                if (exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE) {
-                    playheadMsState.longValue = exoPlayer.currentPosition
+            lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                while (true) {
+                    if (exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE) {
+                        playheadMsState.longValue = exoPlayer.currentPosition
+                    }
+                    kotlinx.coroutines.delay(100)
                 }
-                kotlinx.coroutines.delay(100)
             }
         }
     }

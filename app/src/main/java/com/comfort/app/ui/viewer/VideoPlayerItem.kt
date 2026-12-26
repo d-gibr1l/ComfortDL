@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import com.comfort.app.ui.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.lifecycle.repeatOnLifecycle
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -923,12 +924,20 @@ private fun rememberShiftedCues(context: android.content.Context, main: ExoPlaye
             prepare()
         }
     }
-    DisposableEffect(shadow) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, shadow) {
         val listener = object : androidx.media3.common.Player.Listener {
             override fun onCues(cueGroup: androidx.media3.common.text.CueGroup) { cues = cueGroup.cues }
         }
+        val lifecycleObserver = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                shadow.playWhenReady = false
+            }
+        }
         shadow.addListener(listener)
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
             shadow.removeListener(listener)
             shadow.release()
         }
@@ -937,22 +946,24 @@ private fun rememberShiftedCues(context: android.content.Context, main: ExoPlaye
         androidx.compose.runtime.snapshotFlow { ViewerOrigin.stopVideos }.first { it }
         shadow.stop()
     }
-    LaunchedEffect(shadow, offsetMs) {
-        while (true) {
-            // The subtitle track the video has (on or off, which language), and nothing else.
-            val selectedText = main.currentTracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.isSelected }
-            val wanted = main.trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
-                .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
-                .setPreferredTextLanguage(selectedText?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } })
-                .build()
-            if (shadow.trackSelectionParameters != wanted) shadow.trackSelectionParameters = wanted
-            val target = (main.currentPosition - offsetMs).coerceAtLeast(0L)
-            if (kotlin.math.abs(shadow.currentPosition - target) > SHIFT_TOLERANCE_MS) shadow.seekTo(target)
-            if (shadow.playWhenReady != main.isPlaying) shadow.playWhenReady = main.isPlaying
-            val speed = main.playbackParameters.speed
-            if (shadow.playbackParameters.speed != speed) shadow.setPlaybackSpeed(speed)
-            delay(200)
+    LaunchedEffect(lifecycleOwner, shadow, offsetMs) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                // The subtitle track the video has (on or off, which language), and nothing else.
+                val selectedText = main.currentTracks.groups.firstOrNull { it.type == androidx.media3.common.C.TRACK_TYPE_TEXT && it.isSelected }
+                val wanted = main.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_VIDEO, true)
+                    .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_AUDIO, true)
+                    .setPreferredTextLanguage(selectedText?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).language } })
+                    .build()
+                if (shadow.trackSelectionParameters != wanted) shadow.trackSelectionParameters = wanted
+                val target = (main.currentPosition - offsetMs).coerceAtLeast(0L)
+                if (kotlin.math.abs(shadow.currentPosition - target) > SHIFT_TOLERANCE_MS) shadow.seekTo(target)
+                if (shadow.playWhenReady != main.isPlaying) shadow.playWhenReady = main.isPlaying
+                val speed = main.playbackParameters.speed
+                if (shadow.playbackParameters.speed != speed) shadow.setPlaybackSpeed(speed)
+                delay(200)
+            }
         }
     }
     return cues

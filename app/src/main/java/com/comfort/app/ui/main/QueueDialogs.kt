@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -317,10 +318,13 @@ internal fun StartAtDialog(
         c.get(java.util.Calendar.HOUR_OF_DAY) * 60 + c.get(java.util.Calendar.MINUTE)
     }
     var minutes by remember { mutableStateOf(startMinutes) }
-    val now by produceState(System.currentTimeMillis()) {
-        while (true) {
-            kotlinx.coroutines.delay(30_000)
-            value = System.currentTimeMillis()
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val now by produceState(System.currentTimeMillis(), lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            while (true) {
+                value = System.currentTimeMillis()
+                kotlinx.coroutines.delay(30_000)
+            }
         }
     }
     val summary = remember(minutes, now) { ownStartText(context, nextOccurrence(minutes, now), now) }

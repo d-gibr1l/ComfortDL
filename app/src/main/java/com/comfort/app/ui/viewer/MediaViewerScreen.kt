@@ -545,6 +545,11 @@ fun MediaViewerScreen(
     }
 
     var showInfoCard by remember { mutableStateOf(false) }
+    // Only the page where the sheet was opened slides up; every item swiped to while it is open
+    // renders already fully open without re-running the open animation.
+    val infoOpenedOnPage = remember(showInfoCard) {
+        if (showInfoCard) androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { pagerState.currentPage } else -1
+    }
     // Not while one of the controls' sheets is open: the ⋮ menu is part of the toolbar, and went
     // away with it when the controls hid by themselves.
     val sheetOpen = showMoreMenu || videoSettingsOpen || videoDetailsOpen || showInfoCard
@@ -1326,16 +1331,11 @@ fun MediaViewerScreen(
             if (showInfoCard) {
                 Box(Modifier.fillMaxSize()) {
                     val isCurrent = page == pagerState.currentPage
-                    val animateIn = remember { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { page == pagerState.currentPage } }
+                    val animateIn = remember(infoOpenedOnPage, page) { page == infoOpenedOnPage }
                     if (item.isVideo) {
                         VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn, isCurrent = isCurrent)
                     } else {
-                        var pageExif by remember(item) { mutableStateOf<DetailedExifData?>(null) }
-                        LaunchedEffect(item, isCurrent) {
-                            if (isCurrent && pageExif == null) {
-                                pageExif = extractDetailedExif(context, item)
-                            }
-                        }
+                        val pageExif by produceState<DetailedExifData?>(null, item) { value = extractDetailedExif(context, item) }
                         ExifDetailsSheet(
                             isOpen = true,
                             onDismiss = { showInfoCard = false },

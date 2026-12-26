@@ -172,6 +172,7 @@ internal fun CoverCarousel(
     coverModifier: Modifier = Modifier,
     onCoverPositioned: (LayoutCoordinates) -> Unit,
     modifier: Modifier = Modifier,
+    displayState: MusicState = MusicPlayer.state.collectAsState().value,
 ) {
     val context = LocalContext.current
     val useNudge = remember(context) { deviceHasHaptics(context) }
@@ -185,24 +186,32 @@ internal fun CoverCarousel(
             coverModifier = coverModifier,
             onCoverPositioned = onCoverPositioned,
             modifier = modifier,
+            displayState = displayState,
         )
         return
     }
-    val state by MusicPlayer.state.collectAsState()
+    val liveState by MusicPlayer.state.collectAsState()
+    val state = displayState
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
 
-    val (livePrev, liveNext) = remember(state.queue, state.index, state.hasPrevious, state.hasNext, state.repeatMode) {
-        adjacentSongs(state)
+    val (livePrev, liveNext) = remember(liveState.queue, liveState.index, liveState.hasPrevious, liveState.hasNext, liveState.repeatMode) {
+        adjacentSongs(liveState)
     }
 
-    // Preload adjacent covers (and blurred backdrops) quietly once the player has settled so
-    // swiping or tapping Next/Previous crossfades on frame 0 with zero blink.
-    LaunchedEffect(livePrev?.id, liveNext?.id, settled, coverBackdrop) {
+    // Preload adjacent covers — plus any live song waiting behind a return-catch-up hold — quietly
+    // once the player has settled so swiping, skipping, or returning to the app crossfades on
+    // frame 0 with zero blink.
+    LaunchedEffect(liveState.song?.id, livePrev?.id, liveNext?.id, settled, coverBackdrop) {
         if (!settled) return@LaunchedEffect
         val loader = context.imageLoader
-        for (neighbor in listOfNotNull(livePrev, liveNext)) {
+        val targets = listOfNotNull(
+            liveState.song?.takeIf { it.id != state.song?.id },
+            livePrev,
+            liveNext,
+        )
+        for (neighbor in targets) {
             val coverData = neighbor.cover ?: continue
             loader.enqueue(
                 coil.request.ImageRequest.Builder(context)
