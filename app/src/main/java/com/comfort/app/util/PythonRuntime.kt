@@ -105,66 +105,77 @@ object PythonRuntime {
      * site-packages contents in place — same corruption risk as two ensureProvisioned() calls
      * racing each other, just between an update's delete+unzip and a concurrent first-ever
      * provision instead of two provisions. */
-    suspend fun <T> withProvisionLock(block: suspend () -> T): T = provisionMutex.withLock { block() }
+    @Volatile private var provisionedReady = false
+
+    suspend fun <T> withProvisionLock(block: suspend () -> T): T = provisionMutex.withLock {
+        provisionedReady = false
+        block()
+    }
 
     /** True once the interpreter tree + our own packages are unpacked and ready to run. Cheap to
      * call repeatedly — only actually does work the first time (or after [PROVISION_VERSION]
      * changes). */
-    suspend fun ensureProvisioned(context: Context): Boolean = provisionMutex.withLock {
-        val nativeLibDir = helperNativeLibDir(context) ?: return@withLock false
-        val root = runtimeRoot(context)
-        val marker = File(root, PROVISION_MARKER)
-        val zipMarker = File(root, RUNTIME_ZIP_MARKER)
-        val zipSo = File(nativeLibDir, "libpython.zip.so")
-        // Also when a refresh was stopped part-way: the root may be gone, the engines in keptEnginesDir.
-        val provisioned = runCatching { marker.readText() }.getOrNull() == PROVISION_VERSION ||
-            runCatching { File(keptEnginesDir(context), KEPT_MARKER).readText() }.getOrNull() == PROVISION_VERSION
-        if (provisioned) {
-            if (!marker.exists() || runCatching { zipMarker.readText() }.getOrNull() != RUNTIME_ZIP_VERSION) {
-                if (!zipSo.exists()) return@withLock false
-                refreshRuntimeKeepingEngines(context, root, zipSo)
+    suspend fun ensureProvisioned(context: Context): Boolean {
+        if (provisionedReady) return true
+        return provisionMutex.withLock {
+            if (provisionedReady) return@withLock true
+            val nativeLibDir = helperNativeLibDir(context) ?: return@withLock false
+            val root = runtimeRoot(context)
+            val marker = File(root, PROVISION_MARKER)
+            val zipMarker = File(root, RUNTIME_ZIP_MARKER)
+            val zipSo = File(nativeLibDir, "libpython.zip.so")
+            // Also when a refresh was stopped part-way: the root may be gone, the engines in keptEnginesDir.
+            val provisioned = runCatching { marker.readText() }.getOrNull() == PROVISION_VERSION ||
+                runCatching { File(keptEnginesDir(context), KEPT_MARKER).readText() }.getOrNull() == PROVISION_VERSION
+            if (provisioned) {
+                if (!marker.exists() || runCatching { zipMarker.readText() }.getOrNull() != RUNTIME_ZIP_VERSION) {
+                    if (!zipSo.exists()) return@withLock false
+                    refreshRuntimeKeepingEngines(context, root, zipSo)
+                }
+                copyScriptsIfStale(context, root)
+                recoverStaleEngineBackups(context)
+                provisionedReady = true
+                return@withLock true
             }
-            copyScriptsIfStale(context, root)
-            recoverStaleEngineBackups(context)
-            return@withLock true
+
+            if (!zipSo.exists()) return@withLock false
+            // Engines kept from a refresh for an older PROVISION_VERSION: the bundled ones replace them.
+            keptEnginesDir(context).deleteRecursively()
+
+            val provisionStarted = System.currentTimeMillis()
+            root.deleteRecursively()
+            root.mkdirs()
+            unpackRuntime(zipSo, root)
+            fixBrokenSymlinks(File(root, "usr/lib"))
+
+            val sitePackages = sitePackagesDir(context)
+            context.assets.open("python_packages/gallery_dl.tar.zst").use { unpackZstTar(it, sitePackages) }
+            context.assets.open("python_packages/yt_dlp.tar.zst").use { unpackZstTar(it, sitePackages) }
+            // Instagram posts/reels by default (see VideoSiteRouter.resolveEngine). Pure Python; its
+            // only dependency, requests (plus the stdlib lzma it imports unconditionally), already
+            // ships in the runtime zip above.
+            context.assets.open("python_packages/instaloader.tar.zst").use { unpackZstTar(it, sitePackages) }
+
+            // curl_cffi (bundled as part of the native runtime zip above) was previously deleted here —
+            // it was suspected of causing Reddit's "Your IP address is unable to access the Reddit API"
+            // block, since having a working impersonation backend available makes yt-dlp's Reddit
+            // extractor request impersonation for one of its calls. Re-tested live with curl_cffi
+            // restored (2026-09-01): got the exact same Reddit failure either way, conclusively ruling
+            // out curl_cffi/impersonation as the differentiator for that error. So it's kept (not
+            // deleted) again — Reddit's block is a separate, still-unresolved issue unrelated to this,
+            // and TikTok genuinely needs curl_cffi's impersonation to get past its bot detection.
+
+            copyScriptsIfStale(context, root, force = true)
+
+            zipMarker.writeText(RUNTIME_ZIP_VERSION)
+            marker.writeText(PROVISION_VERSION)
+            // The engines are the bundled ones again, whatever was installed in-app before: check for
+            // updates on the next launch instead of whenever the last check's interval runs out.
+            GalleryDlPreferences.setEngineUpdateLastCheckMs(context, 0L)
+            android.util.Log.i("PythonRuntime", "provisioned $PROVISION_VERSION in ${System.currentTimeMillis() - provisionStarted}ms")
+            provisionedReady = true
+            true
         }
-
-        if (!zipSo.exists()) return@withLock false
-        // Engines kept from a refresh for an older PROVISION_VERSION: the bundled ones replace them.
-        keptEnginesDir(context).deleteRecursively()
-
-        val provisionStarted = System.currentTimeMillis()
-        root.deleteRecursively()
-        root.mkdirs()
-        unpackRuntime(zipSo, root)
-        fixBrokenSymlinks(File(root, "usr/lib"))
-
-        val sitePackages = sitePackagesDir(context)
-        context.assets.open("python_packages/gallery_dl.tar.zst").use { unpackZstTar(it, sitePackages) }
-        context.assets.open("python_packages/yt_dlp.tar.zst").use { unpackZstTar(it, sitePackages) }
-        // Instagram posts/reels by default (see VideoSiteRouter.resolveEngine). Pure Python; its
-        // only dependency, requests (plus the stdlib lzma it imports unconditionally), already
-        // ships in the runtime zip above.
-        context.assets.open("python_packages/instaloader.tar.zst").use { unpackZstTar(it, sitePackages) }
-
-        // curl_cffi (bundled as part of the native runtime zip above) was previously deleted here —
-        // it was suspected of causing Reddit's "Your IP address is unable to access the Reddit API"
-        // block, since having a working impersonation backend available makes yt-dlp's Reddit
-        // extractor request impersonation for one of its calls. Re-tested live with curl_cffi
-        // restored (2026-09-01): got the exact same Reddit failure either way, conclusively ruling
-        // out curl_cffi/impersonation as the differentiator for that error. So it's kept (not
-        // deleted) again — Reddit's block is a separate, still-unresolved issue unrelated to this,
-        // and TikTok genuinely needs curl_cffi's impersonation to get past its bot detection.
-
-        copyScriptsIfStale(context, root, force = true)
-
-        zipMarker.writeText(RUNTIME_ZIP_VERSION)
-        marker.writeText(PROVISION_VERSION)
-        // The engines are the bundled ones again, whatever was installed in-app before: check for
-        // updates on the next launch instead of whenever the last check's interval runs out.
-        GalleryDlPreferences.setEngineUpdateLastCheckMs(context, 0L)
-        android.util.Log.i("PythonRuntime", "provisioned $PROVISION_VERSION in ${System.currentTimeMillis() - provisionStarted}ms")
-        true
     }
 
     internal fun recoverStaleEngineBackups(context: Context) {
@@ -780,7 +791,9 @@ object PythonRuntime {
         // rest (music_tags.py, lyrics.py, engine_check.py, engine_sites.py) run as their own
         // process: sent to the server they were refused, and that read as the server failing,
         // so it was killed and rebuilt up to four times per song.
-        val serverTakes = script.endsWith("_wrapper.py") && '/' !in script
+        val serverTakes = '/' !in script && (
+            script.endsWith("_wrapper.py") || script == "lyrics.py" || script == "music_tags.py"
+        )
         if (USE_FORK_SERVER && serverTakes && server?.isRunning() == true) {
             runViaServer(context, script, args, onLine)?.let { return@withContext it }
             restartServer() // it didn't take the job; start over below

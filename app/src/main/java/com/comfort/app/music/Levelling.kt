@@ -35,17 +35,23 @@ internal class LevellingSink(sink: AudioSink, private val enabled: () -> Boolean
         const val CEILING = 0.8414f // -1.5 dBFS
         const val LIMIT_ATTACK_MS = 1f
         const val LIMIT_RELEASE_MS = 80f
+        const val CONTROL_BLOCK = 16
+        const val INV_32768 = 1f / 32768f
+        const val PCM16_MIN = -32768f * CEILING
+        const val PCM16_MAX = 32767f * CEILING
+        val MAKEUP_LINEAR = 10f.pow(MAKEUP_DB / 20f)
     }
 
     private var encoding = C.ENCODING_INVALID
     private var channels = 0
     private var sampleRate = 0
 
-    // The compressor's level (dB) and the limiter's gain, carried from buffer to buffer.
+    // The compressor's level (dB), gain, and the limiter's gain, carried from buffer to buffer.
     private var envDb = -120f
+    private var compGain = MAKEUP_LINEAR
     private var limitGain = 1f
-    private var attack = 0f
-    private var release = 0f
+    private var blockAttack = 0f
+    private var blockRelease = 0f
     private var limitAttack = 0f
     private var limitRelease = 0f
 
@@ -59,11 +65,11 @@ internal class LevellingSink(sink: AudioSink, private val enabled: () -> Boolean
         channels = inputFormat.channelCount
         sampleRate = inputFormat.sampleRate
         if (sampleRate > 0) {
-            fun coeff(ms: Float) = exp(-1f / (ms / 1000f * sampleRate))
-            attack = coeff(ATTACK_MS)
-            release = coeff(RELEASE_MS)
-            limitAttack = coeff(LIMIT_ATTACK_MS)
-            limitRelease = coeff(LIMIT_RELEASE_MS)
+            fun coeff(ms: Float, step: Int) = exp(-step / (ms / 1000f * sampleRate))
+            blockAttack = coeff(ATTACK_MS, CONTROL_BLOCK)
+            blockRelease = coeff(RELEASE_MS, CONTROL_BLOCK)
+            limitAttack = coeff(LIMIT_ATTACK_MS, 1)
+            limitRelease = coeff(LIMIT_RELEASE_MS, 1)
         }
         super.configure(inputFormat, specifiedBufferSize, outputChannels)
     }
@@ -87,46 +93,80 @@ internal class LevellingSink(sink: AudioSink, private val enabled: () -> Boolean
     /** [buffer]'s audio levelled, in a copy (the decoder's buffers are read-only); null if its
      * format isn't one this takes. */
     private fun levelled(buffer: ByteBuffer): ByteBuffer? {
-        val float = encoding == C.ENCODING_PCM_FLOAT
-        if ((!float && encoding != C.ENCODING_PCM_16BIT) || channels <= 0 || sampleRate <= 0) return null
-        val bytes = if (float) 4 else 2
+        val isFloat = encoding == C.ENCODING_PCM_FLOAT
+        if ((!isFloat && encoding != C.ENCODING_PCM_16BIT) || channels <= 0 || sampleRate <= 0) return null
+        val bytes = if (isFloat) 4 else 2
+        val frameBytes = bytes * channels
         val size = buffer.remaining()
-        val frames = size / (bytes * channels)
+        val frames = size / frameBytes
         if (frames == 0) return null
         val copy = scratch?.takeIf { it.capacity() >= size }
             ?: ByteBuffer.allocateDirect(maxOf(size, 16_384)).order(ByteOrder.nativeOrder()).also { scratch = it }
         copy.clear()
         val src = buffer.duplicate().order(ByteOrder.nativeOrder())
         val base = src.position()
-        val makeup = 10f.pow(MAKEUP_DB / 20f)
-        for (f in 0 until frames) {
-            val at = base + f * bytes * channels
-            // The frame's loudest channel, for the compressor.
-            var peak = 0f
-            for (c in 0 until channels) {
-                val s = if (float) src.getFloat(at + c * 4) else src.getShort(at + c * 2) / 32768f
-                peak = maxOf(peak, abs(s))
-            }
-            val levelDb = if (peak > 1e-6f) 20f * log10(peak) else -120f
-            envDb = if (levelDb > envDb) levelDb + (envDb - levelDb) * attack else levelDb + (envDb - levelDb) * release
-            val gain = 10f.pow(-reduction(envDb) / 20f) * makeup
-            // The limiter: whatever the gain would push past the ceiling, held down.
-            val out = peak * gain * limitGain
-            val wanted = if (out > CEILING) CEILING / (peak * gain) else 1f
-            limitGain = if (wanted < limitGain) wanted + (limitGain - wanted) * limitAttack else wanted + (limitGain - wanted) * limitRelease
-            val g = gain * limitGain
-            for (c in 0 until channels) {
-                if (float) {
-                    val s = (src.getFloat(at + c * 4) * g).coerceIn(-CEILING, CEILING)
-                    copy.putFloat(f * 4 * channels + c * 4, s)
-                } else {
-                    val s = (src.getShort(at + c * 2) * g).coerceIn(-32768f * CEILING, 32767f * CEILING)
-                    copy.putShort(f * 2 * channels + c * 2, s.toInt().toShort())
+
+        var f = 0
+        while (f < frames) {
+            val blockEnd = minOf(f + CONTROL_BLOCK, frames)
+            val blockLen = blockEnd - f
+
+            // Peak across this short control block (~0.33 ms at 48 kHz) drives the slow compressor
+            // envelope once per block instead of calling log10/pow on every audio sample.
+            var blockPeak = 0f
+            for (bf in f until blockEnd) {
+                val at = base + bf * frameBytes
+                for (c in 0 until channels) {
+                    val s = if (isFloat) src.getFloat(at + c * 4) else src.getShort(at + c * 2) * INV_32768
+                    val a = abs(s)
+                    if (a > blockPeak) blockPeak = a
                 }
             }
+            val levelDb = if (blockPeak > 1e-6f) 20f * log10(blockPeak) else -120f
+            val aCoeff = if (blockLen == CONTROL_BLOCK) blockAttack else exp(-blockLen / (ATTACK_MS / 1000f * sampleRate))
+            val rCoeff = if (blockLen == CONTROL_BLOCK) blockRelease else exp(-blockLen / (RELEASE_MS / 1000f * sampleRate))
+            envDb = if (levelDb > envDb) levelDb + (envDb - levelDb) * aCoeff else levelDb + (envDb - levelDb) * rCoeff
+            val targetCompGain = 10f.pow(-reduction(envDb) / 20f) * MAKEUP_LINEAR
+            val startCompGain = compGain
+            val compStep = (targetCompGain - startCompGain) / blockLen
+
+            var curComp = startCompGain
+            for (bf in f until blockEnd) {
+                curComp += compStep
+                val at = base + bf * frameBytes
+                var framePeak = 0f
+                for (c in 0 until channels) {
+                    val s = if (isFloat) src.getFloat(at + c * 4) else src.getShort(at + c * 2) * INV_32768
+                    val a = abs(s)
+                    if (a > framePeak) framePeak = a
+                }
+                // Sample-accurate limiter: whatever the gain would push past the ceiling, held down.
+                val driven = framePeak * curComp
+                val wanted = if (driven * limitGain > CEILING) CEILING / driven else 1f
+                limitGain = if (wanted < limitGain) {
+                    wanted + (limitGain - wanted) * limitAttack
+                } else {
+                    wanted + (limitGain - wanted) * limitRelease
+                }
+                val g = curComp * limitGain
+                val dstBase = bf * frameBytes
+                if (isFloat) {
+                    for (c in 0 until channels) {
+                        val s = (src.getFloat(at + c * 4) * g).coerceIn(-CEILING, CEILING)
+                        copy.putFloat(dstBase + c * 4, s)
+                    }
+                } else {
+                    for (c in 0 until channels) {
+                        val s = (src.getShort(at + c * 2) * g).coerceIn(PCM16_MIN, PCM16_MAX)
+                        copy.putShort(dstBase + c * 2, s.toInt().toShort())
+                    }
+                }
+            }
+            compGain = targetCompGain
+            f = blockEnd
         }
         copy.position(0)
-        copy.limit(frames * bytes * channels)
+        copy.limit(frames * frameBytes)
         return copy
     }
 

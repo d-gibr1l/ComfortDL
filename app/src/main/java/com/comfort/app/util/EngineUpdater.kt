@@ -116,7 +116,7 @@ object EngineUpdater {
             ?.removeSuffix(".dist-info")
     }
 
-    private fun httpGetText(urlStr: String, retries: Int = 3): String? {
+    private suspend fun httpGetText(urlStr: String, retries: Int = 3): String? {
         for (attempt in 1..retries) {
             val result = runCatching {
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -141,13 +141,13 @@ object EngineUpdater {
             }.getOrNull()
             if (result != null) return result
             if (attempt < retries) {
-                try { Thread.sleep(attempt * 1000L) } catch (_: InterruptedException) {}
+                kotlinx.coroutines.delay(attempt * 1000L)
             }
         }
         return null
     }
 
-    private fun downloadArtifactWithRetry(urlStr: String, destFile: File, retries: Int = 3): Boolean {
+    private suspend fun downloadArtifactWithRetry(urlStr: String, destFile: File, retries: Int = 3): Boolean {
         val partFile = File(destFile.parentFile, "${destFile.name}.part")
         for (attempt in 1..retries) {
             val success = runCatching {
@@ -161,9 +161,9 @@ object EngineUpdater {
                     try {
                         val code = responseCode
                         if (code in 200..299) {
-                            inputStream.use { input ->
-                                partFile.outputStream().use { output ->
-                                    input.copyTo(output)
+                            inputStream.buffered(16 * 1024).use { input ->
+                                partFile.outputStream().buffered(16 * 1024).use { output ->
+                                    input.copyTo(output, 16 * 1024)
                                 }
                             }
                             if (partFile.length() > 0) {
@@ -183,31 +183,110 @@ object EngineUpdater {
             if (success && destFile.isFile && destFile.length() > 0) return true
             partFile.delete()
             if (attempt < retries) {
-                try { Thread.sleep(attempt * 1500L) } catch (_: InterruptedException) {}
+                kotlinx.coroutines.delay(attempt * 1500L)
             }
         }
         return false
     }
 
     /** Hits PyPI's own JSON API for the latest published release plus its wheel's direct download
-     * URL and sha256 — the same source `pip install --upgrade` itself resolves against. Null on
+     * URL and sha256 — the same source `pip install --upgrade` itself resolves against. Streams
+     * with [android.util.JsonReader] and skips the multi-MB `releases` object completely. Null on
      * any network/parse failure or if this release has no wheel (source-only) — callers treat
      * that the same as "nothing new to report right now", not a hard error. */
-    private fun fetchLatestStable(engine: EngineInfo): FetchResult? = runCatching {
-        val json = httpGetText("https://pypi.org/pypi/${engine.pypiName}/json") ?: return@runCatching null
-        val root = JSONObject(json)
-        val version = root.getJSONObject("info").getString("version")
-        val urls = root.getJSONArray("urls")
-        for (i in 0 until urls.length()) {
-            val entry = urls.getJSONObject(i)
-            if (entry.optString("packagetype") == "bdist_wheel") {
-                val wheelUrl = entry.getString("url")
-                val sha256 = entry.optJSONObject("digests")?.optString("sha256")?.takeIf { it.isNotBlank() }
-                return@runCatching FetchResult(version, wheelUrl, ArtifactKind.WHEEL, sha256)
-            }
+    private suspend fun fetchLatestStable(engine: EngineInfo): FetchResult? {
+        val urlStr = "https://pypi.org/pypi/${engine.pypiName}/json"
+        for (attempt in 1..3) {
+            val parsed = runCatching {
+                val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 10_000
+                    readTimeout = 15_000
+                    instanceFollowRedirects = true
+                    setRequestProperty("User-Agent", "Comfort-App-Updater")
+                    setRequestProperty("Accept", "application/json")
+                }
+                conn.run {
+                    try {
+                        if (responseCode !in 200..299) return@runCatching null
+                        android.util.JsonReader(inputStream.bufferedReader()).use { reader ->
+                            var version: String? = null
+                            var wheelUrl: String? = null
+                            var wheelSha256: String? = null
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                when (reader.nextName()) {
+                                    "info" -> {
+                                        reader.beginObject()
+                                        while (reader.hasNext()) {
+                                            if (reader.nextName() == "version" && reader.peek() == android.util.JsonToken.STRING) {
+                                                version = reader.nextString()
+                                            } else {
+                                                reader.skipValue()
+                                            }
+                                        }
+                                        reader.endObject()
+                                    }
+                                    "urls" -> {
+                                        reader.beginArray()
+                                        while (reader.hasNext()) {
+                                            if (wheelUrl != null) {
+                                                reader.skipValue()
+                                                continue
+                                            }
+                                            var pkgType: String? = null
+                                            var entryUrl: String? = null
+                                            var entrySha256: String? = null
+                                            reader.beginObject()
+                                            while (reader.hasNext()) {
+                                                when (reader.nextName()) {
+                                                    "packagetype" -> pkgType = if (reader.peek() == android.util.JsonToken.STRING) reader.nextString() else { reader.skipValue(); null }
+                                                    "url" -> entryUrl = if (reader.peek() == android.util.JsonToken.STRING) reader.nextString() else { reader.skipValue(); null }
+                                                    "digests" -> {
+                                                        if (reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                                                            reader.beginObject()
+                                                            while (reader.hasNext()) {
+                                                                if (reader.nextName() == "sha256" && reader.peek() == android.util.JsonToken.STRING) {
+                                                                    entrySha256 = reader.nextString()
+                                                                } else {
+                                                                    reader.skipValue()
+                                                                }
+                                                            }
+                                                            reader.endObject()
+                                                        } else {
+                                                            reader.skipValue()
+                                                        }
+                                                    }
+                                                    else -> reader.skipValue()
+                                                }
+                                            }
+                                            reader.endObject()
+                                            if (pkgType == "bdist_wheel" && !entryUrl.isNullOrBlank()) {
+                                                wheelUrl = entryUrl
+                                                wheelSha256 = entrySha256?.takeIf { it.isNotBlank() }
+                                            }
+                                        }
+                                        reader.endArray()
+                                    }
+                                    else -> reader.skipValue()
+                                }
+                                if (version != null && wheelUrl != null) break
+                            }
+                            if (version != null && wheelUrl != null) {
+                                FetchResult(version!!, wheelUrl!!, ArtifactKind.WHEEL, wheelSha256)
+                            } else {
+                                null
+                            }
+                        }
+                    } finally {
+                        disconnect()
+                    }
+                }
+            }.getOrNull()
+            if (parsed != null) return parsed
+            if (attempt < 3) kotlinx.coroutines.delay(attempt * 1000L)
         }
-        null
-    }.getOrNull()
+        return null
+    }
 
     /** yt-dlp's own Nightly channel: a separate repo (yt-dlp/yt-dlp-nightly-builds) that rebuilds
      * from master and cuts a new dated GitHub Release roughly daily — confirmed live there's no
@@ -217,7 +296,7 @@ object EngineUpdater {
      * `sha256sum`'s own output) is fetched alongside it purely to verify that tarball the same way
      * PyPI's own published digest verifies a stable wheel. [repo] yt-dlp/yt-dlp-master-builds is
      * the Master channel: the same files, built from every commit to master. */
-    private fun fetchLatestYtDlpNightly(repo: String = "yt-dlp/yt-dlp-nightly-builds"): FetchResult? {
+    private suspend fun fetchLatestYtDlpNightly(repo: String = "yt-dlp/yt-dlp-nightly-builds"): FetchResult? {
         val json = httpGetText("https://api.github.com/repos/$repo/releases/latest")
         if (json != null) {
             val parsed = runCatching {
@@ -277,7 +356,7 @@ object EngineUpdater {
      * need a second fetch after already knowing which commit to read it from) — good enough to
      * tell "still on the commit I last installed" from "there's a newer one," which is all a
      * Master channel promises anyway. */
-    private fun fetchLatestGalleryDlMaster(): FetchResult? = runCatching {
+    private suspend fun fetchLatestGalleryDlMaster(): FetchResult? = runCatching {
         val json = httpGetText("https://codeberg.org/api/v1/repos/mikf/gallery-dl/branches/master")
             ?: return@runCatching null
         val fullSha = JSONObject(json).getJSONObject("commit").getString("id")
@@ -292,7 +371,7 @@ object EngineUpdater {
      * zip with no published checksum — but pinned to the exact commit just read rather than the
      * moving "master" ref, so what gets installed is guaranteed to be the version shown. GitHub
      * wraps it as `instaloader-<sha>/instaloader/...`, which [installFromGitZip] already handles. */
-    private fun fetchLatestInstaloaderMaster(): FetchResult? {
+    private suspend fun fetchLatestInstaloaderMaster(): FetchResult? {
         val json = httpGetText("https://api.github.com/repos/instaloader/instaloader/branches/master")
         if (json != null) {
             val parsed = runCatching {
@@ -357,7 +436,7 @@ object EngineUpdater {
 
     /** A fork's [branch] (its default one when blank): its newest commit's source zip, pinned to
      * that commit like the Master channels. No checksum is published for these. */
-    private fun fetchLatestFork(fork: Fork, branch: String): FetchResult? = runCatching {
+    private suspend fun fetchLatestFork(fork: Fork, branch: String): FetchResult? = runCatching {
         val github = fork.host == "github.com"
         val api = if (github) "https://api.github.com/repos/${fork.owner}/${fork.repo}" else "https://codeberg.org/api/v1/repos/${fork.owner}/${fork.repo}"
         val name = branch.trim().ifBlank {
@@ -678,61 +757,67 @@ object EngineUpdater {
                     }
 
                     // Atomic swap with automatic rollback protection
-                    PythonRuntime.withProvisionLock {
-                        if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) {
-                            throw DownloadRunningException(context.getString(com.comfort.app.R.string.engine_update_download_running))
-                        }
+                    var obsoleteBackupDir: File? = null
+                    try {
+                        PythonRuntime.withProvisionLock {
+                            if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) {
+                                throw DownloadRunningException(context.getString(com.comfort.app.R.string.engine_update_download_running))
+                            }
 
-                        val backupDir = File(sitePackages.parentFile, ".backup-${engine.packageDirName}-${System.nanoTime()}").apply {
-                            deleteRecursively()
-                            mkdirs()
-                        }
+                            val backupDir = File(sitePackages.parentFile, ".backup-${engine.packageDirName}-${System.nanoTime()}").apply {
+                                deleteRecursively()
+                                mkdirs()
+                            }
 
-                        val currentFiles = sitePackages.listFiles { f ->
-                            f.name == engine.packageDirName || (f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info"))
-                        }.orEmpty()
+                            val currentFiles = sitePackages.listFiles { f ->
+                                f.name == engine.packageDirName || (f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info"))
+                            }.orEmpty()
 
-                        // Move existing working version to backupDir instead of deleting upfront
-                        for (file in currentFiles) {
-                            val backupTarget = File(backupDir, file.name)
-                            if (!file.renameTo(backupTarget)) {
-                                if (file.copyRecursively(backupTarget, overwrite = true)) {
-                                    file.deleteRecursively()
+                            // Move existing working version to backupDir instead of deleting upfront
+                            for (file in currentFiles) {
+                                val backupTarget = File(backupDir, file.name)
+                                if (!file.renameTo(backupTarget)) {
+                                    if (file.copyRecursively(backupTarget, overwrite = true)) {
+                                        file.deleteRecursively()
+                                    }
                                 }
                             }
-                        }
 
-                        var swapSuccess = false
-                        try {
-                            staging.listFiles()?.forEach { entry ->
-                                val target = File(sitePackages, entry.name)
-                                if (target.exists()) target.deleteRecursively()
-                                if (!entry.renameTo(target)) {
-                                    entry.copyRecursively(target, overwrite = true)
-                                }
-                            }
-                            if (File(sitePackages, "${engine.packageDirName}/__init__.py").isFile) {
-                                swapSuccess = true
-                            }
-                        } finally {
-                            if (!swapSuccess) {
-                                // Rollback: drop both the package dir and any newly copied .dist-info
-                                // before restoring backup so installedVersion() never reports the failed version.
-                                File(sitePackages, engine.packageDirName).deleteRecursively()
-                                sitePackages.listFiles { f ->
-                                    f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info")
-                                }?.forEach { it.deleteRecursively() }
-                                backupDir.listFiles()?.forEach { entry ->
+                            var swapSuccess = false
+                            try {
+                                staging.listFiles()?.forEach { entry ->
                                     val target = File(sitePackages, entry.name)
+                                    if (target.exists()) target.deleteRecursively()
                                     if (!entry.renameTo(target)) {
                                         entry.copyRecursively(target, overwrite = true)
                                     }
                                 }
-                            } else {
-                                // The new version loaded before the swap (above): the old one goes.
-                                backupDir.deleteRecursively()
+                                if (File(sitePackages, "${engine.packageDirName}/__init__.py").isFile) {
+                                    swapSuccess = true
+                                }
+                            } finally {
+                                if (!swapSuccess) {
+                                    // Rollback: drop both the package dir and any newly copied .dist-info
+                                    // before restoring backup so installedVersion() never reports the failed version.
+                                    File(sitePackages, engine.packageDirName).deleteRecursively()
+                                    sitePackages.listFiles { f ->
+                                        f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info")
+                                    }?.forEach { it.deleteRecursively() }
+                                    backupDir.listFiles()?.forEach { entry ->
+                                        val target = File(sitePackages, entry.name)
+                                        if (!entry.renameTo(target)) {
+                                            entry.copyRecursively(target, overwrite = true)
+                                        }
+                                    }
+                                    obsoleteBackupDir = backupDir
+                                } else {
+                                    // Defer recursive deletion of the old package outside withProvisionLock.
+                                    obsoleteBackupDir = backupDir
+                                }
                             }
                         }
+                    } finally {
+                        obsoleteBackupDir?.deleteRecursively()
                     }
                 } finally {
                     staging.deleteRecursively()
@@ -786,7 +871,10 @@ object EngineUpdater {
      * `sitePackages/<packageDirName>/`, detecting the actual top-level directory name from the
      * first entry rather than hardcoding it, in case that ever changes upstream. */
     private fun installFromGitZip(zipFile: File, sitePackages: File, packageDirName: String) {
-        ZipInputStream(zipFile.inputStream()).use { zis ->
+        val canonicalRoot = sitePackages.canonicalFile
+        val rootPrefix = canonicalRoot.path + File.separator
+        val copyBuf = ByteArray(16 * 1024)
+        ZipInputStream(BufferedInputStream(zipFile.inputStream(), 16 * 1024)).use { zis ->
             var topDir: String? = null
             var entry = zis.nextEntry
             while (entry != null) {
@@ -796,12 +884,18 @@ object EngineUpdater {
                 if (topDir != null && name.startsWith(packagePrefix)) {
                     val relative = name.removePrefix(packagePrefix)
                     if (relative.isNotEmpty()) {
-                        val outFile = containedFile(sitePackages, "$packageDirName/$relative")
+                        val outFile = containedFile(sitePackages, rootPrefix, "$packageDirName/$relative")
                         if (entry.isDirectory) {
                             outFile.mkdirs()
                         } else {
                             outFile.parentFile?.mkdirs()
-                            outFile.outputStream().use { zis.copyTo(it) }
+                            outFile.outputStream().buffered(16 * 1024).use { output ->
+                                while (true) {
+                                    val n = zis.read(copyBuf)
+                                    if (n < 0) break
+                                    output.write(copyBuf, 0, n)
+                                }
+                            }
                         }
                     }
                 }
@@ -824,7 +918,10 @@ object EngineUpdater {
      * than misparse the rest of the archive, since its own recorded size still advances the reader
      * correctly either way. */
     private fun installFromTarGz(tarGzFile: File, sitePackages: File, packageDirName: String) {
-        BufferedInputStream(GZIPInputStream(tarGzFile.inputStream())).use { input ->
+        val canonicalRoot = sitePackages.canonicalFile
+        val rootPrefix = canonicalRoot.path + File.separator
+        val copyBuf = ByteArray(16 * 1024)
+        BufferedInputStream(GZIPInputStream(BufferedInputStream(tarGzFile.inputStream(), 16 * 1024), 16 * 1024), 16 * 1024).use { input ->
             var topDir: String? = null
             val header = ByteArray(512)
             while (true) {
@@ -846,12 +943,12 @@ object EngineUpdater {
 
                 if ((typeflag == '0' || typeflag == ' ') && topDir != null && fullName.startsWith(packagePrefix)) {
                     val relative = fullName.removePrefix(packagePrefix)
-                    val outFile = containedFile(sitePackages, "$packageDirName/$relative")
+                    val outFile = containedFile(sitePackages, rootPrefix, "$packageDirName/$relative")
                     outFile.parentFile?.mkdirs()
-                    outFile.outputStream().use { output -> copyExactly(input, output, size) }
-                    skipFully(input, paddedSize - size)
+                    outFile.outputStream().buffered(16 * 1024).use { output -> copyExactly(input, output, size, copyBuf) }
+                    skipFully(input, paddedSize - size, copyBuf)
                 } else {
-                    skipFully(input, paddedSize)
+                    skipFully(input, paddedSize, copyBuf)
                 }
             }
         }
@@ -861,11 +958,10 @@ object EngineUpdater {
      * same guard PythonRuntime.unzipStreamTo has for wheels. These archives are a source zip with
      * no published checksum (gallery-dl/Instaloader Master) or a nightly tarball, and one crafted
      * entry name would otherwise write anywhere in the app's private storage. */
-    private fun containedFile(root: File, relative: String): File {
-        val canonicalRoot = root.canonicalFile
+    private fun containedFile(root: File, canonicalRootPrefix: String, relative: String): File {
         val out = File(root, relative)
         val canonicalOut = out.canonicalFile
-        if (!canonicalOut.path.startsWith(canonicalRoot.path + File.separator)) {
+        if (!canonicalOut.path.startsWith(canonicalRootPrefix)) {
             throw SecurityException("Archive entry is outside the install folder: $relative")
         }
         return out
@@ -895,9 +991,8 @@ object EngineUpdater {
 
     // InputStream.skip() isn't guaranteed to skip everything it's asked to in one call (especially
     // through a GZIPInputStream) — this loops a real read until [count] bytes are actually gone.
-    private fun skipFully(input: InputStream, count: Long) {
+    private fun skipFully(input: InputStream, count: Long, buffer: ByteArray) {
         var remaining = count
-        val buffer = ByteArray(8192)
         while (remaining > 0) {
             val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
             if (n == -1) break
@@ -905,9 +1000,8 @@ object EngineUpdater {
         }
     }
 
-    private fun copyExactly(input: InputStream, output: OutputStream, count: Long) {
+    private fun copyExactly(input: InputStream, output: OutputStream, count: Long, buffer: ByteArray) {
         var remaining = count
-        val buffer = ByteArray(8192)
         while (remaining > 0) {
             val n = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
             if (n == -1) break

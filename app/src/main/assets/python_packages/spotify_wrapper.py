@@ -47,17 +47,26 @@ _SPOTIFY_URL_RE = re.compile(r"open\.spotify\.com/(track|album|playlist)/([a-zA-
 _CACERT_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "cacert.pem")
 
 
+_SSL_CTX_UNSET = object()
+_SSL_CTX = _SSL_CTX_UNSET
+
+
 def _ssl_context():
     # Same reasoning as yt_dlp_wrapper.py's own aria2c-size-probe and thumbnail-jpg-fetch fixes
     # this session: this embedded Python's default SSL context has no CA trust store wired in at
     # all, so a bare urlopen() call fails every time with "unable to get local issuer certificate"
     # unless explicitly pointed at the same bundled cacert.pem every other network fix here uses.
-    if os.path.exists(_CACERT_PATH):
-        try:
-            return ssl.create_default_context(cafile=_CACERT_PATH)
-        except Exception:
-            return None
-    return None
+    # Cached once: re-parsing cacert.pem per request costs ~0.5-1s on mobile.
+    global _SSL_CTX
+    if _SSL_CTX is _SSL_CTX_UNSET:
+        if os.path.exists(_CACERT_PATH):
+            try:
+                _SSL_CTX = ssl.create_default_context(cafile=_CACERT_PATH)
+            except Exception:
+                _SSL_CTX = None
+        else:
+            _SSL_CTX = None
+    return _SSL_CTX
 
 
 def _fetch(url, timeout=15):
@@ -542,23 +551,32 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             return "Error: not a recognized Spotify link"
         entity_type, entity_id = match.group(1), match.group(2)
 
+        entity = None
+        album_cover_url = None
         if entity_type == "track":
-            track_ids = [entity_id]
+            tracks_info = [(entity_id, None, None, None)]
             album_name = None
         else:
             entity = _fetch_entity(entity_type, entity_id)
             album_name = entity.get("name") if entity_type == "album" else None
-            track_ids = []
+            album_cover_url = _entity_cover_art(entity) if entity_type == "album" else None
+            tracks_info = []
             for track in entity.get("trackList") or []:
                 track_id = (track.get("uri") or "").rsplit(":", 1)[-1]
                 if track_id:
-                    track_ids.append(track_id)
+                    dur_ms = track.get("duration")
+                    tracks_info.append((
+                        track_id,
+                        (track.get("title") or "").strip() or None,
+                        (track.get("subtitle") or "").strip() or None,
+                        (dur_ms / 1000) if dur_ms else None,
+                    ))
 
         selected_positions = _parse_playlist_items(playlist_items)
         if selected_positions is not None:
-            track_ids = [t for i, t in enumerate(track_ids, 1) if i in selected_positions]
+            tracks_info = [t for i, t in enumerate(tracks_info, 1) if i in selected_positions]
 
-        if not track_ids:
+        if not tracks_info:
             if callback:
                 callback(event("error", message="No tracks found at this Spotify link"))
             return "Error: no tracks found"
@@ -566,7 +584,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         # Several tracks of an album or playlist: the download is named after it, "Artist -
         # Album" or "Curator - Playlist" (or whichever of the two exists), not after its first
         # track. Sent first: the first title an engine sends wins.
-        if callback and entity_type != "track" and len(track_ids) > 1:
+        if callback and entity_type != "track" and len(tracks_info) > 1:
             name = (entity.get("name") or "").strip()
             by = (entity.get("subtitle") or "").strip()
             label = f"{by} - {name}" if name and by and not name.lower().startswith(by.lower()) else (name or by)
@@ -575,9 +593,27 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 # The folder its songs go in, with "A folder per playlist or album" on.
                 callback(event("collection", name=label[:200]))
 
+        # Albums share one cover image across all tracks: download it once in the background
+        # instead of re-fetching the identical bytes N times.
+        album_cover_box = {}
+        album_cover_thread = None
+        if album_cover_url:
+            def _fetch_album_cover(_url=album_cover_url, _box=album_cover_box):
+                try:
+                    _box["data"] = _fetch(_url)
+                except Exception:
+                    _box["data"] = None
+            album_cover_thread = threading.Thread(target=_fetch_album_cover, daemon=True)
+            album_cover_thread.start()
+
         any_success = False
-        for track_id in track_ids:
-            title, artist, duration, thumbnail_url = _track_metadata(track_id)
+        for track_id, list_title, list_artist, list_duration in tracks_info:
+            thumbnail_url = album_cover_url
+            if list_title and list_artist:
+                title, artist, duration = list_title, list_artist, list_duration
+            else:
+                title, artist, duration, fetched_thumb = _track_metadata(track_id)
+                thumbnail_url = thumbnail_url or fetched_thumb
             if not title or not artist:
                 if callback:
                     callback(event("error", message="Couldn't resolve metadata for a track — skipping"))
@@ -589,7 +625,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             # real title/artist regardless, since an edited display title has nothing to do with
             # finding the right YouTube match.
             tag_title, tag_artist = title, artist
-            if len(track_ids) == 1:
+            if len(tracks_info) == 1:
                 if override_title:
                     tag_title = override_title
                 if override_artist:
@@ -603,7 +639,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 # The card's title too, for a single track: otherwise it only ever got one from the
                 # saved filename (underscores and all). Sent before yt-dlp's own, which names the
                 # matched YouTube video ("... (Official Video)") — the first title an engine sends wins.
-                if len(track_ids) == 1 and tag_title:
+                if len(tracks_info) == 1 and tag_title:
                     callback(event("title", title=(f"{tag_artist} - {tag_title}" if tag_artist else tag_title)[:200]))
                 # The song's length before its names: the lyrics lookup that starts on the artist
                 # (DownloadWorker's early one) needs it for the player's own sources, and yt-dlp's
@@ -616,16 +652,29 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
 
             # Spotify's cover, fetched alongside the match and the download rather than after it
             # (~3 s a song): embedded in the song, and the saved thumbnail.
-            cover_box = {}
+            if album_cover_thread is not None:
+                def _cover(_thread=album_cover_thread, _box=album_cover_box):
+                    _thread.join()
+                    return _box.get("data")
+            else:
+                cover_box = {}
 
-            def _fetch_cover(_url=thumbnail_url, _box=cover_box):
-                try:
-                    _box["data"] = _fetch(_url) if _url else None
-                except Exception:
-                    _box["data"] = None
+                def _fetch_cover(_url=thumbnail_url, _tid=track_id, _box=cover_box):
+                    try:
+                        url_to_get = _url
+                        if not url_to_get and _tid:
+                            oembed = json.loads(_fetch(f"https://open.spotify.com/oembed?url=https://open.spotify.com/track/{_tid}"))
+                            url_to_get = oembed.get("thumbnail_url")
+                        _box["data"] = _fetch(url_to_get) if url_to_get else None
+                    except Exception:
+                        _box["data"] = None
 
-            cover_thread = threading.Thread(target=_fetch_cover, daemon=True)
-            cover_thread.start()
+                cover_thread = threading.Thread(target=_fetch_cover, daemon=True)
+                cover_thread.start()
+
+                def _cover(_thread=cover_thread, _box=cover_box):
+                    _thread.join()
+                    return _box.get("data")
 
             matched_url = _youtube_match(track_id, artist, title, js_runtime_path, duration)
             if not matched_url:
@@ -634,9 +683,6 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
                 continue
 
             captured_path = [None]
-            def _cover(_thread=cover_thread, _box=cover_box):
-                _thread.join()
-                return _box.get("data")
 
             # Retagging has to happen HERE — before forwarding the line on to _cb — not after
             # yt_dlp_wrapper.download() returns like a first version of this did. _cb is

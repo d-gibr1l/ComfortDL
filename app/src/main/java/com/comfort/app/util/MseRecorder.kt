@@ -145,6 +145,7 @@ class MseRecorder(private val workDir: File) {
                     downloadStartTime = now,
                     totalBytes = output.length(),
                     isAudio = video == null,
+                    urlKey = com.comfort.app.data.UrlKey.of(pageUrl),
                 ),
             )
             saved

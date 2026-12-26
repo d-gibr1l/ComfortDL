@@ -80,9 +80,11 @@ object DownloadNotifications {
         }
     }
 
+    @Volatile private var channelsReady = false
+
     fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || channelsReady) return
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
             manager.createNotificationChannel(
                 NotificationChannel(CHANNEL_ID, context.getString(R.string.downloads), NotificationManager.IMPORTANCE_LOW).apply {
@@ -105,6 +107,7 @@ object DownloadNotifications {
                 },
             )
         }
+        channelsReady = true
     }
 
     fun notificationId(downloadId: String): Int = downloadId.hashCode()
@@ -184,18 +187,32 @@ object DownloadNotifications {
         ).also { cachedOpenQueuePendingIntent = it }
     }
 
+    private val actionPendingIntentCache = java.util.concurrent.ConcurrentHashMap<String, PendingIntent>()
+    private val lastProgressPost = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Int>>()
+    private const val PROGRESS_NOTIFY_MIN_MS = 1_000L
+
+    private fun clearDownloadCache(downloadId: String) {
+        lastProgressPost.remove(downloadId)
+        actionPendingIntentCache.remove(DownloadActionReceiver.ACTION_PAUSE + downloadId)
+        actionPendingIntentCache.remove(DownloadActionReceiver.ACTION_CANCEL + downloadId)
+        actionPendingIntentCache.remove(DownloadActionReceiver.ACTION_RESUME + downloadId)
+    }
+
     private fun actionPendingIntent(context: Context, action: String, downloadId: String): PendingIntent {
-        val intent = Intent(context, DownloadActionReceiver::class.java).apply {
+        val key = action + downloadId
+        actionPendingIntentCache[key]?.let { return it }
+        val appContext = context.applicationContext
+        val intent = Intent(appContext, DownloadActionReceiver::class.java).apply {
             this.action = action
             putExtra(DownloadActionReceiver.EXTRA_DOWNLOAD_ID, downloadId)
         }
         // Distinct request codes per (action, id) so Pause/Cancel PendingIntents for different
         // downloads don't collide and overwrite each other's extras.
-        val requestCode = (action + downloadId).hashCode()
+        val requestCode = key.hashCode()
         return PendingIntent.getBroadcast(
-            context, requestCode, intent,
+            appContext, requestCode, intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
+        ).also { actionPendingIntentCache[key] = it }
     }
 
     /** The generic, non-cancellable notification posted only via setForeground(ForegroundInfo(...))
@@ -292,6 +309,12 @@ object DownloadNotifications {
         currentBytes: Long = 0L,
         expectedBytes: Long = 0L,
     ) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val prev = lastProgressPost[downloadId]
+        if (prev != null && prev.second == downloadedItems && now - prev.first < PROGRESS_NOTIFY_MIN_MS) {
+            return
+        }
+        lastProgressPost[downloadId] = now to downloadedItems
         notifySafe(
             context, downloadId,
             progressNotification(context, title, downloadId, downloadedItems, progressPercent, speedMbs, currentBytes, expectedBytes),
@@ -306,6 +329,7 @@ object DownloadNotifications {
         notes: List<String> = emptyList(),
         mediaUri: String? = null,
     ) {
+        clearDownloadCache(downloadId)
         val safeDownloadedItems = downloadedItems.coerceAtLeast(0)
         // "picture(s)" used to be hardcoded here regardless of what actually got saved — a
         // downloaded video or audio file still read "1 picture saved," which looked like a bug.
@@ -406,6 +430,7 @@ object DownloadNotifications {
     }
 
     fun notifyFailed(context: Context, downloadId: String, title: String, errorMessage: String? = null) {
+        clearDownloadCache(downloadId)
         val notification = NotificationCompat.Builder(context, resultsChannel(context))
             // Same idea as notifyFinished's checkmark, mirrored — a distinct error glyph instead
             // of the plain app icon, so a failure reads as clearly wrong at a glance.
@@ -461,6 +486,7 @@ object DownloadNotifications {
     }
 
     fun cancel(context: Context, downloadId: String) {
+        clearDownloadCache(downloadId)
         runCatching {
             NotificationManagerCompat.from(context).cancel(notificationId(downloadId))
         }

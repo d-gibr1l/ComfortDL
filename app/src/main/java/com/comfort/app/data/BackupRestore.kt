@@ -76,138 +76,315 @@ object BackupRestore {
     data class Parts(val settings: Boolean, val cookies: Boolean, val history: Boolean, val subscriptions: Boolean = false)
 
     suspend fun export(context: Context, uri: Uri, parts: Parts): Contents = withContext(Dispatchers.IO) {
-        val root = JSONObject()
-            .put("format", FORMAT)
-            .put("version", VERSION)
-            .put("created", System.currentTimeMillis())
+        val out = context.contentResolver.openOutputStream(uri, "wt")
+            ?: error(context.getString(com.comfort.app.R.string.backup_couldnt_open_file))
         var settingsCount = 0
-        if (parts.settings) {
-            val settings = JSONObject()
-            for (file in SETTINGS_FILES) {
-                val values = JSONObject()
-                context.getSharedPreferences(file, Context.MODE_PRIVATE).all.forEach { (key, value) ->
-                    if (key in SKIPPED_SETTINGS) return@forEach
-                    encodeSetting(value)?.let { values.put(key, it); settingsCount++ }
-                }
-                settings.put(file, values)
-            }
-            root.put("settings", settings)
-        }
-        val cookies = if (parts.cookies) CookieStore.read(context) else ""
-        if (cookies.isNotBlank()) root.put("cookies", cookies)
+        var hasCookies = false
         var historyCount = 0
-        if (parts.history) {
-            val db = AppDatabase.getDatabase(context).openHelper.readableDatabase
-            val downloads = rows(db.query("SELECT * FROM downloads WHERE $HISTORY_WHERE"))
-            val files = rows(db.query("SELECT * FROM saved_files WHERE downloadId IN (SELECT id FROM downloads WHERE $HISTORY_WHERE)"))
-            historyCount = downloads.length()
-            root.put("history", JSONObject().put("downloads", downloads).put("saved_files", files))
-        }
         var subscriptionCount = 0
-        if (parts.subscriptions) {
-            val db = AppDatabase.getDatabase(context).openHelper.readableDatabase
-            // With what each has already seen: restored, a subscription carries on from where it
-            // was, instead of treating its whole list as new or starting over.
-            val subscriptions = rows(db.query("SELECT * FROM subscriptions"))
-            val seen = rows(db.query("SELECT * FROM subscription_seen"))
-            subscriptionCount = subscriptions.length()
-            if (subscriptionCount > 0) root.put("subscriptions", JSONObject().put("sources", subscriptions).put("seen", seen))
-        }
-        val out = context.contentResolver.openOutputStream(uri, "wt") ?: error(context.getString(com.comfort.app.R.string.backup_couldnt_open_file))
-        out.use { it.write(root.toString().toByteArray(Charsets.UTF_8)) }
-        Contents(settingsCount, cookies.isNotBlank(), historyCount, subscriptionCount)
-    }
+        out.use { rawOut ->
+            android.util.JsonWriter(java.io.BufferedWriter(java.io.OutputStreamWriter(rawOut, Charsets.UTF_8), 32 * 1024)).use { writer ->
+                writer.beginObject()
+                writer.name("format").value(FORMAT)
+                writer.name("version").value(VERSION.toLong())
+                writer.name("created").value(System.currentTimeMillis())
 
-    /** A backup file, read and checked, ready to [restore]. */
-    class Backup internal constructor(internal val root: JSONObject) {
-        val contents: Contents
-            get() = Contents(
-                settings = root.optJSONObject("settings")?.let { s -> s.keys().asSequence().sumOf { s.optJSONObject(it)?.length() ?: 0 } } ?: 0,
-                hasCookies = root.optString("cookies").isNotBlank(),
-                history = root.optJSONObject("history")?.optJSONArray("downloads")?.length() ?: 0,
-                subscriptions = root.optJSONObject("subscriptions")?.optJSONArray("sources")?.length() ?: 0,
-            )
-    }
+                if (parts.settings) {
+                    writer.name("settings").beginObject()
+                    for (file in SETTINGS_FILES) {
+                        writer.name(file).beginObject()
+                        context.getSharedPreferences(file, Context.MODE_PRIVATE).all.forEach { (key, value) ->
+                            if (key in SKIPPED_SETTINGS) return@forEach
+                            if (writeSetting(writer, key, value)) settingsCount++
+                        }
+                        writer.endObject()
+                    }
+                    writer.endObject()
+                }
 
-    /** Reads [uri]; throws [IllegalArgumentException] if it isn't a Comfort backup. */
-    suspend fun read(context: Context, uri: Uri): Backup = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(uri)?.use { input ->
-            val buffer = java.io.ByteArrayOutputStream()
-            val chunk = ByteArray(64 * 1024)
-            var total = 0L
-            while (true) {
-                val n = input.read(chunk)
-                if (n < 0) break
-                total += n
-                require(total <= MAX_BACKUP_BYTES) { "Not a Comfort backup" }
-                buffer.write(chunk, 0, n)
+                if (parts.cookies) {
+                    val cookies = CookieStore.read(context)
+                    if (cookies.isNotBlank()) {
+                        hasCookies = true
+                        writer.name("cookies").value(cookies)
+                    }
+                }
+
+                if (parts.history) {
+                    val db = AppDatabase.getDatabase(context).openHelper.readableDatabase
+                    writer.name("history").beginObject()
+                    writer.name("downloads")
+                    historyCount = writeCursorRows(writer, db.query("SELECT * FROM downloads WHERE $HISTORY_WHERE"))
+                    writer.name("saved_files")
+                    writeCursorRows(writer, db.query("SELECT * FROM saved_files WHERE downloadId IN (SELECT id FROM downloads WHERE $HISTORY_WHERE)"))
+                    writer.endObject()
+                }
+
+                if (parts.subscriptions) {
+                    val db = AppDatabase.getDatabase(context).openHelper.readableDatabase
+                    val count = db.query("SELECT COUNT(*) FROM subscriptions").use { c ->
+                        if (c.moveToFirst()) c.getInt(0) else 0
+                    }
+                    if (count > 0) {
+                        // With what each has already seen: restored, a subscription carries on from where it
+                        // was, instead of treating its whole list as new or starting over.
+                        writer.name("subscriptions").beginObject()
+                        writer.name("sources")
+                        subscriptionCount = writeCursorRows(writer, db.query("SELECT * FROM subscriptions"))
+                        writer.name("seen")
+                        writeCursorRows(writer, db.query("SELECT * FROM subscription_seen"))
+                        writer.endObject()
+                    }
+                }
+
+                writer.endObject()
             }
-            buffer.toString(Charsets.UTF_8.name())
-        } ?: error(context.getString(com.comfort.app.R.string.backup_couldnt_open_file))
-        val root = runCatching { JSONObject(text) }.getOrNull()
-        require(root != null && root.optString("format") == FORMAT) { "Not a Comfort backup" }
-        Backup(root)
+        }
+        Contents(settingsCount, hasCookies, historyCount, subscriptionCount)
+    }
+
+    /** A backup file, validated and summarized, ready to [restore] without retaining its DOM in RAM. */
+    class Backup internal constructor(
+        internal val uri: Uri,
+        val contents: Contents,
+    )
+
+    private class LimitedInputStream(
+        private val delegate: java.io.InputStream,
+        private val maxBytes: Long,
+    ) : java.io.InputStream() {
+        private var total = 0L
+
+        override fun read(): Int {
+            val b = delegate.read()
+            if (b >= 0) {
+                total++
+                require(total <= maxBytes) { "Not a Comfort backup" }
+            }
+            return b
+        }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int {
+            val n = delegate.read(b, off, len)
+            if (n > 0) {
+                total += n
+                require(total <= maxBytes) { "Not a Comfort backup" }
+            }
+            return n
+        }
+
+        override fun close() = delegate.close()
+    }
+
+    /** Streams [uri] to validate and count its sections; throws [IllegalArgumentException] if it isn't a Comfort backup. */
+    suspend fun read(context: Context, uri: Uri): Backup = withContext(Dispatchers.IO) {
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: error(context.getString(com.comfort.app.R.string.backup_couldnt_open_file))
+        var format: String? = null
+        var settingsCount = 0
+        var hasCookies = false
+        var historyCount = 0
+        var subscriptionsCount = 0
+        try {
+            android.util.JsonReader(
+                java.io.BufferedReader(
+                    java.io.InputStreamReader(LimitedInputStream(stream, MAX_BACKUP_BYTES), Charsets.UTF_8),
+                    32 * 1024,
+                ),
+            ).use { reader ->
+                reader.beginObject()
+                while (reader.hasNext()) {
+                    when (reader.nextName()) {
+                        "format" -> format = readStringOrNull(reader)
+                        "settings" -> {
+                            if (reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                                reader.beginObject()
+                                while (reader.hasNext()) {
+                                    reader.nextName()
+                                    if (reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                                        reader.beginObject()
+                                        while (reader.hasNext()) {
+                                            reader.nextName()
+                                            reader.skipValue()
+                                            settingsCount++
+                                        }
+                                        reader.endObject()
+                                    } else {
+                                        reader.skipValue()
+                                    }
+                                }
+                                reader.endObject()
+                            } else {
+                                reader.skipValue()
+                            }
+                        }
+                        "cookies" -> hasCookies = readStringOrNull(reader)?.isNotBlank() == true
+                        "history" -> {
+                            if (reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                                reader.beginObject()
+                                while (reader.hasNext()) {
+                                    if (reader.nextName() == "downloads" && reader.peek() == android.util.JsonToken.BEGIN_ARRAY) {
+                                        reader.beginArray()
+                                        while (reader.hasNext()) {
+                                            reader.skipValue()
+                                            historyCount++
+                                        }
+                                        reader.endArray()
+                                    } else {
+                                        reader.skipValue()
+                                    }
+                                }
+                                reader.endObject()
+                            } else {
+                                reader.skipValue()
+                            }
+                        }
+                        "subscriptions" -> {
+                            if (reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                                reader.beginObject()
+                                while (reader.hasNext()) {
+                                    if (reader.nextName() == "sources" && reader.peek() == android.util.JsonToken.BEGIN_ARRAY) {
+                                        reader.beginArray()
+                                        while (reader.hasNext()) {
+                                            reader.skipValue()
+                                            subscriptionsCount++
+                                        }
+                                        reader.endArray()
+                                    } else {
+                                        reader.skipValue()
+                                    }
+                                }
+                                reader.endObject()
+                            } else {
+                                reader.skipValue()
+                            }
+                        }
+                        else -> reader.skipValue()
+                    }
+                }
+                reader.endObject()
+            }
+        } catch (e: IllegalArgumentException) {
+            throw e
+        } catch (_: Exception) {
+            throw IllegalArgumentException("Not a Comfort backup")
+        }
+        require(format == FORMAT) { "Not a Comfort backup" }
+        Backup(uri, Contents(settingsCount, hasCookies, historyCount, subscriptionsCount))
     }
 
     suspend fun restore(context: Context, backup: Backup, parts: Parts): Contents = withContext(Dispatchers.IO) {
-        val root = backup.root
+        val stream = context.contentResolver.openInputStream(backup.uri)
+            ?: error(context.getString(com.comfort.app.R.string.backup_couldnt_open_file))
         var settingsCount = 0
-        if (parts.settings) {
-            val settings = root.optJSONObject("settings")
-            for (file in SETTINGS_FILES) {
-                val values = settings?.optJSONObject(file) ?: continue
-                val prefs = context.getSharedPreferences(file, Context.MODE_PRIVATE)
-                val current = prefs.all
-                val editor = prefs.edit()
-                values.keys().forEach { key ->
-                    if (key in SKIPPED_SETTINGS || key in STATE_KEYS) return@forEach
-                    if (isForkSetting(key, values.optJSONObject(key))) return@forEach
-                    if (decodeSetting(editor, key, values.optJSONObject(key), current[key])) settingsCount++
-                }
-                // On disk before "Restored" is reported (this runs on Dispatchers.IO): the app may
-                // be closed right after, and apply()'s background write lost with it.
-                @android.annotation.SuppressLint("ApplySharedPref")
-                editor.commit()
-            }
-        }
-        val cookies = root.optString("cookies")
-        val restoreCookies = parts.cookies && cookies.isNotBlank()
-        // Merged, not replaced: a login made on this phone since (a site the backup doesn't have)
-        // stays; the backup's sites replace their own lines (CookieStore.mergePasted).
-        if (restoreCookies) CookieStore.mergePasted(CookieStore.read(context), cookies)?.let { CookieStore.write(context, it) }
+        var restoreCookies = false
         var historyCount = 0
-        val history = root.optJSONObject("history")
-        if (parts.history && history != null) {
-            val room = AppDatabase.getDatabase(context)
-            // In a Room transaction, so the Library's lists see the new rows when it ends.
-            val restoredIds = mutableListOf<String>()
-            room.runInTransaction {
-                val db = room.openHelper.writableDatabase
-                historyCount = insertRows(db, "downloads", history.optJSONArray("downloads"), restoredIds, idColumn = "id")
-                // A backup from before finishedAt: filled in as MIGRATION_30_31 does.
-                db.execSQL("UPDATE downloads SET finishedAt = erroredAt WHERE finishedAt IS NULL AND status IN ('FINISHED', 'SAVED', 'DELETED') AND erroredAt IS NOT NULL")
-                // Only insert saved_files for downloads newly restored in this run: re-restoring
-                // the same backup must not re-insert stale pre-relink URIs alongside a download's
-                // already-relinked saved_files rows.
-                val newlyRestored = restoredIds.toSet()
-                if (newlyRestored.isNotEmpty()) {
-                    insertRows(db, "saved_files", history.optJSONArray("saved_files"), idColumn = "downloadId", allowedIds = newlyRestored)
+        var subscriptionCount = 0
+        val restoredIds = mutableListOf<String>()
+
+        android.util.JsonReader(
+            java.io.BufferedReader(
+                java.io.InputStreamReader(LimitedInputStream(stream, MAX_BACKUP_BYTES), Charsets.UTF_8),
+                32 * 1024,
+            ),
+        ).use { reader ->
+            reader.beginObject()
+            while (reader.hasNext()) {
+                when (reader.nextName()) {
+                    "settings" -> {
+                        if (parts.settings && reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                            settingsCount = restoreSettingsStream(context, reader)
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    "cookies" -> {
+                        val cookies = readStringOrNull(reader).orEmpty()
+                        if (parts.cookies && cookies.isNotBlank()) {
+                            restoreCookies = true
+                            // Merged, not replaced: a login made on this phone since (a site the backup doesn't have)
+                            // stays; the backup's sites replace their own lines (CookieStore.mergePasted).
+                            CookieStore.mergePasted(CookieStore.read(context), cookies)?.let { CookieStore.write(context, it) }
+                        }
+                    }
+                    "history" -> {
+                        if (parts.history && reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                            val room = AppDatabase.getDatabase(context)
+                            room.runInTransaction {
+                                val db = room.openHelper.writableDatabase
+                                var newlyRestored: Set<String>? = null
+                                val deferredSavedFiles = mutableListOf<ContentValues>()
+                                reader.beginObject()
+                                while (reader.hasNext()) {
+                                    when (reader.nextName()) {
+                                        "downloads" -> {
+                                            historyCount = insertStreamedRows(
+                                                db, "downloads", reader,
+                                                insertedIds = restoredIds, idColumn = "id", backfillUrlKey = true,
+                                            )
+                                            // A backup from before finishedAt: filled in as MIGRATION_30_31 does.
+                                            db.execSQL("UPDATE downloads SET finishedAt = erroredAt WHERE finishedAt IS NULL AND status IN ('FINISHED', 'SAVED', 'DELETED') AND erroredAt IS NOT NULL")
+                                            newlyRestored = restoredIds.toSet()
+                                            if (deferredSavedFiles.isNotEmpty() && newlyRestored!!.isNotEmpty()) {
+                                                for (cv in deferredSavedFiles) {
+                                                    val dlId = cv.getAsString("downloadId")
+                                                    if (dlId != null && dlId in newlyRestored!!) {
+                                                        db.insert("saved_files", SQLiteDatabase.CONFLICT_IGNORE, cv)
+                                                    }
+                                                }
+                                                deferredSavedFiles.clear()
+                                            }
+                                        }
+                                        "saved_files" -> {
+                                            val allowed = newlyRestored
+                                            if (allowed != null) {
+                                                if (allowed.isNotEmpty()) {
+                                                    insertStreamedRows(db, "saved_files", reader, idColumn = "downloadId", allowedIds = allowed)
+                                                } else {
+                                                    reader.skipValue()
+                                                }
+                                            } else {
+                                                // Rare: saved_files appeared before downloads in JSON; buffer until downloads are inserted.
+                                                readStreamedRowsInto(db, "saved_files", reader, "downloadId", deferredSavedFiles)
+                                            }
+                                        }
+                                        else -> reader.skipValue()
+                                    }
+                                }
+                                reader.endObject()
+                            }
+                            dropOtherPhonesFiles(context, room, restoredIds)
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    "subscriptions" -> {
+                        if (parts.subscriptions && reader.peek() == android.util.JsonToken.BEGIN_OBJECT) {
+                            val room = AppDatabase.getDatabase(context)
+                            room.runInTransaction {
+                                val db = room.openHelper.writableDatabase
+                                reader.beginObject()
+                                while (reader.hasNext()) {
+                                    when (reader.nextName()) {
+                                        "sources" -> subscriptionCount = insertStreamedRows(db, "subscriptions", reader)
+                                        "seen" -> insertStreamedRows(db, "subscription_seen", reader)
+                                        else -> reader.skipValue()
+                                    }
+                                }
+                                reader.endObject()
+                            }
+                            // The hourly check only runs while there's something to check.
+                            if (subscriptionCount > 0) Subscriptions.reschedule(context)
+                        } else {
+                            reader.skipValue()
+                        }
+                    }
+                    else -> reader.skipValue()
                 }
             }
-            dropOtherPhonesFiles(context, room, restoredIds)
+            reader.endObject()
         }
-        var subscriptionCount = 0
-        val subscriptions = root.optJSONObject("subscriptions")
-        if (parts.subscriptions && subscriptions != null) {
-            val room = AppDatabase.getDatabase(context)
-            room.runInTransaction {
-                val db = room.openHelper.writableDatabase
-                subscriptionCount = insertRows(db, "subscriptions", subscriptions.optJSONArray("sources"))
-                insertRows(db, "subscription_seen", subscriptions.optJSONArray("seen"))
-            }
-            // The hourly check only runs while there's something to check.
-            if (subscriptionCount > 0) Subscriptions.reschedule(context)
-        }
+
         if (settingsCount > 0 || historyCount > 0) {
             runCatching { DownloadDispatcher.rescheduleQueuedDownloads(context, keepRunningJobs = true) }
             DownloadDispatcher.syncScheduleAlarmsAndWatchdog(context)
@@ -215,14 +392,114 @@ object BackupRestore {
         Contents(settingsCount, restoreCookies, historyCount, subscriptionCount)
     }
 
-    private fun encodeSetting(value: Any?): JSONObject? = when (value) {
-        is Boolean -> JSONObject().put("t", "b").put("v", value)
-        is Int -> JSONObject().put("t", "i").put("v", value)
-        is Long -> JSONObject().put("t", "l").put("v", value)
-        is Float -> JSONObject().put("t", "f").put("v", value.toDouble())
-        is String -> JSONObject().put("t", "s").put("v", value)
-        is Set<*> -> JSONObject().put("t", "ss").put("v", JSONArray(value.filterIsInstance<String>()))
-        else -> null
+    private fun readStringOrNull(reader: android.util.JsonReader): String? = when (reader.peek()) {
+        android.util.JsonToken.STRING -> reader.nextString()
+        android.util.JsonToken.NULL -> { reader.nextNull(); null }
+        else -> { reader.skipValue(); null }
+    }
+
+    private fun writeSetting(writer: android.util.JsonWriter, key: String, value: Any?): Boolean {
+        when (value) {
+            is Boolean -> {
+                writer.name(key).beginObject()
+                writer.name("t").value("b").name("v").value(value)
+                writer.endObject()
+            }
+            is Int -> {
+                writer.name(key).beginObject()
+                writer.name("t").value("i").name("v").value(value.toLong())
+                writer.endObject()
+            }
+            is Long -> {
+                writer.name(key).beginObject()
+                writer.name("t").value("l").name("v").value(value)
+                writer.endObject()
+            }
+            is Float -> {
+                writer.name(key).beginObject()
+                writer.name("t").value("f").name("v").value(value.toDouble())
+                writer.endObject()
+            }
+            is String -> {
+                writer.name(key).beginObject()
+                writer.name("t").value("s").name("v").value(value)
+                writer.endObject()
+            }
+            is Set<*> -> {
+                writer.name(key).beginObject()
+                writer.name("t").value("ss").name("v").beginArray()
+                for (item in value) if (item is String) writer.value(item)
+                writer.endArray()
+                writer.endObject()
+            }
+            else -> return false
+        }
+        return true
+    }
+
+    private fun restoreSettingsStream(context: Context, reader: android.util.JsonReader): Int {
+        var count = 0
+        val allowedFiles = SETTINGS_FILES.toHashSet()
+        reader.beginObject()
+        while (reader.hasNext()) {
+            val file = reader.nextName()
+            if (file !in allowedFiles || reader.peek() != android.util.JsonToken.BEGIN_OBJECT) {
+                reader.skipValue()
+                continue
+            }
+            val prefs = context.getSharedPreferences(file, Context.MODE_PRIVATE)
+            val current = prefs.all
+            val editor = prefs.edit()
+            reader.beginObject()
+            while (reader.hasNext()) {
+                val key = reader.nextName()
+                if (reader.peek() != android.util.JsonToken.BEGIN_OBJECT) {
+                    reader.skipValue()
+                    continue
+                }
+                val entry = readSettingObject(reader)
+                if (key in SKIPPED_SETTINGS || key in STATE_KEYS) continue
+                if (isForkSetting(key, entry)) continue
+                if (decodeSetting(editor, key, entry, current[key])) count++
+            }
+            reader.endObject()
+            // On disk before "Restored" is reported (this runs on Dispatchers.IO): the app may
+            // be closed right after, and apply()'s background write lost with it.
+            @android.annotation.SuppressLint("ApplySharedPref")
+            editor.commit()
+        }
+        reader.endObject()
+        return count
+    }
+
+    private fun readSettingObject(reader: android.util.JsonReader): JSONObject {
+        val obj = JSONObject()
+        reader.beginObject()
+        while (reader.hasNext()) {
+            val field = reader.nextName()
+            when (reader.peek()) {
+                android.util.JsonToken.STRING -> obj.put(field, reader.nextString())
+                android.util.JsonToken.BOOLEAN -> obj.put(field, reader.nextBoolean())
+                android.util.JsonToken.NUMBER -> {
+                    val raw = reader.nextString()
+                    val longVal = raw.toLongOrNull()
+                    if (longVal != null) obj.put(field, longVal) else obj.put(field, raw.toDouble())
+                }
+                android.util.JsonToken.BEGIN_ARRAY -> {
+                    val arr = JSONArray()
+                    reader.beginArray()
+                    while (reader.hasNext()) {
+                        if (reader.peek() == android.util.JsonToken.STRING) arr.put(reader.nextString())
+                        else reader.skipValue()
+                    }
+                    reader.endArray()
+                    obj.put(field, arr)
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return obj
     }
 
     /** [current]: what this phone has for the key now. A value of another type is skipped: the
@@ -257,52 +534,207 @@ object BackupRestore {
         return true
     }
 
-    private fun rows(cursor: Cursor): JSONArray = cursor.use { c ->
-        val array = JSONArray()
+    private fun writeCursorRows(writer: android.util.JsonWriter, cursor: Cursor): Int = cursor.use { c ->
+        writer.beginArray()
+        var count = 0
+        val colCount = c.columnCount
+        val colNames = Array(colCount) { c.getColumnName(it) }
         while (c.moveToNext()) {
-            val row = JSONObject()
-            for (i in 0 until c.columnCount) {
+            writer.beginObject()
+            for (i in 0 until colCount) {
                 when (c.getType(i)) {
-                    Cursor.FIELD_TYPE_INTEGER -> row.put(c.getColumnName(i), c.getLong(i))
-                    Cursor.FIELD_TYPE_FLOAT -> row.put(c.getColumnName(i), c.getDouble(i))
-                    Cursor.FIELD_TYPE_STRING -> row.put(c.getColumnName(i), c.getString(i))
+                    Cursor.FIELD_TYPE_INTEGER -> writer.name(colNames[i]).value(c.getLong(i))
+                    Cursor.FIELD_TYPE_FLOAT -> writer.name(colNames[i]).value(c.getDouble(i))
+                    Cursor.FIELD_TYPE_STRING -> writer.name(colNames[i]).value(c.getString(i))
                     // Nulls are left out (the column's default); there are no blobs.
                 }
             }
-            array.put(row)
+            writer.endObject()
+            count++
         }
-        array
+        writer.endArray()
+        count
     }
 
     /** For restored history ([ids]): gallery files that aren't this app's on this phone (see
      * MediaStoreHelper.isComfortMediaFile — another phone's ids name unrelated files here) are
      * unlinked, and an entry left with none is marked as deleted from the phone: its history stays,
-     * pointing at nothing rather than at someone's photo. */
+     * pointing at nothing rather than at someone's photo. Batched across SQLite & MediaStore. */
     private fun dropOtherPhonesFiles(context: Context, room: AppDatabase, ids: List<String>) {
         if (ids.isEmpty()) return
         val db = room.openHelper.writableDatabase
+        val downloadUris = HashMap<String, Pair<String?, String?>>(ids.size * 2)
+        val savedByDownload = HashMap<String, MutableList<Pair<String, String?>>>(ids.size * 2)
+
+        // 1. Batch-read downloads and saved_files in chunks of 500 instead of 2N single-row queries.
+        for (chunk in ids.chunked(500)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            val args = chunk.toTypedArray()
+            db.query("SELECT id, thumbnailPath, mediaUri FROM downloads WHERE id IN ($placeholders)", args).use { c ->
+                while (c.moveToNext()) {
+                    downloadUris[c.getString(0)] = c.getString(1) to c.getString(2)
+                }
+            }
+            db.query("SELECT downloadId, uri, path FROM saved_files WHERE downloadId IN ($placeholders)", args).use { c ->
+                while (c.moveToNext()) {
+                    savedByDownload.getOrPut(c.getString(0)) { ArrayList() } += c.getString(1) to c.getString(2)
+                }
+            }
+        }
+
+        // 2. Collect every unique URI and batch-check MediaStore RELATIVE_PATH / DISPLAY_NAME.
+        val allUris = HashSet<String>()
+        for ((thumb, media) in downloadUris.values) {
+            if (thumb != null) allUris += thumb
+            if (media != null) allUris += media
+        }
+        for (list in savedByDownload.values) {
+            for ((uri, _) in list) allUris += uri
+        }
+        if (allUris.isEmpty()) return
+
+        val resolver = context.contentResolver
+        val byVolume = HashMap<String, MutableList<Pair<String, Long>>>()
+        val parsedByStr = HashMap<String, Uri>(allUris.size * 2)
+        for (uriStr in allUris) {
+            val parsed = runCatching { Uri.parse(uriStr) }.getOrNull() ?: continue
+            parsedByStr[uriStr] = parsed
+            if (parsed.authority == android.provider.MediaStore.AUTHORITY) {
+                val rowId = parsed.lastPathSegment?.toLongOrNull() ?: continue
+                val volume = parsed.pathSegments.firstOrNull() ?: "external"
+                byVolume.getOrPut(volume) { ArrayList() } += uriStr to rowId
+            }
+        }
+
+        // Map of uriStr -> Pair(relativePathOrData, displayName) for rows visible in MediaStore.
+        val mediaMeta = HashMap<String, Pair<String?, String?>>()
+        val pathCol = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+            android.provider.MediaStore.MediaColumns.RELATIVE_PATH
+        } else {
+            @Suppress("DEPRECATION")
+            android.provider.MediaStore.MediaColumns.DATA
+        }
+        for ((volume, entries) in byVolume) {
+            val contentUri = android.provider.MediaStore.Files.getContentUri(volume)
+            val idToUris = entries.groupBy({ it.second }, { it.first })
+            for (chunk in idToUris.keys.toList().chunked(500)) {
+                val selection = "${android.provider.MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
+                val selectionArgs = chunk.map { it.toString() }.toTypedArray()
+                runCatching {
+                    resolver.query(
+                        contentUri,
+                        arrayOf(android.provider.MediaStore.MediaColumns._ID, pathCol, android.provider.MediaStore.MediaColumns.DISPLAY_NAME),
+                        selection,
+                        selectionArgs,
+                        null,
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val rowId = c.getLong(0)
+                            val rawPath = c.getString(1)
+                            val relPath = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                rawPath
+                            } else {
+                                rawPath?.substringAfter("/0/", "")
+                            }
+                            val displayName = c.getString(2)
+                            for (u in idToUris[rowId].orEmpty()) {
+                                mediaMeta[u] = relPath to displayName
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        val isComfortCache = HashMap<String, Boolean>(allUris.size * 2)
+        for (uriStr in allUris) {
+            val parsed = parsedByStr[uriStr]
+            if (parsed == null) {
+                isComfortCache[uriStr] = false
+                continue
+            }
+            if (parsed.authority != android.provider.MediaStore.AUTHORITY) {
+                isComfortCache[uriStr] = true
+                continue
+            }
+            val meta = mediaMeta[uriStr]
+            isComfortCache[uriStr] = if (meta?.first != null) {
+                com.comfort.app.util.MediaStoreHelper.isComfortRelativePath(meta.first!!)
+            } else {
+                !com.comfort.app.util.MediaStoreHelper.reallyGone(context, parsed)
+            }
+        }
+
+        // 3. Only if any foreign saved_files have a filename to relink by name, run ONE bulk
+        // MediaStore.Files index scan for DISPLAY_NAME -> unique URI (replacing N unindexed queries).
+        val neededNames = HashSet<String>()
         for (id in ids) {
-            val (thumb, media) = db.query("SELECT thumbnailPath, mediaUri FROM downloads WHERE id = ?", arrayOf(id)).use { c ->
-                if (c.moveToFirst()) c.getString(0) to c.getString(1) else null to null
-            }
-            val named = db.query("SELECT uri, path FROM saved_files WHERE downloadId = ?", arrayOf(id)).use { c ->
-                buildList { while (c.moveToNext()) add(c.getString(0) to c.getString(1)) }
-            }
-            var files = named.map { it.first }
-            var foreign = (listOfNotNull(thumb, media) + files).toSet()
-                .filterTo(mutableSetOf()) { !com.comfort.app.util.MediaStoreHelper.isComfortMediaFile(context, it) }
-            if (foreign.isEmpty()) continue
-            // Before giving a file up: the file it names, found by its saved name — moved to another
-            // folder (its link still good, or a new one where an app copied it), or copied to this
-            // phone. Re-linked when exactly one file has that name.
-            val relinked = HashMap<String, String>()
-            for ((uri, path) in named) {
-                if (uri !in foreign) continue
+            for ((uri, path) in savedByDownload[id].orEmpty()) {
+                if (isComfortCache[uri] == true) continue
                 val name = path?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: continue
-                relinkByName(context, uri, name)?.let { relinked[uri] = it }
+                if (mediaMeta[uri]?.second != name) neededNames += name
             }
-            if (relinked.isNotEmpty()) {
-                room.runInTransaction {
+        }
+        val uniqueUriByName: Map<String, String> = if (neededNames.isEmpty()) {
+            emptyMap()
+        } else {
+            val found = HashMap<String, String?>()
+            val duplicateSentinel = ""
+            runCatching {
+                resolver.query(
+                    android.provider.MediaStore.Files.getContentUri("external"),
+                    arrayOf(
+                        android.provider.MediaStore.MediaColumns._ID,
+                        android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE,
+                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                    ),
+                    null,
+                    null,
+                    null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val name = c.getString(2) ?: continue
+                        if (name !in neededNames) continue
+                        if (found.containsKey(name)) {
+                            found[name] = duplicateSentinel
+                            continue
+                        }
+                        val rowId = c.getLong(0)
+                        val collection = when (c.getInt(1)) {
+                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                            else -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                            } else {
+                                android.provider.MediaStore.Files.getContentUri("external")
+                            }
+                        }
+                        found[name] = android.content.ContentUris.withAppendedId(collection, rowId).toString()
+                    }
+                }
+            }
+            found.mapNotNull { (k, v) -> if (!v.isNullOrEmpty()) k to v else null }.toMap()
+        }
+
+        // 4. Apply all relinks and foreign-file drops in ONE Room transaction (single fsync + invalidation).
+        room.runInTransaction {
+            for (id in ids) {
+                val (thumb, media) = downloadUris[id] ?: continue
+                val named = savedByDownload[id].orEmpty()
+                var files = named.map { it.first }
+                var foreign = (listOfNotNull(thumb, media) + files).toSet()
+                    .filterTo(mutableSetOf()) { isComfortCache[it] != true }
+                if (foreign.isEmpty()) continue
+
+                val relinked = HashMap<String, String>()
+                for ((uri, path) in named) {
+                    if (uri !in foreign) continue
+                    val name = path?.substringAfterLast('/')?.takeIf { it.isNotBlank() } ?: continue
+                    val match = if (mediaMeta[uri]?.second == name) uri else uniqueUriByName[name]
+                    if (match != null) relinked[uri] = match
+                }
+                if (relinked.isNotEmpty()) {
                     for ((old, new) in relinked) {
                         if (old != new) {
                             db.execSQL("UPDATE OR IGNORE saved_files SET uri = ? WHERE downloadId = ? AND uri = ?", arrayOf(new, id, old))
@@ -311,12 +743,10 @@ object BackupRestore {
                         db.execSQL("UPDATE downloads SET thumbnailPath = ? WHERE id = ? AND thumbnailPath = ?", arrayOf(new, id, old))
                         db.execSQL("UPDATE downloads SET mediaUri = ? WHERE id = ? AND mediaUri = ?", arrayOf(new, id, old))
                     }
+                    files = files.map { relinked[it] ?: it }
+                    foreign = foreign.filterTo(mutableSetOf()) { it !in relinked }
+                    if (foreign.isEmpty()) continue
                 }
-                files = files.map { relinked[it] ?: it }
-                foreign = foreign.filterTo(mutableSetOf()) { it !in relinked }
-                if (foreign.isEmpty()) continue
-            }
-            room.runInTransaction {
                 for (uri in foreign) db.delete("saved_files", "downloadId = ? AND uri = ?", arrayOf(id, uri))
                 if (thumb in foreign) db.execSQL("UPDATE downloads SET thumbnailPath = NULL WHERE id = ?", arrayOf(id))
                 if (media in foreign) db.execSQL("UPDATE downloads SET mediaUri = NULL WHERE id = ?", arrayOf(id))
@@ -368,46 +798,115 @@ object BackupRestore {
         }.getOrNull()
     }
 
-    /** Inserts [rows] into [table], only the columns it has; a row already there is kept. The ids
-     * of the rows inserted are added to [insertedIds] when given. A row whose [idColumn] isn't a
-     * download id (a UUID) is skipped: see [DOWNLOAD_ID]. */
-    private fun insertRows(
+    private fun readRowContentValues(
+        reader: android.util.JsonReader,
+        columns: Set<String>,
+        idColumn: String?,
+        allowedIds: Set<String>?,
+        backfillUrlKey: Boolean,
+    ): Pair<ContentValues, String?>? {
+        val values = ContentValues()
+        var rowId: String? = null
+        var idColumnVal: String? = null
+        var urlVal: String? = null
+        var hasUrlKey = false
+        reader.beginObject()
+        while (reader.hasNext()) {
+            val key = reader.nextName()
+            when (reader.peek()) {
+                android.util.JsonToken.STRING -> {
+                    val v = reader.nextString()
+                    if (key == "id") rowId = v
+                    if (key == idColumn) idColumnVal = v
+                    if (key == "url") urlVal = v
+                    if (key == "urlKey" && v.isNotEmpty()) hasUrlKey = true
+                    if (key in columns) values.put(key, v)
+                }
+                android.util.JsonToken.NUMBER -> {
+                    val raw = reader.nextString()
+                    if (key in columns) {
+                        val longVal = raw.toLongOrNull()
+                        if (longVal != null) values.put(key, longVal) else values.put(key, raw.toDouble())
+                    }
+                }
+                android.util.JsonToken.BOOLEAN -> {
+                    val v = reader.nextBoolean()
+                    if (key in columns) values.put(key, if (v) 1L else 0L)
+                }
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        if (idColumn != null) {
+            val idVal = idColumnVal ?: return null
+            if (!DOWNLOAD_ID.matches(idVal)) return null
+            if (allowedIds != null && idVal !in allowedIds) return null
+        }
+        if (backfillUrlKey && !hasUrlKey && urlVal != null && "urlKey" in columns) {
+            values.put("urlKey", UrlKey.of(urlVal))
+        }
+        return values to rowId
+    }
+
+    /** Streams a JSON array of row objects into [table], only inserting columns [table] has. */
+    private fun insertStreamedRows(
         db: androidx.sqlite.db.SupportSQLiteDatabase,
         table: String,
-        rows: JSONArray?,
+        reader: android.util.JsonReader,
         insertedIds: MutableList<String>? = null,
         idColumn: String? = null,
         allowedIds: Set<String>? = null,
+        backfillUrlKey: Boolean = false,
     ): Int {
-        if (rows == null) return 0
+        if (reader.peek() != android.util.JsonToken.BEGIN_ARRAY) {
+            reader.skipValue()
+            return 0
+        }
         val columns = db.query("PRAGMA table_info($table)").use { c ->
             val name = c.getColumnIndexOrThrow("name")
             buildSet { while (c.moveToNext()) add(c.getString(name)) }
         }
         var inserted = 0
-        for (i in 0 until rows.length()) {
-            val row = rows.optJSONObject(i) ?: continue
-            if (idColumn != null) {
-                val idVal = row.optString(idColumn)
-                if (!DOWNLOAD_ID.matches(idVal)) continue
-                if (allowedIds != null && idVal !in allowedIds) continue
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (reader.peek() != android.util.JsonToken.BEGIN_OBJECT) {
+                reader.skipValue()
+                continue
             }
-            val values = ContentValues()
-            row.keys().forEach { key ->
-                if (key !in columns) return@forEach
-                when (val v = row.get(key)) {
-                    is Int -> values.put(key, v.toLong())
-                    is Long -> values.put(key, v)
-                    is Double -> values.put(key, v)
-                    is String -> values.put(key, v)
-                    is Boolean -> values.put(key, if (v) 1L else 0L)
-                }
-            }
+            val (values, rowId) = readRowContentValues(reader, columns, idColumn, allowedIds, backfillUrlKey) ?: continue
             if (db.insert(table, SQLiteDatabase.CONFLICT_IGNORE, values) != -1L) {
                 inserted++
-                row.optString("id").takeIf { it.isNotEmpty() }?.let { insertedIds?.add(it) }
+                if (!rowId.isNullOrEmpty()) insertedIds?.add(rowId)
             }
         }
+        reader.endArray()
         return inserted
+    }
+
+    private fun readStreamedRowsInto(
+        db: androidx.sqlite.db.SupportSQLiteDatabase,
+        table: String,
+        reader: android.util.JsonReader,
+        idColumn: String?,
+        out: MutableList<ContentValues>,
+    ) {
+        if (reader.peek() != android.util.JsonToken.BEGIN_ARRAY) {
+            reader.skipValue()
+            return
+        }
+        val columns = db.query("PRAGMA table_info($table)").use { c ->
+            val name = c.getColumnIndexOrThrow("name")
+            buildSet { while (c.moveToNext()) add(c.getString(name)) }
+        }
+        reader.beginArray()
+        while (reader.hasNext()) {
+            if (reader.peek() != android.util.JsonToken.BEGIN_OBJECT) {
+                reader.skipValue()
+                continue
+            }
+            val (values, _) = readRowContentValues(reader, columns, idColumn, null, false) ?: continue
+            out += values
+        }
+        reader.endArray()
     }
 }

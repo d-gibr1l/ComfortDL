@@ -26,6 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -194,21 +195,28 @@ internal fun FastScroller(
     }
 
     val shown = enabled && !fadeOutQuietly && (visible || isDragging)
-    val showProgress by animateFloatAsState(
+    val showProgressState = animateFloatAsState(
         targetValue = if (shown) 1f else 0f,
         animationSpec = tween(durationMillis = if (shown) 140 else if (quietFading) 220 else 260),
         label = "fast-scroller-visibility",
     )
-    LaunchedEffect(showProgress, fadeOutQuietly) {
-        if (!fadeOutQuietly && showProgress <= 0.001f && frozenFraction != null) {
-            frozenFraction = null
-        }
+    LaunchedEffect(fadeOutQuietly) {
+        if (fadeOutQuietly) return@LaunchedEffect
+        snapshotFlow { showProgressState.value <= 0.001f }
+            .distinctUntilChanged()
+            .collect { hidden ->
+                if (hidden && frozenFraction != null) {
+                    frozenFraction = null
+                }
+            }
     }
-    val bubbleProgress by animateFloatAsState(
+    val bubbleProgressState = animateFloatAsState(
         targetValue = if (isDragging && enabled) 1f else 0f,
         animationSpec = tween(durationMillis = if (isDragging) 130 else 180),
         label = "fast-scroller-bubble",
     )
+    val showThumb by remember { derivedStateOf { showProgressState.value > 0.01f } }
+    val showBubble by remember { derivedStateOf { bubbleProgressState.value > 0.01f } }
 
     val thumbWidth by animateDpAsState(
         targetValue = if (isDragging) 36.dp else 30.dp,
@@ -259,12 +267,9 @@ internal fun FastScroller(
         return displayedFraction() * travel
     }
 
-    // Keep the last non-blank bubble label while fading out on release.
+    // Keep the last non-blank bubble label while fading out on release (updated directly inside
+    // the drag pointerInput loop so dragFraction isn't read twice per frame in composition).
     var activeLabel by remember { mutableStateOf<String?>(null) }
-    if (isDragging) {
-        val next = currentBubbleLabel(dragFraction)
-        if (!next.isNullOrBlank()) activeLabel = next
-    }
 
     Box(
         modifier = modifier
@@ -272,7 +277,7 @@ internal fun FastScroller(
             .padding(top = topPadding, bottom = bottomPadding),
     ) {
         // Floating label bubble beside the thumb while scrubbing.
-        if (bubbleProgress > 0.01f && !activeLabel.isNullOrBlank()) {
+        if (showBubble && !activeLabel.isNullOrBlank()) {
             val bubbleGapPx = with(density) { (thumbWidth + 14.dp).roundToPx() }
             Surface(
                 shape = RoundedCornerShape(
@@ -298,12 +303,13 @@ internal fun FastScroller(
                         }
                     }
                     .graphicsLayer {
-                        alpha = bubbleProgress
+                        val bp = bubbleProgressState.value
+                        alpha = bp
                         if (!reducedMotion) {
-                            val s = 0.86f + 0.14f * bubbleProgress
+                            val s = 0.86f + 0.14f * bp
                             scaleX = s
                             scaleY = s
-                            translationX = (1f - bubbleProgress) * 12.dp.toPx()
+                            translationX = (1f - bp) * 12.dp.toPx()
                         }
                     },
             ) {
@@ -341,7 +347,7 @@ internal fun FastScroller(
                     }
                 },
         ) {
-            if (showProgress > 0.01f) {
+            if (showThumb) {
                 Surface(
                     shape = RoundedCornerShape(
                         topStart = 24.dp,
@@ -356,12 +362,13 @@ internal fun FastScroller(
                         .align(Alignment.TopEnd)
                         .size(width = thumbWidth, height = thumbHeight)
                         .graphicsLayer {
+                            val sp = showProgressState.value
                             val trackH = trackHeightPx.toFloat().coerceAtLeast(baseThumbHeightPx)
                             val centerY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
                             translationY = centerY - size.height / 2f
-                            alpha = showProgress
+                            alpha = sp
                             if (!reducedMotion && !quietFading) {
-                                translationX = (1f - showProgress) * (size.width + 4.dp.toPx())
+                                translationX = (1f - sp) * (size.width + 4.dp.toPx())
                             }
                         },
                 ) {
@@ -400,7 +407,7 @@ internal fun FastScroller(
             // once hidden) so the rest of the right edge passes every tap and scroll cleanly
             // through to the underlying RecyclerView / LazyGrid.
             if (shown) {
-                var placedHitTopPx by remember { mutableFloatStateOf(0f) }
+                val placedHitTopPx = remember { FloatArray(1) }
                 var dragAnchorTopPx by remember { mutableFloatStateOf(0f) }
                 Box(
                     modifier = Modifier
@@ -415,7 +422,7 @@ internal fun FastScroller(
                             } else {
                                 val centerY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
                                 (centerY - placeable.height / 2f).coerceIn(0f, maxTop).also {
-                                    placedHitTopPx = it
+                                    placedHitTopPx[0] = it
                                 }
                             }
                             layout(placeable.width, placeable.height) {
@@ -437,7 +444,7 @@ internal fun FastScroller(
                                 down.consume()
                                 // Freeze the hit-target's layout Y for the duration of the drag so
                                 // local pointer deltas stay exact while the visual thumb glides.
-                                dragAnchorTopPx = placedHitTopPx
+                                dragAnchorTopPx = placedHitTopPx[0]
                                 val travel = (trackH - baseThumbHeightPx).coerceAtLeast(1f)
                                 val thumbCenterY = thumbTopPx(trackH) + baseThumbHeightPx / 2f
                                 val downTrackY = dragAnchorTopPx + down.position.y
@@ -719,6 +726,82 @@ internal fun rememberRelativeDayLabels(): Pair<String, String> {
     }
 }
 
+private data class FastScrollDateCacheKey(
+    val locale: Locale,
+    val timeZoneId: String,
+    val sameYearPattern: String?,
+    val otherYearPattern: String?,
+)
+
+private class FastScrollDateCacheEntry(
+    val sameYearFormat: SimpleDateFormat,
+    val otherYearFormat: SimpleDateFormat,
+    val calendar: Calendar,
+    var todayStartMs: Long = Long.MIN_VALUE,
+    var tomorrowStartMs: Long = Long.MIN_VALUE,
+    var yesterdayStartMs: Long = Long.MIN_VALUE,
+    var yearStartMs: Long = Long.MIN_VALUE,
+    var nextYearStartMs: Long = Long.MIN_VALUE,
+) {
+    fun ensureBounds(nowMs: Long) {
+        if (nowMs in todayStartMs until tomorrowStartMs) return
+        calendar.timeInMillis = nowMs
+        calendar.set(Calendar.HOUR_OF_DAY, 0)
+        calendar.set(Calendar.MINUTE, 0)
+        calendar.set(Calendar.SECOND, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        todayStartMs = calendar.timeInMillis
+        calendar.add(Calendar.DAY_OF_YEAR, 1)
+        tomorrowStartMs = calendar.timeInMillis
+        calendar.add(Calendar.DAY_OF_YEAR, -2)
+        yesterdayStartMs = calendar.timeInMillis
+
+        calendar.timeInMillis = todayStartMs
+        val year = calendar.get(Calendar.YEAR)
+        calendar.set(year, Calendar.JANUARY, 1, 0, 0, 0)
+        calendar.set(Calendar.MILLISECOND, 0)
+        yearStartMs = calendar.timeInMillis
+        calendar.set(year + 1, Calendar.JANUARY, 1, 0, 0, 0)
+        nextYearStartMs = calendar.timeInMillis
+    }
+}
+
+private object FastScrollDateCache {
+    private val lock = Any()
+    private val entries = object : LinkedHashMap<FastScrollDateCacheKey, FastScrollDateCacheEntry>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<FastScrollDateCacheKey, FastScrollDateCacheEntry>?): Boolean = size > 8
+    }
+
+    fun format(
+        timestampMs: Long,
+        nowMs: Long,
+        todayLabel: String,
+        yesterdayLabel: String,
+        locale: Locale,
+        timeZone: TimeZone,
+        sameYearPattern: String?,
+        otherYearPattern: String?,
+    ): String = synchronized(lock) {
+        val key = FastScrollDateCacheKey(locale, timeZone.id, sameYearPattern, otherYearPattern)
+        val entry = entries.getOrPut(key) {
+            val samePat = sameYearPattern ?: DateFormat.getBestDateTimePattern(locale, "MMMd")
+            val otherPat = otherYearPattern ?: DateFormat.getBestDateTimePattern(locale, "MMMy")
+            FastScrollDateCacheEntry(
+                sameYearFormat = SimpleDateFormat(samePat, locale).apply { this.timeZone = timeZone },
+                otherYearFormat = SimpleDateFormat(otherPat, locale).apply { this.timeZone = timeZone },
+                calendar = Calendar.getInstance(timeZone, locale),
+            )
+        }
+        entry.ensureBounds(nowMs)
+        when {
+            timestampMs in entry.todayStartMs until entry.tomorrowStartMs -> todayLabel
+            timestampMs in entry.yesterdayStartMs until entry.todayStartMs -> yesterdayLabel
+            timestampMs in entry.yearStartMs until entry.nextYearStartMs -> entry.sameYearFormat.format(Date(timestampMs))
+            else -> entry.otherYearFormat.format(Date(timestampMs))
+        }
+    }
+}
+
 /** Smart date label for the Library fast-scroller bubble:
  * - Same calendar day -> [todayLabel] ("Today")
  * - Previous calendar day -> [yesterdayLabel] ("Yesterday")
@@ -736,25 +819,16 @@ internal fun formatFastScrollDate(
     otherYearPattern: String? = null,
 ): String {
     if (timestampMs <= 0L) return ""
-    val target = Calendar.getInstance(timeZone, locale).apply { timeInMillis = timestampMs }
-    val now = Calendar.getInstance(timeZone, locale).apply { timeInMillis = nowMs }
-    val yest = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
-
-    val targetYear = target.get(Calendar.YEAR)
-    val targetDay = target.get(Calendar.DAY_OF_YEAR)
-    if (targetYear == now.get(Calendar.YEAR) && targetDay == now.get(Calendar.DAY_OF_YEAR)) {
-        return todayLabel
-    }
-    if (targetYear == yest.get(Calendar.YEAR) && targetDay == yest.get(Calendar.DAY_OF_YEAR)) {
-        return yesterdayLabel
-    }
-    val pattern = if (targetYear == now.get(Calendar.YEAR)) {
-        sameYearPattern ?: DateFormat.getBestDateTimePattern(locale, "MMMd")
-    } else {
-        otherYearPattern ?: DateFormat.getBestDateTimePattern(locale, "MMMy")
-    }
-    val sdf = SimpleDateFormat(pattern, locale).apply { this.timeZone = timeZone }
-    return sdf.format(Date(timestampMs))
+    return FastScrollDateCache.format(
+        timestampMs = timestampMs,
+        nowMs = nowMs,
+        todayLabel = todayLabel,
+        yesterdayLabel = yesterdayLabel,
+        locale = locale,
+        timeZone = timeZone,
+        sameYearPattern = sameYearPattern,
+        otherYearPattern = otherYearPattern,
+    )
 }
 
 internal fun formatFastScrollName(title: String, url: String): String {

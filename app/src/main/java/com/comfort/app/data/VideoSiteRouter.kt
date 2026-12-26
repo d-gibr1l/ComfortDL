@@ -212,11 +212,7 @@ object VideoSiteRouter {
     fun resetSites(context: Context) = saveSiteRules(context, emptySet(), emptySet(), emptySet(), emptySet(), emptySet())
 
     private fun saveSiteRules(context: Context, yt: Set<String>, gdl: Set<String>, removed: Set<String>, both: Set<String>, del: Set<String> = deleted) {
-        GalleryDlPreferences.setSiteHosts(context, GalleryDlPreferences.KEY_SITES_YT_DLP, yt)
-        GalleryDlPreferences.setSiteHosts(context, GalleryDlPreferences.KEY_SITES_GALLERY_DL, gdl)
-        GalleryDlPreferences.setSiteHosts(context, GalleryDlPreferences.KEY_SITES_YT_DLP_REMOVED, removed)
-        GalleryDlPreferences.setSiteHosts(context, GalleryDlPreferences.KEY_SITES_BOTH, both)
-        GalleryDlPreferences.setSiteHosts(context, GalleryDlPreferences.KEY_SITES_DELETED, del)
+        GalleryDlPreferences.setAllSiteHostSets(context, yt, gdl, removed, both, del)
         applySiteRules(yt, gdl, removed, both, del)
     }
 

@@ -44,8 +44,8 @@ object TtmlLyrics {
      */
     private const val BACKGROUND_ROLE = "x-bg"
 
-    fun parse(ttml: String): List<LyricLine> = runCatching {
-        val factory = DocumentBuilderFactory.newInstance().apply {
+    private val factoryLocal = object : ThreadLocal<DocumentBuilderFactory>() {
+        override fun initialValue(): DocumentBuilderFactory = DocumentBuilderFactory.newInstance().apply {
             // The document declares four namespaces and we address attributes
             // by their qualified names (ttm:agent), so leave prefixes intact.
             isNamespaceAware = false
@@ -64,7 +64,10 @@ object TtmlLyrics {
             harden(XMLConstants.FEATURE_SECURE_PROCESSING)
             runCatching { isExpandEntityReferences = false }
         }
-        val document = factory.newDocumentBuilder().parse(InputSource(StringReader(ttml)))
+    }
+
+    fun parse(ttml: String): List<LyricLine> = runCatching {
+        val document = factoryLocal.get()!!.newDocumentBuilder().parse(InputSource(StringReader(ttml)))
         val paragraphs = document.getElementsByTagName("p")
 
         // The line and the voice that sang it, kept together: which side of the

@@ -81,10 +81,13 @@ class _BrowserTlsAdapter(object):
             if name.lower() == "accept-encoding":
                 encoding = headers.pop(name)
         proxy = (proxies or {}).get("https" if request.url.startswith("https") else "http")
+        eff_timeout = timeout if timeout is not None else 30
+        if isinstance(eff_timeout, (int, float)):
+            eff_timeout = (float(eff_timeout), float(eff_timeout))
         try:
             resp = self._session().request(
                 request.method, request.url, headers=headers, data=request.body,
-                timeout=timeout if timeout is not None else 30, allow_redirects=False, stream=stream,
+                timeout=eff_timeout, allow_redirects=False, stream=stream,
                 # A CA bundle's path (requests' own setting) as on: curl_cffi checks with its own.
                 verify=verify if isinstance(verify, bool) else True, proxy=proxy,
                 # curl undoes what it asks for (and sends this as the Accept-Encoding header).
@@ -112,6 +115,15 @@ class _BrowserTlsAdapter(object):
         out.raw = _CurlRaw(resp, stream, msg)
         requests.cookies.extract_cookies_to_jar(out.cookies, request, out.raw)
         return out
+
+    def close_thread_session(self):
+        s = getattr(self._local, "session", None)
+        if s is not None:
+            self._local.session = None
+            try:
+                s.close()
+            except Exception:  # noqa: BLE001
+                pass
 
     def close(self):
         pass
@@ -144,23 +156,45 @@ class _CurlRaw(object):
     def __init__(self, resp, stream, msg):
         self._resp = resp
         self._chunks = resp.iter_content(chunk_size=64 * 1024) if stream else iter([resp.content])
-        self._buffer = b""
+        self._buffer = bytearray()
+        self._pos = 0
         self._original_response = type("_Original", (), {"msg": msg})()
         self.decode_content = True
 
     def read(self, amt=None, **_kwargs):
-        while amt is None or len(self._buffer) < amt:
+        if amt is None:
+            parts = [bytes(memoryview(self._buffer)[self._pos:])] if self._pos < len(self._buffer) else []
+            self._buffer.clear()
+            self._pos = 0
+            while True:
+                try:
+                    chunk = next(self._chunks, None)
+                except _curl.exceptions.RequestException as err:
+                    raise _as_requests_error(err) from err
+                if chunk is None:
+                    break
+                parts.append(chunk)
+            return b"".join(parts)
+        while len(self._buffer) - self._pos < amt:
             try:
                 chunk = next(self._chunks, None)
             except _curl.exceptions.RequestException as err:
                 raise _as_requests_error(err) from err
             if chunk is None:
                 break
-            self._buffer += chunk
-        if amt is None:
-            data, self._buffer = self._buffer, b""
-        else:
-            data, self._buffer = self._buffer[:amt], self._buffer[amt:]
+            if self._pos > 0 and self._pos >= len(self._buffer):
+                self._buffer.clear()
+                self._pos = 0
+            self._buffer.extend(chunk)
+        end = min(len(self._buffer), self._pos + amt)
+        data = bytes(memoryview(self._buffer)[self._pos:end])
+        self._pos = end
+        if self._pos >= len(self._buffer):
+            self._buffer.clear()
+            self._pos = 0
+        elif self._pos >= 65536:
+            del self._buffer[:self._pos]
+            self._pos = 0
         return data
 
     def close(self):

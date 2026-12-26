@@ -224,15 +224,14 @@ object DownloadDispatcher {
      * a different tracking token (X's "?a=…&s=09") is still found, and a Reddit post by where its
      * share links are known to lead ([ShareLinks.known]). Never goes online: it answers at once. */
     private suspend fun findExisting(context: Context, dao: DownloadDao, url: String, itemFilter: String?, excludeId: String? = null): DownloadEntity? {
-        dao.findActiveOrFinishedByUrl(url, itemFilter)?.takeIf { it.id != excludeId }?.let { return it }
         val key = UrlKey.of(url)
-        dao.findActiveOrFinishedLike(UrlKey.likePattern(url), itemFilter).firstOrNull { it.id != excludeId && UrlKey.of(it.url) == key }?.let { return it }
+        dao.findActiveOrFinishedByUrlKey(key, itemFilter).firstOrNull { it.id != excludeId }?.let { return it }
         val postKey = (if (ShareLinks.isShareLink(url)) ShareLinks.known(context, url) else key) ?: return null
         if (!postKey.startsWith(ShareLinks.REDDIT_POST)) return null
         if (postKey != key) {
             // A share link: the post's own link, saved earlier.
-            dao.findActiveOrFinishedLike(UrlKey.likePattern("https://$postKey"), itemFilter)
-                .firstOrNull { it.id != excludeId && UrlKey.of(it.url) == postKey }?.let { return it }
+            dao.findActiveOrFinishedByUrlKey(postKey, itemFilter)
+                .firstOrNull { it.id != excludeId }?.let { return it }
         }
         // Another share of the same post, among those whose post is known.
         return dao.findActiveOrFinishedLike(ShareLinks.LIKE_PATTERN, itemFilter).firstOrNull { saved ->
@@ -379,6 +378,7 @@ object DownloadDispatcher {
                 // one's files are only reachable through it.
                 incognito = !isPrivate && (incognito ?: GalleryDlPreferences.isIncognitoDefault(context)),
                 isPrivate = isPrivate,
+                urlKey = UrlKey.of(trimmedUrl),
             )
         )
         // While globally paused, new downloads sit undispatched — resumeAll() picks up anything
@@ -938,6 +938,26 @@ object DownloadDispatcher {
         return (dao.savedFiles(id).map { it.uri } + listOfNotNull(main))
             .filter { it.startsWith("content://") }
             .mapTo(LinkedHashSet()) { android.net.Uri.parse(it) }
+    }
+
+    /** Batched variant of [savedFileUris] for bulk deletes (2 SQL queries per 500 ids instead of 2N). */
+    suspend fun savedFileUris(context: Context, ids: Collection<String>): Set<android.net.Uri> {
+        if (ids.isEmpty()) return emptySet()
+        val dao = AppDatabase.getDatabase(context).downloadDao()
+        val distinct = ids.distinct()
+        val out = LinkedHashSet<android.net.Uri>()
+        for (chunk in distinct.chunked(500)) {
+            val entities = dao.getByIds(chunk)
+            val saved = dao.savedFiles(chunk)
+            for (s in saved) {
+                if (s.uri.startsWith("content://")) out += android.net.Uri.parse(s.uri)
+            }
+            for (entity in entities) {
+                val main = if (entity.isAudio) entity.mediaUri else (entity.mediaUri ?: entity.thumbnailPath)
+                if (main != null && main.startsWith("content://")) out += android.net.Uri.parse(main)
+            }
+        }
+        return out
     }
 
     suspend fun deleteDownload(context: Context, id: String) {

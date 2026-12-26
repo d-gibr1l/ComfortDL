@@ -10,10 +10,15 @@ import kotlinx.serialization.json.JsonPrimitive
 /** Turns the wire formats used by the smaller providers into Mixify lyrics. */
 object ProviderLyrics {
 
+    private val TT_TAG = Regex("""<tt(?:\s|>)""", RegexOption.IGNORE_CASE)
+    private val PLAIN_ERROR = Regex("""(?i)\b(?:lyrics? (?:not found|unavailable)|error)\b""")
+    private val LRC_HEADER = Regex("""\[[A-Za-z]+:.*]""")
+    private val FALSE_ERRORS = setOf("false", "\"\"")
+
     fun parse(raw: String): List<LyricLine>? {
         val content = unescapeTtml(unwrap(raw) ?: return null)
         val lines = when {
-            content.contains(Regex("""<tt(?:\s|>)""", RegexOption.IGNORE_CASE)) ||
+            TT_TAG.containsMatchIn(content) ||
                 content.contains("http://www.w3.org/ns/ttml", ignoreCase = true) -> TtmlLyrics.parse(content)
             KaraokeLrc.looksLike(content) -> KaraokeLrc.parse(content)
             content.trimStart().startsWith("<") -> emptyList()
@@ -24,9 +29,9 @@ object ProviderLyrics {
     }
 
     private fun plain(content: String): List<LyricLine> {
-        if (content.contains(Regex("""(?i)\b(?:lyrics? (?:not found|unavailable)|error)\b"""))) return emptyList()
+        if (PLAIN_ERROR.containsMatchIn(content)) return emptyList()
         return content.lineSequence().map(String::trim).filter(String::isNotEmpty)
-            .filterNot { it.matches(Regex("""\[[A-Za-z]+:.*]""")) }
+            .filterNot { LRC_HEADER.matches(it) }
             .map { LyricLine(0L, it) }.toList()
     }
 
@@ -53,7 +58,7 @@ object ProviderLyrics {
         is JsonArray -> element.mapNotNull(::extract).joinToString("\n").takeIf { it.isNotBlank() }
         is JsonObject -> {
             if (element["isError"]?.toString() == "true" || element["ok"]?.toString() == "false" ||
-                element["error"]?.let { it !is JsonNull && it.toString() !in setOf("false", "\"\"") } == true
+                element["error"]?.let { it !is JsonNull && it.toString() !in FALSE_ERRORS } == true
             ) return null
             CONTENT_KEYS.asSequence().mapNotNull { element[it]?.let(::extract) }.firstOrNull()
                 ?: (element["metadata"] as? JsonObject)?.let(::extract)

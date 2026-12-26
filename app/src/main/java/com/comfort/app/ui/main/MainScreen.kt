@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -690,11 +691,7 @@ fun MainScreen(
     ) {
     // "Finished" and "failed" for downloads, on whichever page is open (they were only seen with
     // the Queue open), but not over the media viewer: held until it closes.
-    run {
-        val eventQueue by viewModel.queueShownFlow.collectAsStateWithLifecycle()
-        val eventHistory by viewModel.historyFlow.collectAsStateWithLifecycle()
-        DownloadEventSnackbars(historyItems = eventHistory, queueItems = eventQueue, holdWhile = { mediaViewer != null })
-    }
+    DownloadEventSnackbarsHost(viewModel = viewModel, holdWhile = { mediaViewer != null })
     var rootHeightPx by remember { mutableFloatStateOf(0f) }
     Box(modifier = Modifier.fillMaxSize().onSizeChanged { rootHeightPx = it.height.toFloat() }) {
     // No background of its own: MainActivity's Surface paints it, and every page paints its own
@@ -1074,7 +1071,7 @@ fun MainScreen(
         }
 
         // A multi-item card's items (its stack button, in the Library or the Queue), over both.
-        BatchViewHost(viewModel.historyFlow.collectAsStateWithLifecycle().value)
+        BatchViewHost { viewModel.historyFlow.value }
 
         // A blocked site's link: said so, and nothing opens.
         (route as? LinkRoute.Blocked)?.let { blocked ->
@@ -2108,3 +2105,20 @@ internal data class UniformRoundRectShape(
         ),
     )
 }
+
+/** Non-inline host isolating [DownloadEventSnackbars] flow collection from [MainScreen]'s root
+ * scope, and deduplicating queue status transitions so 150ms progress ticks don't recompose it. */
+@Composable
+private fun DownloadEventSnackbarsHost(
+    viewModel: DownloadsViewModel,
+    holdWhile: () -> Boolean,
+) {
+    val eventHistory by viewModel.historyFlow.collectAsStateWithLifecycle()
+    val eventQueue by remember(viewModel) {
+        viewModel.queueShownFlow.distinctUntilChangedBy { rows ->
+            rows.map { Triple(it.id, it.status, it.errorMessage) }
+        }
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    DownloadEventSnackbars(historyItems = eventHistory, queueItems = eventQueue, holdWhile = holdWhile)
+}
+

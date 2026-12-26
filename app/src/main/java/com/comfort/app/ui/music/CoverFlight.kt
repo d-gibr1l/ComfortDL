@@ -300,7 +300,7 @@ internal fun CoverFlightOverlay() {
                         )
                     }
                 } else if (song != null) {
-                    CoverImage(song, blurred = false, modifier = Modifier.fillMaxSize())
+                    CoverImage(song, blurred = false, fixedSizePx = 1024, modifier = Modifier.fillMaxSize())
                 }
             }
         }
@@ -335,7 +335,11 @@ internal fun CoverFlightOverlay() {
                 }
                 .graphicsLayer {
                     // Shown in the same frame the real covers are hidden (they read coverOut too).
-                    alpha = if (CoverFlight.coverOut) 1f else 0f
+                    if (!CoverFlight.coverOut) {
+                        alpha = 0f
+                        return@graphicsLayer
+                    }
+                    alpha = 1f
                     val p = CoverFlight.shownRect()?.let { CoverFlight.shrink(it) } ?: 0f
                     // The big cover's 20 dp corners to the mini player's 12 dp, its shadow going.
                     shape = RoundedCornerShape(lerp(20f, 12f, p).dp)
@@ -343,7 +347,7 @@ internal fun CoverFlightOverlay() {
                     shadowElevation = lerp(24f, 0f, p).dp.toPx()
                 },
         ) {
-            CoverImage(song, blurred = false, modifier = Modifier.fillMaxSize())
+            CoverImage(song, blurred = false, fixedSizePx = 1024, modifier = Modifier.fillMaxSize())
         }
     }
 }

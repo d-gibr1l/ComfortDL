@@ -217,6 +217,9 @@ internal fun CoverCarousel(
                 loader.enqueue(
                     coil.request.ImageRequest.Builder(context)
                         .data(coverData)
+                        .size(48)
+                        .precision(Precision.INEXACT)
+                        .allowHardware(false)
                         .transformations(SmallBlur)
                         .memoryCacheKey("backdrop:${neighbor.id}")
                         .build(),

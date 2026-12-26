@@ -103,9 +103,48 @@ object DeletedFiles {
         val unnamed = files.filter { it.path == null }
         if (unnamed.isEmpty()) return
         val dao = AppDatabase.getDatabase(context).downloadDao()
+        val resolver = context.contentResolver
+        val byVolume = HashMap<String, MutableList<Pair<SavedFile, Long>>>()
+        val otherFiles = ArrayList<SavedFile>()
         for (file in unnamed) {
+            val uri = runCatching { Uri.parse(file.uri) }.getOrNull() ?: continue
+            val id = uri.lastPathSegment?.toLongOrNull()
+            val volume = uri.pathSegments.firstOrNull()
+            if (uri.authority == MediaStore.AUTHORITY && id != null && volume != null) {
+                byVolume.getOrPut(volume) { ArrayList() } += file to id
+            } else {
+                otherFiles += file
+            }
+        }
+        for ((volume, entries) in byVolume) {
+            val contentUri = MediaStore.Files.getContentUri(volume)
+            val namesById = HashMap<Long, String>()
+            for (chunk in entries.map { it.second }.distinct().chunked(500)) {
+                val selection = "${MediaStore.MediaColumns._ID} IN (${chunk.joinToString(",") { "?" }})"
+                val selectionArgs = chunk.map { it.toString() }.toTypedArray()
+                runCatching {
+                    resolver.query(
+                        contentUri,
+                        arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME),
+                        selection,
+                        selectionArgs,
+                        null,
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val name = c.getString(1) ?: continue
+                            namesById[c.getLong(0)] = name
+                        }
+                    }
+                }
+            }
+            for ((file, id) in entries) {
+                val name = namesById[id] ?: continue
+                dao.setSavedFilePath(file.downloadId, file.uri, name)
+            }
+        }
+        for (file in otherFiles) {
             val name = runCatching {
-                context.contentResolver.query(Uri.parse(file.uri), arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
+                resolver.query(Uri.parse(file.uri), arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)
                     ?.use { if (it.moveToFirst()) it.getString(0) else null }
             }.getOrNull() ?: continue
             dao.setSavedFilePath(file.downloadId, file.uri, name)

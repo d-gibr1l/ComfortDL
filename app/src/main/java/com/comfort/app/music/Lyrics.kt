@@ -9,8 +9,12 @@ import androidx.media3.extractor.metadata.flac.VorbisComment
 import androidx.media3.extractor.metadata.id3.BinaryFrame
 import androidx.media3.extractor.metadata.id3.TextInformationFrame
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.Executor
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /** A song's lyrics: [lines] when they're synced (each with the time it's sung), else [plain].
  * [rich]: the same lines with each word's own time and any background vocals, when the source
@@ -44,6 +48,8 @@ data class Lyrics(
     companion object {
         // [mm:ss], [mm:ss.x], [mm:ss.xx] or [mm:ss.xxx]; a line can carry several.
         private val STAMP = Regex("""\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?]""")
+        private val HEADER_TAG = Regex("""\[[a-z]+:.*]""")
+        private val DIRECT_EXECUTOR = Executor { it.run() }
 
         /** [text] as synced lyrics if its lines carry LRC time stamps, else as plain text. Null
          * when there's nothing to show. */
@@ -68,7 +74,7 @@ data class Lyrics(
             }
             if (lines.size >= 2) return Lyrics(lines.sortedBy { it.timeMs }, null)
             // Not synced: the text as it is, without any stray [ar:..]-style header tags.
-            val plain = trimmed.lines().filterNot { it.trim().matches(Regex("""\[[a-z]+:.*]""")) }.joinToString("\n").trim()
+            val plain = trimmed.lines().filterNot { it.trim().matches(HEADER_TAG) }.joinToString("\n").trim()
             return if (plain.isEmpty()) null else Lyrics(null, plain)
         }
 
@@ -88,18 +94,37 @@ data class Lyrics(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Uri, Lyrics?>?) = size > 20
         }
 
+        private suspend fun <T> com.google.common.util.concurrent.ListenableFuture<T>.awaitCancellable(): T =
+            suspendCancellableCoroutine { cont ->
+                cont.invokeOnCancellation { cancel(true) }
+                addListener({
+                    try {
+                        cont.resume(get())
+                    } catch (e: java.util.concurrent.ExecutionException) {
+                        cont.resumeWithException(e.cause ?: e)
+                    } catch (t: Throwable) {
+                        cont.resumeWithException(t)
+                    }
+                }, DIRECT_EXECUTOR)
+            }
+
         /** The lyrics saved in the song's own tags (Settings > Processing > Lyrics puts them there):
          * MP4 "©lyr", ID3 "USLT", or Vorbis "LYRICS". Null for a song without any. */
         suspend fun load(context: Context, uri: Uri): Lyrics? {
             synchronized(cache) { if (cache.containsKey(uri)) return cache[uri] }
             val found = withContext(Dispatchers.IO) {
                 runCatching {
-                    val groups = MetadataRetriever.retrieveMetadata(context, MediaItem.fromUri(uri)).get(10, TimeUnit.SECONDS)
+                    val groups = withTimeout(10_000L) {
+                        MetadataRetriever.retrieveMetadata(context, MediaItem.fromUri(uri)).awaitCancellable()
+                    }
                     (0 until groups.length).asSequence()
                         .flatMap { g -> (0 until groups[g].length).asSequence().map { groups[g].getFormat(it).metadata } }
                         .filterNotNull()
                         .firstNotNullOfOrNull { lyricsIn(it) }
-                }.getOrNull()?.let { parse(it) }
+                }.onFailure {
+                    if (it is kotlinx.coroutines.CancellationException && it !is kotlinx.coroutines.TimeoutCancellationException) throw it
+                }
+                    .getOrNull()?.let { parse(it) }
                     // A song whose file can't hold tags (Spotify's .webm) has its lyrics beside it.
                     ?: runCatching { sidecarLrc(context, uri) }.getOrNull()?.let { parse(it) }
             }

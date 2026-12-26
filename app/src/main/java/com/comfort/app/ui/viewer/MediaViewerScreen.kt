@@ -625,13 +625,21 @@ fun MediaViewerScreen(
                 }
         }
     }
-    var currentExif by remember { mutableStateOf<DetailedExifData?>(null) }
-    
-
-    androidx.compose.runtime.LaunchedEffect(currentItem, showInfoCard) {
-        if (showInfoCard && currentItem != null) {
-            currentExif = extractDetailedExif(context, currentItem)
+    // Comfort: pre-index every multi-item carousel once per galleryItems change (hoisted outside
+    // AnimatedVisibility so toggling the HUD doesn't rebuild the index across the whole library).
+    val filmstripGroups = remember(galleryItems) {
+        val map = HashMap<String, Triple<String, Int, List<GalleryItem>>>()
+        var i = 0
+        while (i < galleryItems.size) {
+            val key = groupKey(galleryItems[i])
+            var j = i + 1
+            while (j < galleryItems.size && groupKey(galleryItems[j]) == key) j++
+            if (j - i > 1) {
+                map[key] = Triple(key, i, galleryItems.subList(i, j))
+            }
+            i = j
         }
+        map
     }
 
     // ── Swipe-to-dismiss state ─────────────────────────────────────────────
@@ -1306,11 +1314,17 @@ fun MediaViewerScreen(
             // too. The toolbar is hidden while it's open (it would sit over the sheet).
             if (showInfoCard) {
                 Box(Modifier.fillMaxSize()) {
+                    val isCurrent = page == pagerState.currentPage
                     val animateIn = remember { androidx.compose.runtime.snapshots.Snapshot.withoutReadObservation { page == pagerState.currentPage } }
                     if (item.isVideo) {
-                        VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn, isCurrent = page == pagerState.currentPage)
+                        VideoDetailsSheet(uri = item.uri, onDismiss = { showInfoCard = false }, modal = false, animateIn = animateIn, isCurrent = isCurrent)
                     } else {
-                        val pageExif by produceState<DetailedExifData?>(null, item) { value = extractDetailedExif(context, item) }
+                        var pageExif by remember(item) { mutableStateOf<DetailedExifData?>(null) }
+                        LaunchedEffect(item, isCurrent) {
+                            if (isCurrent && pageExif == null) {
+                                pageExif = extractDetailedExif(context, item)
+                            }
+                        }
                         ExifDetailsSheet(
                             isOpen = true,
                             onDismiss = { showInfoCard = false },
@@ -1318,7 +1332,7 @@ fun MediaViewerScreen(
                             exifData = pageExif,
                             modal = false,
                             animateIn = animateIn,
-                            isCurrent = page == pagerState.currentPage,
+                            isCurrent = isCurrent,
                         )
                     }
                 }
@@ -1468,23 +1482,6 @@ fun MediaViewerScreen(
                 // move is finishing, and a delete tapped then deleted the item just left (reported).
                 fun tappedItem() = itemsNow.getOrNull(pagerState.currentPage)
 
-                // Comfort: pre-index every multi-item carousel once per galleryItems change so
-                // page transitions and neighbor preloading are O(1) instead of filtering the full
-                // list on the main thread during a swipe.
-                val filmstripGroups = remember(galleryItems) {
-                    val map = HashMap<String, Triple<String, Int, List<GalleryItem>>>()
-                    var i = 0
-                    while (i < galleryItems.size) {
-                        val key = groupKey(galleryItems[i])
-                        var j = i + 1
-                        while (j < galleryItems.size && groupKey(galleryItems[j]) == key) j++
-                        if (j - i > 1) {
-                            map[key] = Triple(key, i, galleryItems.subList(i, j))
-                        }
-                        i = j
-                    }
-                    map
-                }
                 val group = remember(galleryItems, currentItem, filmstripGroups) {
                     currentItem?.let { cur -> filmstripGroups[groupKey(cur)]?.third ?: listOf(cur) }.orEmpty()
                 }

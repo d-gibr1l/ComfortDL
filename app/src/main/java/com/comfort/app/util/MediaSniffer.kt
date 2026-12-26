@@ -100,7 +100,9 @@ class MediaSniffer(
     private val _playerPoster = MutableStateFlow<String?>(null)
     val playerPoster: StateFlow<String?> = _playerPoster
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val rootJob = SupervisorJob()
+    private val scope = CoroutineScope(rootJob + Dispatchers.IO)
+    @Volatile private var pageJob = SupervisorJob(rootJob)
     private val checks = Semaphore(3)
     private val checked = java.util.Collections.synchronizedSet(HashSet<String>())
     private val probed = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -110,6 +112,8 @@ class MediaSniffer(
 
     /** A new page: what the last one loaded no longer applies. */
     fun reset() {
+        pageJob.cancel()
+        pageJob = SupervisorJob(rootJob)
         _items.update { emptyList() }
         _pieceBuilt.value = false
         _protected.value = false
@@ -117,6 +121,8 @@ class MediaSniffer(
         _playerPoster.value = null
         checked.clear()
         probed.clear()
+        frames.evictAll()
+        noFrame.clear()
     }
 
     /**
@@ -159,16 +165,22 @@ class MediaSniffer(
     }
 
     /** The browser closed: stops the checks still running. */
-    fun close() = scope.cancel()
+    fun close() {
+        pageJob.cancel()
+        scope.cancel()
+        frames.evictAll()
+    }
 
     fun onRequest(rawUrl: String, headers: Map<String, String>) {
         val url = wholeFile(rawUrl)
-        val kept = headers.filterKeys { it.lowercase() != "cookie" }
         val kind = kindOf(url)
         if (kind != null) {
+            val kept = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
             merge(Caught(url, kind, headers = kept))
         } else if (looksLikeMedia(url, headers) && probed.size < MAX_PROBES && probed.add(url.substringBefore('#'))) {
-            scope.launch { checks.withPermit { probe(url, kept) } }
+            val kept = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
+            val job = pageJob
+            scope.launch(job) { checks.withPermit { probe(url, kept) } }
         }
     }
 
@@ -176,7 +188,11 @@ class MediaSniffer(
     @JavascriptInterface
     fun report(json: String) {
         val array = runCatching { JSONArray(json) }.getOrNull() ?: return
-        for (i in 0 until minOf(array.length(), 200)) {
+        val count = minOf(array.length(), 200)
+        if (count == 0) return
+        val nowMs = System.currentTimeMillis()
+        val parsed = ArrayList<Pair<Caught, Boolean>>(count)
+        for (i in 0 until count) {
             val o = array.optJSONObject(i) ?: continue
             val poster = o.optString("po").takeIf { it.startsWith("http") }
             when (o.optString("t")) {
@@ -203,17 +219,16 @@ class MediaSniffer(
                 else -> kindOf(url)?.takeIf { it != Kind.IMAGE } ?: Kind.VIDEO
             }
             val playing = o.optBoolean("p")
-            merge(
+            parsed.add(
                 Caught(
                     url, kind, o.optInt("w"), o.optInt("h"), playing,
                     contentType = contentType, poster = poster,
-                    playedAt = if (playing) System.currentTimeMillis() else 0,
+                    playedAt = if (playing) nowMs else 0L,
                     pairedAudio = o.optString("pa").takeIf { it.startsWith("http") }?.let(::wholeFile),
-                ),
-                // Element reports (every 2 s) say whether it's playing right now; others don't know.
-                fromElement = o.has("p"),
+                ) to o.has("p"),
             )
         }
+        if (parsed.isNotEmpty()) mergeBatch(parsed)
     }
 
     /** Whether the MediaSource hook should pass on what's appended (a recording is running). */
@@ -232,41 +247,76 @@ class MediaSniffer(
     fun ended() = recorder.markEnded()
 
     private fun merge(new: Caught, fromElement: Boolean = false) {
-        var added = false
+        mergeBatch(listOf(new to fromElement))
+    }
+
+    private fun mergeBatch(batch: List<Pair<Caught, Boolean>>) {
+        var addedList: MutableList<Caught>? = null
         _items.update { list ->
-            val i = list.indexOfFirst { it.url == new.url }
-            when {
-                i >= 0 -> list.toMutableList().apply {
-                    val old = this[i]
-                    this[i] = old.copy(
-                        // A Content-Type learned later can turn a guess into the real kind.
-                        // So can the player itself: a file it plays as sound is audio, whatever
-                        // type the server gave it (Instagram serves its audio as video/mp4).
-                        kind = if (
-                            old.kind == Kind.SEGMENT || (old.kind == Kind.VIDEO && new.kind == Kind.STREAM) ||
-                            (fromElement && old.kind == Kind.VIDEO && new.kind == Kind.AUDIO) ||
-                            // ...and one it shows a picture for is video (an .ogg is either).
-                            (fromElement && old.kind == Kind.AUDIO && new.kind == Kind.VIDEO && new.width > 0)
-                        ) new.kind else old.kind,
-                        pairedAudio = old.pairedAudio ?: new.pairedAudio,
-                        width = if (new.width > 0) new.width else old.width,
-                        height = if (new.height > 0) new.height else old.height,
-                        playing = if (fromElement) new.playing else old.playing,
-                        playedAt = maxOf(old.playedAt, new.playedAt),
-                        headers = old.headers.ifEmpty { new.headers },
-                        contentType = old.contentType ?: new.contentType,
-                        poster = old.poster ?: new.poster,
+            var mutable: MutableList<Caught>? = null
+            val indexByUrl = HashMap<String, Int>(list.size + batch.size)
+            for (idx in list.indices) indexByUrl[list[idx].url] = idx
+            var imageCount = list.count { it.kind == Kind.IMAGE }
+            var mediaCount = list.size - imageCount
+            val batchAdded = ArrayList<Caught>()
+
+            for ((new, fromElement) in batch) {
+                val i = indexByUrl[new.url]
+                if (i != null) {
+                    val cur = (mutable ?: list)[i]
+                    val nextKind = if (
+                        cur.kind == Kind.SEGMENT || (cur.kind == Kind.VIDEO && new.kind == Kind.STREAM) ||
+                        (fromElement && cur.kind == Kind.VIDEO && new.kind == Kind.AUDIO) ||
+                        // ...and one it shows a picture for is video (an .ogg is either).
+                        (fromElement && cur.kind == Kind.AUDIO && new.kind == Kind.VIDEO && new.width > 0)
+                    ) new.kind else cur.kind
+                    val nextPlaying = if (fromElement) new.playing else cur.playing
+                    // Only bump playedAt when transitioning to playing (or first time seen playing) so
+                    // periodic reports while playing don't churn StateFlow emissions every 2 s.
+                    val nextPlayedAt = when {
+                        nextPlaying && (!cur.playing || cur.playedAt == 0L) -> maxOf(cur.playedAt, new.playedAt)
+                        else -> cur.playedAt
+                    }
+                    val updated = cur.copy(
+                        kind = nextKind,
+                        pairedAudio = cur.pairedAudio ?: new.pairedAudio,
+                        width = if (new.width > 0) new.width else cur.width,
+                        height = if (new.height > 0) new.height else cur.height,
+                        playing = nextPlaying,
+                        playedAt = nextPlayedAt,
+                        headers = cur.headers.ifEmpty { new.headers },
+                        contentType = cur.contentType ?: new.contentType,
+                        poster = cur.poster ?: new.poster,
                     )
+                    if (updated != cur) {
+                        if (mutable == null) mutable = list.toMutableList()
+                        mutable[i] = updated
+                    }
+                } else {
+                    if (new.kind == Kind.IMAGE) {
+                        if (imageCount >= MAX_IMAGES) continue
+                        imageCount++
+                    } else {
+                        if (mediaCount >= MAX_MEDIA) continue
+                        mediaCount++
+                    }
+                    if (mutable == null) mutable = list.toMutableList()
+                    indexByUrl[new.url] = mutable.size
+                    mutable.add(new)
+                    batchAdded.add(new)
                 }
-                // Pictures have their own, smaller allowance, so a gallery page full of them can't
-                // fill the list before the video it also plays shows up.
-                new.kind == Kind.IMAGE && list.count { it.kind == Kind.IMAGE } >= MAX_IMAGES -> list
-                list.count { it.kind != Kind.IMAGE } >= MAX_MEDIA -> list
-                else -> list + new.also { added = true }
             }
+            addedList = batchAdded
+            mutable ?: list
         }
-        if (added && new.kind in setOf(Kind.VIDEO, Kind.AUDIO, Kind.STREAM) && checked.add(new.url)) {
-            scope.launch { checks.withPermit { check(new) } }
+        val toCheck = addedList
+        if (!toCheck.isNullOrEmpty()) {
+            val job = pageJob
+            for (item in toCheck) {
+                if ((item.kind == Kind.VIDEO || item.kind == Kind.AUDIO || item.kind == Kind.STREAM) && checked.add(item.url)) {
+                    scope.launch(job) { checks.withPermit { check(item) } }
+                }
+            }
         }
     }
 
@@ -288,7 +338,7 @@ class MediaSniffer(
             val total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
                 ?: c.contentLengthLong.takeIf { c.responseCode == 200 } ?: -1L
             val kind = kindOfType(type)
-                ?: Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""").find(disposition)?.groupValues?.get(1)
+                ?: FILENAME_PARAM.find(disposition)?.groupValues?.get(1)
                     ?.let { kindOf("http://x/$it") }?.takeIf { it != Kind.IMAGE && it != Kind.SEGMENT }
                 ?: firstBytes(c)?.let { (bytes, n) -> kindOfBytes(bytes, n) }
                 ?: return
@@ -452,6 +502,11 @@ class MediaSniffer(
         )
 
         private val PIECE_PARAMS = Regex("""(?<=[?&])(?:bytestart|byteend)=\d*&?""")
+        private val MIME_PARAM = Regex("""[?&]mime=(video|audio)""", RegexOption.IGNORE_CASE)
+        private val FILENAME_PARAM = Regex("""filename\*?=(?:UTF-8'')?"?([^";]+)""")
+        private val HLS_RES = Regex("""RESOLUTION=(\d+)x(\d+)""")
+        private val HLS_AVG_BW = Regex("""AVERAGE-BANDWIDTH=(\d+)""")
+        private val HLS_BW = Regex("""(?<![-A-Z])BANDWIDTH=(\d+)""")
 
         /** The whole file for a URL that asks for one piece of it: Instagram's and Facebook's
          * players fetch a video as …mp4?…&bytestart=0&byteend=812345, a new URL per piece — each
@@ -490,11 +545,11 @@ class MediaSniffer(
             if (!url.startsWith("http")) return false
             val path = url.substringBefore('#').substringBefore('?').lowercase()
             if (NOT_MEDIA.containsMatchIn(path) || IMAGE.containsMatchIn(path)) return false
-            val h = headers.mapKeys { it.key.lowercase() }
-            val accept = h["accept"].orEmpty().lowercase()
-            return h["range"]?.startsWith("bytes=") == true ||
-                "video/" in accept || "audio/" in accept ||
-                Regex("""[?&]mime=(video|audio)""").containsMatchIn(url.lowercase())
+            for ((k, v) in headers) {
+                if (k.equals("range", ignoreCase = true) && v.startsWith("bytes=")) return true
+                if (k.equals("accept", ignoreCase = true) && (v.contains("video/", ignoreCase = true) || v.contains("audio/", ignoreCase = true))) return true
+            }
+            return MIME_PARAM.containsMatchIn(url)
         }
 
         /** What a file is from its first bytes, when its Content-Type doesn't say: an HLS
@@ -530,8 +585,8 @@ class MediaSniffer(
                 val attrs = line.substringAfter(':')
                 val next = lines.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
                 val url = runCatching { java.net.URI(base).resolve(next.replace(" ", "%20")).toString() }.getOrNull() ?: continue
-                val (w, h) = Regex("""RESOLUTION=(\d+)x(\d+)""").find(attrs)?.destructured?.let { (a, b) -> a.toInt() to b.toInt() } ?: (0 to 0)
-                val bandwidth = (Regex("""AVERAGE-BANDWIDTH=(\d+)""").find(attrs) ?: Regex("""(?<![-A-Z])BANDWIDTH=(\d+)""").find(attrs))
+                val (w, h) = HLS_RES.find(attrs)?.destructured?.let { (a, b) -> a.toInt() to b.toInt() } ?: (0 to 0)
+                val bandwidth = (HLS_AVG_BW.find(attrs) ?: HLS_BW.find(attrs))
                     ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
                 out += HlsVariant(url, w, h, bandwidth)
             }
@@ -578,6 +633,14 @@ class MediaSniffer(
             return if (parts.size < 2) host else parts.takeLast(2).joinToString(".")
         }
 
+        private class RankedKey(
+            val item: Caught,
+            val group: Int,
+            val pixels: Long,
+            val sizeOrMaster: Long,
+            val sameSite: Boolean,
+        )
+
         /**
          * What's worth listing for the page at [pageUrl], best first. Left out: a stream's pieces,
          * a stream's quality variants once its master is caught, images under 300 px, or under
@@ -588,23 +651,31 @@ class MediaSniffer(
         fun ranked(items: List<Caught>, pageUrl: String): List<Caught> {
             val pageSite = siteOf(hostOf(pageUrl))
             val hasMaster = items.any { it.kind == Kind.STREAM && it.isMaster == true }
-            return items.filter { c ->
+            val keyed = ArrayList<RankedKey>(items.size)
+            for (c in items) {
                 val host = hostOf(c.url)
-                AD_HOSTS.none { host.contains(it) } && when (c.kind) {
+                if (AD_HOSTS.any { host.contains(it) }) continue
+                val keep = when (c.kind) {
                     Kind.SEGMENT -> false
                     Kind.IMAGE -> maxOf(c.width, c.height) >= MIN_IMAGE_SIDE && minOf(c.width, c.height) >= MIN_IMAGE_SHORT_SIDE
                     Kind.STREAM -> !(hasMaster && c.isMaster == false)
                     Kind.VIDEO, Kind.AUDIO -> c.bytes < 0 || c.bytes >= MIN_MEDIA_BYTES
                 }
-            }.sortedWith(
-                compareBy<Caught> { if (it.kind == Kind.VIDEO || it.kind == Kind.STREAM) 0 else if (it.kind == Kind.AUDIO) 1 else 2 }
+                if (!keep) continue
+                val group = if (c.kind == Kind.VIDEO || c.kind == Kind.STREAM) 0 else if (c.kind == Kind.AUDIO) 1 else 2
+                val sizeOrMaster = if (c.kind == Kind.STREAM) (if (c.isMaster == true) 1L else 0L) else c.bytes
+                keyed.add(RankedKey(c, group, pixelsOf(c), sizeOrMaster, siteOf(host) == pageSite))
+            }
+            keyed.sortWith(
+                compareBy<RankedKey> { it.group }
                     // What's on screen beats what the page only preloaded, however big that is.
-                    .thenByDescending { it.playing }
-                    .thenByDescending { it.playedAt }
-                    .thenByDescending { pixelsOf(it) }
-                    .thenByDescending { if (it.kind == Kind.STREAM) (if (it.isMaster == true) 1L else 0L) else it.bytes }
-                    .thenByDescending { siteOf(hostOf(it.url)) == pageSite },
+                    .thenByDescending { it.item.playing }
+                    .thenByDescending { it.item.playedAt }
+                    .thenByDescending { it.pixels }
+                    .thenByDescending { it.sizeOrMaster }
+                    .thenByDescending { it.sameSite },
             )
+            return keyed.map { it.item }
         }
 
         /**
@@ -708,6 +779,29 @@ class MediaSniffer(
                 return XS.apply(this, arguments);
               };
 
+              function readCappedText(resp, maxBytes, cb) {
+                try {
+                  var cloned = resp.clone();
+                  var body = cloned.body;
+                  if (!body || !body.getReader) { cloned.text().then(cb, function () {}); return; }
+                  var reader = body.getReader();
+                  var dec = new TextDecoder();
+                  var out = '', total = 0;
+                  function pump() {
+                    reader.read().then(function (r) {
+                      if (r.done) { cb(out); return; }
+                      if (r.value) {
+                        total += r.value.byteLength;
+                        if (total > maxBytes) { try { reader.cancel(); } catch (e) {} return; }
+                        out += dec.decode(r.value, { stream: true });
+                      }
+                      pump();
+                    }, function () {});
+                  }
+                  pump();
+                } catch (e) {}
+              }
+
               var F = window.fetch;
               if (F) window.fetch = function () {
                 var p = F.apply(this, arguments);
@@ -717,7 +811,8 @@ class MediaSniffer(
                     var len = +(r.headers.get('content-length') || 0);
                     inspect(r.url, r.headers.get('content-type'), function (cb) {
                       if (len > 4000000) return;
-                      r.clone().text().then(cb, function () {});
+                      if (len > 0) r.clone().text().then(cb, function () {});
+                      else readCappedText(r, 4000000, cb);
                     }, len > 0 && len < 262144);
                   } catch (e) {}
                 }, function () {});
@@ -831,15 +926,35 @@ class MediaSniffer(
                 };
               }
 
-              function each(root, selector, fn, depth) {
-                root.querySelectorAll(selector).forEach(fn);
-                if (depth > 4) return;
-                root.querySelectorAll('*').forEach(function (el) { if (el.shadowRoot) each(el.shadowRoot, selector, fn, depth + 1); });
+              // Track shadow roots via attachShadow instead of scanning every DOM element with querySelectorAll('*').
+              var shadowRefs = [];
+              var hasWeakRef = typeof WeakRef === 'function';
+              try {
+                var AS = Element.prototype.attachShadow;
+                if (AS) Element.prototype.attachShadow = function () {
+                  var sr = AS.apply(this, arguments);
+                  if (sr) shadowRefs.push(hasWeakRef ? new WeakRef(sr) : sr);
+                  return sr;
+                };
+              } catch (e) {}
+              function each(selector, fn) {
+                document.querySelectorAll(selector).forEach(fn);
+                if (!shadowRefs.length) return;
+                var live = [];
+                for (var i = 0; i < shadowRefs.length; i++) {
+                  var sr = hasWeakRef ? shadowRefs[i].deref() : shadowRefs[i];
+                  if (sr && sr.isConnected !== false) {
+                    live.push(shadowRefs[i]);
+                    try { sr.querySelectorAll(selector).forEach(fn); } catch (e) {}
+                  }
+                }
+                shadowRefs = live;
               }
+              var lastScanJson = '';
               function scan() {
                 if (!document.documentElement) return;
                 var out = [];
-                each(document, 'video, audio', function (v) {
+                each('video, audio', function (v) {
                   var urls = [v.currentSrc || v.src], po = v.poster ? abs(v.poster) : '';
                   v.querySelectorAll('source').forEach(function (s) { urls.push(s.src); });
                   urls.forEach(function (u) {
@@ -858,10 +973,10 @@ class MediaSniffer(
                     }
                     out.push({ u: u, t: v.tagName.toLowerCase(), w: v.videoWidth || 0, h: v.videoHeight || 0, p: !v.paused, po: po });
                   });
-                }, 0);
-                each(document, 'img', function (i) {
+                });
+                each('img', function (i) {
                   if (i.currentSrc && i.naturalWidth >= 200) out.push({ u: i.currentSrc, t: 'img', w: i.naturalWidth, h: i.naturalHeight, p: false });
-                }, 0);
+                });
                 if (window === window.top) {
                   var og = document.querySelector('meta[property="og:image"], meta[name="twitter:image"]');
                   if (og && og.content) out.push({ u: abs(og.content), t: 'og' });
@@ -879,7 +994,13 @@ class MediaSniffer(
                   var t = sc.textContent;
                   if (t && t.length < 500000) links(t, 8);
                 });
-                if (out.length) try { B.report(JSON.stringify(out)); } catch (e) {}
+                if (out.length) {
+                  var payload = JSON.stringify(out);
+                  if (payload !== lastScanJson) {
+                    lastScanJson = payload;
+                    try { B.report(payload); } catch (e) {}
+                  }
+                }
               }
               var read = new WeakSet();
               setInterval(scan, 2000);

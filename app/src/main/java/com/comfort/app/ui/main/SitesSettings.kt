@@ -71,8 +71,12 @@ internal fun SitesSection() {
             loadFailed = engineSites == null
         }
     }
-    val lists = remember(engineSites, revision) {
-        engineSites?.let { com.comfort.app.data.VideoSiteRouter.siteLists(it.galleryDlOnly, it.ytDlpOnly, it.both) }
+    var lists by remember { mutableStateOf<Map<com.comfort.app.data.VideoSiteRouter.SiteRoute, List<String>>?>(null) }
+    LaunchedEffect(engineSites, revision) {
+        val loaded = engineSites
+        lists = if (loaded == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            com.comfort.app.data.VideoSiteRouter.siteLists(loaded.galleryDlOnly, loaded.ytDlpOnly, loaded.both)
+        }
     }
     val changes = remember(revision) { com.comfort.app.data.VideoSiteRouter.siteChangeCount() }
     fun route(host: String, to: com.comfort.app.data.VideoSiteRouter.SiteRoute?) {
@@ -230,8 +234,9 @@ internal fun SitesSection() {
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                    val loadedLists = lists
                     when {
-                        lists != null -> com.comfort.app.data.VideoSiteRouter.SiteRoute.entries.forEach { which ->
+                        loadedLists != null -> com.comfort.app.data.VideoSiteRouter.SiteRoute.entries.forEach { which ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -245,7 +250,7 @@ internal fun SitesSection() {
                                     Text(siteRouteTitle(which), style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), fontWeight = FontWeight.SemiBold)
                                     Text(siteRouteMeaning(which), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text("%,d".format(lists[which].orEmpty().size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("%,d".format(loadedLists[which].orEmpty().size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
@@ -398,9 +403,9 @@ private fun SiteListSheet(
             Spacer(Modifier.height(8.dp))
             androidx.activity.compose.BackHandler(enabled = selecting) { selected = emptySet() }
             androidx.compose.animation.AnimatedVisibility(visible = selecting) {
-                val allShown = shown.isNotEmpty() && selected.containsAll(shown)
+                val allShown = remember(selected, shown) { shown.isNotEmpty() && selected.containsAll(shown) }
                 var batchMenu by remember { mutableStateOf(false) }
-                val anyChanged = selected.any { com.comfort.app.data.VideoSiteRouter.siteOverride(it) != null }
+                val anyChanged = remember(selected, sites) { selected.any { com.comfort.app.data.VideoSiteRouter.siteOverride(it) != null } }
                 androidx.compose.material3.Surface(
                     shape = RoundedCornerShape(50),
                     color = MaterialTheme.colorScheme.secondaryContainer,
