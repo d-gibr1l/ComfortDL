@@ -57,6 +57,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
 
 import androidx.compose.material3.Icon
@@ -830,8 +831,18 @@ fun MediaViewerScreen(
                 }
         }
 
+        val pagerFling = PagerDefaults.flingBehavior(
+            state = pagerState,
+            snapAnimationSpec = spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = 280f,
+                visibilityThreshold = 0.5f,
+            ),
+        )
+
         HorizontalPager(
             state = pagerState,
+            flingBehavior = pagerFling,
             // A gap between items while swiping, like Samsung's Gallery, so one ends visibly
             // before the next begins.
             pageSpacing = 16.dp,
