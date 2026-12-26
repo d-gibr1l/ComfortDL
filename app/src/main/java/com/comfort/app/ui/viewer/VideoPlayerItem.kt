@@ -631,10 +631,21 @@ private fun ActiveVideoPlayerItem(
 
         if (sideControls != null && isCurrentPage) SideFeedback(sideControls, holdSpeed)
 
+        // Start hidden on initial mount so swiping onto a video glides the controls in smoothly
+        // instead of popping them onto screen in a single frame.
+        val controlsVisibleState = remember { MutableTransitionState(false) }
+        LaunchedEffect(showControls, isCurrentPage) {
+            controlsVisibleState.targetState = showControls && isCurrentPage
+        }
+
         // Center Play/Pause button
         AnimatedVisibility(
-            visible = showControls && isCurrentPage,
-            enter = fadeIn(MotionTokens.snappySpring()) + scaleIn(MotionTokens.snappySpring()),
+            visibleState = controlsVisibleState,
+            enter = fadeIn(tween(durationMillis = 220, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    initialScale = 0.88f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = 280f),
+                ),
             exit = fadeOut(MotionTokens.gentleSpring()) + scaleOut(MotionTokens.gentleSpring()),
             modifier = Modifier.align(Alignment.Center).graphicsLayer { alpha = controlsAlpha() }
         ) {
@@ -668,15 +679,23 @@ private fun ActiveVideoPlayerItem(
 
         // Bottom Controls Overlay
         AnimatedVisibility(
-            visible = showControls && isCurrentPage,
+            visibleState = controlsVisibleState,
             enter = slideInVertically(
-                animationSpec = MotionTokens.snappySpring(),
-                initialOffsetY = { it / 2 }
-            ) + fadeIn(MotionTokens.snappySpring()),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 280f,
+                    visibilityThreshold = androidx.compose.ui.unit.IntOffset(0, 1),
+                ),
+                initialOffsetY = { it / 2 },
+            ) + fadeIn(tween(durationMillis = 240, easing = FastOutSlowInEasing)),
             exit = slideOutVertically(
-                animationSpec = MotionTokens.gentleSpring(),
-                targetOffsetY = { it / 2 }
-            ) + fadeOut(MotionTokens.gentleSpring()),
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = 320f,
+                    visibilityThreshold = androidx.compose.ui.unit.IntOffset(0, 1),
+                ),
+                targetOffsetY = { it / 2 },
+            ) + fadeOut(tween(durationMillis = 180, easing = FastOutSlowInEasing)),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 // Comfort: measured from the top of the navigation bar, like the toolbar under it
