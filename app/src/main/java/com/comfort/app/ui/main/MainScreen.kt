@@ -2118,7 +2118,7 @@ private fun DownloadEventSnackbarsHost(
         viewModel.queueShownFlow.distinctUntilChangedBy { rows ->
             rows.map { Triple(it.id, it.status, it.errorMessage) }
         }
-    }.collectAsStateWithLifecycle(initialValue = viewModel.queueShownFlow.value)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
     DownloadEventSnackbars(historyItems = eventHistory, queueItems = eventQueue, holdWhile = holdWhile)
 }
 
