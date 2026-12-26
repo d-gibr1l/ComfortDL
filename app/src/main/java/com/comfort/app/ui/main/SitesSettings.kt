@@ -234,8 +234,9 @@ internal fun SitesSection() {
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                     )
+                    val loadedLists = lists
                     when {
-                        lists != null -> com.comfort.app.data.VideoSiteRouter.SiteRoute.entries.forEach { which ->
+                        loadedLists != null -> com.comfort.app.data.VideoSiteRouter.SiteRoute.entries.forEach { which ->
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -249,7 +250,7 @@ internal fun SitesSection() {
                                     Text(siteRouteTitle(which), style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), fontWeight = FontWeight.SemiBold)
                                     Text(siteRouteMeaning(which), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text("%,d".format(lists[which].orEmpty().size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                Text("%,d".format(loadedLists[which].orEmpty().size), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                 Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }

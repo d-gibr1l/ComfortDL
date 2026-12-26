@@ -1184,6 +1184,8 @@ fun DownloadsHistoryScreen(
                     }
                 }
             }
+            val targetMorphSize = morphTargetSize
+            val isPinchMorphing = targetMorphSize != null
             // Exact visual ratio between adjacent LIBRARY_GRID_SIZES levels (~1.54x) so Layer A
             // tiles match Layer B tile scale cleanly as they cross-fade.
             fun stepVisualRatio(fromIdx: Int, toIdx: Int): Float {
@@ -1192,11 +1194,11 @@ fun DownloadsHistoryScreen(
                 val raw = if (toFrac >= fromFrac) (toFrac / fromFrac) else (fromFrac / toFrac)
                 return raw.coerceIn(1.25f, 1.65f)
             }
-            val ghostCells = remember(aspects, gridWidth, morphTargetSize) {
-                morphTargetSize?.let { cellsForSize(it) }
+            val ghostCells = remember(aspects, gridWidth, targetMorphSize) {
+                targetMorphSize?.let { cellsForSize(it) }
             }
             // Start Layer B at Layer A's exact scroll position on frame 0 (no 1-frame scroll jump).
-            val ghostGridState = remember(morphTargetSize) {
+            val ghostGridState = remember(targetMorphSize) {
                 androidx.compose.foundation.lazy.grid.LazyGridState(
                     firstVisibleItemIndex = gridState.firstVisibleItemIndex,
                     firstVisibleItemScrollOffset = gridState.firstVisibleItemScrollOffset,
@@ -1212,8 +1214,8 @@ fun DownloadsHistoryScreen(
             // Layer B (behind Layer A): ultra-lightweight target grid density revealed as Layer A's
             // tiles fade out during an active pinch cross-morph. Clipped strictly below the Library
             // header and anchored at top-left right under the header (matching Samsung Gallery).
-            if (morphTargetSize != null && ghostCells != null) {
-                val ratio = stepVisualRatio(gridSize, morphTargetSize)
+            if (targetMorphSize != null && ghostCells != null) {
+                val ratio = stepVisualRatio(gridSize, targetMorphSize)
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(JUSTIFIED_COLUMNS),
                     state = ghostGridState,

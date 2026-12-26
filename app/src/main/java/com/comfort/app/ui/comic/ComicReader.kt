@@ -227,7 +227,7 @@ fun ComicReaderHost() {
 private object ComicZipPool {
     private const val MAX_OPEN = 4
 
-    private class Entry(val key: String, val zip: ZipFile) {
+    internal class Entry(val key: String, val zip: ZipFile) {
         var refs = 0
         var evicted = false
     }

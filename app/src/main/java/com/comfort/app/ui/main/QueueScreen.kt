@@ -1285,7 +1285,7 @@ private fun QueueCollapsingHeader(
 @Immutable
 internal data class QueueTimeContext(
     val nowMs: Long,
-    val dayKey: Long,
+    val dayKey: Int,
     val is24Hour: Boolean,
     val scheduleEnabled: Boolean,
     val scheduleStartMin: Int,
@@ -1301,7 +1301,7 @@ private fun rememberQueueTimeContext(
     config: android.content.res.Configuration,
 ): QueueTimeContext {
     var nowMs by remember { androidx.compose.runtime.mutableLongStateOf(System.currentTimeMillis()) }
-    var dayKey by remember { androidx.compose.runtime.mutableLongStateOf(currentCalendarDayKey()) }
+    var dayKey by remember { androidx.compose.runtime.mutableIntStateOf(currentCalendarDayKey()) }
     var scheduleEnabled by remember(context) { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isScheduleEnabled(context)) }
     var scheduleStartMin by remember(context) { androidx.compose.runtime.mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getScheduleStartMinutes(context)) }
     var scheduleEndMin by remember(context) { androidx.compose.runtime.mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getScheduleEndMinutes(context)) }
