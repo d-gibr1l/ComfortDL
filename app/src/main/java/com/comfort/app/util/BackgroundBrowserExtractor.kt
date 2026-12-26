@@ -292,6 +292,9 @@ object BackgroundBrowserExtractor {
             }
         }
 
+        val bestVideoRankRef = java.util.concurrent.atomic.AtomicInteger(-1)
+        val hasAudioRef = java.util.concurrent.atomic.AtomicBoolean(false)
+
         fun inspectRequest(rawUrl: String, headers: Map<String, String>) {
             val host = runCatching { Uri.parse(rawUrl).host?.lowercase() }.getOrNull() ?: return
             if (cfg.mediaHostSuffixes.none { host == it || host.endsWith(".$it") }) return
@@ -300,6 +303,9 @@ object BackgroundBrowserExtractor {
             if (host.startsWith("static.") || "/rsrc.php/" in rawUrl) return
 
             val cleanUrl = MediaSniffer.wholeFile(rawUrl)
+            // Short-circuit duplicate byte-range chunks before base64/JSON efg decoding or header copying.
+            if (candidates.containsKey(cleanUrl)) return
+
             val keptHeaders = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
             val efg = decodeEfg(cleanUrl)
             val efgTag = efg?.tag
@@ -330,7 +336,7 @@ object BackgroundBrowserExtractor {
                     (efgTag != null && efgTag.contains("audio", ignoreCase = true))
                 val isVideo = !isAudio
                 val rank = qualityRank(efgTag, efgBitrate, cleanUrl)
-                candidates.putIfAbsent(
+                val inserted = candidates.putIfAbsent(
                     cleanUrl,
                     Candidate(
                         url = cleanUrl,
@@ -341,14 +347,18 @@ object BackgroundBrowserExtractor {
                         seenAt = System.currentTimeMillis(),
                         assetId = efg?.assetId,
                     ),
-                )
+                ) == null
+                if (!inserted) return
+                val improvedVideo = isVideo && rank > bestVideoRankRef.getAndUpdate { prev -> maxOf(prev, rank) }
+                val firstAudio = isAudio && hasAudioRef.compareAndSet(false, true)
                 // Once we have a video track (and ideally an audio track), give the player a brief
                 // natural window to fetch the companion track (and step up ABR if it started low).
-                val bestVideoRank = candidates.values.filter { it.isVideo }.maxOfOrNull { it.qualityRank } ?: -1
+                val bestVideoRank = bestVideoRankRef.get()
                 val hasVideo = bestVideoRank >= 0
-                val hasAudio = candidates.values.any { it.isAudio }
-                if (hasVideo && hasAudio) {
+                val hasAudio = hasAudioRef.get()
+                if (hasVideo && hasAudio && (improvedVideo || firstAudio)) {
                     val highTier = bestVideoRank >= 1_000_000 || (bestVideoRank in 80_000..999_999)
+                    settleScheduled.set(true)
                     mainHandler.removeCallbacks(settleRunnable)
                     mainHandler.postDelayed(settleRunnable, if (highTier) cfg.settleHighTierMs else cfg.settleLowTierMs)
                 } else if (hasVideo) {
@@ -473,18 +483,28 @@ object BackgroundBrowserExtractor {
             // which took 5-20 s a post (logged). Done as soon as it says enough.
             val deadline = System.currentTimeMillis() + cfg.maxWaitMs
             var meta: PageMeta? = null
+            var bestNonDecisiveMeta: PageMeta? = null
+            var polledAfterFinish = false
             while (!done.isCompleted && System.currentTimeMillis() < deadline) {
                 kotlinx.coroutines.delay(META_POLL_MS)
                 if (done.isCompleted || !pageLoaded.get()) continue
-                if (meta == null) {
+                val finishedNow = pageFinished.get()
+                if (meta == null && (!finishedNow || !polledAfterFinish)) {
                     val m = withTimeoutOrNull(META_READ_TIMEOUT_MS) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
-                    if (m != null && m.isDecisive()) {
-                        meta = m
+                    if (m != null) {
+                        if (m.isDecisive()) {
+                            meta = m
+                        } else if (m.slides.isNotEmpty() || m.title.isNotBlank() || m.description.isNotBlank()) {
+                            bestNonDecisiveMeta = m
+                        }
                     }
+                    // Once the page finished loading and we've done one final metadata scan, stop
+                    // re-parsing multi-MB JSON scripts every 700ms while waiting for the player.
+                    if (finishedNow) polledAfterFinish = true
                 }
                 // Let the initial page load finish naturally instead of hard-killing WebView
                 // mid-flight 0.7 s after first paint, then add a brief human-like dwell.
-                if (meta != null && pageFinished.get()) {
+                if (meta != null && finishedNow) {
                     val dwellMs = kotlin.random.Random.nextLong(500L, 1_501L)
                     val remaining = deadline - System.currentTimeMillis()
                     if (remaining > dwellMs) kotlinx.coroutines.delay(dwellMs)
@@ -495,7 +515,10 @@ object BackgroundBrowserExtractor {
             val base = if (done.isCompleted) done.await()
             else pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
             val finalUrl = withContext(Dispatchers.Main) { runCatching { activeView.url }.getOrNull() } ?: pageUrl
-            if (meta == null) meta = withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
+            if (meta == null) {
+                meta = bestNonDecisiveMeta
+                    ?: withTimeoutOrNull(2_000L) { readPageMetadata(activeView, pageTitle.get(), shortcodeNow(), quality, cfg) }
+            }
             return build(meta, base, finalUrl, currentUserAgent.get(), quality) to Stop.NONE
         } finally {
             mainHandler.removeCallbacks(settleRunnable)
@@ -941,6 +964,8 @@ object BackgroundBrowserExtractor {
     private val ON_INSTAGRAM_RE = Regex("""^(.+?)\s+on\s+Instagram(?::\s*["“]?(.+?)["”]?)?$""", RegexOption.IGNORE_CASE)
     private val DESC_AUTHOR_RE = Regex("""-\s*([A-Za-z0-9._]+)\s+on\s+[A-Z][a-z]+\s+\d+,\s+\d{4}:\s*["“]?(.+?)["”]?$""")
     private val GENERIC_TITLE_RE = Regex("""^(?:\(\d+\)\s*)?Instagram(?:\s*[-•|]\s*.*)?$""", RegexOption.IGNORE_CASE)
+    private val WHITESPACE_RE = Regex("""\s+""")
+    private val BLANK_LINES_RE = Regex("""\n{3,}""")
 
     private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String, quality: com.comfort.app.data.VideoQuality): PageMeta? {
         val obj = runCatching {
@@ -1012,18 +1037,18 @@ object BackgroundBrowserExtractor {
         }
 
         val cleanTitle = rawTitle
-            .replace(Regex("""\s+"""), " ")
+            .replace(WHITESPACE_RE, " ")
             .trim(' ', '"', '“', '”', '\'')
             .let { if (it.length > 120) it.take(119).trimEnd() + "…" else it }
 
         val cleanUploader = uploader
-            .replace(Regex("""\s+"""), " ")
+            .replace(WHITESPACE_RE, " ")
             .trim()
             .take(60)
 
         val takenAt = obj.optLong("takenAt", 0L).takeIf { it > 0 }
         // Whole, its line breaks kept (trailing spaces and blank runs aside).
-        val description = caption.lines().joinToString("\n") { it.trimEnd() }.replace(Regex("""\n{3,}"""), "\n\n").trim()
+        val description = caption.lines().joinToString("\n") { it.trimEnd() }.replace(BLANK_LINES_RE, "\n\n").trim()
         return PageMeta(
             title = cleanTitle, uploader = cleanUploader, takenAt = takenAt, description = description,
             cover = obj.optString("cover").trim().takeIf { it.startsWith("http") }.orEmpty(),

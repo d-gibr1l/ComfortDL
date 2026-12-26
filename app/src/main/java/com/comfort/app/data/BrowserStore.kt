@@ -199,9 +199,11 @@ object BrowserStore {
     // Site icons, as the page gave them: kept per site so the start page and lists show them
     // without asking another server for them.
 
+    private val ICON_SANITIZE_RE = Regex("[^a-z0-9.-]")
+
     fun iconFile(context: Context, url: String): File? {
         val host = hostOf(url).takeIf { it.isNotBlank() && it != url } ?: return null
-        return File(iconsDir(context), host.replace(Regex("[^a-z0-9.-]"), "_") + ".png")
+        return File(iconsDir(context), host.replace(ICON_SANITIZE_RE, "_") + ".png")
     }
 
     fun saveIcon(context: Context, url: String, icon: android.graphics.Bitmap) {
@@ -227,24 +229,35 @@ object BrowserStore {
     /** A page was opened: to the top of history, its count up by one. */
     fun recordVisit(context: Context, url: String, title: String) {
         if (!recordable(url)) return
-        load(context)
-        val k = key(url)
-        val now = _history.value
-        val old = now.firstOrNull { key(it.url) == k }
-        val entry = Visit(url, title.ifBlank { old?.title.orEmpty() }, System.currentTimeMillis(), (old?.visits ?: 0) + 1)
-        _history.value = (listOf(entry) + now.filterNot { key(it.url) == k }).take(HISTORY_MAX)
-        saveHistory(context)
+        val app = context.applicationContext
+        val nowMs = System.currentTimeMillis()
+        scope.launch {
+            load(app)
+            synchronized(lock) {
+                val k = key(url)
+                val now = _history.value
+                val old = now.firstOrNull { key(it.url) == k }
+                val entry = Visit(url, title.ifBlank { old?.title.orEmpty() }, nowMs, (old?.visits ?: 0) + 1)
+                _history.value = (listOf(entry) + now.filterNot { key(it.url) == k }).take(HISTORY_MAX)
+                saveHistory(app)
+            }
+        }
     }
 
     /** The page's title arrived after its visit was recorded. */
     fun updateTitle(context: Context, url: String, title: String) {
         if (title.isBlank() || !recordable(url)) return
-        load(context)
-        val k = key(url)
-        val now = _history.value
-        if (now.none { key(it.url) == k && it.title != title }) return
-        _history.value = now.map { if (key(it.url) == k) it.copy(title = title) else it }
-        saveHistory(context)
+        val app = context.applicationContext
+        scope.launch {
+            load(app)
+            synchronized(lock) {
+                val k = key(url)
+                val now = _history.value
+                if (now.none { key(it.url) == k && it.title != title }) return@synchronized
+                _history.value = now.map { if (key(it.url) == k) it.copy(title = title) else it }
+                saveHistory(app)
+            }
+        }
     }
 
     fun removeVisit(context: Context, url: String) {
@@ -270,18 +283,40 @@ object BrowserStore {
 
     // What the start page and address bar show.
 
+    private class MostVisitedCache(
+        val history: List<Visit>,
+        val shortcuts: List<Shortcut>,
+        val limit: Int,
+        val result: List<Visit>,
+    )
+
+    @Volatile private var mostVisitedCache: MostVisitedCache? = null
+
     /** The most visited pages, by site: one per site (its most visited page), [limit] of them,
      * sites already on the start page left out. */
-    fun mostVisited(limit: Int = 8): List<Visit> = mostVisited(_history.value, _shortcuts.value, limit)
+    fun mostVisited(limit: Int = 8): List<Visit> {
+        val h = _history.value
+        val s = _shortcuts.value
+        mostVisitedCache?.let { c ->
+            if (c.history === h && c.shortcuts === s && c.limit == limit) return c.result
+        }
+        val computed = mostVisited(h, s, limit)
+        mostVisitedCache = MostVisitedCache(h, s, limit, computed)
+        return computed
+    }
 
     internal fun mostVisited(history: List<Visit>, shortcuts: List<Shortcut>, limit: Int): List<Visit> {
-        val marked = shortcuts.map { hostOf(it.url) }.toSet()
-        return history
-            .filter { it.visits >= 2 && hostOf(it.url) !in marked }
-            .groupBy { hostOf(it.url) }
-            .mapNotNull { (_, visits) -> visits.maxByOrNull { it.visits } }
-            .sortedByDescending { it.visits }
-            .take(limit)
+        val marked = HashSet<String>(shortcuts.size * 2)
+        for (s in shortcuts) marked.add(hostOf(s.url))
+        val bestPerHost = HashMap<String, Visit>()
+        for (v in history) {
+            if (v.visits < 2) continue
+            val host = hostOf(v.url)
+            if (host in marked) continue
+            val existing = bestPerHost[host]
+            if (existing == null || v.visits > existing.visits) bestPerHost[host] = v
+        }
+        return bestPerHost.values.sortedByDescending { it.visits }.take(limit)
     }
 
     /** What the address bar offers for [query]: bookmarks first, then history (most visited
@@ -295,11 +330,14 @@ object BrowserStore {
             url.contains(q, ignoreCase = true) || title.contains(q, ignoreCase = true)
         val fromBookmarks = bookmarks.filter { matches(it.url, it.title) }.map { Suggestion(it.url, it.title, true) }
         val seen = fromBookmarks.map { key(it.url) }.toMutableSet()
+        // Precompute host prefix match once per candidate instead of parsing URI on every comparator call.
         val fromHistory = history
-            .filter { matches(it.url, it.title) }
-            .sortedWith(compareByDescending<Visit> { hostOf(it.url).startsWith(q, ignoreCase = true) }.thenByDescending { it.visits })
-            .filter { seen.add(key(it.url)) }
-            .map { Suggestion(it.url, it.title, false) }
+            .mapNotNull { v ->
+                if (!matches(v.url, v.title)) null
+                else Triple(v, hostOf(v.url).startsWith(q, ignoreCase = true), key(v.url))
+            }
+            .sortedWith(compareByDescending<Triple<Visit, Boolean, String>> { it.second }.thenByDescending { it.first.visits })
+            .mapNotNull { (v, _, k) -> if (seen.add(k)) Suggestion(v.url, v.title, false) else null }
         return (fromBookmarks + fromHistory).take(limit)
     }
 
