@@ -82,10 +82,22 @@ class MusicWidget : AppWidgetProvider() {
         private const val KEY_ARTIST = "artist"
         private const val KEY_PLAYING = "playing"
 
-        /** Redraws every placed widget with this song (null: nothing playing). */
-        fun update(context: Context, title: String?, artist: String?, playing: Boolean, cover: Bitmap?) {
+        /** True if at least one [MusicWidget] is currently placed on the home screen. */
+        fun hasWidgets(context: Context): Boolean = runCatching {
+            AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(ComponentName(context, MusicWidget::class.java))
+                .isNotEmpty()
+        }.getOrDefault(false)
+
+        /** Persists the last shown track metadata without building RemoteViews or decoding artwork. */
+        fun updateStateOnly(context: Context, title: String?, artist: String?, playing: Boolean) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_TITLE, title).putString(KEY_ARTIST, artist).putBoolean(KEY_PLAYING, playing).apply()
+        }
+
+        /** Redraws every placed widget with this song (null: nothing playing). */
+        fun update(context: Context, title: String?, artist: String?, playing: Boolean, cover: Bitmap?) {
+            updateStateOnly(context, title, artist, playing)
             render(context, title, artist, playing, cover)
         }
 

@@ -41,9 +41,13 @@ object OnlineLyrics {
     private val statuses = object : LinkedHashMap<String, Status>(16, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Status>?) = size > 30
     }
-    private val picks = HashMap<String, Shown>()
+    private val picks = object : LinkedHashMap<String, Shown>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Shown>?) = size > 60
+    }
     // Each source's own lines for a song, as found: what LyricsCache keeps.
-    private val rawLines = HashMap<String, MutableMap<LyricsSource, List<LyricLine>>>()
+    private val rawLines = object : LinkedHashMap<String, MutableMap<LyricsSource, List<LyricLine>>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MutableMap<LyricsSource, List<LyricLine>>>?) = size > 30
+    }
 
     /** [songId]'s answers from the phone (LyricsCache), into the session's, once. */
     private suspend fun loadKept(songId: String) {

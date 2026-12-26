@@ -156,7 +156,9 @@ object MusicPlayer {
     private var controller: MediaController? = null
     private val waiting = ArrayList<(MediaController) -> Unit>()
     // The queue's songs by id (the controller's items carry the id and metadata, not the cover).
-    private val songs = HashMap<String, Song>()
+    private val songs = object : LinkedHashMap<String, Song>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Song>?) = size > 2048
+    }
 
     private val listener = object : Player.Listener {
         override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
