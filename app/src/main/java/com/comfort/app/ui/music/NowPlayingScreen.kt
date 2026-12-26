@@ -109,6 +109,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.lifecycle.repeatOnLifecycle
 
 /**
  * The music player's full screen: the song's cover blurred behind, the cover, title and
@@ -222,26 +223,27 @@ private fun NowPlayingContent(
     var lyricsFull by remember { mutableStateOf(false) }
     if (!lyricsShown || lyricsTiming) lyricsFull = false
 
-    var position by remember { mutableLongStateOf(MusicPlayer.position()) }
+    val positionState = remember { mutableLongStateOf(MusicPlayer.position()) }
     var positionPlayId by remember { mutableIntStateOf(state.playId) }
-    // What the bar shows: glides to [position] as the player opens or the app comes back, instead
-    // of jumping there. The lyrics follow [position] itself, settling on its line.
-    val shownPosition by rememberGlidingPosition { position }
-    // While switching to a new track (before its duration & fresh position arrive), show 0 so the
-    // seek bar and elapsed timestamp never flash the previous song's timestamp on the new song.
-    val displayPosition = if (positionPlayId == state.playId && state.duration > 0L) shownPosition else 0L
-    var dragPosition by remember { mutableStateOf<Float?>(null) }
+    // What the bar shows: glides to [positionState] as the player opens or the app comes back, instead
+    // of jumping there. Kept as State<Long> and read only inside leaf composables so 100 ms ticks
+    // never recompose NowPlayingContent, CoverCarousel, or PlaybackButtons.
+    val shownPositionState = rememberGlidingPosition { positionState.longValue }
+    val dragPositionState = remember { mutableStateOf<Float?>(null) }
     // Synced lyrics move on line by line (the full view, or the two lines under the cover), so
     // the position is read more often for them.
     val followLyrics = lyrics?.synced == true
-    LaunchedEffect(active, settled, state.isPlaying, state.playId, song?.id, followLyrics, state.seekId) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner, active, settled, state.isPlaying, state.playId, song?.id, followLyrics, state.seekId) {
         if (!active) return@LaunchedEffect
-        position = MusicPlayer.position()
-        positionPlayId = state.playId
-        if (!settled) return@LaunchedEffect
-        while (state.isPlaying) {
-            delay(if (followLyrics) 100 else 250)
-            position = MusicPlayer.position()
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            positionState.longValue = MusicPlayer.position()
+            positionPlayId = state.playId
+            if (!settled) return@repeatOnLifecycle
+            while (state.isPlaying) {
+                delay(if (followLyrics) 100 else 250)
+                positionState.longValue = MusicPlayer.position()
+            }
         }
     }
     // The cover eases back a little while paused, as in most music players. Keep at 1f while
@@ -250,7 +252,7 @@ private fun NowPlayingContent(
 
     var heldPreviewLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
     var heldPreviewSongId by remember { mutableStateOf<String?>(null) }
-    var heldPreviewPositionMs by remember { mutableLongStateOf(0L) }
+    val heldPreviewPositionMs = remember { longArrayOf(0L) }
     var wasLyricsBarOpen by remember { mutableStateOf(false) }
     // Hold off swapping LyricsPanel or resizing the lyrics bar until the 240ms cover nudge &
     // crossfade finishes, so songs with lyrics animate at the same locked frame rate as songs
@@ -269,7 +271,6 @@ private fun NowPlayingContent(
     if (syncedLyrics != null && song != null) {
         heldPreviewLyrics = syncedLyrics
         heldPreviewSongId = song.id
-        heldPreviewPositionMs = position - lyricsOffset
     }
     val lyricsLoading = settled && song != null && (lyricsTransitioning || lyricsCheckedId != song.id)
     val lyricsBarVisible = shouldShowLyricsPreviewBar(
@@ -408,6 +409,19 @@ private fun NowPlayingContent(
     // Full-screen lyrics up, or on their way in or out: they stand in for the full lyrics.
     val fullUp = lyricsFull || fullFade > 0f
 
+    // While switching to a new track (before its duration & fresh position arrive), return 0 so the
+    // seek bar and elapsed timestamp never flash the previous song's timestamp on the new song.
+    val displayPositionProvider: () -> Long = remember(positionPlayId, state.playId, state.duration) {
+        {
+            if (positionPlayId == state.playId && state.duration > 0L) shownPositionState.value else 0L
+        }
+    }
+    val seekBarPositionProvider: () -> Long = remember(displayPositionProvider, state.duration) {
+        {
+            dragPositionState.value?.let { (it * state.duration).toLong() } ?: displayPositionProvider()
+        }
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -468,15 +482,7 @@ private fun NowPlayingContent(
         val priorBackdrop = remember(song?.id) { seenBackdrop[0].also { seenBackdrop[0] = song?.id } }
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = backdropAlpha() }.background(Paper)) {
             if (coverBackdrop) CoverImage(song, blurred = true, modifier = Modifier.fillMaxSize().clipToBounds().scale(1.2f), priorId = priorBackdrop)
-            if (coverBackdrop) Box(
-                Modifier.fillMaxSize().background(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 0.45f),
-                        0.6f to Color.Black.copy(alpha = 0.6f),
-                        1f to Color.Black.copy(alpha = 0.85f),
-                    )
-                )
-            )
+            if (coverBackdrop) Box(Modifier.fillMaxSize().background(BackdropGradientBrush))
         }
 
         // Auxio's queue: the player morphs into a bar at the top (its cover and title carried
@@ -595,20 +601,17 @@ private fun NowPlayingContent(
                             val previewLyrics = syncedLyrics ?: heldPreviewLyrics
                             val previewTrackKey = if (syncedLyrics != null) song?.id else heldPreviewSongId
                             if (previewLyrics != null) {
-                                LyricsPreview(
+                                LyricsPreviewHost(
                                     lyrics = previewLyrics,
-                                    // Freeze the outgoing lyrics' position during the cover crossfade
-                                    // so LyricsPanel never jumps/scrolls back to 0 while fading out.
-                                    positionMs = if (syncedLyrics != null) position - lyricsOffset else heldPreviewPositionMs,
+                                    live = syncedLyrics != null,
+                                    positionState = positionState,
+                                    lyricsOffset = lyricsOffset,
+                                    heldPositionRef = heldPreviewPositionMs,
                                     onClick = { showLyrics = true },
                                     compact = landscape,
-                                    // Portrait: down to the title, the lines to come fading there.
                                     reachBelow = if (landscape) 0.dp else 20.dp,
-                                    // Portrait: the room between the cover and these lines (the
-                                    // cover slot's 12 dp and the 4 dp below).
                                     gapAbove = if (landscape) 0.dp else 16.dp,
                                     trackKey = previewTrackKey,
-                                    // Clear of the cover above and the title below.
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = if (landscape) 10.dp else 4.dp, bottom = if (landscape) 0.dp else 20.dp)
@@ -647,13 +650,14 @@ private fun NowPlayingContent(
                             ) {
                                 // Full-screen lyrics stand in for these from the first frame they
                                 // grow out of here to the last they're back (one copy, not two).
-                                if (!fullUp) LyricsView(
+                                if (!fullUp) LyricsViewHost(
                                     lyrics = shownLyrics,
-                                    positionMs = position - lyricsOffset,
+                                    positionState = positionState,
+                                    lyricsOffset = lyricsOffset,
                                     onSeek = { line ->
                                         val target = (line + lyricsOffset).coerceAtLeast(0L)
                                         MusicPlayer.seekTo(target)
-                                        position = target
+                                        positionState.longValue = target
                                     },
                                     modifier = Modifier.fillMaxSize(),
                                 )
@@ -781,17 +785,17 @@ private fun NowPlayingContent(
 
                         Spacer(Modifier.height(16.dp))
                         WavySeekBar(
-                            position = dragPosition?.let { (it * state.duration).toLong() } ?: displayPosition,
+                            position = seekBarPositionProvider,
                             duration = state.duration,
                             playing = active && settled && state.isPlaying && !lyricsFull,
-                            onDrag = { dragPosition = it },
+                            onDrag = { dragPositionState.value = it },
                             onDragEnd = {
-                                dragPosition?.let { fraction ->
+                                dragPositionState.value?.let { fraction ->
                                     val target = (fraction * state.duration).toLong()
                                     MusicPlayer.seekTo(target)
-                                    position = target
+                                    positionState.longValue = target
                                 }
-                                dragPosition = null
+                                dragPositionState.value = null
                             },
                             compact = landscape,
                         )
@@ -863,7 +867,7 @@ private fun NowPlayingContent(
                             if (inQueue) {
                                 QueueLayout(
                                     state = state,
-                                    position = displayPosition,
+                                    position = displayPositionProvider,
                                     onCloseQueue = { showQueue = false },
                                     coverModifier = Modifier,
                                     titleModifier = Modifier,
@@ -880,7 +884,7 @@ private fun NowPlayingContent(
                     } else {
                         QueueLayout(
                             state = state,
-                            position = displayPosition,
+                            position = displayPositionProvider,
                             onCloseQueue = { showQueue = false },
                             coverModifier = Modifier.sharedElement(rememberSharedContentState("cover"), anim),
                             titleModifier = Modifier.sharedBounds(rememberSharedContentState("title"), anim),
@@ -945,13 +949,14 @@ private fun NowPlayingContent(
                             translationY = if (from == null) 0f else (from.top - fullOrigin[1]) * (1f - p)
                         },
                 ) {
-                    LyricsView(
+                    LyricsViewHost(
                         lyrics = fullLyrics,
-                        positionMs = position - lyricsOffset,
+                        positionState = positionState,
+                        lyricsOffset = lyricsOffset,
                         onSeek = { line ->
                             val target = (line + lyricsOffset).coerceAtLeast(0L)
                             MusicPlayer.seekTo(target)
-                            position = target
+                            positionState.longValue = target
                         },
                         modifier = Modifier.fillMaxSize(),
                         anchorFollowsHeight = true,
@@ -961,6 +966,61 @@ private fun NowPlayingContent(
             }
         }
     } }
+}
+
+private val BackdropGradientBrush = Brush.verticalGradient(
+    0f to Color.Black.copy(alpha = 0.45f),
+    0.6f to Color.Black.copy(alpha = 0.6f),
+    1f to Color.Black.copy(alpha = 0.85f),
+)
+
+@Composable
+private fun LyricsPreviewHost(
+    lyrics: com.comfort.app.music.Lyrics,
+    live: Boolean,
+    positionState: androidx.compose.runtime.MutableLongState,
+    lyricsOffset: Long,
+    heldPositionRef: LongArray,
+    onClick: () -> Unit,
+    compact: Boolean,
+    reachBelow: androidx.compose.ui.unit.Dp,
+    gapAbove: androidx.compose.ui.unit.Dp,
+    trackKey: String?,
+    modifier: Modifier = Modifier,
+) {
+    val pos = if (live) {
+        (positionState.longValue - lyricsOffset).also { heldPositionRef[0] = it }
+    } else {
+        heldPositionRef[0]
+    }
+    LyricsPreview(
+        lyrics = lyrics,
+        positionMs = pos,
+        onClick = onClick,
+        compact = compact,
+        reachBelow = reachBelow,
+        gapAbove = gapAbove,
+        trackKey = trackKey,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun LyricsViewHost(
+    lyrics: com.comfort.app.music.Lyrics,
+    positionState: androidx.compose.runtime.MutableLongState,
+    lyricsOffset: Long,
+    onSeek: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    anchorFollowsHeight: Boolean = false,
+) {
+    LyricsView(
+        lyrics = lyrics,
+        positionMs = positionState.longValue - lyricsOffset,
+        onSeek = onSeek,
+        modifier = modifier,
+        anchorFollowsHeight = anchorFollowsHeight,
+    )
 }
 
 /** How long bars swiped back into full-screen lyrics stay without a touch. */
@@ -1020,11 +1080,14 @@ internal fun CoverImage(
     onLoaded: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
-    var failed by remember(song?.id) { mutableStateOf(false) }
-    val request = remember(song?.id, blurred, fixedSizePx) {
+    var failed by remember(song?.id, song?.cover) { mutableStateOf(false) }
+    val request = remember(song?.id, song?.cover, blurred, fixedSizePx, priorId) {
         coil.request.ImageRequest.Builder(context).data(song?.cover)
             .apply {
                 if (blurred) {
+                    size(48)
+                    precision(coil.size.Precision.INEXACT)
+                    allowHardware(false)
                     transformations(SmallBlur)
                     // Its own key, so the next song's backdrop can show this one while it loads
                     // and melt smoothly from the old song's color mood into the new one.
@@ -1241,7 +1304,7 @@ internal fun sleepTimerLabel(): String? {
 @Composable
 private fun QueueLayout(
     state: com.comfort.app.music.MusicState,
-    position: Long,
+    position: () -> Long,
     onCloseQueue: () -> Unit,
     coverModifier: Modifier,
     titleModifier: Modifier,
@@ -1309,7 +1372,7 @@ private fun QueueLayout(
         }
         com.comfort.app.ui.MediaLtr {
         androidx.compose.material3.LinearProgressIndicator(
-            progress = { if (state.duration > 0) (position.toFloat() / state.duration).coerceIn(0f, 1f) else 0f },
+            progress = { if (state.duration > 0) (position().toFloat() / state.duration).coerceIn(0f, 1f) else 0f },
             color = Ink,
             trackColor = Ink.copy(alpha = 0.25f),
             gapSize = 0.dp,
@@ -1368,9 +1431,20 @@ internal object SmallBlur : coil.transform.Transformation {
         val scale = 48f / maxOf(input.width, input.height)
         val w = (input.width * scale).toInt().coerceAtLeast(1)
         val h = (input.height * scale).toInt().coerceAtLeast(1)
-        val small = android.graphics.Bitmap.createScaledBitmap(input.copy(android.graphics.Bitmap.Config.ARGB_8888, false), w, h, true)
+        val soft = if (input.config == android.graphics.Bitmap.Config.ARGB_8888) {
+            input
+        } else {
+            input.copy(android.graphics.Bitmap.Config.ARGB_8888, false)
+        }
+        val small = if (soft.width == w && soft.height == h) {
+            soft
+        } else {
+            android.graphics.Bitmap.createScaledBitmap(soft, w, h, true)
+        }
         val px = IntArray(w * h)
         small.getPixels(px, 0, w, 0, 0, w, h)
+        if (small !== soft && small !== input) small.recycle()
+        if (soft !== input) soft.recycle()
         val tmp = IntArray(w * h)
         repeat(3) {
             boxBlur(px, tmp, w, h, 3, horizontal = true)

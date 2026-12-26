@@ -1076,24 +1076,61 @@ def _content_lengths(loader, urls, timeout=4.0, deadline=6.0):
     the loader's user agent and Chrome's headers, a one-byte ranged GET (not a HEAD, which no
     browser sends), a few at a time; through requests, which keeps the headers' names as given
     (urllib's net_resilience.content_lengths sends "User-agent", "Sec-ch-ua")."""
+    import queue
     import requests
+    import threading
     ua = loader.context.user_agent
     wanted = list(dict.fromkeys(u for u in urls if isinstance(u, str) and u.startswith("https://")))
     if not wanted:
         return {}
 
-    def size_of(url):
-        headers = {**_media_headers(ua, url), "Range": "bytes=0-0"}
-        try:
-            with requests.Session() as session:
-                with _headers_as(session, headers).get(url, stream=True, timeout=timeout) as resp:
-                    total = (resp.headers.get("Content-Range") or "").rpartition("/")[2]
-                    return int(total) if total.isdigit() else None
-        except Exception:  # noqa: BLE001 — no size is fine
-            return None
+    todo = queue.SimpleQueue()
+    for u in wanted:
+        todo.put(u)
+    done = queue.SimpleQueue()
+    stop = time.monotonic() + deadline
 
-    found = net_resilience.map_until(size_of, wanted, 4, deadline)
-    return {u: size for u, size in found.items() if size}
+    def work():
+        session = requests.Session()
+        if _IMPERSONATE:
+            browser_tls.mount(session, ua)
+        try:
+            while time.monotonic() < stop:
+                try:
+                    url = todo.get_nowait()
+                except queue.Empty:
+                    return
+                headers = {**_media_headers(ua, url), "Range": "bytes=0-0"}
+                try:
+                    with session.get(url, headers=headers, stream=True, timeout=timeout) as resp:
+                        total = (resp.headers.get("Content-Range") or "").rpartition("/")[2]
+                        done.put((url, int(total) if total.isdigit() else None))
+                except Exception:  # noqa: BLE001 — no size is fine
+                    done.put((url, None))
+        finally:
+            try:
+                for adapter in session.adapters.values():
+                    close_local = getattr(adapter, "close_thread_session", None)
+                    if close_local:
+                        close_local()
+                session.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    for _ in range(min(4, len(wanted))):
+        threading.Thread(target=work, daemon=True).start()
+    out = {}
+    while len(out) < len(wanted):
+        left = stop - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            url, size = done.get(timeout=left)
+        except queue.Empty:
+            break
+        if size:
+            out[url] = size
+    return out
 
 
 def _list_json(_loader, post, items):

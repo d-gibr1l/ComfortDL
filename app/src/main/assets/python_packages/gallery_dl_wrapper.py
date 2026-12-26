@@ -13,9 +13,9 @@ import gallery_dl.util
 import custom_names
 import gallery_dl.path
 import net_resilience
+import browser_tls
 from comfort_events import event, uploaded_field
 net_resilience.install()  # stalled connects retry on a fresh connection; see its docstring
-import browser_tls
 
 # Settings › Advanced › Impersonate a browser (curl_cffi), on by default; set from the command line.
 _IMPERSONATE = True

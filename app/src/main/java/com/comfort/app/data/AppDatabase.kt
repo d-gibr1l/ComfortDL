@@ -287,12 +287,38 @@ private val MIGRATION_34_35 = object : Migration(34, 35) {
     }
 }
 
+// Adds indexed urlKey column on downloads (backfilled with UrlKey.of(url)) so duplicate checks
+// and subscription retries avoid full-table LIKE scans, plus a filename index on downloaded_files.
+private val MIGRATION_35_36 = object : Migration(35, 36) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN urlKey TEXT NOT NULL DEFAULT ''")
+        val cursor = db.query("SELECT id, url FROM downloads")
+        val stmt = db.compileStatement("UPDATE downloads SET urlKey = ? WHERE id = ?")
+        try {
+            cursor.use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0)
+                    val url = c.getString(1) ?: ""
+                    stmt.clearBindings()
+                    stmt.bindString(1, UrlKey.of(url))
+                    stmt.bindString(2, id)
+                    stmt.executeUpdateDelete()
+                }
+            }
+        } finally {
+            stmt.close()
+        }
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloads_urlKey_status` ON `downloads` (`urlKey`, `status`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloaded_files_filename` ON `downloaded_files` (`filename`)")
+    }
+}
+
 @Database(
     entities = [
         DownloadEntity::class, DownloadedFileRecord::class, DuplicateAttempt::class, SavedFile::class,
         Subscription::class, SubscriptionSeenEntry::class,
     ],
-    version = 35,
+    version = 36,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -313,7 +339,8 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_18_19, MIGRATION_19_20, MIGRATION_20_21, MIGRATION_21_22,
                         MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                         MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
-                        MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34, MIGRATION_34_35,
+                        MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34,
+                        MIGRATION_34_35, MIGRATION_35_36,
                     )
                     // Only a safety net for a schema bump nobody wrote an explicit migration
                     // for — every version change from here on should get a real Migration

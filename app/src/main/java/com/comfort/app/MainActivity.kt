@@ -278,15 +278,17 @@ class MainActivity : ComponentActivity() {
       // See DownloadDispatcher.repairOrphanedRunning()'s own doc comment for the full story.
       LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(3_000)
-        runCatching { DownloadDispatcher.repairOrphanedRunning(context) }
-        runCatching { DownloadDispatcher.repairOrphanedQueue(context) }
-        runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCookieCopies(context) }
-        runCatching { com.comfort.app.data.BrowserCookies.sweep(context) }
-        // aria2's downloaded libraries, once it has been off for 30 days.
-        runCatching { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.comfort.app.util.Aria2Runtime.sweepIfUnused(context) } }
-        runCatching { DownloadDispatcher.rescheduleStagingCleanup(context) }
-        runCatching { com.comfort.app.data.Subscriptions.reschedule(context) }
-        DownloadDispatcher.syncScheduleAlarmsAndWatchdog(context)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+          runCatching { DownloadDispatcher.repairOrphanedRunning(context) }
+          runCatching { DownloadDispatcher.repairOrphanedQueue(context) }
+          runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCookieCopies(context) }
+          runCatching { com.comfort.app.data.BrowserCookies.sweep(context) }
+          // aria2's downloaded libraries, once it has been off for 30 days.
+          runCatching { com.comfort.app.util.Aria2Runtime.sweepIfUnused(context) }
+          runCatching { DownloadDispatcher.rescheduleStagingCleanup(context) }
+          runCatching { com.comfort.app.data.Subscriptions.reschedule(context) }
+          runCatching { DownloadDispatcher.syncScheduleAlarmsAndWatchdog(context) }
+        }
       }
 
       var lightTheme by remember { mutableStateOf(ThemePreferences.getLightTheme(context)) }

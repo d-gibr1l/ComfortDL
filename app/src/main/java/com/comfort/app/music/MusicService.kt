@@ -149,6 +149,7 @@ class MusicService : MediaSessionService() {
         override fun onTimelineChanged(timeline: Timeline, reason: Int) {
             if (!on) return
             if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED) {
+                queueIdsDirty = true
                 // The queue changed: a next song readied from the queue before is redone.
                 dropNext()
                 // A new queue played shuffled: the song picked plays first, the rest after it.
@@ -226,41 +227,67 @@ class MusicService : MediaSessionService() {
     // --- The queue saved and brought back -------------------------------------------------------
 
     private var restoring = false
+    private var queueIdsDirty = true
+    private var cachedSavedIds: List<String> = emptyList()
+    private var saveJob: kotlinx.coroutines.Job? = null
 
     /** The queue (song ids), the song on, where in it, and shuffle/repeat, for [restore]. */
     private fun save() {
         val p = session?.player ?: return
         if (restoring) return
-        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (p.mediaItemCount == 0) {
-            prefs.edit().remove(KEY_STATE).apply()
+        val count = p.mediaItemCount
+        if (count == 0) {
+            cachedSavedIds = emptyList()
+            queueIdsDirty = true
+            saveJob?.cancel()
+            saveJob = scope.launch(Dispatchers.IO) {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).apply()
+            }
             return
         }
-        val ids = JSONArray()
-        for (i in 0 until p.mediaItemCount) ids.put(p.getMediaItemAt(i).mediaId)
-        val state = JSONObject()
-            .put("ids", ids)
-            .put("index", p.currentMediaItemIndex)
-            .put("position", p.currentPosition.coerceAtLeast(0))
-            .put("shuffle", p.shuffleModeEnabled)
-            .put("repeat", p.repeatMode)
-        prefs.edit().putString(KEY_STATE, state.toString()).apply()
+        if (queueIdsDirty || cachedSavedIds.size != count) {
+            cachedSavedIds = List(count) { p.getMediaItemAt(it).mediaId }
+            queueIdsDirty = false
+        }
+        val idsSnapshot = cachedSavedIds
+        val index = p.currentMediaItemIndex
+        val position = p.currentPosition.coerceAtLeast(0)
+        val shuffle = p.shuffleModeEnabled
+        val repeat = p.repeatMode
+        saveJob?.cancel()
+        saveJob = scope.launch(Dispatchers.IO) {
+            val ids = JSONArray()
+            for (id in idsSnapshot) ids.put(id)
+            val state = JSONObject()
+                .put("ids", ids)
+                .put("index", index)
+                .put("position", position)
+                .put("shuffle", shuffle)
+                .put("repeat", repeat)
+            getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_STATE, state.toString()).apply()
+        }
     }
 
     private class Saved(val items: List<MediaItem>, val index: Int, val position: Long, val shuffle: Boolean, val repeat: Int)
 
     /** The saved queue, songs since deleted left out (null: nothing saved, or none left). */
     private suspend fun loadSaved(): Saved? = runCatching {
-        val json = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_STATE, null) ?: return null
-        val state = JSONObject(json)
-        val ids = state.getJSONArray("ids").let { a -> List(a.length()) { a.getString(it) } }
-        val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
-        // An album's or playlist's songs are "<download id>#<n>" (songsFor): looked up as the
-        // download, then its songs read as when it was played. Looked up by the id as it was, an
-        // album came back as one song under the album's name, its other songs dropped.
-        val downloads = withContext(Dispatchers.IO) {
-            ids.map { it.substringBefore('#') }.distinct().mapNotNull { dao.getById(it) }.filter { it.isAudio }
-        }
+        val (state, ids, downloads) = withContext(Dispatchers.IO) {
+            val json = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_STATE, null) ?: return@withContext null
+            val parsed = JSONObject(json)
+            val parsedIds = parsed.getJSONArray("ids").let { a -> List(a.length()) { a.getString(it) } }
+            val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
+            // An album's or playlist's songs are "<download id>#<n>" (songsFor): looked up as the
+            // download, then its songs read as when it was played. Looked up by the id as it was, an
+            // album came back as one song under the album's name, its other songs dropped.
+            val baseIds = parsedIds.map { it.substringBefore('#') }.distinct()
+            val byBaseId = HashMap<String, com.comfort.app.data.DownloadEntity>(baseIds.size)
+            for (chunk in baseIds.chunked(500)) {
+                for (entity in dao.getByIds(chunk)) byBaseId[entity.id] = entity
+            }
+            val found = baseIds.mapNotNull { byBaseId[it] }.filter { it.isAudio }
+            Triple(parsed, parsedIds, found)
+        } ?: return null
         val byId = songsFor(applicationContext, downloads).associateBy { it.id }
         val kept = ids.mapIndexedNotNull { i, id -> byId[id]?.let { i to it } }
         if (kept.isEmpty()) return null
@@ -282,6 +309,7 @@ class MusicService : MediaSessionService() {
                 player.shuffleModeEnabled = saved.shuffle
                 if (saved.shuffle) player.setShuffleOrder(BetterShuffleOrder(player.mediaItemCount, saved.index))
                 player.prepare()
+                queueIdsDirty = true
             }
             restoring = false
             updateWidget()
@@ -291,6 +319,8 @@ class MusicService : MediaSessionService() {
     // --- The home-screen widget -------------------------------------------------------------------
 
     private var widgetJob: kotlinx.coroutines.Job? = null
+    private var cachedWidgetCoverId: String? = null
+    private var cachedWidgetCover: android.graphics.Bitmap? = null
 
     /** Redraws [MusicWidget] with the song on (its cover loaded off the main thread). */
     private fun updateWidget() {
@@ -298,13 +328,28 @@ class MusicService : MediaSessionService() {
         val item = p.currentMediaItem
         val playing = p.isPlaying
         if (item == null) {
+            widgetJob?.cancel()
+            cachedWidgetCoverId = null
+            cachedWidgetCover = null
             MusicWidget.update(this, null, null, false, null)
             return
         }
         val song = Song.from(item)
+        if (!MusicWidget.hasWidgets(this)) {
+            widgetJob?.cancel()
+            MusicWidget.updateStateOnly(this, song.title, song.artist, playing)
+            return
+        }
+        if (cachedWidgetCoverId == song.id) {
+            widgetJob?.cancel()
+            MusicWidget.update(this, song.title, song.artist, playing, cachedWidgetCover)
+            return
+        }
         widgetJob?.cancel()
         widgetJob = scope.launch {
             val cover = withContext(Dispatchers.IO) { coverBitmap(song) }
+            cachedWidgetCoverId = song.id
+            cachedWidgetCover = cover
             MusicWidget.update(this@MusicService, song.title, song.artist, playing, cover)
         }
     }
@@ -318,8 +363,7 @@ class MusicService : MediaSessionService() {
         // none: this read threw and nothing else was tried). Then, like the Library's
         // AudioCoverFetcher, the system's thumbnail of the song, then its embedded cover.
         art?.storedArt?.let { a ->
-            runCatching { contentResolver.openInputStream(android.net.Uri.parse(a))?.use { it.readBytes() } }
-                .getOrNull()?.let { decodeSmall(it) }?.let { return it }
+            decodeSmallUri(android.net.Uri.parse(a))?.let { return it }
         }
         val audio = art?.audioUri?.let(android.net.Uri::parse) ?: song.uri
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q && audio.authority == android.provider.MediaStore.AUTHORITY) {
@@ -347,6 +391,18 @@ class MusicService : MediaSessionService() {
         }.getOrNull() ?: return null
         return decodeSmall(embedded)
     }
+
+    /** Streams [uri] decoded at about 192 px without buffering the entire image file into RAM. */
+    private fun decodeSmallUri(uri: android.net.Uri): android.graphics.Bitmap? = runCatching {
+        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        contentResolver.openInputStream(uri)?.use { android.graphics.BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 192 && bounds.outHeight / (sample * 2) >= 192) sample *= 2
+        contentResolver.openInputStream(uri)?.use {
+            android.graphics.BitmapFactory.decodeStream(it, null, android.graphics.BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
 
     /** [bytes] decoded at about 192 px (a widget's bitmap travels between processes). */
     private fun decodeSmall(bytes: ByteArray): android.graphics.Bitmap? = runCatching {
@@ -476,6 +532,7 @@ class MusicService : MediaSessionService() {
         // the crossfade point dropped the EQ from it for the whole fade, a jump in tone.
         openAudioEffectSession(next.audioSessionId, keepPrevious = true)
         MusicSettings.setAudioSessionId(next.audioSessionId)
+        queueIdsDirty = true
         save()
         updateWidget()
         val startedAt = android.os.SystemClock.elapsedRealtime()

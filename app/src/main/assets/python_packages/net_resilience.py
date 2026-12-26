@@ -191,6 +191,8 @@ def _patch_curl_cffi():
 
     def request(self, *args, **kwargs):
         timeout = kwargs.get("timeout")
+        if isinstance(timeout, (int, float)) and timeout > 0:
+            timeout = (float(timeout), float(timeout))
         # yt-dlp always passes (connect, read); anything else is left exactly as it was.
         if not (isinstance(timeout, tuple) and len(timeout) == 2 and timeout[0] and timeout[1]):
             return original(self, *args, **kwargs)
@@ -431,5 +433,64 @@ def content_lengths(urls, timeout=4.0, deadline=6.0, workers=8, headers=None):
     wanted = list(dict.fromkeys(u for u in urls if isinstance(u, str) and u.startswith(("http://", "https://"))))
     if not wanted:
         return {}
-    found = map_until(lambda u: _size_of(u, timeout, headers), wanted, workers, deadline)
-    return {u: size for u, size in found.items() if size}
+    try:
+        import queue
+        import requests
+        import threading
+    except Exception:  # noqa: BLE001
+        found = map_until(lambda u: _size_of(u, timeout, headers), wanted, workers, deadline)
+        return {u: size for u, size in found.items() if size}
+
+    base = {"User-Agent": _SIZE_UA, **(headers or {})}
+    todo = queue.SimpleQueue()
+    for u in wanted:
+        todo.put(u)
+    done = queue.SimpleQueue()
+    stop = time.monotonic() + deadline
+
+    def work():
+        session = requests.Session()
+        session.headers.update(base)
+        try:
+            while time.monotonic() < stop:
+                try:
+                    url = todo.get_nowait()
+                except queue.Empty:
+                    return
+                size = None
+                for method, extra in (("HEAD", None), ("GET", {"Range": "bytes=0-0"})):
+                    try:
+                        with session.request(method, url, headers=extra, timeout=timeout, stream=True) as resp:
+                            if resp.status_code in (404, 410):
+                                break
+                            total = (resp.headers.get("Content-Range") or "").rpartition("/")[2]
+                            if total.isdigit():
+                                size = int(total)
+                                break
+                            length = resp.headers.get("Content-Length")
+                            if method == "HEAD" and length and length.isdigit() and int(length) > 0:
+                                size = int(length)
+                                break
+                    except Exception:  # noqa: BLE001
+                        continue
+                done.put((url, size))
+        finally:
+            try:
+                session.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+    for _ in range(min(workers, len(wanted))):
+        threading.Thread(target=work, daemon=True).start()
+    out = {}
+    while len(out) < len(wanted):
+        left = stop - time.monotonic()
+        if left <= 0:
+            break
+        try:
+            url, size = done.get(timeout=left)
+        except queue.Empty:
+            break
+        if size:
+            out[url] = size
+    return out

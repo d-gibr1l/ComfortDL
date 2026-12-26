@@ -47,6 +47,7 @@ import com.comfort.app.music.MusicPlayer
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.lifecycle.repeatOnLifecycle
 
 /** Height of [MiniPlayer] plus the gap under it — what pages add to their bottom clearance while it shows. */
 val MINI_PLAYER_HEIGHT = 72.dp
@@ -61,15 +62,19 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val state by MusicPlayer.state.collectAsState()
     val song = state.song ?: return
     val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-    var position by remember { mutableLongStateOf(MusicPlayer.position()) }
-    // Glides there as the app comes back, as Now Playing's does.
-    val shownPosition by rememberGlidingPosition { position }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val positionState = remember { mutableLongStateOf(MusicPlayer.position()) }
+    // Glides there as the app comes back, as Now Playing's does. Kept as State<Long> and read
+    // only inside LinearProgressIndicator's progress lambda so ticks never recompose MiniPlayer.
+    val shownPositionState = rememberGlidingPosition { positionState.longValue }
     val openPlayerDescription = stringResource(R.string.now_playing_x_open_player, song.title)
-    LaunchedEffect(state.isPlaying, song.id, state.seekId) {
-        position = MusicPlayer.position()
-        while (state.isPlaying) {
-            delay(500)
-            position = MusicPlayer.position()
+    LaunchedEffect(lifecycleOwner, state.isPlaying, song.id, state.seekId) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            positionState.longValue = MusicPlayer.position()
+            while (state.isPlaying) {
+                delay(500)
+                positionState.longValue = MusicPlayer.position()
+            }
         }
     }
 
@@ -103,7 +108,7 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
             // How far into the song, along the top edge (Auxio's mini player).
             com.comfort.app.ui.MediaLtr {
             LinearProgressIndicator(
-                progress = { if (state.duration > 0) (shownPosition.toFloat() / state.duration).coerceIn(0f, 1f) else 0f },
+                progress = { if (state.duration > 0) (shownPositionState.value.toFloat() / state.duration).coerceIn(0f, 1f) else 0f },
                 strokeCap = StrokeCap.Butt,
                 gapSize = 0.dp,
                 drawStopIndicator = {},

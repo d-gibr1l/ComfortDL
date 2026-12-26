@@ -258,6 +258,17 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE id = :id")
     suspend fun getById(id: String): DownloadEntity?
 
+    @Query("SELECT * FROM downloads WHERE id IN (:ids)")
+    suspend fun getByIds(ids: List<String>): List<DownloadEntity>
+
+    /** Indexed [urlKey] duplicate lookup — avoids leading-wildcard LIKE full-table scans. */
+    @Query("SELECT * FROM downloads WHERE urlKey = :urlKey AND itemFilter IS :itemFilter AND status IN ('QUEUED', 'SCHEDULED', 'RUNNING', 'PAUSED', 'FINISHED')")
+    suspend fun findActiveOrFinishedByUrlKey(urlKey: String, itemFilter: String? = null): List<DownloadEntity>
+
+    /** Indexed [urlKey] lookup across all statuses (e.g. subscription failed-retry checks). */
+    @Query("SELECT * FROM downloads WHERE urlKey = :urlKey")
+    suspend fun findAllByUrlKey(urlKey: String): List<DownloadEntity>
+
     /** Used by "Prevent duplicate downloads" (Settings > Downloads) — an existing entry for the
      * exact same URL *and item selection* that's still meaningful to the user: actively queued/
      * running/paused, or already finished. CANCELLED/DELETED/ERRORED rows don't count as a

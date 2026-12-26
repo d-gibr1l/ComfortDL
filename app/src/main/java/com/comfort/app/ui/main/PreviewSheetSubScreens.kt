@@ -271,42 +271,46 @@ internal fun TrimVideoScreen(
     // The scrub position stands in for a player playhead: with no playable stream before download
     // (see NOMINAL_DURATION_MS), Set Start/Set End capture *this* rather than an ExoPlayer
     // currentPosition, keeping the same tactile "mark the boundary where I am" interaction.
-    var playheadMs by remember { mutableStateOf(active?.startMs ?: 0L) }
+    val playheadMsState = remember { androidx.compose.runtime.mutableLongStateOf(active?.startMs ?: 0L) }
 
     fun updateActive(transform: (TrimSegment) -> TrimSegment) {
         val target = active ?: return
         onSegmentsChange(segments.map { if (it.id == target.id) transform(it) else it })
     }
     val context = LocalContext.current
+    val hasStreams = streamUrls.isNotEmpty()
     var playerPlaying by remember { mutableStateOf(false) }
     // Until the video is ready (and while it buffers): the shape-changing loading indicator.
-    var playerLoading by remember { mutableStateOf(true) }
+    var playerLoading by remember { mutableStateOf(hasStreams) }
     // 16:9 until the player reports the video's own size.
     var videoAspect by remember { androidx.compose.runtime.mutableFloatStateOf(16f / 9f) }
     val reportAspect by androidx.compose.runtime.rememberUpdatedState(onVideoAspect)
-    val exoPlayer = remember { 
-        androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
-            playWhenReady = true
-            addListener(object : androidx.media3.common.Player.Listener {
-                override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
-                    android.util.Log.e("ExoPlayer", "Playback error", error)
-                }
-                override fun onIsPlayingChanged(isPlaying: Boolean) { playerPlaying = isPlaying }
-                override fun onPlaybackStateChanged(state: Int) {
-                    playerLoading = state == androidx.media3.common.Player.STATE_BUFFERING ||
-                        state == androidx.media3.common.Player.STATE_IDLE
-                }
-                override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
-                    if (videoSize.width > 0 && videoSize.height > 0) {
-                        videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
-                        reportAspect(videoAspect)
+    val exoPlayer = remember(hasStreams) {
+        if (!hasStreams) null else {
+            androidx.media3.exoplayer.ExoPlayer.Builder(context).build().apply {
+                playWhenReady = true
+                addListener(object : androidx.media3.common.Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        android.util.Log.e("ExoPlayer", "Playback error", error)
                     }
-                }
-            })
+                    override fun onIsPlayingChanged(isPlaying: Boolean) { playerPlaying = isPlaying }
+                    override fun onPlaybackStateChanged(state: Int) {
+                        playerLoading = state == androidx.media3.common.Player.STATE_BUFFERING ||
+                            state == androidx.media3.common.Player.STATE_IDLE
+                    }
+                    override fun onVideoSizeChanged(videoSize: androidx.media3.common.VideoSize) {
+                        if (videoSize.width > 0 && videoSize.height > 0) {
+                            videoAspect = videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height
+                            reportAspect(videoAspect)
+                        }
+                    }
+                })
+            }
         }
     }
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, exoPlayer) {
+        if (exoPlayer == null) return@DisposableEffect onDispose {}
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             when (event) {
                 androidx.lifecycle.Lifecycle.Event.ON_PAUSE,
@@ -324,8 +328,15 @@ internal fun TrimVideoScreen(
     }
 
     var streamLoadFailed by remember { mutableStateOf(false) }
-    LaunchedEffect(streamUrls) {
-        if (streamUrls.isNotEmpty()) {
+    fun seekPlayhead(ms: Long) {
+        playheadMsState.longValue = ms
+        if (exoPlayer != null && !streamLoadFailed) {
+            exoPlayer.seekTo(ms)
+        }
+    }
+
+    LaunchedEffect(exoPlayer, streamUrls) {
+        if (exoPlayer != null && streamUrls.isNotEmpty()) {
             // yt-dlp/site extractors resolve to whatever container/manifest format that source
             // actually serves — confirmed live, a YouTube Shorts link resolved to an HLS (.m3u8)
             // stream rather than a plain progressive file, and DefaultMediaSourceFactory throws a
@@ -347,17 +358,11 @@ internal fun TrimVideoScreen(
                 }
                 exoPlayer.setMediaSource(mediaSource)
                 exoPlayer.prepare()
+                val initialPos = playheadMsState.longValue
+                if (initialPos > 0L) exoPlayer.seekTo(initialPos)
             } catch (e: Exception) {
                 android.util.Log.e("ExoPlayer", "Unsupported stream for Trim preview", e)
                 streamLoadFailed = true
-            }
-        }
-    }
-
-    LaunchedEffect(playheadMs) {
-        if (streamUrls.isNotEmpty() && !streamLoadFailed) {
-            if (kotlin.math.abs(exoPlayer.currentPosition - playheadMs) > 500L) {
-                exoPlayer.seekTo(playheadMs)
             }
         }
     }
@@ -368,12 +373,11 @@ internal fun TrimVideoScreen(
     val sliderInteractionSource = remember { MutableInteractionSource() }
     val isDraggingSlider by sliderInteractionSource.collectIsDraggedAsState()
 
-    LaunchedEffect(exoPlayer, streamUrls, streamLoadFailed) {
-        if (streamUrls.isNotEmpty() && !streamLoadFailed) {
+    LaunchedEffect(exoPlayer, streamUrls, streamLoadFailed, playerPlaying, isDraggingSlider) {
+        if (exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed && playerPlaying && !isDraggingSlider) {
             while (true) {
-                // Only sync position when player actually has a media stream loaded and user is not dragging
-                if (!isDraggingSlider && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE) {
-                    playheadMs = exoPlayer.currentPosition
+                if (exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE) {
+                    playheadMsState.longValue = exoPlayer.currentPosition
                 }
                 kotlinx.coroutines.delay(100)
             }
@@ -401,8 +405,10 @@ internal fun TrimVideoScreen(
         // again right before a download actually starts as the last line of defense regardless of
         // how a segment got here, but keeping the slider itself from ever going further than the
         // real video exists is what stops the bogus value from being created in the first place.
-        val maxSliderMs = realDurationMs?.toFloat()
-            ?: maxOf(effectiveDurationMs.toFloat(), active?.endMs?.toFloat() ?: 0f, playheadMs.toFloat())
+        val maxSliderMsProvider: () -> Float = {
+            realDurationMs?.toFloat()
+                ?: maxOf(effectiveDurationMs.toFloat(), active?.endMs?.toFloat() ?: 0f, playheadMsState.longValue.toFloat())
+        }
 
         // The video gets what the controls below leave over (it took 16:9 of the full width
         // first, and in a shorter sheet the start/end fields were left cut off): smaller then,
@@ -417,7 +423,7 @@ internal fun TrimVideoScreen(
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
-                if (streamUrls.isNotEmpty() && !streamLoadFailed) {
+                if (exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed) {
                     // Media3's own controls are off: they were a second seek bar over the one
                     // below, with previous/next buttons and a settings gear that do nothing here.
                     // A tap plays or pauses; the slider below seeks.
@@ -440,7 +446,10 @@ internal fun TrimVideoScreen(
                             ) {
                                 if (exoPlayer.isPlaying) exoPlayer.pause()
                                 else {
-                                    if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) exoPlayer.seekTo(0)
+                                    if (exoPlayer.playbackState == androidx.media3.common.Player.STATE_ENDED) {
+                                        playheadMsState.longValue = 0L
+                                        exoPlayer.seekTo(0)
+                                    }
                                     exoPlayer.play()
                                 }
                             },
@@ -483,35 +492,14 @@ internal fun TrimVideoScreen(
                 // Show the time overlay whenever the player isn't (no stream, or one this device
                 // can't play — see streamLoadFailed above) — ExoPlayer has its own UI otherwise.
                 if (streamUrls.isEmpty() || streamLoadFailed) {
-                    Surface(
-                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.7f),
-                        shape = MaterialTheme.shapes.large,
-                    ) {
-                        Text(
-                            formatTimestamp(playheadMs),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        )
-                    }
+                    TrimPlayheadBadge(playheadMs = { playheadMsState.longValue })
                 }
 
-                if (isDraggingSlider && maxSliderMs > 0f) {
-                    val dragFrac = (playheadMs.toFloat() / maxSliderMs).coerceIn(0f, 1f)
-                    Surface(
-                        modifier = Modifier
-                            .align(androidx.compose.ui.BiasAlignment(dragFrac * 2f - 1f, 1f))
-                            .padding(bottom = 12.dp),
-                        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.7f),
-                        shape = MaterialTheme.shapes.small,
-                    ) {
-                        Text(
-                            formatTimestamp(playheadMs),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.inverseOnSurface,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
-                    }
+                if (isDraggingSlider) {
+                    TrimDragBubble(
+                        playheadMs = { playheadMsState.longValue },
+                        maxSliderMs = maxSliderMsProvider,
+                    )
                 }
             }
         }
@@ -529,63 +517,30 @@ internal fun TrimVideoScreen(
         // comment) — there's nothing real to range against yet, so it's the one honest fallback.
 
         // A video's timeline: left to right in any language (see MediaLtr), the trim band with it.
-        com.comfort.app.ui.MediaLtr {
-        val trimHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-        var trimGrabbed by remember { mutableStateOf(false) }
-        Slider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            value = playheadMs.toFloat().coerceIn(0f, maxSliderMs),
-            onValueChange = {
-                if (!trimGrabbed) {
-                    trimGrabbed = true
-                    trimHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
-                }
-                playheadMs = it.toLong()
-            },
-            onValueChangeFinished = {
-                trimGrabbed = false
-                trimHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
-            },
-            valueRange = 0f..maxSliderMs,
-            interactionSource = sliderInteractionSource,
-            thumb = { state ->
-                SliderDefaults.Thumb(
-                    interactionSource = sliderInteractionSource,
-                    thumbSize = androidx.compose.ui.unit.DpSize(4.dp, 44.dp),
-                )
-            },
-            track = { state ->
-                // The stock track only ever shows the single playhead position — nothing about the
-                // active segment's own [start, end] span was visible anywhere on it, so the
-                // "length" the user was trimming to had no representation except the numeric Start/
-                // End fields below. This overlay draws that span as a highlighted band, proportional
-                // to maxSliderMs, on top of the default M3 track.
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    SliderDefaults.Track(
-                        sliderState = state,
-                        trackCornerSize = 8.dp,
-                    )
-                    val segStartMs = active?.startMs?.toFloat() ?: 0f
-                    val segEndMs = active?.endMs?.toFloat() ?: 0f
-                    if (maxSliderMs > 0f && segEndMs > segStartMs) {
-                        val startFrac = (segStartMs / maxSliderMs).coerceIn(0f, 1f)
-                        val endFrac = (segEndMs / maxSliderMs).coerceIn(0f, 1f)
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .offset(x = maxWidth * startFrac)
-                                .width(maxWidth * (endFrac - startFrac))
-                                .height(8.dp)
-                                .clip(RoundedCornerShape(4.dp))
-                                // Its own colour: a lighter primary disappeared over the part
-                                // already played, which is primary too.
-                                .background(MaterialTheme.colorScheme.tertiary),
-                        )
+        val lastDragSeekMs = remember { LongArray(1) }
+        TrimTimelineSlider(
+            playheadMs = { playheadMsState.longValue },
+            maxSliderMs = maxSliderMsProvider,
+            activeStartMs = active?.startMs ?: 0L,
+            activeEndMs = active?.endMs ?: 0L,
+            sliderInteractionSource = sliderInteractionSource,
+            onPlayheadDrag = { ms ->
+                playheadMsState.longValue = ms
+                if (exoPlayer != null && !streamLoadFailed) {
+                    val now = android.os.SystemClock.uptimeMillis()
+                    if (now - lastDragSeekMs[0] >= 150L) {
+                        lastDragSeekMs[0] = now
+                        exoPlayer.seekTo(ms)
                     }
                 }
             },
+            onPlayheadDragFinished = {
+                if (exoPlayer != null && !streamLoadFailed) {
+                    lastDragSeekMs[0] = android.os.SystemClock.uptimeMillis()
+                    exoPlayer.seekTo(playheadMsState.longValue)
+                }
+            },
         )
-        }
 
         // Where the playhead is, for Set Start/Set End: the player's own time display went with
         // its controls.
@@ -593,11 +548,7 @@ internal fun TrimVideoScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text(
-                formatTimestamp(playheadMs),
-                style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            TrimPlayheadText(playheadMs = { playheadMsState.longValue })
             if (realDurationMs != null) {
                 Text(
                     formatTimestamp(realDurationMs),
@@ -622,9 +573,9 @@ internal fun TrimVideoScreen(
             PreviewChip(
                 label = stringResource(R.string.set_start),
                 onClick = {
-                    val hasActivePlayer = streamUrls.isNotEmpty() && !streamLoadFailed && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE
-                    val newStart = if (hasActivePlayer) exoPlayer.currentPosition else playheadMs
-                    playheadMs = newStart
+                    val hasActivePlayer = exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE
+                    val newStart = if (hasActivePlayer) exoPlayer!!.currentPosition else playheadMsState.longValue
+                    playheadMsState.longValue = newStart
                     // Mirrors the spec's safety constraint: a start at or past the current end
                     // would be an invalid (negative-length) clip, so the end is pushed out to keep
                     // at least a second of video rather than letting the segment collapse.
@@ -637,9 +588,9 @@ internal fun TrimVideoScreen(
             PreviewChip(
                 label = stringResource(R.string.set_end),
                 onClick = {
-                    val hasActivePlayer = streamUrls.isNotEmpty() && !streamLoadFailed && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE
-                    val newEnd = if (hasActivePlayer) exoPlayer.currentPosition else playheadMs
-                    playheadMs = newEnd
+                    val hasActivePlayer = exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE
+                    val newEnd = if (hasActivePlayer) exoPlayer!!.currentPosition else playheadMsState.longValue
+                    playheadMsState.longValue = newEnd
                     // The reverse constraint, clamped at zero so the start can't go negative.
                     updateActive { segment ->
                         val newStart = if (newEnd <= segment.startMs) (newEnd - 1000L).coerceAtLeast(0L) else segment.startMs
@@ -736,7 +687,7 @@ internal fun TrimVideoScreen(
                         onSegmentsChange(remaining)
                         val next = remaining.firstOrNull()
                         activeId = next?.id
-                        playheadMs = next?.startMs ?: 0L
+                        seekPlayhead(next?.startMs ?: 0L)
                     },
                     modifier = Modifier.size(48.dp),
                 ) {
@@ -750,7 +701,7 @@ internal fun TrimVideoScreen(
                         selected = segment.id == activeId,
                         onClick = {
                             activeId = segment.id
-                            playheadMs = segment.startMs
+                            seekPlayhead(segment.startMs)
                         },
                     )
                 }
@@ -769,7 +720,7 @@ internal fun TrimVideoScreen(
                         val segment = TrimSegment(startMs = start, endMs = end)
                         onSegmentsChange(segments + segment)
                         activeId = segment.id
-                        playheadMs = segment.startMs
+                        seekPlayhead(segment.startMs)
                     },
                 )
             }
@@ -972,3 +923,126 @@ internal fun ViewTemplatesScreen(
         }
     }
 }
+
+@Composable
+private fun TrimPlayheadBadge(playheadMs: () -> Long) {
+    Surface(
+        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.7f),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Text(
+            formatTimestamp(playheadMs()),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+    }
+}
+
+@Composable
+private fun BoxScope.TrimDragBubble(
+    playheadMs: () -> Long,
+    maxSliderMs: () -> Float,
+) {
+    val max = maxSliderMs()
+    if (max <= 0f) return
+    val pos = playheadMs()
+    val dragFrac = (pos.toFloat() / max).coerceIn(0f, 1f)
+    Surface(
+        modifier = Modifier
+            .align(androidx.compose.ui.BiasAlignment(dragFrac * 2f - 1f, 1f))
+            .padding(bottom = 12.dp),
+        color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.7f),
+        shape = MaterialTheme.shapes.small,
+    ) {
+        Text(
+            formatTimestamp(pos),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.inverseOnSurface,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TrimTimelineSlider(
+    playheadMs: () -> Long,
+    maxSliderMs: () -> Float,
+    activeStartMs: Long,
+    activeEndMs: Long,
+    sliderInteractionSource: MutableInteractionSource,
+    onPlayheadDrag: (Long) -> Unit,
+    onPlayheadDragFinished: () -> Unit,
+) {
+    val max = maxSliderMs()
+    val pos = playheadMs()
+    com.comfort.app.ui.MediaLtr {
+        val trimHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+        var trimGrabbed by remember { mutableStateOf(false) }
+        Slider(
+            modifier = Modifier.padding(horizontal = 16.dp),
+            value = pos.toFloat().coerceIn(0f, max),
+            onValueChange = {
+                if (!trimGrabbed) {
+                    trimGrabbed = true
+                    trimHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+                }
+                onPlayheadDrag(it.toLong())
+            },
+            onValueChangeFinished = {
+                trimGrabbed = false
+                trimHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureEnd)
+                onPlayheadDragFinished()
+            },
+            valueRange = 0f..max,
+            interactionSource = sliderInteractionSource,
+            thumb = {
+                SliderDefaults.Thumb(
+                    interactionSource = sliderInteractionSource,
+                    thumbSize = androidx.compose.ui.unit.DpSize(4.dp, 44.dp),
+                )
+            },
+            track = { state ->
+                // The stock track only ever shows the single playhead position — nothing about the
+                // active segment's own [start, end] span was visible anywhere on it, so the
+                // "length" the user was trimming to had no representation except the numeric Start/
+                // End fields below. This overlay draws that span as a highlighted band, proportional
+                // to maxSliderMs, on top of the default M3 track.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    SliderDefaults.Track(
+                        sliderState = state,
+                        trackCornerSize = 8.dp,
+                    )
+                    val segStartMs = activeStartMs.toFloat()
+                    val segEndMs = activeEndMs.toFloat()
+                    if (max > 0f && segEndMs > segStartMs) {
+                        val startFrac = (segStartMs / max).coerceIn(0f, 1f)
+                        val endFrac = (segEndMs / max).coerceIn(0f, 1f)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .offset(x = maxWidth * startFrac)
+                                .width(maxWidth * (endFrac - startFrac))
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                // Its own colour: a lighter primary disappeared over the part
+                                // already played, which is primary too.
+                                .background(MaterialTheme.colorScheme.tertiary),
+                        )
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun TrimPlayheadText(playheadMs: () -> Long) {
+    Text(
+        formatTimestamp(playheadMs()),
+        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+        color = MaterialTheme.colorScheme.onSurface,
+    )
+}
+

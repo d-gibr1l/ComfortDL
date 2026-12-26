@@ -233,15 +233,19 @@ internal fun sheetEngineOptions(context: android.content.Context, url: String): 
  * thumbnails — many sites (Instagram among them) reject a hotlinked image request without them,
  * which shows up as a silently blank image area rather than any kind of error. */
 @Composable
-internal fun thumbnailRequest(thumbnail: String, pageUrl: String): ImageRequest =
-    ImageRequest.Builder(LocalContext.current)
-        .data(thumbnail)
-        .addHeader(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-        )
-        .addHeader("Referer", pageUrl)
-        .build()
+internal fun thumbnailRequest(thumbnail: String, pageUrl: String): ImageRequest {
+    val context = LocalContext.current
+    return remember(context, thumbnail, pageUrl) {
+        ImageRequest.Builder(context)
+            .data(thumbnail)
+            .addHeader(
+                "User-Agent",
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+            )
+            .addHeader("Referer", pageUrl)
+            .build()
+    }
+}
 
 /** The "start-end" (or comma-separated multi-range) string DownloadWorker hands to
  * yt_dlp_wrapper.py. Null when the segments cover everything from zero, i.e. nothing to trim.
@@ -518,9 +522,11 @@ fun DownloadPreviewSheet(
     }
     val trimmedLabel = androidx.compose.ui.res.stringResource(R.string.item_trimmed)
     val otherLabel = androidx.compose.ui.res.stringResource(R.string.item_own_settings)
-    val itemNotes: Map<Int, String> = run {
-        val base = baseSettings ?: currentSettings()
-        val all = if (editing != null && editing == editingItem) itemOwn + (editing!! to currentSettings()) else itemOwn
+    val isSongSource = remember(url) { VideoSiteRouter.isSongSource(url) }
+    val currentSnapshot = currentSettings()
+    val itemNotes: Map<Int, String> = remember(baseSettings, currentSnapshot, editing, editingItem, itemOwn, trimmedLabel, otherLabel) {
+        val base = baseSettings ?: currentSnapshot
+        val all = if (editing != null && editing == editingItem) itemOwn + (editing!! to currentSnapshot) else itemOwn
         all.mapNotNull { (n, s) -> itemNote(s, base, trimmedLabel, otherLabel)?.let { n to it } }.toMap()
     }
     fun resetItem(num: Int) {
@@ -528,35 +534,41 @@ fun DownloadPreviewSheet(
         if (editing == num) baseSettings?.let { applySettings(it) }
     }
     // For the download: the selected items' own settings, all selected listed by number.
-    val ownForDownload: String? = if (editing != null) null else com.comfort.app.data.ItemOverrides.encode(
-        itemOwn.filterKeys { it in selectedNums }.mapValues { (n, s) -> s.toItemSettings(tracks.firstOrNull { it.num == n }?.durationMs) },
-    )
+    val ownForDownload: String? = remember(editing, itemOwn, selectedNums, tracks) {
+        if (editing != null) null else com.comfort.app.data.ItemOverrides.encode(
+            itemOwn.filterKeys { it in selectedNums }.mapValues { (n, s) -> s.toItemSettings(tracks.firstOrNull { it.num == n }?.durationMs) },
+        )
+    }
     // A short list's selected items' sizes, looked up one by one when its listing gave none (a
     // YouTube list), and their sum at each one's quality and format: the Queue card's total.
     LaunchedEffect(selectedNums, tracks.size) { sheet.lookUpSizes(selectedNums) }
-    val listedBytes: Long = if (tracks.size < 2 || selectedNums.size < 2) 0L else {
-        val base = if (editing != null) baseSettings ?: currentSettings() else currentSettings()
-        tracks.filter { it.num in selectedNums }.sumOf { track ->
-            val s = itemOwn[track.num] ?: base
-            val q = if (VideoSiteRouter.isSongSource(url)) VideoQuality.AUDIO_ONLY else s.quality
-            val size = if (q == VideoQuality.AUDIO_ONLY) track.sizesByQuality["AUDIO_ONLY|mkv"] ?: track.sizesByQuality["AUDIO_ONLY|mp4"]
-                else track.sizesByQuality["${q.name}|${s.outputFormat.container.extension}"]
-            size ?: return@sumOf Long.MIN_VALUE / 4
-        }.coerceAtLeast(0L)
+    val listedBytes: Long = remember(tracks, selectedNums, editing, baseSettings, currentSnapshot, itemOwn, isSongSource) {
+        if (tracks.size < 2 || selectedNums.size < 2) 0L else {
+            val base = if (editing != null) baseSettings ?: currentSnapshot else currentSnapshot
+            tracks.filter { it.num in selectedNums }.sumOf { track ->
+                val s = itemOwn[track.num] ?: base
+                val q = if (isSongSource) VideoQuality.AUDIO_ONLY else s.quality
+                val size = if (q == VideoQuality.AUDIO_ONLY) track.sizesByQuality["AUDIO_ONLY|mkv"] ?: track.sizesByQuality["AUDIO_ONLY|mp4"]
+                    else track.sizesByQuality["${q.name}|${s.outputFormat.container.extension}"]
+                size ?: return@sumOf Long.MIN_VALUE / 4
+            }.coerceAtLeast(0L)
+        }
     }
     val downloadItemFilter = if (ownForDownload != null) com.comfort.app.data.ItemOverrides.filterOf(selectedNums) else itemFilter
 
     // GIF is offered for videos up to GifMaker.MAX_LENGTH_MS long (or trimmed to that): one video,
     // one of a list selected alone, or every selected one of a list (those on its own settings).
-    fun trimmedLength(d: Long) = if (segmentsEdited) segments.sumOf { (it.endMs.coerceAtMost(d) - it.startMs).coerceAtLeast(0L) } else d
-    val gifLengthMs: Long? = when {
-        tracks.isEmpty() -> knownDurationMs?.let(::trimmedLength)
-        editingTrack != null -> editingTrack.takeIf { it.isVideo == true }?.durationMs?.let(::trimmedLength)
-        else -> tracks.filter { it.num in selectedNums && it.num !in itemOwn.keys }
-            .takeIf { list -> list.isNotEmpty() && list.all { it.isVideo == true && it.durationMs != null } }
-            ?.maxOf { it.durationMs!! }
+    val gifLengthMs: Long? = remember(tracks, knownDurationMs, editingTrack, selectedNums, itemOwn, segmentsEdited, segments) {
+        fun trimmedLength(d: Long) = if (segmentsEdited) segments.sumOf { (it.endMs.coerceAtMost(d) - it.startMs).coerceAtLeast(0L) } else d
+        when {
+            tracks.isEmpty() -> knownDurationMs?.let(::trimmedLength)
+            editingTrack != null -> editingTrack.takeIf { it.isVideo == true }?.durationMs?.let(::trimmedLength)
+            else -> tracks.filter { it.num in selectedNums && it.num !in itemOwn.keys }
+                .takeIf { list -> list.isNotEmpty() && list.all { it.isVideo == true && it.durationMs != null } }
+                ?.maxOf { it.durationMs!! }
+        }
     }
-    val gifOffered = !VideoSiteRouter.isSongSource(url) && quality != VideoQuality.AUDIO_ONLY &&
+    val gifOffered = !isSongSource && quality != VideoQuality.AUDIO_ONLY &&
         gifLengthMs != null && gifLengthMs in 1..com.comfort.app.util.GifMaker.MAX_LENGTH_MS
     // Trimmed longer again (or a playlist after all): back to the usual format. Not while the
     // sheet is moving between an item's settings and the download's (keyed on [editing] too).
@@ -565,8 +577,6 @@ fun DownloadPreviewSheet(
             outputFormat = GalleryDlPreferences.getOutputFormat(context)
         }
     }
-
-    val isSongSource = remember(url) { VideoSiteRouter.isSongSource(url) }
     // Any multi-entry listing gets the checklist — not just song sources. fetchPreviewInfo already
     // populates [tracks] for a plain multi-video yt-dlp playlist the exact same way it does for a
     // Spotify album (both just read yt-dlp's own {"entries": [...]} shape), so this was purely a
@@ -780,24 +790,28 @@ fun DownloadPreviewSheet(
             onAudioFormatChange = { audioFormat = it },
             audioTracks = preview?.audioTracks.orEmpty(),
             // Shown only for a video with dubs: the track Settings (or this sheet's pick) gets.
-            audioTrack = preview?.audioTracks?.takeIf { it.size > 1 }?.let { tracks ->
-                com.comfort.app.data.AudioLanguage.pick(tracks, audioLanguage ?: GalleryDlPreferences.getAudioLanguage(context))
+            audioTrack = remember(preview?.audioTracks, audioLanguage, context) {
+                preview?.audioTracks?.takeIf { it.size > 1 }?.let { tracks ->
+                    com.comfort.app.data.AudioLanguage.pick(tracks, audioLanguage ?: GalleryDlPreferences.getAudioLanguage(context))
+                }
             },
             onAudioLanguageChange = { audioLanguage = if (it.original) com.comfort.app.data.AudioLanguage.ORIGINAL else it.code },
             // Shown for a video with subtitles, or one the site can caption in the app's language.
-            subtitles = preview?.let { info ->
-                val auto = GalleryDlPreferences.isSubtitleAuto(context)
-                val appLanguage = com.comfort.app.data.SubtitleLanguage.requested(com.comfort.app.data.SubtitleLanguage.APP)
-                val translated = com.comfort.app.data.SubtitleTrack(appLanguage, auto = true)
-                    .takeIf { info.subtitleTranslations && auto && info.subtitleTracks.none { it.code == appLanguage || it.code.startsWith("$appLanguage-") } }
-                if (info.subtitleTracks.isEmpty() && translated == null) return@let null
-                val setting = subtitleLanguages
-                    ?: if (GalleryDlPreferences.isDownloadSubtitles(context)) GalleryDlPreferences.getSubtitleLanguages(context) else ""
-                SubtitleChoice(
-                    tracks = info.subtitleTracks,
-                    selected = com.comfort.app.data.SubtitleLanguage.pick(info.subtitleTracks, setting, info.language, auto, info.subtitleTranslations),
-                    translated = translated,
-                )
+            subtitles = remember(preview, subtitleLanguages, context) {
+                preview?.let { info ->
+                    val auto = GalleryDlPreferences.isSubtitleAuto(context)
+                    val appLanguage = com.comfort.app.data.SubtitleLanguage.requested(com.comfort.app.data.SubtitleLanguage.APP)
+                    val translated = com.comfort.app.data.SubtitleTrack(appLanguage, auto = true)
+                        .takeIf { info.subtitleTranslations && auto && info.subtitleTracks.none { it.code == appLanguage || it.code.startsWith("$appLanguage-") } }
+                    if (info.subtitleTracks.isEmpty() && translated == null) return@let null
+                    val setting = subtitleLanguages
+                        ?: if (GalleryDlPreferences.isDownloadSubtitles(context)) GalleryDlPreferences.getSubtitleLanguages(context) else ""
+                    SubtitleChoice(
+                        tracks = info.subtitleTracks,
+                        selected = com.comfort.app.data.SubtitleLanguage.pick(info.subtitleTracks, setting, info.language, auto, info.subtitleTranslations),
+                        translated = translated,
+                    )
+                }
             },
             onSubtitlesChange = { picked -> subtitleLanguages = picked.joinToString(",") { it.code } },
             saveThumbnail = saveThumbnail,

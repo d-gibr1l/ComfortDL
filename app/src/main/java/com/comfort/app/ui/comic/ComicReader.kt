@@ -222,21 +222,95 @@ fun ComicReaderHost() {
     }
 }
 
+/** Ref-counted LRU pool of open [ZipFile] handles so Coil page reads reuse the parsed central
+ * directory without leaking file descriptors or closing an archive while a concurrent decode reads it. */
+private object ComicZipPool {
+    private const val MAX_OPEN = 4
+
+    internal class Entry(val key: String, val zip: ZipFile) {
+        var refs = 0
+        var evicted = false
+    }
+
+    class Lease internal constructor(private val entry: Entry) {
+        val zip: ZipFile get() = entry.zip
+        private var released = false
+        fun release() {
+            if (released) return
+            released = true
+            releaseEntry(entry)
+        }
+    }
+
+    private val lock = Any()
+    private val cache = object : LinkedHashMap<String, Entry>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>): Boolean {
+            if (size <= MAX_OPEN) return false
+            val e = eldest.value
+            e.evicted = true
+            if (e.refs == 0) runCatching { e.zip.close() }
+            return true
+        }
+    }
+
+    fun acquire(file: File): Lease = synchronized(lock) {
+        val key = file.absolutePath
+        val existing = cache[key]
+        val entry = if (existing != null && !existing.evicted) {
+            existing
+        } else {
+            Entry(key, ZipFile(file)).also { cache[key] = it }
+        }
+        entry.refs++
+        Lease(entry)
+    }
+
+    private fun releaseEntry(entry: Entry) {
+        val toClose = synchronized(lock) {
+            entry.refs = (entry.refs - 1).coerceAtLeast(0)
+            if (entry.evicted && entry.refs == 0) entry.zip else null
+        }
+        if (toClose != null) runCatching { toClose.close() }
+    }
+
+    fun evict(file: File) {
+        val toClose = synchronized(lock) {
+            val e = cache.remove(file.absolutePath) ?: return@synchronized null
+            e.evicted = true
+            if (e.refs == 0) e.zip else null
+        }
+        if (toClose != null) runCatching { toClose.close() }
+    }
+}
+
 /** One page of a comic, for Coil: [entry] inside the archive copied to [file]. */
 data class ComicPage(val file: File, val entry: String)
 
-/** Coil reads a [ComicPage] straight out of its archive. */
+/** Coil reads a [ComicPage] straight out of its pooled archive without buffering the whole file. */
 class ComicPageFetcher(private val page: ComicPage, private val options: Options) : Fetcher {
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
-        val zip = ZipFile(page.file)
-        val entry = zip.getEntry(page.entry) ?: run { zip.close(); error("No page ${page.entry}") }
-        val bytes = zip.getInputStream(entry).use { it.readBytes() }
-        zip.close()
-        SourceResult(
-            source = ImageSource(bytes.inputStream().source().buffer(), options.context),
-            mimeType = null,
-            dataSource = DataSource.DISK,
-        )
+        val lease = ComicZipPool.acquire(page.file)
+        try {
+            val zipEntry = lease.zip.getEntry(page.entry) ?: error("No page ${page.entry}")
+            val stream = lease.zip.getInputStream(zipEntry)
+            val source = object : okio.ForwardingSource(stream.source()) {
+                override fun close() {
+                    try {
+                        super.close()
+                    } finally {
+                        lease.release()
+                    }
+                }
+            }.buffer()
+            SourceResult(
+                source = ImageSource(source, options.context),
+                mimeType = null,
+                dataSource = DataSource.DISK,
+            )
+        } catch (t: Throwable) {
+            lease.release()
+            throw t
+        }
     }
 
     class Factory : Fetcher.Factory<ComicPage> {
@@ -454,57 +528,94 @@ private val IMAGE = Regex("""\.(jpe?g|png|webp|gif|avif|bmp)$""", RegexOption.IG
 private data class ComicArchive(
     val file: File,
     val pages: List<String>,
-    val aspectRatios: Map<String, Float>,
 )
 
 /** The archive copied into the app's cache (once per comic) so pages can be read from it at random,
- * its pages in reading order ("2.jpg" before "10.jpg"), and each page's aspect ratio read cheaply
- * from image headers (inJustDecodeBounds) so vertical mode lays out exact heights on frame 0. */
+ * and its pages in reading order ("2.jpg" before "10.jpg"). Bounds for vertical mode are loaded
+ * lazily only when [ReadingMode.VERTICAL] is active so paged reading opens instantaneously. */
 private suspend fun openComic(context: Context, uri: Uri): ComicArchive = withContext(Dispatchers.IO) {
     val dir = File(context.cacheDir, "comics").apply { mkdirs() }
     val file = File(dir, "${uri.toString().hashCode().toUInt()}.cbz")
     if (!file.isFile || file.length() == 0L) {
         val tmp = File(dir, file.name + ".tmp")
         context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+        ComicZipPool.evict(file)
         tmp.renameTo(file)
     }
     // A few comics kept, not every one ever read.
-    dir.listFiles()?.filter { it.name.endsWith(".cbz") && it != file }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach { it.delete() }
+    dir.listFiles()?.filter { it.name.endsWith(".cbz") && it != file }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach {
+        ComicZipPool.evict(it)
+        it.delete()
+    }
     file.setLastModified(System.currentTimeMillis())
-    val aspectRatios = HashMap<String, Float>()
-    val pages = ZipFile(file).use { zip ->
-        val entries = zip.entries().asSequence()
+    val lease = ComicZipPool.acquire(file)
+    val names = try {
+        lease.zip.entries().asSequence()
             .filter { !it.isDirectory && IMAGE.containsMatchIn(it.name) && !it.name.startsWith("__MACOSX") }
+            .map { it.name }
             .toList()
+    } finally {
+        lease.release()
+    }
+    ComicArchive(file, sortNatural(names))
+}
+
+/** Reads image bounds from the pooled archive for vertical-mode layout sizing. */
+private suspend fun loadComicAspectRatios(file: File, pages: List<String>): Map<String, Float> = withContext(Dispatchers.IO) {
+    val aspectRatios = HashMap<String, Float>(pages.size)
+    val lease = ComicZipPool.acquire(file)
+    try {
         val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        for (entry in entries) {
+        for (name in pages) {
+            val entry = lease.zip.getEntry(name) ?: continue
             runCatching {
                 boundsOpts.outWidth = 0
                 boundsOpts.outHeight = 0
-                zip.getInputStream(entry).use { android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts) }
+                lease.zip.getInputStream(entry).use { android.graphics.BitmapFactory.decodeStream(it, null, boundsOpts) }
                 if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
-                    aspectRatios[entry.name] = (boundsOpts.outWidth.toFloat() / boundsOpts.outHeight.toFloat()).coerceIn(0.1f, 5f)
+                    aspectRatios[name] = (boundsOpts.outWidth.toFloat() / boundsOpts.outHeight.toFloat()).coerceIn(0.1f, 5f)
                 }
             }
         }
-        entries.map { it.name }
-    }.sortedWith(NaturalOrder)
-    ComicArchive(file, pages, aspectRatios)
+    } finally {
+        lease.release()
+    }
+    aspectRatios
 }
 
-/** "page2" before "page10": numbers compared as numbers. */
-private object NaturalOrder : Comparator<String> {
-    private val parts = Regex("""\d+|\D+""")
-    override fun compare(a: String, b: String): Int {
-        val x = parts.findAll(a.lowercase()).map { it.value }.toList()
-        val y = parts.findAll(b.lowercase()).map { it.value }.toList()
-        for (i in 0 until minOf(x.size, y.size)) {
-            val p = x[i]; val q = y[i]
-            val c = if (p[0].isDigit() && q[0].isDigit()) p.toBigInteger().compareTo(q.toBigInteger()) else p.compareTo(q)
-            if (c != 0) return c
-        }
-        return x.size - y.size
+/** "page2" before "page10": numbers compared as numbers, pre-tokenized once per string in O(N). */
+private val NATURAL_PARTS = Regex("""\d+|\D+""")
+
+private sealed interface NaturalToken {
+    class Num(val value: java.math.BigInteger) : NaturalToken
+    class Text(val value: String) : NaturalToken
+}
+
+private fun sortNatural(names: List<String>): List<String> {
+    if (names.size <= 1) return names
+    val keyed = names.map { name ->
+        val tokens = NATURAL_PARTS.findAll(name.lowercase()).map { m ->
+            val s = m.value
+            if (s[0].isDigit()) NaturalToken.Num(s.toBigInteger()) else NaturalToken.Text(s)
+        }.toList()
+        name to tokens
     }
+    return keyed.sortedWith { (_, x), (_, y) ->
+        val n = minOf(x.size, y.size)
+        for (i in 0 until n) {
+            val p = x[i]
+            val q = y[i]
+            val c = when {
+                p is NaturalToken.Num && q is NaturalToken.Num -> p.value.compareTo(q.value)
+                p is NaturalToken.Text && q is NaturalToken.Text -> p.value.compareTo(q.value)
+                p is NaturalToken.Num && q is NaturalToken.Text -> p.value.toString().compareTo(q.value)
+                p is NaturalToken.Text && q is NaturalToken.Num -> p.value.compareTo(q.value.toString())
+                else -> 0
+            }
+            if (c != 0) return@sortedWith c
+        }
+        x.size - y.size
+    }.map { it.first }
 }
 
 /**
@@ -566,7 +677,12 @@ fun ComicReader(
             else -> {
                 val file = loaded.file
                 val pages = loaded.pages
-                val aspectRatios = loaded.aspectRatios
+                var aspectRatios by remember(file) { mutableStateOf<Map<String, Float>>(emptyMap()) }
+                LaunchedEffect(file, mode) {
+                    if (mode == ReadingMode.VERTICAL && aspectRatios.isEmpty()) {
+                        aspectRatios = loadComicAspectRatios(file, pages)
+                    }
+                }
                 val start = remember(progressKey, pages.size) { prefs.getInt(progressKey, 0).coerceIn(0, pages.lastIndex) }
                 var current by remember { mutableIntStateOf(start) }
                 LaunchedEffect(current) { prefs.edit().putInt(progressKey, current).apply() }

@@ -99,10 +99,12 @@ internal data class SubpageSearchEntry(
         )
 }
 
+private val SEARCH_WS_RE = Regex("\\s+")
+
 /** Every word of [query] is found in one of [texts], in any order: "dark black" finds "Pure black
  * dark mode", and "mp3" finds Audio format through its clues. */
 internal fun searchHit(query: String, vararg texts: String): Boolean {
-    val words = query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+    val words = query.trim().split(SEARCH_WS_RE).filter { it.isNotEmpty() }
     return words.all { word -> texts.any { it.contains(word, ignoreCase = true) } }
 }
 
@@ -468,7 +470,12 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
     val themeSummary = stringResource(if (effectiveDark) themeState.darkTheme.darkLabel else themeState.lightTheme.lightLabel)
     var filenameFormat by remember { mutableStateOf(GalleryDlPreferences.getFilenameFormat(context)) }
     val cookieVersion by com.comfort.app.data.CookieStore.version.collectAsState()
-    val hasCookies = remember(cookieVersion) { GalleryDlPreferences.getCookies(context).isNotBlank() }
+    var hasCookies by remember { mutableStateOf(false) }
+    LaunchedEffect(context, cookieVersion) {
+        hasCookies = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            GalleryDlPreferences.getCookies(context).isNotBlank()
+        }
+    }
 
     DisposableEffect(context) {
         val prefs = context.getSharedPreferences(GalleryDlPreferences.PREFS_NAME, android.content.Context.MODE_PRIVATE)
@@ -529,10 +536,23 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
     val filteredAboutItems = aboutItems.filter { it.matches(searchQuery) }
     val isSearching = searchQuery.isNotBlank()
     val searchResources = androidx.compose.ui.platform.LocalContext.current.resources
-    // Only computed while actually searching — SUBPAGE_SEARCH_INDEX.filter() over ~50 static
-    // entries is cheap enough to just do inline (no remember needed), but there's no reason to pay
-    // even that when the search bar is empty and this can never show anything anyway.
-    val filteredSubpageResults = if (isSearching) SUBPAGE_SEARCH_INDEX.filter { it.matches(searchResources, searchQuery) } else emptyList()
+    // Pre-resolve every subpage search entry's localized strings once per locale/config so typing
+    // in the search bar does pure in-memory substring matching instead of ~300 Resource lookups per keystroke.
+    val resolvedSubpageIndex = remember(searchResources, configuration.locales) {
+        SUBPAGE_SEARCH_INDEX.map { entry ->
+            ResolvedSubpageSearchEntry(
+                entry = entry,
+                title = searchResources.getString(entry.title),
+                subtitle = if (entry.subtitle != 0) searchResources.getString(entry.subtitle) else "",
+                clues = SEARCH_CLUES[entry.title].orEmpty(),
+                localClues = SEARCH_CLUES_LOCAL[entry.title]?.let { searchResources.getString(it) }.orEmpty(),
+            )
+        }
+    }
+    val filteredSubpageResults = remember(resolvedSubpageIndex, searchQuery) {
+        if (searchQuery.isBlank()) emptyList()
+        else resolvedSubpageIndex.filter { searchHit(searchQuery, it.title, it.subtitle, it.clues, it.localClues) }
+    }
 
     Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -567,8 +587,9 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
             // nothing sensible to show here once the query's cleared.
             if (isSearching && filteredSubpageResults.isNotEmpty()) {
                 ExpressiveSettingsList(
-                    items = filteredSubpageResults.map { entry ->
-                        val title = stringResource(entry.title)
+                    items = filteredSubpageResults.map { resolved ->
+                        val entry = resolved.entry
+                        val title = resolved.title
                         SettingsItemSpec(entry.route.icon(), title, stringResource(R.string.in_x, stringResource(entry.route.displayName())), SettingsItemColor.SURFACE_HIGH) {
                             // The search field's keyboard would otherwise stay up over the page.
                             focusManager.clearFocus()
@@ -599,74 +620,104 @@ internal fun SettingsRootScreen(onNavigate: (SettingsRoute, String?) -> Unit) {
         // branches below live inside the same alpha/padding-driven overlay.
         // Only shows while the header itself is hidden (the inverse of how far it's slid away).
         StatusBarScrim(alpha = { 1f - headerState.reveal.fraction }, modifier = Modifier.align(Alignment.TopStart))
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .fillMaxWidth()
-                .compactHeaderReveal(headerState.reveal)
-                .background(MaterialTheme.colorScheme.background)
-                .onSizeChanged { maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it.height) }
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 20.dp)
-                .padding(top = headerState.topPadding, bottom = headerState.bottomPadding),
-        ) {
-            androidx.compose.animation.AnimatedContent(targetState = searchExpanded, label = "settings-top-bar") { expanded ->
-                if (expanded) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        PillSearchBar(
-                            query = searchQuery,
-                            onQueryChange = { searchQuery = it },
-                            modifier = Modifier.weight(1f),
-                            autoFocus = true,
+        SettingsRootHeader(
+            headerState = headerState,
+            searchExpanded = searchExpanded,
+            searchQuery = searchQuery,
+            onSearchQueryChange = { searchQuery = it },
+            onExpandSearch = { searchExpanded = true },
+            onCloseSearch = {
+                searchExpanded = false
+                searchQuery = ""
+                keyboard?.hide()
+            },
+            onHeaderHeightPx = { maxHeaderHeightPx = maxOf(maxHeaderHeightPx, it) },
+            modifier = Modifier.align(Alignment.TopStart),
+        )
+    }
+}
+
+private data class ResolvedSubpageSearchEntry(
+    val entry: SubpageSearchEntry,
+    val title: String,
+    val subtitle: String,
+    val clues: String,
+    val localClues: String,
+)
+
+@Composable
+private fun SettingsRootHeader(
+    headerState: CollapsingHeaderState,
+    searchExpanded: Boolean,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    onExpandSearch: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onHeaderHeightPx: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .compactHeaderReveal(headerState.reveal)
+            .background(MaterialTheme.colorScheme.background)
+            .onSizeChanged { onHeaderHeightPx(it.height) }
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 20.dp)
+            .padding(top = headerState.topPadding, bottom = headerState.bottomPadding),
+    ) {
+        androidx.compose.animation.AnimatedContent(targetState = searchExpanded, label = "settings-top-bar") { expanded ->
+            if (expanded) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    PillSearchBar(
+                        query = searchQuery,
+                        onQueryChange = onSearchQueryChange,
+                        modifier = Modifier.weight(1f),
+                        autoFocus = true,
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = onCloseSearch,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.close_search),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.width(8.dp))
-                        IconButton(
-                            onClick = {
-                                searchExpanded = false
-                                searchQuery = ""
-                                keyboard?.hide()
-                            },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Close,
-                                contentDescription = stringResource(R.string.close_search),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
                     }
-                } else {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                        // 40dp box around the (non-clickable) leading icon, not just the bare
-                        // 32dp icon — matches the 40dp IconButton every sub-page's back arrow
-                        // sits in (see SettingsSubScaffold), so the title text next to it starts
-                        // at the exact same x position on every Settings page, root included.
-                        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
-                            Icon(
-                                Icons.Outlined.SettingsApplications,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            stringResource(R.string.backup_part_settings),
-                            style = MaterialTheme.typography.displayMedium,
-                            fontFamily = com.comfort.app.theme.HeaderFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.weight(1f),
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    // 40dp box around the (non-clickable) leading icon, not just the bare
+                    // 32dp icon — matches the 40dp IconButton every sub-page's back arrow
+                    // sits in (see SettingsSubScaffold), so the title text next to it starts
+                    // at the exact same x position on every Settings page, root included.
+                    Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Outlined.SettingsApplications,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(32.dp),
                         )
-                        IconButton(
-                            onClick = { searchExpanded = true },
-                            modifier = Modifier.size(40.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Search,
-                                contentDescription = stringResource(R.string.search),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.backup_part_settings),
+                        style = MaterialTheme.typography.displayMedium,
+                        fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    IconButton(
+                        onClick = onExpandSearch,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.Search,
+                            contentDescription = stringResource(R.string.search),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

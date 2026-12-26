@@ -6,6 +6,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -40,6 +41,8 @@ object LyricsPlus {
         "https://lyrics-plus-backend.vercel.app",
     )
 
+    private const val PRIMARY_HEAD_START_MS = 900L
+
     private val lastGood = AtomicReference<String?>(null)
 
     suspend fun lyrics(
@@ -49,18 +52,41 @@ object LyricsPlus {
         album: String? = null,
         isrc: String? = null,
     ): List<LyricLine>? = coroutineScope {
-        val hosts = lastGood.get()
-            ?.let { listOf(it) + MIRRORS.filterNot { mirror -> mirror == it } }
-            ?: MIRRORS
+        val preferred = lastGood.get()
+        if (preferred != null) {
+            val primary = async(Dispatchers.IO) {
+                fetch(preferred, title, artist, durationMs, album, isrc)
+            }
+            val fastHit = withTimeoutOrNull(PRIMARY_HEAD_START_MS) {
+                primary.await()
+            }
+            if (!fastHit.isNullOrEmpty()) {
+                return@coroutineScope fastHit
+            }
+            val remaining = MIRRORS.filterNot { it == preferred }
+            val pending = ArrayList<Pair<String, kotlinx.coroutines.Deferred<List<LyricLine>?>>>(remaining.size + 1)
+            if (!primary.isCompleted) {
+                pending += preferred to primary
+            }
+            for (host in remaining) {
+                pending += host to async(Dispatchers.IO) { fetch(host, title, artist, durationMs, album, isrc) }
+            }
+            return@coroutineScope raceMirrors(pending)
+        }
 
-        val pending = hosts.map { host ->
+        val pending = MIRRORS.map { host ->
             host to async(Dispatchers.IO) { fetch(host, title, artist, durationMs, album, isrc) }
         }.toMutableList()
+        raceMirrors(pending)
+    }
 
+    private suspend fun raceMirrors(
+        pending: MutableList<Pair<String, kotlinx.coroutines.Deferred<List<LyricLine>?>>>,
+    ): List<LyricLine>? {
         // Take the first mirror to answer with something usable rather than
         // the first to answer at all — a mirror that 404s this track shouldn't
         // beat one that has it.
-        try {
+        return try {
             while (pending.isNotEmpty()) {
                 val (host, lines) = select {
                     pending.forEach { (host, job) -> job.onAwait { host to it } }
@@ -68,7 +94,7 @@ object LyricsPlus {
                 pending.removeAll { it.first == host }
                 if (!lines.isNullOrEmpty()) {
                     lastGood.set(host)
-                    return@coroutineScope lines
+                    return lines
                 }
             }
             null

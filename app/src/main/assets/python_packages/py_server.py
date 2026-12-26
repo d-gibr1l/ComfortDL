@@ -33,8 +33,11 @@ _PRELOAD = (
     "yt_dlp.postprocessor.ffmpeg", "yt_dlp.postprocessor.metadataparser", "yt_dlp.utils",
     "gallery_dl", "gallery_dl.job", "gallery_dl.output",
     "instaloader",
+    "mutagen", "net_resilience", "custom_names", "comfort_events",
     "json", "ssl", "urllib.request", "importlib.util", "contextlib", "shlex",
 )
+
+_ALLOWED_SCRIPTS = ("lyrics.py", "music_tags.py")
 
 _code_cache = {}
 
@@ -148,7 +151,7 @@ def main():
         gallery_dl.extractor.extractors()
     except BaseException:
         pass
-    for name in ("gallery_dl_wrapper.py", "yt_dlp_wrapper.py", "spotify_wrapper.py", "instaloader_wrapper.py"):
+    for name in ("gallery_dl_wrapper.py", "yt_dlp_wrapper.py", "spotify_wrapper.py", "instaloader_wrapper.py", *_ALLOWED_SCRIPTS):
         try:
             _load(os.path.join(os.path.dirname(os.path.abspath(__file__)), name))
         except BaseException:
@@ -186,7 +189,10 @@ def main():
             request = _read_request(conn)
             script, args = request["script"], request["args"]
             env = request.get("env") or {}
-            if not (isinstance(script, str) and script.endswith("_wrapper.py") and "/" not in script
+            script_ok = isinstance(script, str) and "/" not in script and (
+                script.endswith("_wrapper.py") or script in _ALLOWED_SCRIPTS
+            )
+            if not (script_ok
                     and isinstance(args, list) and all(isinstance(a, str) for a in args)
                     and isinstance(env, dict) and all(isinstance(k, str) and isinstance(v, str) for k, v in env.items())):
                 raise ValueError

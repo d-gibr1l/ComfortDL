@@ -10,13 +10,20 @@ import com.comfort.app.data.DownloadEntity
 import com.comfort.app.data.SavedFile
 import com.comfort.app.util.AudioCover
 import com.comfort.app.util.thumbnailCacheKey
-import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 private const val SONG_CACHE_MAX_SIZE = 4096
-private val songFileCache = ConcurrentHashMap<String, Song>()
+private val songFileCache = object : LinkedHashMap<String, Song>(256, 0.75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Song>?) = size > SONG_CACHE_MAX_SIZE
+}
+
+private data class MediaRowMeta(
+    val mimeType: String?,
+    val displayName: String?,
+    val dataPath: String?,
+)
 
 /** Session-cache key for a playlist track extracted from [uri] under [downloadId]. */
 internal fun playlistSongCacheKey(downloadId: String, uri: String): String = "$downloadId|$uri"
@@ -33,11 +40,14 @@ internal fun adaptCachedSongId(song: Song, downloadId: String, index: Int): Song
 
 /** Evicts any cached playlist tracks whose file Uri moved (e.g. after [MusicPlayer.relink]). */
 internal fun evictPlaylistSongCache(uris: Collection<String>) {
-    if (uris.isEmpty() || songFileCache.isEmpty()) return
+    if (uris.isEmpty()) return
     val targets = uris.toHashSet()
-    val it = songFileCache.entries.iterator()
-    while (it.hasNext()) {
-        if (it.next().value.uri.toString() in targets) it.remove()
+    synchronized(songFileCache) {
+        if (songFileCache.isEmpty()) return
+        val it = songFileCache.entries.iterator()
+        while (it.hasNext()) {
+            if (it.next().value.uri.toString() in targets) it.remove()
+        }
     }
 }
 
@@ -53,7 +63,7 @@ internal suspend fun songsFor(context: Context, downloads: List<DownloadEntity>)
 
 /**
  * Resolves [before] and [after] audio downloads in one batched DB pass so background queue
- * splicing around an already-started album never repeats `getAllOnce()` or `savedFiles(...)`.
+ * splicing around an already-started album never repeats `getByIds(...)` or `savedFiles(...)`.
  */
 internal suspend fun songsForSplit(
     context: Context,
@@ -83,8 +93,8 @@ private suspend fun resolveSongsGrouped(
 
     // As the Library has it now: what was handed over can be a stale copy (Home's Recently
     // downloaded opens from a snapshot before the Library loads), which took an album for one
-    // song and played only its first, under the album's name. Batch into one query instead of
-    // running N+1 per-row `getById` lookups.
+    // song and played only its first, under the album's name. Batch into chunked IN queries
+    // instead of loading the entire downloads table or running N+1 per-row lookups.
     val needsRefresh = audio.filter { it.downloadedItems <= 1 }
     val refreshedById: Map<String, DownloadEntity> = when (needsRefresh.size) {
         0 -> emptyMap()
@@ -92,7 +102,14 @@ private suspend fun resolveSongsGrouped(
             val id = needsRefresh[0].id
             dao.getById(id)?.let { mapOf(id to it) } ?: emptyMap()
         }
-        else -> dao.getAllOnce().associateBy { it.id }
+        else -> {
+            val map = HashMap<String, DownloadEntity>(needsRefresh.size)
+            needsRefresh.map { it.id }.distinct().chunked(500).forEach { chunk ->
+                ensureActive()
+                dao.getByIds(chunk).forEach { map[it.id] = it }
+            }
+            map
+        }
     }
     ensureActive()
 
@@ -132,24 +149,94 @@ private suspend fun resolveSongsGrouped(
             if (files.size <= 1) {
                 listOfNotNull(Song.from(download))
             } else {
+                val uncachedUris = files.filter { uri ->
+                    val key = playlistSongCacheKey(download.id, uri.toString())
+                    synchronized(songFileCache) { !songFileCache.containsKey(key) }
+                }
+                val batchMeta = batchMediaMeta(context, uncachedUris)
                 files.mapIndexedNotNull { index, uri ->
                     ensureActive()
-                    songFromFile(context, download, uri, index)
+                    songFromFile(context, download, uri, index, batchMeta[uri])
                 }.ifEmpty { listOfNotNull(Song.from(download)) }
             }
         }
     }
 }
 
+/** Batch-loads MIME_TYPE, DISPLAY_NAME (and DATA on Android <= 9) for MediaStore content URIs. */
+private fun batchMediaMeta(context: Context, uris: List<Uri>): Map<Uri, MediaRowMeta> {
+    if (uris.size < 2) return emptyMap()
+    val byCollection = HashMap<Uri, MutableList<Pair<Long, Uri>>>()
+    for (uri in uris) {
+        if (uri.scheme != "content" || uri.authority != MediaStore.AUTHORITY) continue
+        val id = runCatching { ContentUris.parseId(uri) }.getOrNull()?.takeIf { it >= 0L } ?: continue
+        val raw = uri.toString()
+        val slash = raw.lastIndexOf('/')
+        if (slash <= 0) continue
+        val collection = Uri.parse(raw.substring(0, slash))
+        byCollection.getOrPut(collection) { ArrayList() }.add(id to uri)
+    }
+    if (byCollection.isEmpty()) return emptyMap()
+    val legacyData = android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P
+    val projection = if (legacyData) {
+        arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            MediaStore.MediaColumns.DATA,
+        )
+    } else {
+        arrayOf(
+            MediaStore.MediaColumns._ID,
+            MediaStore.MediaColumns.MIME_TYPE,
+            MediaStore.MediaColumns.DISPLAY_NAME,
+        )
+    }
+    val out = HashMap<Uri, MediaRowMeta>(uris.size)
+    for ((collection, pairs) in byCollection) {
+        val uriById = HashMap<Long, Uri>(pairs.size)
+        for ((id, uri) in pairs) uriById[id] = uri
+        for (chunk in pairs.map { it.first }.distinct().chunked(500)) {
+            val placeholders = chunk.joinToString(",") { "?" }
+            val args = Array(chunk.size) { chunk[it].toString() }
+            runCatching {
+                context.contentResolver.query(
+                    collection,
+                    projection,
+                    "${MediaStore.MediaColumns._ID} IN ($placeholders)",
+                    args,
+                    null,
+                )?.use { c ->
+                    while (c.moveToNext()) {
+                        val id = c.getLong(0)
+                        val uri = uriById[id] ?: continue
+                        val mime = c.getString(1)
+                        val name = c.getString(2)
+                        val data = if (legacyData) c.getString(3)?.takeIf { it.isNotBlank() } else null
+                        out[uri] = MediaRowMeta(mime, name, data)
+                    }
+                }
+            }
+        }
+    }
+    return out
+}
+
 /** One song of a playlist download, from the file's own tags. Null if the file is gone. */
-private fun songFromFile(context: Context, download: DownloadEntity, uri: Uri, index: Int): Song? {
+private fun songFromFile(
+    context: Context,
+    download: DownloadEntity,
+    uri: Uri,
+    index: Int,
+    meta: MediaRowMeta? = null,
+): Song? {
     val file = uri.toString()
     val cacheKey = playlistSongCacheKey(download.id, file)
-    songFileCache[cacheKey]?.let { cached ->
+    synchronized(songFileCache) { songFileCache[cacheKey] }?.let { cached ->
         return adaptCachedSongId(cached, download.id, index)
     }
     // A playlist's download can hold other files too (its .lrc lyrics, a cover picture).
-    val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+    val mime = meta?.mimeType ?: runCatching { context.contentResolver.getType(uri) }.getOrNull()
     if (mime != null && !mime.startsWith("audio/")) return null
     val retriever = MediaMetadataRetriever()
     val tags = try {
@@ -158,7 +245,7 @@ private fun songFromFile(context: Context, download: DownloadEntity, uri: Uri, i
         // the exact row to its filesystem path and read that file directly; retain the URI path
         // for newer scoped-storage Android versions and as a safe fallback.
         val sourcePath = if (android.os.Build.VERSION.SDK_INT <= android.os.Build.VERSION_CODES.P) {
-            runCatching {
+            meta?.dataPath ?: runCatching {
                 context.contentResolver.query(
                     uri, arrayOf(MediaStore.MediaColumns.DATA), null, null, null,
                 )?.use { cursor ->
@@ -180,10 +267,14 @@ private fun songFromFile(context: Context, download: DownloadEntity, uri: Uri, i
     val (title, artist, album) = tags
     // The first song keeps the download's id: that's what the Library's tile plays from.
     val id = playlistTrackId(download.id, index)
+    val fallbackTitle = title?.takeIf { it.isNotBlank() }
+        ?: meta?.displayName?.substringBeforeLast('.')
+        ?: fileTitle(context, uri)
+        ?: download.title
     val song = Song(
         id = id,
         uri = uri,
-        title = Song.trackTitle(title?.takeIf { it.isNotBlank() } ?: fileTitle(context, uri) ?: download.title, artist),
+        title = Song.trackTitle(fallbackTitle, artist),
         artist = artist?.takeIf { it.isNotBlank() } ?: download.artist,
         album = album?.takeIf { it.isNotBlank() } ?: download.album,
         // Its own embedded cover (the download's thumbnail is the playlist's).
@@ -191,8 +282,7 @@ private fun songFromFile(context: Context, download: DownloadEntity, uri: Uri, i
         placeholderKey = thumbnailCacheKey(download.id),
         artworkUri = uri,
     )
-    if (songFileCache.size >= SONG_CACHE_MAX_SIZE) songFileCache.clear()
-    songFileCache[cacheKey] = song
+    synchronized(songFileCache) { songFileCache[cacheKey] = song }
     return song
 }
 

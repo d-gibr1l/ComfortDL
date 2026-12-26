@@ -73,6 +73,9 @@ object EnhancedLrc {
         return minutes.toLong() * 60_000 + seconds.toLong() * 1_000 + fractionMs
     }
 
+    private val HEX_ENTITY = Regex("&#x([0-9a-fA-F]+);")
+    private val DEC_ENTITY = Regex("&#(\\d+);")
+
     /**
      * SimpMusic serves its rich sync HTML-escaped, so an apostrophe arrives as
      * `&#x27;` and would be sung literally. Metrolist shipped that bug; this
@@ -81,8 +84,8 @@ object EnhancedLrc {
     fun decodeEntities(text: String): String {
         if ('&' !in text) return text
         return text
-            .replace(Regex("&#x([0-9a-fA-F]+);")) { it.groupValues[1].toInt(16).toChar().toString() }
-            .replace(Regex("&#(\\d+);")) { it.groupValues[1].toInt().toChar().toString() }
+            .replace(HEX_ENTITY) { it.groupValues[1].toInt(16).toChar().toString() }
+            .replace(DEC_ENTITY) { it.groupValues[1].toInt().toChar().toString() }
             .replace("&apos;", "'")
             .replace("&quot;", "\"")
             .replace("&nbsp;", " ")

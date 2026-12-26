@@ -81,8 +81,15 @@ def _first_cover(urls, deadline):
     return None
 
 
+_SSL_CTX_UNSET = object()
+_SSL_CTX = _SSL_CTX_UNSET
+
+
 def _ctx():
-    return ssl.create_default_context(cafile=_CACERT) if os.path.exists(_CACERT) else None
+    global _SSL_CTX
+    if _SSL_CTX is _SSL_CTX_UNSET:
+        _SSL_CTX = ssl.create_default_context(cafile=_CACERT) if os.path.exists(_CACERT) else None
+    return _SSL_CTX
 
 
 def _get_json(url):

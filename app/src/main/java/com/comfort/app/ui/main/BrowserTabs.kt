@@ -79,7 +79,8 @@ internal class BrowserTabState(
 }
 
 /** What a tab's page can do with the other tabs. */
-internal class BrowserTabsControl(
+@Immutable
+internal data class BrowserTabsControl(
     val tabCount: Int,
     val privateAvailable: Boolean,
     val onOpenSwitcher: () -> Unit,
@@ -224,13 +225,19 @@ internal fun BrowserTabsHost(
 
     BackHandler(enabled = switcherOpen) { switcherOpen = false }
 
-    val control = BrowserTabsControl(
-        tabCount = tabs.size,
-        privateAvailable = privateAvailable,
-        onOpenSwitcher = { captureActive(); switcherOpen = true },
-        onNewTab = ::newTab,
-        onTogglePrivate = ::togglePrivate,
-    )
+    val onOpenSwitcher = remember { { captureActive(); switcherOpen = true } }
+    val onNewTabCb = remember { { url: String, priv: Boolean -> newTab(url, priv) } }
+    val onTogglePrivateCb = remember { { togglePrivate() } }
+    val tabCount = tabs.size
+    val control = remember(tabCount, privateAvailable) {
+        BrowserTabsControl(
+            tabCount = tabCount,
+            privateAvailable = privateAvailable,
+            onOpenSwitcher = onOpenSwitcher,
+            onNewTab = onNewTabCb,
+            onTogglePrivate = onTogglePrivateCb,
+        )
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         tabs.forEach { tab ->
             key(tab.id) {

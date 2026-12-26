@@ -336,24 +336,25 @@ internal fun FloatingNavBar(
                             }
                         }
                     }
-                    // The one highlight pill, under the tabs, no layer: cached outline so we don't
-                    // rebuild the 130-vertex ContinuousCapsuleShape Path on every redraw.
+                    // The one highlight pill, under the tabs, no layer: reuse a single pre-allocated
+                    // Path so springing widths don't allocate a fresh Outline/Path every frame.
                     .drawWithCache {
+                        val pillPath = androidx.compose.ui.graphics.Path()
                         var cachedW = -1f
                         var cachedH = -1f
-                        var cachedOutline: androidx.compose.ui.graphics.Outline? = null
                         onDrawBehind {
                             val l = leftState?.value ?: return@onDrawBehind
                             val r = rightState?.value ?: return@onDrawBehind
                             val t = bounds[selectedTab] ?: return@onDrawBehind
                             val w = r - l
                             if (w <= 0f) return@onDrawBehind
-                            val outline = if (cachedOutline != null && cachedW == w && cachedH == t.height) {
-                                cachedOutline!!
-                            } else {
-                                com.comfort.app.theme.ContinuousCapsuleShape.createOutline(
-                                    androidx.compose.ui.geometry.Size(w, t.height), layoutDirection, this,
-                                ).also { cachedW = w; cachedH = t.height; cachedOutline = it }
+                            if (cachedW != w || cachedH != t.height) {
+                                com.comfort.app.theme.ContinuousCapsuleShape.writeToPath(
+                                    androidx.compose.ui.geometry.Rect(0f, 0f, w, t.height),
+                                    pillPath,
+                                )
+                                cachedW = w
+                                cachedH = t.height
                             }
                             val lift = dragLift.value
                             val stretch = dragStretch.value
@@ -363,10 +364,10 @@ internal fun FloatingNavBar(
                             translate(left = l, top = t.top) {
                                 if (sx != 1f || sy != 1f) {
                                     scale(scaleX = sx, scaleY = sy, pivot = Offset(w / 2f, t.height / 2f)) {
-                                        drawOutline(outline, indicatorColor)
+                                        drawPath(pillPath, indicatorColor)
                                     }
                                 } else {
-                                    drawOutline(outline, indicatorColor)
+                                    drawPath(pillPath, indicatorColor)
                                 }
                             }
                         }
@@ -376,106 +377,144 @@ internal fun FloatingNavBar(
             ) {
                 order.forEach { index ->
                     key(index) {
-                    val tab = navTab(index)
-                    val selected = selectedTab == index
-                    // While dragging, the tab under the finger is lit (colour, filled icon, its name).
-                    val lit = (dragTab ?: selectedTab) == index
-                    // How lit the tab is (0 to 1): its colour fades with it, and its icon turns filled
-                    // halfway. Filled at once, the icon was a solid white shape for the first frames
-                    // of the fade, before its colour had turned dark.
-                    val litFraction by animateFloatAsState(if (lit) 1f else 0f, tween(200), label = "navLit")
-                    // Under the sliding highlight (it passes over the tabs between, and reaches the
-                    // new tab before that's open, or leaves the old one after), an icon is dark as
-                    // on the highlight: in the light colour it showed white on the pill.
-                    val pillLeft = leftState?.value
-                    val pillRight = rightState?.value
-                    val centre = bounds[index]?.center?.x
-                    val underPill = pillLeft != null && pillRight != null && centre != null && centre in pillLeft..pillRight
-                    val tint = if (underPill) MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.lerp(
-                        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
-                        MaterialTheme.colorScheme.onPrimaryContainer,
-                        litFraction,
-                    )
-                    Row(
-                        modifier = Modifier
-                            // The Queue's tab coming or going: as wide as it's grown, fading and
-                            // growing in its middle.
-                            .then(
-                                if (index != QUEUE_TAB) Modifier else Modifier
-                                    .layout { measurable, constraints ->
-                                        val placeable = measurable.measure(constraints)
-                                        val f = queueAppear.value.coerceIn(0f, 1f)
-                                        val w = (placeable.width * f).toInt()
-                                        layout(w, placeable.height) { placeable.place((w - placeable.width) / 2, 0) }
-                                    }
-                                    .graphicsLayer {
-                                        val f = queueAppear.value.coerceIn(0f, 1f)
-                                        alpha = f
-                                        scaleX = 0.5f + 0.5f * queueAppear.value
-                                        scaleY = scaleX
-                                    }
-                            )
-                            .onGloballyPositioned { c ->
-                                val pos = c.positionInParent()
-                                bounds[index] = androidx.compose.ui.geometry.Rect(pos.x, pos.y, pos.x + c.size.width, pos.y + c.size.height)
-                            }
-                            .semantics {
-                                role = Role.Tab
-                                this.selected = selected
-                            }
-                            // No ripple: the sliding pill answers the tap.
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                                role = Role.Tab,
-                                onClickLabel = if (selected) {
-                                    if (index == 1) stringResource(R.string.open_queue) else if (index == 2) stringResource(R.string.reset_settings) else null
-                                } else stringResource(R.string.switch_to_x, tab.label),
-                            ) {
+                        NavTabItem(
+                            index = index,
+                            selected = selectedTab == index,
+                            lit = (dragTab ?: selectedTab) == index,
+                            downloadsTab = downloadsTab,
+                            activeDownloadsCount = activeDownloadsCount,
+                            activeDownloadsDescription = activeDownloadsDescription,
+                            hasEngineUpdate = hasEngineUpdate,
+                            updatesAvailableDescription = updatesAvailableDescription,
+                            queueAppear = queueAppear,
+                            leftState = leftState,
+                            rightState = rightState,
+                            bounds = bounds,
+                            onBoundsChanged = { rect -> bounds[index] = rect },
+                            onClick = {
                                 // After a hold let go without moving: the tab still opens, but the open
                                 // tab's second action (the queue, resetting Settings) doesn't run.
                                 if (!swallowClick) onSelect(index) else { swallowClick = false; if (index != selectedTab) onSelect(index) }
-                            }
-                            // 46 dp tall whatever the icon's size: the highlight keeps its 11 dp
-                            // gap to the bar's top and bottom.
-                            .padding(horizontal = if (lit) 20.dp else 16.dp, vertical = (46.dp - NAV_ICON_SIZE) / 2),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val icon = if (litFraction > 0.5f) tab.selectedIcon else tab.icon
-                        val iconModifier = Modifier.size(NAV_ICON_SIZE)
-                        if (index == downloadsTab && activeDownloadsCount > 0) {
-                            BadgedBox(badge = {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.semantics { contentDescription = activeDownloadsDescription },
-                                ) { Text(badgeCountText(activeDownloadsCount), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
-                            }) { Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier) }
-                        } else if (index == 2 && hasEngineUpdate) {
-                            BadgedBox(badge = {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.semantics { contentDescription = updatesAvailableDescription },
-                                )
-                            }) { Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier) }
-                        } else {
-                            Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier)
-                        }
-                        // From its start, next to the icon (the default grew it from its end). Not
-                        // clipped: the name fades in as its room opens; clipped, it seemed to come out
-                        // from under an edge on the right.
-                        AnimatedVisibility(
-                            visible = lit,
-                            enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start, clip = false) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)),
-                            exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start, clip = false) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
-                        ) {
-                            Row {
-                                Spacer(Modifier.width(8.dp))
-                                Text(tab.label, color = tint, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontSize = 15.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                            }
-                        }
-                    }
+                            },
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavTabItem(
+    index: Int,
+    selected: Boolean,
+    lit: Boolean,
+    downloadsTab: Int,
+    activeDownloadsCount: Int,
+    activeDownloadsDescription: String,
+    hasEngineUpdate: Boolean,
+    updatesAvailableDescription: String,
+    queueAppear: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+    leftState: State<Float>?,
+    rightState: State<Float>?,
+    bounds: Map<Int, androidx.compose.ui.geometry.Rect>,
+    onBoundsChanged: (androidx.compose.ui.geometry.Rect) -> Unit,
+    onClick: () -> Unit,
+) {
+    val tab = navTab(index)
+    // How lit the tab is (0 to 1): its colour fades with it, and its icon turns filled
+    // halfway. Filled at once, the icon was a solid white shape for the first frames
+    // of the fade, before its colour had turned dark.
+    val litFraction by animateFloatAsState(if (lit) 1f else 0f, tween(200), label = "navLit")
+    // Under the sliding highlight (it passes over the tabs between, and reaches the
+    // new tab before that's open, or leaves the old one after), an icon is dark as
+    // on the highlight: in the light colour it showed white on the pill.
+    // Derived so this tab only recomposes when the pill crosses its centre, not every spring frame.
+    val underPill by remember(leftState, rightState, index) {
+        derivedStateOf {
+            val pillLeft = leftState?.value ?: return@derivedStateOf false
+            val pillRight = rightState?.value ?: return@derivedStateOf false
+            val centre = bounds[index]?.center?.x ?: return@derivedStateOf false
+            centre in pillLeft..pillRight
+        }
+    }
+    val tint = if (underPill) MaterialTheme.colorScheme.onPrimaryContainer else androidx.compose.ui.graphics.lerp(
+        MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.65f),
+        MaterialTheme.colorScheme.onPrimaryContainer,
+        litFraction,
+    )
+    Row(
+        modifier = Modifier
+            // The Queue's tab coming or going: as wide as it's grown, fading and
+            // growing in its middle.
+            .then(
+                if (index != QUEUE_TAB) Modifier else Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val f = queueAppear.value.coerceIn(0f, 1f)
+                        val w = (placeable.width * f).toInt()
+                        layout(w, placeable.height) { placeable.place((w - placeable.width) / 2, 0) }
+                    }
+                    .graphicsLayer {
+                        val f = queueAppear.value.coerceIn(0f, 1f)
+                        alpha = f
+                        scaleX = 0.5f + 0.5f * queueAppear.value
+                        scaleY = scaleX
+                    }
+            )
+            .onGloballyPositioned { c ->
+                val pos = c.positionInParent()
+                onBoundsChanged(androidx.compose.ui.geometry.Rect(pos.x, pos.y, pos.x + c.size.width, pos.y + c.size.height))
+            }
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            // No ripple: the sliding pill answers the tap.
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                role = Role.Tab,
+                onClickLabel = if (selected) {
+                    if (index == 1) stringResource(R.string.open_queue) else if (index == 2) stringResource(R.string.reset_settings) else null
+                } else stringResource(R.string.switch_to_x, tab.label),
+                onClick = onClick,
+            )
+            // 46 dp tall whatever the icon's size: the highlight keeps its 11 dp
+            // gap to the bar's top and bottom.
+            .padding(horizontal = if (lit) 20.dp else 16.dp, vertical = (46.dp - NAV_ICON_SIZE) / 2),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val icon = if (litFraction > 0.5f) tab.selectedIcon else tab.icon
+        val iconModifier = Modifier.size(NAV_ICON_SIZE)
+        if (index == downloadsTab && activeDownloadsCount > 0) {
+            BadgedBox(badge = {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { contentDescription = activeDownloadsDescription },
+                ) { Text(badgeCountText(activeDownloadsCount), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
+            }) { Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier) }
+        } else if (index == 2 && hasEngineUpdate) {
+            BadgedBox(badge = {
+                Badge(
+                    containerColor = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { contentDescription = updatesAvailableDescription },
+                )
+            }) { Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier) }
+        } else {
+            Icon(icon, contentDescription = tab.label, tint = tint, modifier = iconModifier)
+        }
+        // From its start, next to the icon (the default grew it from its end). Not
+        // clipped: the name fades in as its room opens; clipped, it seemed to come out
+        // from under an edge on the right.
+        AnimatedVisibility(
+            visible = lit,
+            enter = androidx.compose.animation.expandHorizontally(expandFrom = Alignment.Start, clip = false) + androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220, delayMillis = 60)),
+            exit = androidx.compose.animation.shrinkHorizontally(shrinkTowards = Alignment.Start, clip = false) + androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(120)),
+        ) {
+            Row {
+                Spacer(Modifier.width(8.dp))
+                Text(tab.label, color = tint, style = MaterialTheme.typography.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily, fontSize = 15.sp), fontWeight = FontWeight.SemiBold, maxLines = 1)
             }
         }
     }

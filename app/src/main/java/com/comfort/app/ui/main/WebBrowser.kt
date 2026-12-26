@@ -70,6 +70,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.core.graphics.drawable.toBitmap
@@ -276,7 +277,7 @@ internal fun BrowserTabPage(
     var canGoBack by remember { mutableStateOf(false) }
     var canGoForward by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(initialUrl.isNotBlank()) }
-    var progress by remember { mutableFloatStateOf(0f) }
+    val progressState = remember { mutableFloatStateOf(0f) }
     var webView by remember { mutableStateOf<WebView?>(null) }
     var desktopMode by remember {
         mutableStateOf(startDesktop || com.comfort.app.data.GalleryDlPreferences.isBrowserDesktopDefault(context))
@@ -351,7 +352,7 @@ internal fun BrowserTabPage(
             pageHost = if (initialUrl.isNotBlank()) runCatching { Uri.parse(normalizeBrowserAddress(initialUrl, searchEngine)).host }.getOrNull() else null
         }
     }
-    val pageAdsBlocked by adGate.blockedCount.collectAsState()
+    var adShieldRevision by remember { mutableIntStateOf(0) }
     LaunchedEffect(adBlockOn) { if (adBlockOn) runCatching { com.comfort.app.data.AdBlockList.ensure(context) } }
 
     fun navigateTo(input: String) {
@@ -360,7 +361,7 @@ internal fun BrowserTabPage(
         val target = normalizeBrowserAddress(trimmed, searchEngine)
         isHome = false
         isLoading = true
-        progress = 0f
+        progressState.floatValue = 0f
         loadError = null
         currentUrl = target
         webView?.loadUrl(target)
@@ -427,6 +428,7 @@ internal fun BrowserTabPage(
         val blocking = !adGate.pageAllowed()
         com.comfort.app.data.GalleryDlPreferences.setAdblockAllowed(context, host, allowed = blocking)
         adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
+        adShieldRevision++
         webView?.reload()
     }
 
@@ -494,7 +496,7 @@ internal fun BrowserTabPage(
         if (inDialog) {
             val dialogView = androidx.compose.ui.platform.LocalView.current
             val dialogWindow = (dialogView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
-            SideEffect {
+            LaunchedEffect(dialogWindow, isLightSurface) {
                 dialogWindow?.let { win ->
                     @Suppress("DEPRECATION")
                     win.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -551,6 +553,7 @@ internal fun BrowserTabPage(
             adBlockOn = com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)
             adGate.on = adBlockOn
             adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
+            adShieldRevision++
             webView?.let { applyLiveWebSettings(it) }
         }
 
@@ -577,7 +580,21 @@ internal fun BrowserTabPage(
             reloadBrowserSettings()
         }
 
-        val adBlockingHere = adBlockOn && !adGate.pageAllowed()
+        val adBlockingHere = remember(adBlockOn, currentUrl, adShieldRevision) {
+            adBlockOn && !adGate.pageAllowed()
+        }
+        val isBookmarked = remember(browsing, isHome, bookmarks, currentUrl) {
+            if (browsing && !isHome) {
+                val curKey = BrowserStore.key(currentUrl)
+                bookmarks.any { BrowserStore.key(it.url) == curKey }
+            } else null
+        }
+        val canAddShortcut = remember(browsing, isHome, shortcuts, currentUrl) {
+            if (browsing && !isHome && BrowserStore.recordable(currentUrl)) {
+                val curKey = BrowserStore.key(currentUrl)
+                shortcuts.none { BrowserStore.key(it.url) == curKey }
+            } else false
+        }
         val overflowMenu: @Composable () -> Unit = {
             BrowserOverflowMenu(
                 expanded = menuOpen,
@@ -587,7 +604,7 @@ internal fun BrowserTabPage(
                 desktopMode = desktopMode,
                 adGateOn = adBlockOn,
                 adBlockingHere = adBlockingHere,
-                blockedCount = pageAdsBlocked,
+                blockedCountFlow = adGate.blockedCount,
                 showMediaMenuItem = fabMode == com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF && primaryAction == null,
                 showExtractCookies = primaryAction == null && !private,
                 detectedMediaCount = rankedMedia.size,
@@ -629,12 +646,12 @@ internal fun BrowserTabPage(
                 onOpenSettings = { settingsBack.animateEnter { settingsOpen = true } },
                 onClearData = { confirmClear = true },
                 onCloseBrowser = { exitFullScreen(); onDismiss() },
-                bookmarked = if (browsing && !isHome) bookmarks.any { BrowserStore.key(it.url) == BrowserStore.key(currentUrl) } else null,
+                bookmarked = isBookmarked,
                 onToggleBookmark = {
                     val added = BrowserStore.toggleBookmark(context, currentUrl, pageTitle)
                     Toast.makeText(context, context.getString(if (added) R.string.browser_bookmark_added else R.string.browser_bookmark_removed), Toast.LENGTH_SHORT).show()
                 },
-                onAddToStartPage = if (browsing && !isHome && BrowserStore.recordable(currentUrl) && shortcuts.none { BrowserStore.key(it.url) == BrowserStore.key(currentUrl) }) {
+                onAddToStartPage = if (canAddShortcut) {
                     {
                         val added = BrowserStore.addShortcut(context, currentUrl, pageTitle)
                         Toast.makeText(context, context.getString(if (added) R.string.browser_shortcut_added else R.string.browser_start_page_full), Toast.LENGTH_SHORT).show()
@@ -648,12 +665,17 @@ internal fun BrowserTabPage(
             )
         }
 
+        // Compose BrowserStartPage only when on home or actively revealing it during a predictive back gesture.
+        val showStartPage by remember(startUrl) {
+            derivedStateOf { isHome || (startUrl.isBlank() && pageBack.revealing) }
+        }
+
         Surface(modifier = Modifier.fillMaxSize(), shape = RectangleShape, color = MaterialTheme.colorScheme.background) {
             Box(modifier = Modifier.fillMaxSize()) {
                 Box(modifier = Modifier.fillMaxSize().predictiveBackBehind(settingsBack, active = settingsOpen)) {
                     // Start Page: kept underneath when startUrl is blank so swiping back from a
                     // webpage peels it away to reveal the Start Page.
-                    if (isHome || startUrl.isBlank()) {
+                    if (showStartPage) {
                         Column(
                             modifier = Modifier
                                 .fillMaxSize()
@@ -789,7 +811,7 @@ internal fun BrowserTabPage(
                                                     showHome = primaryAction == null,
                                                     adGateOn = adBlockOn,
                                                     adBlockingHere = adBlockingHere,
-                                                    blockedCount = pageAdsBlocked,
+                                                    blockedCountFlow = adGate.blockedCount,
                                                     menuOpen = menuOpen,
                                                     onAddressChange = { addressField = it },
                                                     onEditingChange = { focused ->
@@ -811,24 +833,7 @@ internal fun BrowserTabPage(
                                                     tabCount = tabs?.tabCount,
                                                     onOpenTabs = { focusManager?.clearFocus(); tabs?.onOpenSwitcher?.invoke() },
                                                 )
-                                                Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
-                                                    if (isLoading && progress < 1f) {
-                                                        if (progress > 0f) {
-                                                            LinearProgressIndicator(
-                                                                progress = { progress },
-                                                                modifier = Modifier.fillMaxSize(),
-                                                                color = MaterialTheme.colorScheme.primary,
-                                                                trackColor = Color.Transparent,
-                                                            )
-                                                        } else {
-                                                            LinearProgressIndicator(
-                                                                modifier = Modifier.fillMaxSize(),
-                                                                color = MaterialTheme.colorScheme.primary,
-                                                                trackColor = Color.Transparent,
-                                                            )
-                                                        }
-                                                    }
-                                                }
+                                                BrowserProgressBar(isLoading = isLoading, progressState = progressState)
                                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                             }
                                         }
@@ -889,7 +894,7 @@ internal fun BrowserTabPage(
                                     }
                                     webChromeClient = object : WebChromeClient() {
                                         override fun onProgressChanged(view: WebView, newProgress: Int) {
-                                            progress = newProgress / 100f
+                                            progressState.floatValue = newProgress / 100f
                                         }
 
                                         override fun onReceivedTitle(view: WebView, title: String?) {
@@ -1028,6 +1033,7 @@ internal fun BrowserTabPage(
                                     MovableFab(onClick = { mediaSheetOpen = true }) {
                                         SnifferFloatingActionButton(
                                             detectedCount = rankedMedia.size,
+                                            active = active,
                                         )
                                     }
                                 }
@@ -1621,6 +1627,65 @@ private suspend fun queueCaught(
 private fun shellQuote(value: String) = "'" + value.replace("'", "'\\''") + "'"
 
 @Composable
+private fun BrowserProgressBar(isLoading: Boolean, progressState: MutableFloatState) {
+    Box(modifier = Modifier.fillMaxWidth().height(2.dp)) {
+        if (isLoading) {
+            val progress = progressState.floatValue
+            if (progress < 1f) {
+                if (progress > 0f) {
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent,
+                    )
+                } else {
+                    LinearProgressIndicator(
+                        modifier = Modifier.fillMaxSize(),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = Color.Transparent,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdShieldBadge(
+    blockedCountFlow: kotlinx.coroutines.flow.StateFlow<Int>,
+    modifier: Modifier = Modifier,
+) {
+    val blockedCount by blockedCountFlow.collectAsState()
+    if (blockedCount > 0) {
+        Surface(
+            color = MaterialTheme.colorScheme.primary,
+            shape = CircleShape,
+            modifier = modifier.padding(start = 12.dp),
+        ) {
+            Text(
+                text = blockedCount.coerceAtMost(99).toString(),
+                fontFamily = com.comfort.app.theme.HeaderFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 8.sp,
+                color = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.padding(horizontal = 3.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AdBlockMenuBlockedText(blockedCountFlow: kotlinx.coroutines.flow.StateFlow<Int>) {
+    val blockedCount by blockedCountFlow.collectAsState()
+    Text(
+        stringResource(R.string.blocked_on_this_page, blockedCount),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
 private fun AddressBar(
     currentUrl: String,
     addressField: TextFieldValue,
@@ -1629,7 +1694,7 @@ private fun AddressBar(
     showHome: Boolean,
     adGateOn: Boolean,
     adBlockingHere: Boolean,
-    blockedCount: Int,
+    blockedCountFlow: kotlinx.coroutines.flow.StateFlow<Int>,
     menuOpen: Boolean,
     onAddressChange: (TextFieldValue) -> Unit,
     onEditingChange: (Boolean) -> Unit,
@@ -1753,21 +1818,8 @@ private fun AddressBar(
                         tint = if (adBlockingHere) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
                     )
-                    if (adBlockingHere && blockedCount > 0) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primary,
-                            shape = CircleShape,
-                            modifier = Modifier.align(Alignment.TopEnd).padding(start = 12.dp),
-                        ) {
-                            Text(
-                                text = blockedCount.coerceAtMost(99).toString(),
-                                fontFamily = com.comfort.app.theme.HeaderFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 8.sp,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 3.dp),
-                            )
-                        }
+                    if (adBlockingHere) {
+                        AdShieldBadge(blockedCountFlow = blockedCountFlow, modifier = Modifier.align(Alignment.TopEnd))
                     }
                 }
             }
@@ -1791,7 +1843,7 @@ private fun BrowserOverflowMenu(
     desktopMode: Boolean,
     adGateOn: Boolean,
     adBlockingHere: Boolean,
-    blockedCount: Int,
+    blockedCountFlow: kotlinx.coroutines.flow.StateFlow<Int>,
     showMediaMenuItem: Boolean,
     showExtractCookies: Boolean,
     detectedMediaCount: Int,
@@ -1908,11 +1960,7 @@ private fun BrowserOverflowMenu(
                         Column {
                             Text(stringResource(R.string.block_ads_on_this_site))
                             if (adBlockingHere) {
-                                Text(
-                                    stringResource(R.string.blocked_on_this_page, blockedCount),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                                AdBlockMenuBlockedText(blockedCountFlow = blockedCountFlow)
                             }
                         }
                     },
@@ -2435,23 +2483,19 @@ private fun androidx.compose.foundation.layout.BoxScope.MovableFab(
 }
 
 @Composable
-private fun SnifferFloatingActionButton(
-    detectedCount: Int,
-    modifier: Modifier = Modifier,
-) {
-    val hasStreams = detectedCount > 0
+private fun SnifferPulseRing(color: Color) {
     val pulseTransition = rememberInfiniteTransition(label = "sniffer_pulse")
-    val pulseScale by pulseTransition.animateFloat(
+    val pulseScale = pulseTransition.animateFloat(
         initialValue = 1f,
-        targetValue = if (hasStreams) 1.26f else 1f,
+        targetValue = 1.26f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "pulse_scale",
     )
-    val pulseAlpha by pulseTransition.animateFloat(
-        initialValue = if (hasStreams) 0.38f else 0f,
+    val pulseAlpha = pulseTransition.animateFloat(
+        initialValue = 0.38f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
             animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
@@ -2459,6 +2503,27 @@ private fun SnifferFloatingActionButton(
         ),
         label = "pulse_alpha",
     )
+    Box(
+        modifier = Modifier
+            .size(56.dp)
+            .graphicsLayer {
+                val s = pulseScale.value
+                scaleX = s
+                scaleY = s
+                alpha = pulseAlpha.value
+            }
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+@Composable
+private fun SnifferFloatingActionButton(
+    detectedCount: Int,
+    active: Boolean = true,
+    modifier: Modifier = Modifier,
+) {
+    val hasStreams = detectedCount > 0
     val contentDesc = if (hasStreams) {
         pluralStringResource(R.plurals.media_on_page_found, detectedCount, detectedCount)
     } else {
@@ -2469,14 +2534,8 @@ private fun SnifferFloatingActionButton(
         modifier = modifier.size(68.dp),
         contentAlignment = Alignment.Center,
     ) {
-        if (hasStreams) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .scale(pulseScale)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = pulseAlpha)),
-            )
+        if (hasStreams && active) {
+            SnifferPulseRing(color = MaterialTheme.colorScheme.primary)
         }
 
         Surface(
@@ -2781,10 +2840,25 @@ private const val DESKTOP_VIEWPORT_SCRIPT = """
 /** "Block ads" for one browser: which page is open, the sites it's off for, and how many requests
  * this page has had refused. Asked from WebView's request threads, so its fields are volatile. */
 private class AdGate(@Volatile var on: Boolean) {
+    @Volatile private var cachedPageAllowed: Boolean = false
     @Volatile var pageHost: String? = null
+        set(value) {
+            field = value
+            recomputeAllowed()
+        }
     @Volatile var allowed: Set<String> = emptySet()
+        set(value) {
+            field = value
+            recomputeAllowed()
+        }
     val blocked = java.util.concurrent.atomic.AtomicInteger()
     val blockedCount = kotlinx.coroutines.flow.MutableStateFlow(0)
+
+    private fun recomputeAllowed() {
+        val host = pageHost?.lowercase()?.removePrefix("www.")
+        val allowSet = allowed
+        cachedPageAllowed = host != null && allowSet.any { host == it || host.endsWith(".$it") }
+    }
 
     fun newPage(url: String?) {
         blocked.set(0)
@@ -2793,15 +2867,12 @@ private class AdGate(@Volatile var on: Boolean) {
     }
 
     /** Whether the open page's site (or a site it's under) is one the blocker is off for. */
-    fun pageAllowed(): Boolean {
-        val host = pageHost?.lowercase()?.removePrefix("www.") ?: return false
-        return allowed.any { host == it || host.endsWith(".$it") }
-    }
+    fun pageAllowed(): Boolean = cachedPageAllowed
 
     /** An empty answer for an ad or tracker request; null lets it through. The page itself is
      * never blocked: a link the user opened loads, whatever its domain. */
     fun block(request: WebResourceRequest): android.webkit.WebResourceResponse? {
-        if (!on || request.isForMainFrame || pageAllowed()) return null
+        if (!on || request.isForMainFrame || cachedPageAllowed) return null
         if (!com.comfort.app.data.AdBlockList.isBlocked(request.url.host)) return null
         blockedCount.value = blocked.incrementAndGet()
         return android.webkit.WebResourceResponse(

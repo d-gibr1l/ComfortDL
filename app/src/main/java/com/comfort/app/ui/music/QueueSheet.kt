@@ -324,9 +324,14 @@ internal fun QueuePanel(headerScrolls: Boolean = false) {
 
     val headerOffset = if (headerScrolls) 1 else 0
     // Where the song on is, once (not per row).
-    val currentPos = rows.indexOfFirst { it.first == state.index }
+    val currentPos = remember(rows, state.index) { rows.indexOfFirst { it.first == state.index } }
+    val keys = remember(rows) { queueItemKeys(rows) }
     val upcoming = if (currentPos >= 0) rows.size - currentPos - 1 else rows.size
-    val dragTarget = if (dragging == null) -1 else computeDragTarget(dragStart, dragOffset, rowHeightPx, rows.size)
+    val dragTarget by remember(rowHeightPx, rows.size) {
+        androidx.compose.runtime.derivedStateOf {
+            if (dragging == null) -1 else computeDragTarget(dragStart, dragOffset, rowHeightPx, rows.size)
+        }
+    }
     val reorderable = !state.shuffle
     // Opens on the song on (the played ones above it, a scroll up).
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = currentPos.coerceAtLeast(0) + headerOffset)
@@ -624,7 +629,6 @@ internal fun QueuePanel(headerScrolls: Boolean = false) {
                 // queue: a reorder renumbers the places, and every row below was rebuilt (its
                 // cover reloading: a flicker on drop).
                 if (headerScrolls) item(key = "queue_header") { Column { header() } }
-                val keys = queueItemKeys(rows)
                 itemsIndexed(rows, key = { pos, _ -> keys[pos] }) { pos, (index, song) ->
                     val rowKey = keys[pos]
                     val isDragged = dragging == index
@@ -1062,30 +1066,54 @@ private fun QueueRowContent(
 private fun PlayingBars(animating: Boolean) {
     // Paused: still bars, and no animation running every frame.
     if (!animating) {
-        Bars(listOf(0.5f, 0.8f, 0.6f))
+        StaticBars(listOf(0.5f, 0.8f, 0.6f))
         return
     }
     val transition = rememberInfiniteTransition(label = "bars")
-    val phases = listOf(0, 180, 90).map { delayMs ->
-        transition.animateFloat(
-            initialValue = 0.3f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                tween(450, delayMillis = delayMs),
-                RepeatMode.Reverse,
-            ),
-            label = "bar",
-        )
+    val bar0 = transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(450, delayMillis = 0), RepeatMode.Reverse),
+        label = "bar0",
+    )
+    val bar1 = transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(450, delayMillis = 180), RepeatMode.Reverse),
+        label = "bar1",
+    )
+    val bar2 = transition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(tween(450, delayMillis = 90), RepeatMode.Reverse),
+        label = "bar2",
+    )
+    val bottomOrigin = remember { androidx.compose.ui.graphics.TransformOrigin(0.5f, 1f) }
+    val barShape = remember { RoundedCornerShape(2.dp) }
+    Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(18.dp)) {
+        for (state in arrayOf(bar0, bar1, bar2)) {
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .graphicsLayer {
+                        transformOrigin = bottomOrigin
+                        scaleY = state.value
+                    }
+                    .clip(barShape)
+                    .background(Color.White),
+            )
+        }
     }
-    Bars(phases.map { it.value })
 }
 
 @Composable
-private fun Bars(heights: List<Float>) {
+private fun StaticBars(heights: List<Float>) {
+    val barShape = remember { RoundedCornerShape(2.dp) }
     Row(horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom, modifier = Modifier.height(18.dp)) {
         heights.forEach { h ->
             // White, not Ink: always over the cover darkened under them, on the light player too.
-            Box(Modifier.width(4.dp).fillMaxHeight(h).clip(RoundedCornerShape(2.dp)).background(Color.White))
+            Box(Modifier.width(4.dp).fillMaxHeight(h).clip(barShape).background(Color.White))
         }
     }
 }

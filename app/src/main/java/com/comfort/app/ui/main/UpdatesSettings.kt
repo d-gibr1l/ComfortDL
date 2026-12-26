@@ -568,8 +568,13 @@ private fun InstagramBrowserEngineCard() {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     var routeInstagram by remember { mutableStateOf(GalleryDlPreferences.isBrowserRouteInstagram(context)) }
-    var igConfig by remember { mutableStateOf(com.comfort.app.util.InstagramExtractorConfig.current(context)) }
+    var igConfig by remember { mutableStateOf<com.comfort.app.util.InstagramExtractorConfig.Config?>(null) }
     var igUpdating by remember { mutableStateOf(false) }
+    LaunchedEffect(context) {
+        igConfig = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.comfort.app.util.InstagramExtractorConfig.current(context)
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -605,6 +610,7 @@ private fun InstagramBrowserEngineCard() {
                 )
             }
             if (routeInstagram) {
+                val cfg = igConfig
                 Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -612,17 +618,25 @@ private fun InstagramBrowserEngineCard() {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        text = if (igConfig.isRemote) "Config: Remote v${igConfig.version}" else "Config: Built-in v${igConfig.version}",
+                        text = when {
+                            cfg == null -> "Config: …"
+                            cfg.isRemote -> "Config: Remote v${cfg.version}"
+                            else -> "Config: Built-in v${cfg.version}"
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
-                    if (igConfig.isRemote) {
+                    if (cfg?.isRemote == true) {
                         TextButton(
                             onClick = {
-                                com.comfort.app.util.InstagramExtractorConfig.resetToBuiltIn(context)
-                                igConfig = com.comfort.app.util.InstagramExtractorConfig.current(context)
-                                android.widget.Toast.makeText(context, "Reset to built-in config", android.widget.Toast.LENGTH_SHORT).show()
+                                scope.launch {
+                                    igConfig = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        com.comfort.app.util.InstagramExtractorConfig.resetToBuiltIn(context)
+                                        com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                    }
+                                    android.widget.Toast.makeText(context, "Reset to built-in config", android.widget.Toast.LENGTH_SHORT).show()
+                                }
                             },
                             enabled = !igUpdating,
                         ) {
@@ -633,8 +647,11 @@ private fun InstagramBrowserEngineCard() {
                         onClick = {
                             igUpdating = true
                             scope.launch {
-                                val res = com.comfort.app.util.InstagramExtractorConfig.ensureFresh(context, force = true)
-                                igConfig = com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                val (res, updatedCfg) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    val r = com.comfort.app.util.InstagramExtractorConfig.ensureFresh(context, force = true)
+                                    r to com.comfort.app.util.InstagramExtractorConfig.current(context)
+                                }
+                                igConfig = updatedCfg
                                 igUpdating = false
                                 val msg = when (res) {
                                     is com.comfort.app.util.InstagramExtractorConfig.UpdateResult.Updated -> "Updated to v${res.version}"
