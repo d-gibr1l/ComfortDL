@@ -68,4 +68,28 @@ object ComicSites {
     /** Whether a saved file is a comic archive (by its name or type). */
     fun isComicFile(name: String?, mime: String?): Boolean =
         mime == MIME || mime == "application/x-cbz" || name?.lowercase()?.endsWith(".cbz") == true
+
+    /** Whether a saved download URI is a comic archive. Checks [fallbackPath] (typically
+     * `DownloadEntity.downloadPath`) and [uri]'s path segment first before falling back to
+     * ContentResolver MIME type and `DISPLAY_NAME`, because MediaStore content URIs have numeric
+     * lastPathSegments and Android often reports generic MIME types like `application/octet-stream`
+     * or `application/zip` for `.cbz` files. */
+    fun isComicUri(context: Context, uri: android.net.Uri, fallbackPath: String? = null): Boolean {
+        if (isComicFile(fallbackPath, null) || isComicFile(uri.lastPathSegment, null)) return true
+        val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+        if (isComicFile(null, mime)) return true
+        if (uri.scheme == "content") {
+            val displayName = runCatching {
+                context.contentResolver.query(
+                    uri,
+                    arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+            }.getOrNull()
+            if (isComicFile(displayName, mime)) return true
+        }
+        return false
+    }
 }
