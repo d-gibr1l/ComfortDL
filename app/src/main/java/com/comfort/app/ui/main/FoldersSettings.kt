@@ -17,11 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
-import java.util.Locale
-import com.comfort.app.data.AppDatabase
 import com.comfort.app.data.GalleryDlPreferences
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
@@ -44,8 +41,6 @@ internal fun FilesSettingsScreen(onBack: () -> Unit, highlightKey: String? = nul
 @Composable
 internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListScope.() -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
-    val sharedPreferences = remember { context.getSharedPreferences(GalleryDlPreferences.PREFS_NAME, android.content.Context.MODE_PRIVATE) }
     var filenameFormat by remember { mutableStateOf(GalleryDlPreferences.getFilenameFormat(context)) }
     var filenameFormatSaved by remember { mutableStateOf(false) }
     var restrictFilenames by remember { mutableStateOf(GalleryDlPreferences.isRestrictFilenames(context)) }
@@ -122,6 +117,12 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
     }
 
     return {
+        item {
+            SettingsSection(title = stringResource(R.string.storage), icon = Icons.Outlined.SdStorage) {
+                StorageBreakdownCard()
+            }
+        }
+
         item {
             SettingsSection(title = stringResource(R.string.filename_format), icon = Icons.Outlined.TextFields) {
                 Text(
@@ -334,107 +335,6 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                         GalleryDlPreferences.setFolderPerPlaylist(context, it)
                     },
                 )
-            }
-        }
-
-        item {
-            SettingsSection(title = stringResource(R.string.storage), icon = Icons.Outlined.SdStorage) {
-                var cacheSizeBytes by remember { mutableStateOf<Long?>(null) }
-                var isClearingCache by remember { mutableStateOf(false) }
-                var cacheCleared by remember { mutableStateOf(false) }
-                LaunchedEffect(Unit) {
-                    cacheSizeBytes = withContext(Dispatchers.IO) {
-                        runCatching { context.cacheDir?.walkTopDown()?.filter { it.isFile }?.sumOf { it.length() } }.getOrNull() ?: 0L
-                    }
-                }
-                Text(
-                    cacheSizeBytes?.let { bytes ->
-                        val mb = bytes / (1024f * 1024f)
-                        if (mb >= 1f) stringResource(R.string.cache_x_mb, String.format(Locale.getDefault(), "%.1f", mb)) else stringResource(R.string.cache_x_kb, bytes / 1024)
-                    } ?: stringResource(R.string.calculating_cache_size),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    stringResource(R.string.leftover_temp_files_from_interrupted_downloads),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.height(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        if (isClearingCache) return@OutlinedButton
-                        isClearingCache = true
-                        scope.launch {
-                            val remaining = withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val dao = AppDatabase.getDatabase(context).downloadDao()
-                                    val activeIds = dao.getActiveInQueueOrderOnce().map { it.id }.toSet()
-                                    val allKnownIds = dao.getAllOnce().map { it.id }.toSet()
-
-                                    val cacheRoot = context.cacheDir ?: return@runCatching 0L
-                                    val rootItems = cacheRoot.listFiles() ?: return@runCatching 0L
-
-                                    for (item in rootItems) {
-                                        when {
-                                            // Active staging folders
-                                            item.isDirectory && item.name == "gallery-dl-staging" -> {
-                                                item.listFiles()?.forEach { sub ->
-                                                    if (sub.name !in activeIds) {
-                                                        sub.deleteRecursively()
-                                                    }
-                                                }
-                                            }
-                                            // Cookies files for downloads
-                                            item.isFile && item.name.startsWith("cookies-normalized-") && item.name.endsWith(".txt") -> {
-                                                val fileDownloadId = item.name.removePrefix("cookies-normalized-").removeSuffix(".txt")
-                                                if (fileDownloadId !in activeIds) {
-                                                    item.delete()
-                                                }
-                                            }
-                                            // Extracted audio album art - preserve for any downloads currently in the library
-                                            item.isDirectory && item.name == "audio_art" -> {
-                                                item.listFiles()?.forEach { artFile ->
-                                                    // "<downloadId>_<song>.jpg" (one per song) or the older "<downloadId>.jpg".
-                                                    val artId = artFile.nameWithoutExtension.substringBefore('_')
-                                                    if (artId !in allKnownIds) {
-                                                        artFile.delete()
-                                                    }
-                                                }
-                                            }
-                                            // Other caches (image_cache, WebView, update-*.apk, etc.)
-                                            else -> {
-                                                item.deleteRecursively()
-                                            }
-                                        }
-                                    }
-                                    cacheRoot.walkTopDown().filter { it.isFile }.sumOf { it.length() }
-                                }.getOrDefault(0L)
-                            }
-                            cacheSizeBytes = remaining
-                            cacheCleared = true
-                            isClearingCache = false
-                        }
-                    },
-                    enabled = !isClearingCache,
-                    modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
-                ) {
-                    if (isClearingCache) {
-                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.clearing_cache))
-                    } else {
-                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.clear_cache))
-                    }
-                }
-                ToggleReveal(cacheCleared) {
-                    Spacer(Modifier.height(8.dp))
-                    StatusRow(icon = Icons.Outlined.CheckCircle, text = stringResource(R.string.cache_cleared), tint = MaterialTheme.colorScheme.primary)
-                }
             }
         }
     }
