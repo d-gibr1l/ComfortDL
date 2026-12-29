@@ -24,8 +24,8 @@ import androidx.core.view.WindowCompat
 @Composable
 fun GalleryDLTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
-    lightTheme: AppTheme = AppTheme.CUSTOM,
-    darkTheme: AppTheme = AppTheme.CUSTOM,
+    lightTheme: AppTheme = AppTheme.MONOCHROME,
+    darkTheme: AppTheme = AppTheme.MONOCHROME,
     pureBlack: Boolean = true,
     content: @Composable () -> Unit,
 ) {

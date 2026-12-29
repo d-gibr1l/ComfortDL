@@ -102,10 +102,10 @@ fun AppearanceScreen(onBack: () -> Unit, highlightKey: String? = null) {
     LaunchedEffect(dynamicAvailable) {
         if (!dynamicAvailable) {
             if (themeState.lightTheme.isDynamic) {
-                themeState.setLightTheme(AppTheme.DEFAULT)
+                themeState.setLightTheme(AppTheme.MONOCHROME)
             }
             if (themeState.darkTheme.isDynamic) {
-                themeState.setDarkTheme(AppTheme.DEFAULT)
+                themeState.setDarkTheme(AppTheme.MONOCHROME)
             }
         }
     }
