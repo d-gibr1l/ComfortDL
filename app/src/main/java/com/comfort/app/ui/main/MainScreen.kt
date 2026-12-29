@@ -264,6 +264,16 @@ fun MainScreen(
         onSettled = { selectedTab = tabOrder[it] },
     )
     val swipeLandingTab = pageSwipe.landing?.let { tabOrder.getOrNull(it) }
+    // Intercept Back while a page swipe is dragging or settling: selectedTab only updates
+    // once the spring lands, so swiping Home -> Library and pressing Back mid-settle saw
+    // selectedTab == 0 (tabBack disabled) and quit the app. Glide cleanly back along the
+    // same track instead of quitting or fighting the settle spring.
+    androidx.activity.compose.BackHandler(enabled = !showQueueScreen && pageSwipe.isActive) {
+        val landingTab = swipeLandingTab ?: selectedTab
+        val backTabTarget = if (selectedTab == 1 && landingTab == 2) 1 else 0
+        val backPos = tabOrder.indexOf(backTabTarget).coerceAtLeast(0)
+        pageSwipe.redirectTo(backPos)
+    }
     val latestSplashDone by rememberUpdatedState(splashDone)
     suspend fun awaitIdleForPrewarm() {
         androidx.compose.runtime.snapshotFlow {

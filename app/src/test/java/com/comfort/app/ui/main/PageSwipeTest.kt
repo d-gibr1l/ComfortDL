@@ -391,4 +391,61 @@ class PageSwipeTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun redirectToReversesMidSettleAndMidDragWithoutCommittingOldTarget() {
+        val settledPages = mutableListOf<Int>()
+        val (state, scope) = newState(initialPage = 0, pageCount = 3, quickSwipes = true) {
+            settledPages.add(it)
+        }
+        try {
+            // Case 1: mid-settle 0 -> 1 redirected back to 0
+            state.beginDrag(initialAlignedDx = -10f)
+            state.dragBy(-0.55f)
+            state.release(screenVelocity = -2.0f, cancelled = false)
+            assertEquals(1, state.landing)
+            assertTrue(state.isActive)
+            assertTrue(settledPages.isEmpty())
+
+            state.redirectTo(0)
+            assertEquals(null, state.landing)
+            assertEquals(0, state.neighbor)
+            assertEquals(0.55f, state.scrollPos, 1e-4f)
+            assertTrue(state.isActive)
+            assertTrue(settledPages.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+
+        // Case 2: mid-drag 0 -> 1 redirected to 0 ignores trailing drag/release
+        val (dragState, dragScope) = newState(initialPage = 0, pageCount = 3, quickSwipes = true)
+        try {
+            dragState.beginDrag(initialAlignedDx = -10f)
+            dragState.dragBy(-0.4f)
+            dragState.redirectTo(0)
+            dragState.dragBy(-0.3f)
+            dragState.release(screenVelocity = -2.0f, cancelled = false)
+            assertEquals(0.4f, dragState.scrollPos, 1e-4f)
+            assertEquals(null, dragState.landing)
+        } finally {
+            dragScope.cancel()
+        }
+
+        // Case 3: mid-settle 2 -> 1 redirected straight to 0
+        val (fromEnd, fromEndScope) = newState(initialPage = 2, pageCount = 3, quickSwipes = true)
+        try {
+            fromEnd.beginDrag(initialAlignedDx = 10f)
+            fromEnd.dragBy(0.45f)
+            fromEnd.release(screenVelocity = 2.0f, cancelled = false)
+            assertEquals(1, fromEnd.landing)
+            assertEquals(1..2, fromEnd.activeRange)
+
+            fromEnd.redirectTo(0)
+            assertEquals(0, fromEnd.landing)
+            assertEquals(0..2, fromEnd.activeRange)
+            assertEquals(0, fromEnd.neighbor)
+        } finally {
+            fromEndScope.cancel()
+        }
+    }
 }

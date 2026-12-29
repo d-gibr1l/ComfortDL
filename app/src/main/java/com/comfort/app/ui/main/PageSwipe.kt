@@ -295,6 +295,18 @@ class PageSwipeState internal constructor(
         startSettle(targetPage, pageVelocity)
     }
 
+    /** Interrupts any active drag or settle and smoothly glides to [targetPage] along the
+     * continuous track (used when Back is pressed before a page swipe finishes settling). */
+    fun redirectTo(targetPage: Int) {
+        if (activeRange == null) return
+        settleJob?.cancel()
+        settleJob = null
+        dragging = false
+        caughtFromSettle = false
+        caughtTarget = null
+        startSettle(targetPage, pageVelocity = 0f)
+    }
+
     private fun startSettle(targetPage: Int, pageVelocity: Float) {
         val maxPage = (pageCount.value - 1).coerceAtLeast(0)
         val clampedTarget = targetPage.coerceIn(0, maxPage)
