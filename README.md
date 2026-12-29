@@ -101,9 +101,12 @@ Get the APK from [Releases](https://github.com/d-gibr1l/ComfortDL/releases/lates
 carries its own Python 3.14 runtime, ffmpeg, yt-dlp, gallery-dl, Instaloader, aria2c and QuickJS.
 In the 26 MB arm64-v8a APK that's about 11 MB for Python and its libraries, 4 MB for ffmpeg, 4 MB
 for the three engines and Comfort's scripts, and 2 MB for aria2c and QuickJS; the rest is the app.
-On first launch Comfort unpacks them into its own storage (offline, no download). The only things it downloads later are newer versions of the engines
-when they're released, and aria2's libraries (about 9 MB) if you turn on multi-connection
-downloads.
+On first launch Comfort unpacks them into its own storage (offline, no download), and turning off
+an engine or browser impersonation automatically offloads its unpacked files from your phone
+(restoring them instantly offline if turned back on). The only things it downloads later are newer
+versions of the engines when they're released, and aria2's libraries (about 4 MB download, ~9 MB
+unpacked, swept after 3 days off) if you turn on multi-connection downloads — if you enable aria2
+while offline, it waits for internet and installs before starting queued downloads.
 
 ## Features
 
@@ -264,9 +267,11 @@ downloads.
 
 - Cookie import via an in-app login browser — logs in normally, then converts the session to a
   real Netscape `cookies.txt` automatically — with per-site management
-- **Impersonate a browser** (`curl_cffi`, on by default on arm64-v8a phones): yt-dlp, gallery-dl
-  and Instaloader send their requests with a real Chrome's TLS and HTTP/2, so TikTok, Reddit share
-  links, Instagram and other sites that block scripts let them through
+- **Impersonate a browser** (`curl_cffi`, on by default on both 64-bit `arm64-v8a` and 32-bit
+  `armeabi-v7a` phones): yt-dlp, gallery-dl and Instaloader send their requests with a real
+  Chrome's TLS and HTTP/2, so TikTok, Reddit share links, Instagram and other sites that block
+  scripts let them through (our standalone 32-bit Android wheels are also published at
+  [curl-cffi-android-32bit](https://github.com/d-gibr1l/curl-cffi-android-32bit))
 - Proxy support (HTTP or SOCKS) that every engine's requests go through, configurable network
   retries, and extractor arguments for site-specific throttling workarounds
 - File names that fit: a long caption in Japanese, Arabic or emoji is shortened to what Android
@@ -281,7 +286,8 @@ downloads.
 
 - Library with search, **custom collections**, **website filter** (grouping short links like
   `youtu.be` → YouTube, with numbered priority order), file-type sorting, favorites, fast scroller,
-  and a pinch-to-resize grid / list view toggle; swipe a card to remove it
+  and a pinch-to-resize grid / list view toggle — remembering your active filters, search, sort
+  order and scroll position when you switch tabs and come back; swipe a card to remove it
 - **Private downloads**: keep a download inside Comfort instead of the gallery, locked with your
   fingerprint/face, screen lock, or a separate **custom 4–8 digit PIN** (even on phones without a
   screen lock). Download straight into it, or move a download in and out (Move to private, Unhide)
@@ -381,8 +387,11 @@ python tools/test_audio_phase.py     # audio-only format detection tests
 
 The bundled Python runtime (`app/src/main/jniLibs/*/libpython.zip.so`, from ytdlnis-packages) is
 trimmed and packed into one zstd stream by `tools/trim_runtime_zips.py` (needs `pip install
-zstandard`); run it again after replacing those files, and bump `RUNTIME_ZIP_VERSION` in
-`PythonRuntime.kt`. The app still unpacks a plain zip too.
+zstandard`), and `tools/build-curl-cffi.sh` cross-compiles and packs `cffi` + `curl_cffi` with
+statically linked `libc++` for `arm64-v8a`, `armeabi-v7a` and `x86_64` (prebuilt 32-bit wheels are
+also published at [curl-cffi-android-32bit](https://github.com/d-gibr1l/curl-cffi-android-32bit)).
+Bump `RUNTIME_ZIP_VERSION` in `PythonRuntime.kt` after updating a runtime archive. The app still
+unpacks a plain zip too.
 
 Ships as per-ABI APKs for `arm64-v8a`, `armeabi-v7a` (kept for real 32-bit-only budget devices,
 not just emulators) and `x86_64`, plus a universal APK with all three.
