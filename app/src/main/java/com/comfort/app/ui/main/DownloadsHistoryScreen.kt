@@ -943,7 +943,15 @@ fun DownloadsHistoryScreen(
                 )
             }
             if (storageSheetOpen) {
-                StorageBreakdownSheet(onDismiss = { storageSheetOpen = false })
+                StorageBreakdownSheet(
+                    onRequestUnlockPrivate = { unlockPrivate {} },
+                    onDismiss = {
+                        storageSheetOpen = false
+                        // Re-lock Private if it was only unlocked inside the Storage sheet
+                        // (leave unlocked if the user is actively viewing the Private filter).
+                        if (!privateOnly) PrivateVault.lock()
+                    },
+                )
             }
             assignCollectionIds?.let { ids ->
                 AssignCollectionsSheet(

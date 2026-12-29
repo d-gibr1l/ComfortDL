@@ -342,6 +342,8 @@
     <string name="storage_cat_engines">Motorlar ve çalışma zamanı</string>
     <string name="storage_cat_cache">Önbellek ve geçici dosyalar</string>
     <string name="storage_private_empty">Boş</string>
+    <string name="storage_private_locked">Kilidi açmak için dokunun</string>
+    <string name="storage_private_locked_badge">Kilitli</string>
     <string name="storage_engines_active_only">%1$d etkin</string>
     <string name="storage_engines_active_offloaded">%1$d etkin · %2$d kaldırıldı</string>
     <string name="storage_cache_cleanable">%1$s temizlenebilir</string>

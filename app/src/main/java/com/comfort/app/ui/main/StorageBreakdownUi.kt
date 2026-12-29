@@ -77,6 +77,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.comfort.app.R
+import com.comfort.app.data.PrivateVault
 import com.comfort.app.theme.AppBottomSheet
 import com.comfort.app.theme.ContinuousCapsuleShape
 import com.comfort.app.theme.ContinuousRoundedRectShape
@@ -84,9 +85,11 @@ import com.comfort.app.theme.HeaderFontFamily
 import com.comfort.app.ui.icons.outlined.CleaningServices
 import com.comfort.app.ui.icons.outlined.Database
 import com.comfort.app.ui.icons.outlined.Download
+import com.comfort.app.ui.icons.outlined.LockOpen
 import com.comfort.app.ui.icons.outlined.Memory
 import com.comfort.app.ui.icons.outlined.Public
 import com.comfort.app.ui.icons.outlined.SdStorage
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.comfort.app.util.LocalFormat
 import com.comfort.app.util.RuntimeComponentKind
 import com.comfort.app.util.RuntimeComponentUsage
@@ -103,7 +106,10 @@ private const val DEFAULT_VISIBLE_SITES = 5
  * engines/offloaded status, per-website usage, and one-tap safe cache cleanup). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun StorageBreakdownSheet(onDismiss: () -> Unit) {
+internal fun StorageBreakdownSheet(
+    onRequestUnlockPrivate: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
     AppBottomSheet(
         onDismissRequest = onDismiss,
@@ -130,7 +136,7 @@ internal fun StorageBreakdownSheet(onDismiss: () -> Unit) {
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
             ) {
-                StorageBreakdownCard()
+                StorageBreakdownCard(onRequestUnlockPrivate = onRequestUnlockPrivate)
                 Spacer(Modifier.height(16.dp))
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
@@ -141,12 +147,16 @@ internal fun StorageBreakdownSheet(onDismiss: () -> Unit) {
 /** Aesthetic Material 3 Expressive storage breakdown card: shows total space used with phone free
  * space, an animated segmented bar across Downloads / Private vault / Engines & runtime / Cache &
  * temp, an expandable per-engine view showing offloaded vs active components, a per-website
- * download breakdown, and one-tap safe cache cleanup. */
+ * download breakdown, and one-tap safe cache cleanup. Private vault size and item count stay
+ * hidden (and excluded from the total/bar) until [PrivateVault.unlocked] is true. */
 @Composable
-internal fun StorageBreakdownCard() {
+internal fun StorageBreakdownCard(
+    onRequestUnlockPrivate: (() -> Unit)? = null,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
+    val privateUnlocked by PrivateVault.unlocked.collectAsStateWithLifecycle()
 
     var breakdown by remember { mutableStateOf<StorageBreakdown?>(null) }
     var isRefreshing by remember { mutableStateOf(false) }
@@ -200,6 +210,9 @@ internal fun StorageBreakdownCard() {
         return
     }
 
+    val visiblePrivateBytes = if (privateUnlocked) data.privateVaultBytes else 0L
+    val visibleTotalBytes = data.downloadsBytes + visiblePrivateBytes + data.enginesBytes + data.cacheBytes
+
     Column(modifier = Modifier.fillMaxWidth()) {
         // 1. Hero header: total storage used + refresh button + phone free space pill
         Row(
@@ -215,7 +228,7 @@ internal fun StorageBreakdownCard() {
                 )
                 Spacer(Modifier.height(2.dp))
                 AnimatedContent(
-                    targetState = formatFileSize(data.totalBytes),
+                    targetState = formatFileSize(visibleTotalBytes),
                     transitionSpec = {
                         fadeIn(tween(220)) togetherWith fadeOut(tween(140))
                     },
@@ -281,9 +294,9 @@ internal fun StorageBreakdownCard() {
 
         // 2. Animated segmented storage proportion bar
         Spacer(Modifier.height(16.dp))
-        val targetFractions = remember(data.downloadsBytes, data.privateVaultBytes, data.enginesBytes, data.cacheBytes) {
+        val targetFractions = remember(data.downloadsBytes, visiblePrivateBytes, data.enginesBytes, data.cacheBytes) {
             StorageUsage.normalizedBarFractions(
-                listOf(data.downloadsBytes, data.privateVaultBytes, data.enginesBytes, data.cacheBytes),
+                listOf(data.downloadsBytes, visiblePrivateBytes, data.enginesBytes, data.cacheBytes),
             )
         }
         val segmentColors = listOf(downloadsColor, privateColor, enginesColor, cacheColor)
@@ -294,9 +307,9 @@ internal fun StorageBreakdownCard() {
 
         // 3. Four category breakdown tiles
         Spacer(Modifier.height(14.dp))
-        val total = data.totalBytes.coerceAtLeast(1L)
+        val total = visibleTotalBytes.coerceAtLeast(1L)
         fun sharePercent(bytes: Long): String? {
-            if (data.totalBytes <= 0L || bytes <= 0L) return null
+            if (visibleTotalBytes <= 0L || bytes <= 0L) return null
             val pct = ((bytes.toDouble() / total.toDouble()) * 100.0).roundToInt().coerceIn(1, 100)
             return LocalFormat.percent(pct)
         }
@@ -315,10 +328,11 @@ internal fun StorageBreakdownCard() {
             stringResource(R.string.storage_cache_nothing_to_clear)
         }
 
-        val privateSubtitle = if (data.privateVaultCount > 0) {
-            pluralStringResource(R.plurals.download_archive_site_items, data.privateVaultCount, data.privateVaultCount)
-        } else {
-            stringResource(R.string.storage_private_empty)
+        val privateSubtitle = when {
+            !privateUnlocked -> stringResource(R.string.storage_private_locked)
+            data.privateVaultCount > 0 ->
+                pluralStringResource(R.plurals.download_archive_site_items, data.privateVaultCount, data.privateVaultCount)
+            else -> stringResource(R.string.storage_private_empty)
         }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -332,12 +346,19 @@ internal fun StorageBreakdownCard() {
             )
 
             StorageCategoryTile(
-                icon = Icons.Outlined.Lock,
+                icon = if (privateUnlocked) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
                 accent = privateColor,
                 title = stringResource(R.string.storage_cat_private),
                 subtitle = privateSubtitle,
-                sizeText = formatFileSize(data.privateVaultBytes),
-                percentText = sharePercent(data.privateVaultBytes),
+                sizeText = if (privateUnlocked) formatFileSize(data.privateVaultBytes) else null,
+                percentText = if (privateUnlocked) sharePercent(data.privateVaultBytes) else null,
+                lockedBadge = if (!privateUnlocked) stringResource(R.string.storage_private_locked_badge) else null,
+                onClick = if (!privateUnlocked && onRequestUnlockPrivate != null) {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        onRequestUnlockPrivate()
+                    }
+                } else null,
             )
 
             StorageEnginesExpandableTile(
@@ -546,8 +567,10 @@ private fun StorageCategoryTile(
     accent: Color,
     title: String,
     subtitle: String,
-    sizeText: String,
+    sizeText: String?,
     percentText: String?,
+    lockedBadge: String? = null,
+    onClick: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -557,6 +580,7 @@ private fun StorageCategoryTile(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -593,21 +617,36 @@ private fun StorageCategoryTile(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = sizeText,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.SemiBold,
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (percentText != null) {
+            if (lockedBadge != null) {
+                Surface(
+                    shape = ContinuousCapsuleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
                     Text(
-                        text = percentText,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        text = lockedBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
+                }
+            } else if (sizeText != null) {
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = sizeText,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (percentText != null) {
+                        Text(
+                            text = percentText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

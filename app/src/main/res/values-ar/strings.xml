@@ -342,6 +342,8 @@
     <string name="storage_cat_engines">المحركات وبيئة التشغيل</string>
     <string name="storage_cat_cache">التخزين المؤقت</string>
     <string name="storage_private_empty">فارغة</string>
+    <string name="storage_private_locked">انقر لفتح القفل</string>
+    <string name="storage_private_locked_badge">مقفل</string>
     <string name="storage_engines_active_only">%1$d نشط</string>
     <string name="storage_engines_active_offloaded">%1$d نشط · %2$d مُفرَّغ</string>
     <string name="storage_cache_cleanable">يمكن مسح %1$s</string>

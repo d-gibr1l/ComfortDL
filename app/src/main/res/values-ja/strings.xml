@@ -342,6 +342,8 @@
     <string name="storage_cat_engines">エンジンとランタイム</string>
     <string name="storage_cat_cache">キャッシュと一時ファイル</string>
     <string name="storage_private_empty">空</string>
+    <string name="storage_private_locked">タップしてロック解除</string>
+    <string name="storage_private_locked_badge">ロック中</string>
     <string name="storage_engines_active_only">%1$d 個有効</string>
     <string name="storage_engines_active_offloaded">%1$d 個有効 · %2$d 個オフロード済み</string>
     <string name="storage_cache_cleanable">%1$s を削除可能</string>

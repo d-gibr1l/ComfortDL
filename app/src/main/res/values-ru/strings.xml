@@ -366,6 +366,8 @@
     <string name="storage_cat_engines">Движки и среда</string>
     <string name="storage_cat_cache">Кэш и временные файлы</string>
     <string name="storage_private_empty">Пусто</string>
+    <string name="storage_private_locked">Нажмите, чтобы разблокировать</string>
+    <string name="storage_private_locked_badge">Заблокировано</string>
     <string name="storage_engines_active_only">Активно: %1$d</string>
     <string name="storage_engines_active_offloaded">Активно: %1$d · выгружено: %2$d</string>
     <string name="storage_cache_cleanable">Можно очистить %1$s</string>

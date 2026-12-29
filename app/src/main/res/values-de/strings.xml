@@ -355,6 +355,8 @@
     <string name="storage_cat_engines">Engines &amp; Laufzeit</string>
     <string name="storage_cat_cache">Cache &amp; Temp</string>
     <string name="storage_private_empty">Leer</string>
+    <string name="storage_private_locked">Zum Entsperren tippen</string>
+    <string name="storage_private_locked_badge">Gesperrt</string>
     <string name="storage_engines_active_only">%1$d aktiv</string>
     <string name="storage_engines_active_offloaded">%1$d aktiv · %2$d ausgelagert</string>
     <string name="storage_cache_cleanable">%1$s können geleert werden</string>

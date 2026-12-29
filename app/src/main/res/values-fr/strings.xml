@@ -362,6 +362,8 @@
     <string name="storage_cat_engines">Moteurs et runtime</string>
     <string name="storage_cat_cache">Cache et temporaires</string>
     <string name="storage_private_empty">Vide</string>
+    <string name="storage_private_locked">Appuyez pour déverrouiller</string>
+    <string name="storage_private_locked_badge">Verrouillé</string>
     <string name="storage_engines_active_only">%1$d actifs</string>
     <string name="storage_engines_active_offloaded">%1$d actifs · %2$d déchargés</string>
     <string name="storage_cache_cleanable">%1$s peuvent être vidés</string>

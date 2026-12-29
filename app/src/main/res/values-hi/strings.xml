@@ -342,6 +342,8 @@
     <string name="storage_cat_engines">इंजन और रनटाइम</string>
     <string name="storage_cat_cache">कैश और अस्थायी फ़ाइलें</string>
     <string name="storage_private_empty">खाली</string>
+    <string name="storage_private_locked">अनलॉक करने के लिए टैप करें</string>
+    <string name="storage_private_locked_badge">लॉक</string>
     <string name="storage_engines_active_only">%1$d सक्रिय</string>
     <string name="storage_engines_active_offloaded">%1$d सक्रिय · %2$d ऑफ़लोड</string>
     <string name="storage_cache_cleanable">%1$s साफ़ किया जा सकता है</string>

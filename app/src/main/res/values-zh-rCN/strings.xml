@@ -342,6 +342,8 @@
     <string name="storage_cat_engines">引擎与运行环境</string>
     <string name="storage_cat_cache">缓存与临时文件</string>
     <string name="storage_private_empty">空</string>
+    <string name="storage_private_locked">轻触以解锁</string>
+    <string name="storage_private_locked_badge">已锁定</string>
     <string name="storage_engines_active_only">%1$d 项已启用</string>
     <string name="storage_engines_active_offloaded">%1$d 项已启用 · %2$d 项已卸载</string>
     <string name="storage_cache_cleanable">可清理 %1$s</string>
