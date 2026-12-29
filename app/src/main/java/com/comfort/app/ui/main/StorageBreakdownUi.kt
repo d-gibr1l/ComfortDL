@@ -57,6 +57,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -118,10 +119,17 @@ internal fun StorageBreakdownCard() {
         breakdown = StorageUsage.scan(context)
     }
 
-    val downloadsColor = MaterialTheme.colorScheme.primary
-    val privateColor = MaterialTheme.colorScheme.tertiary
-    val enginesColor = MaterialTheme.colorScheme.secondary
-    val cacheColor = MaterialTheme.colorScheme.error
+    val scheme = MaterialTheme.colorScheme
+    val downloadsColor = scheme.primary
+    val enginesColor = scheme.secondary
+    // buildLight/buildDark themes (including Yin & Yang monochrome) share tertiary == secondary;
+    // step Private vault cleanly toward outline so all 4 storage segments stay visually distinct.
+    val privateColor = if (scheme.tertiary != scheme.secondary) {
+        scheme.tertiary
+    } else {
+        lerp(scheme.secondary, scheme.outline, 0.55f)
+    }
+    val cacheColor = scheme.error
 
     val data = breakdown
     if (data == null) {
