@@ -18,7 +18,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.comfort.app.data.GalleryDlPreferences
+import com.comfort.app.util.StorageUsage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.*
@@ -41,6 +43,7 @@ internal fun FilesSettingsScreen(onBack: () -> Unit, highlightKey: String? = nul
 @Composable
 internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListScope.() -> Unit {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
     var filenameFormat by remember { mutableStateOf(GalleryDlPreferences.getFilenameFormat(context)) }
     var filenameFormatSaved by remember { mutableStateOf(false) }
     var restrictFilenames by remember { mutableStateOf(GalleryDlPreferences.isRestrictFilenames(context)) }
@@ -117,12 +120,6 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
     }
 
     return {
-        item {
-            SettingsSection(title = stringResource(R.string.storage), icon = Icons.Outlined.SdStorage) {
-                StorageBreakdownCard()
-            }
-        }
-
         item {
             SettingsSection(title = stringResource(R.string.filename_format), icon = Icons.Outlined.TextFields) {
                 Text(
@@ -335,6 +332,60 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                         GalleryDlPreferences.setFolderPerPlaylist(context, it)
                     },
                 )
+            }
+        }
+
+        item {
+            SettingsSection(title = stringResource(R.string.storage), icon = Icons.Outlined.SdStorage) {
+                var cleanableBytes by remember { mutableStateOf<Long?>(null) }
+                var isClearingCache by remember { mutableStateOf(false) }
+                var cacheCleared by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) {
+                    cleanableBytes = StorageUsage.scan(context).cleanableCacheBytes
+                }
+                Text(
+                    cleanableBytes?.let { bytes ->
+                        if (bytes > 0L) stringResource(R.string.storage_cache_cleanable, formatFileSize(bytes))
+                        else stringResource(R.string.storage_cache_nothing_to_clear)
+                    } ?: stringResource(R.string.calculating_cache_size),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    stringResource(R.string.leftover_temp_files_from_interrupted_downloads),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        if (isClearingCache) return@OutlinedButton
+                        isClearingCache = true
+                        scope.launch {
+                            cleanableBytes = StorageUsage.clearCacheAndRescan(context).cleanableCacheBytes
+                            cacheCleared = true
+                            isClearingCache = false
+                        }
+                    },
+                    enabled = !isClearingCache,
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    if (isClearingCache) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.clearing_cache))
+                    } else {
+                        Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.clear_cache))
+                    }
+                }
+                ToggleReveal(cacheCleared) {
+                    Spacer(Modifier.height(8.dp))
+                    StatusRow(icon = Icons.Outlined.CheckCircle, text = stringResource(R.string.cache_cleared), tint = MaterialTheme.colorScheme.primary)
+                }
             }
         }
     }

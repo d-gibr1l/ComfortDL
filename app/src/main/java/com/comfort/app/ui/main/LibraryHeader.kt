@@ -150,6 +150,7 @@ internal fun LibraryHeader(
     onOpenCollections: () -> Unit = {},
     selectedSites: List<String> = emptyList(),
     onOpenSiteFilter: () -> Unit = {},
+    onOpenStorage: () -> Unit = {},
     // The Private filter (PrivateVault): shown once there are private downloads, opened with the
     // phone's lock.
     privateOnly: Boolean = false,
@@ -174,6 +175,24 @@ internal fun LibraryHeader(
             .fillMaxWidth()
             .then(LocalStatusBarTop.current?.let { Modifier.padding(top = it) } ?: Modifier.windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)),
     ) {
+        // Storage usage (Database icon), pinned symmetrically at top-left across from the right
+        // action buttons.
+        Box(modifier = Modifier.align(Alignment.TopStart).graphicsLayer { alpha = if (hideTitleRow()) 0f else 1f }) {
+            val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+            IconButton(
+                onClick = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                    onOpenStorage()
+                },
+                modifier = Modifier.padding(start = 12.dp, top = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Database,
+                    contentDescription = stringResource(R.string.storage),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         // Sites/Favorites/Grid-List/Queue, pinned at a fixed top=12dp position independent of the
         // icon+title/search row below, same long-standing spot near the status bar as before.
         // Kept while searching too: site filter, favourites and the grid/list switch apply to the results.
@@ -202,7 +221,7 @@ internal fun LibraryHeader(
                 modifier = Modifier
                     .fillMaxWidth()
                     .graphicsLayer { alpha = if (hideTitleRow() && !expanded) 0f else 1f }
-                    .padding(start = 20.dp, end = if (landscape) 224.dp else 12.dp, top = if (landscape) 8.dp else 76.dp, bottom = 2.dp),
+                    .padding(start = if (landscape) 64.dp else 20.dp, end = if (landscape) 224.dp else 12.dp, top = if (landscape) 8.dp else 76.dp, bottom = 2.dp),
             ) {
             // The title row and the search field cross-fade in the same place, as on Settings'
             // root page (they swapped in a single frame).
@@ -487,6 +506,7 @@ internal fun LibraryCompactBar(
     subtitle: String,
     selectedSitesCount: Int = 0,
     onOpenSiteFilter: () -> Unit = {},
+    onOpenStorage: () -> Unit = {},
     favoritesOnly: Boolean,
     onFavoritesOnlyChange: (Boolean) -> Unit,
     gridView: Boolean,
@@ -583,6 +603,56 @@ internal fun LibraryCompactBar(
             }
         }
         
+        // Mirror the top-left Database button at rest (fraction = 0) and fade it cleanly out
+        // before the title row reaches the top-left spot (fraction = 0.45), skipping placement
+        // entirely once hidden so it never alters compact bar height or intercepts taps.
+        val compactDensity = LocalDensity.current
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 12.dp, top = 12.dp)
+                .layout { measurable, constraints ->
+                    val maxTranslatePx = (76.dp - 4.dp).toPx()
+                    val rawOffset = headerScrollOffsetPx()
+                    val offset = if (rawOffset == Float.POSITIVE_INFINITY) maxTranslatePx else rawOffset.coerceIn(0f, maxTranslatePx)
+                    val fraction = offset / maxTranslatePx
+                    if (fraction >= 0.45f) {
+                        layout(0, 0) {}
+                    } else {
+                        val placeable = measurable.measure(constraints)
+                        layout(0, 0) {
+                            placeable.place(0, 0)
+                        }
+                    }
+                }
+                .graphicsLayer {
+                    val maxTranslatePx = (76.dp - 4.dp).toPx()
+                    val rawOffset = headerScrollOffsetPx()
+                    val offset = if (rawOffset == Float.POSITIVE_INFINITY) maxTranslatePx else rawOffset.coerceIn(0f, maxTranslatePx)
+                    val fraction = offset / maxTranslatePx
+                    alpha = (1f - fraction / 0.45f).coerceIn(0f, 1f)
+                    translationY = -12.dp.toPx() * (fraction / 0.45f).coerceIn(0f, 1f)
+                },
+        ) {
+            val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+            IconButton(
+                onClick = {
+                    val maxTranslatePx = with(compactDensity) { (76.dp - 4.dp).toPx() }
+                    val rawOffset = headerScrollOffsetPx()
+                    if (rawOffset < maxTranslatePx * 0.45f) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.ContextClick)
+                        onOpenStorage()
+                    }
+                },
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Database,
+                    contentDescription = stringResource(R.string.storage),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)

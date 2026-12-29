@@ -20,13 +20,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
@@ -34,6 +40,7 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +67,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.pluralStringResource
@@ -69,10 +77,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.comfort.app.R
+import com.comfort.app.theme.AppBottomSheet
 import com.comfort.app.theme.ContinuousCapsuleShape
 import com.comfort.app.theme.ContinuousRoundedRectShape
 import com.comfort.app.theme.HeaderFontFamily
 import com.comfort.app.ui.icons.outlined.CleaningServices
+import com.comfort.app.ui.icons.outlined.Database
 import com.comfort.app.ui.icons.outlined.Download
 import com.comfort.app.ui.icons.outlined.Memory
 import com.comfort.app.ui.icons.outlined.Public
@@ -88,11 +98,50 @@ import kotlin.math.roundToInt
 
 private const val DEFAULT_VISIBLE_SITES = 5
 
-/** Aesthetic Material 3 Expressive storage breakdown card rendered inside Settings › Files &
- * folders › Storage: shows total space used with phone free space, an animated segmented bar
- * across Downloads / Private vault / Engines & runtime / Cache & temp, an expandable per-engine
- * view showing offloaded vs active components, a per-website download breakdown, and one-tap
- * safe cache cleanup. */
+/** Bottom sheet opened from the Library header's top-left Database button: presents the visual
+ * storage breakdown (total used, phone free space, segmented bar, category cards, expandable
+ * engines/offloaded status, per-website usage, and one-tap safe cache cleanup). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun StorageBreakdownSheet(onDismiss: () -> Unit) {
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
+    AppBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberSturdySheetState(),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        contentWindowInsets = { WindowInsets(0) },
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxHeight)
+                .padding(horizontal = 20.dp),
+        ) {
+            SheetHeader(
+                icon = Icons.Outlined.Database,
+                title = stringResource(R.string.storage),
+                subtitle = stringResource(R.string.how_much_space_downloads_are_using),
+                modifier = Modifier.padding(top = 8.dp),
+            )
+            Spacer(Modifier.height(14.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                StorageBreakdownCard()
+                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+            }
+        }
+    }
+}
+
+/** Aesthetic Material 3 Expressive storage breakdown card: shows total space used with phone free
+ * space, an animated segmented bar across Downloads / Private vault / Engines & runtime / Cache &
+ * temp, an expandable per-engine view showing offloaded vs active components, a per-website
+ * download breakdown, and one-tap safe cache cleanup. */
 @Composable
 internal fun StorageBreakdownCard() {
     val context = LocalContext.current

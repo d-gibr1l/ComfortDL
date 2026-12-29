@@ -167,6 +167,7 @@ fun DownloadsHistoryScreen(
     var collectionsBrowserOpen by remember { mutableStateOf(false) }
     var selectedSites by libraryState.selectedSites
     var siteFilterSheetOpen by remember { mutableStateOf(false) }
+    var storageSheetOpen by remember { mutableStateOf(false) }
     var assignCollectionIds by remember { mutableStateOf<Set<String>?>(null) }
     var assignPlaylistIds by remember { mutableStateOf<Set<String>?>(null) }
     val activeCollection = remember(libraryCollections, activeCollectionId) {
@@ -718,6 +719,7 @@ fun DownloadsHistoryScreen(
                         onOpenCollections = { collectionsBrowserOpen = true },
                         selectedSites = selectedSites,
                         onOpenSiteFilter = { siteFilterSheetOpen = true },
+                        onOpenStorage = { storageSheetOpen = true },
                         privateOnly = privateOnly,
                         privateCount = privateCount,
                         onTogglePrivateOnly = { setPrivateOnly(!privateOnly) },
@@ -939,6 +941,9 @@ fun DownloadsHistoryScreen(
                     },
                     onDismiss = { siteFilterSheetOpen = false },
                 )
+            }
+            if (storageSheetOpen) {
+                StorageBreakdownSheet(onDismiss = { storageSheetOpen = false })
             }
             assignCollectionIds?.let { ids ->
                 AssignCollectionsSheet(
@@ -1164,6 +1169,7 @@ fun DownloadsHistoryScreen(
                 subtitle = subtitle,
                 selectedSitesCount = selectedSites.size,
                 onOpenSiteFilter = { siteFilterSheetOpen = true },
+                onOpenStorage = { storageSheetOpen = true },
                 favoritesOnly = favoritesOnly,
                 onFavoritesOnlyChange = {
                     favoritesOnly = it
