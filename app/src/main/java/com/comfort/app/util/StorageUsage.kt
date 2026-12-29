@@ -9,6 +9,8 @@ import com.comfort.app.data.DownloadEntity
 import com.comfort.app.data.DownloadStatus
 import com.comfort.app.data.VideoSiteRouter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -55,6 +57,26 @@ data class StorageBreakdown(
 
 object StorageUsage {
 
+    @Volatile
+    var lastBreakdown: StorageBreakdown? = null
+        private set
+
+    @Volatile
+    var lastScanNanos: Long = 0L
+        private set
+
+    private val initialScanMutex = Mutex()
+
+    /** Returns the cached [lastBreakdown] immediately if available, or runs a single coalesced
+     * initial scan so concurrent callers (background pre-warm + sheet tap) never scan twice. */
+    suspend fun getOrScan(context: Context): StorageBreakdown {
+        lastBreakdown?.let { return it }
+        return initialScanMutex.withLock {
+            lastBreakdown?.let { return@withLock it }
+            scan(context)
+        }
+    }
+
     /** Scans Comfort's Library database, Private vault, unpacked Python/aria2 runtimes, and cache
      * directory off the main thread. Never reveals private item names or private sites. */
     suspend fun scan(context: Context): StorageBreakdown = withContext(Dispatchers.IO) {
@@ -95,7 +117,10 @@ object StorageUsage {
             sites = sites,
             deviceFreeBytes = deviceFree,
             deviceTotalBytes = deviceTotal,
-        )
+        ).also { result ->
+            lastBreakdown = result
+            lastScanNanos = System.nanoTime()
+        }
     }
 
     /** Clears all safe-to-remove files in [Context.getCacheDir] — preserving active download

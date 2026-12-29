@@ -67,6 +67,8 @@ import com.comfort.app.data.PrivateVault
 import com.comfort.app.ui.viewer.LocalOpenMediaViewer
 import com.comfort.app.ui.viewer.MediaViewerRequest
 import com.comfort.app.ui.viewer.ViewerOrigin
+import com.comfort.app.util.StorageBreakdown
+import com.comfort.app.util.StorageUsage
 import com.comfort.app.util.rememberIsReducedMotionEnabled
 import com.comfort.app.viewmodel.DownloadsViewModel
 import kotlinx.coroutines.delay
@@ -168,6 +170,34 @@ fun DownloadsHistoryScreen(
     var selectedSites by libraryState.selectedSites
     var siteFilterSheetOpen by remember { mutableStateOf(false) }
     var storageSheetOpen by remember { mutableStateOf(false) }
+    var storageInitialBreakdown by remember { mutableStateOf<StorageBreakdown?>(null) }
+    var openingStorageSheet by remember { mutableStateOf(false) }
+    val storageScope = rememberCoroutineScope()
+    LaunchedEffect(isVisible) {
+        if (isVisible && StorageUsage.lastBreakdown == null) {
+            delay(350)
+            StorageUsage.getOrScan(context)
+        }
+    }
+    val openStorageSheet: () -> Unit = {
+        if (!storageSheetOpen && !openingStorageSheet) {
+            val cached = StorageUsage.lastBreakdown
+            if (cached != null) {
+                storageInitialBreakdown = cached
+                storageSheetOpen = true
+            } else {
+                openingStorageSheet = true
+                storageScope.launch {
+                    try {
+                        storageInitialBreakdown = StorageUsage.getOrScan(context)
+                        storageSheetOpen = true
+                    } finally {
+                        openingStorageSheet = false
+                    }
+                }
+            }
+        }
+    }
     var assignCollectionIds by remember { mutableStateOf<Set<String>?>(null) }
     var assignPlaylistIds by remember { mutableStateOf<Set<String>?>(null) }
     val activeCollection = remember(libraryCollections, activeCollectionId) {
@@ -719,7 +749,7 @@ fun DownloadsHistoryScreen(
                         onOpenCollections = { collectionsBrowserOpen = true },
                         selectedSites = selectedSites,
                         onOpenSiteFilter = { siteFilterSheetOpen = true },
-                        onOpenStorage = { storageSheetOpen = true },
+                        onOpenStorage = openStorageSheet,
                         privateOnly = privateOnly,
                         privateCount = privateCount,
                         onTogglePrivateOnly = { setPrivateOnly(!privateOnly) },
@@ -944,6 +974,7 @@ fun DownloadsHistoryScreen(
             }
             if (storageSheetOpen) {
                 StorageBreakdownSheet(
+                    initialBreakdown = storageInitialBreakdown,
                     onRequestUnlockPrivate = { unlockPrivate {} },
                     onDismiss = {
                         storageSheetOpen = false
@@ -1177,7 +1208,7 @@ fun DownloadsHistoryScreen(
                 subtitle = subtitle,
                 selectedSitesCount = selectedSites.size,
                 onOpenSiteFilter = { siteFilterSheetOpen = true },
-                onOpenStorage = { storageSheetOpen = true },
+                onOpenStorage = openStorageSheet,
                 favoritesOnly = favoritesOnly,
                 onFavoritesOnlyChange = {
                     favoritesOnly = it

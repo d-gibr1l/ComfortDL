@@ -112,6 +112,7 @@ private const val DEFAULT_VISIBLE_SITES = 5
 internal fun StorageBreakdownSheet(
     onRequestUnlockPrivate: () -> Unit,
     onDismiss: () -> Unit,
+    initialBreakdown: StorageBreakdown? = StorageUsage.lastBreakdown,
 ) {
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.86f).dp
     AppBottomSheet(
@@ -139,7 +140,10 @@ internal fun StorageBreakdownSheet(
                     .weight(1f, fill = false)
                     .verticalScroll(rememberScrollState()),
             ) {
-                StorageBreakdownCard(onRequestUnlockPrivate = onRequestUnlockPrivate)
+                StorageBreakdownCard(
+                    initialBreakdown = initialBreakdown,
+                    onRequestUnlockPrivate = onRequestUnlockPrivate,
+                )
                 Spacer(Modifier.height(16.dp))
                 Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
             }
@@ -154,6 +158,7 @@ internal fun StorageBreakdownSheet(
  * item count stay hidden (and excluded from the total/bar) until [PrivateVault.unlocked] is true. */
 @Composable
 internal fun StorageBreakdownCard(
+    initialBreakdown: StorageBreakdown? = StorageUsage.lastBreakdown,
     onRequestUnlockPrivate: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -161,7 +166,7 @@ internal fun StorageBreakdownCard(
     val haptics = LocalHapticFeedback.current
     val privateUnlocked by PrivateVault.unlocked.collectAsStateWithLifecycle()
 
-    var breakdown by remember { mutableStateOf<StorageBreakdown?>(null) }
+    var breakdown by remember { mutableStateOf(initialBreakdown ?: StorageUsage.lastBreakdown) }
     var isRefreshing by remember { mutableStateOf(false) }
     var isClearingCache by remember { mutableStateOf(false) }
     var cacheCleared by remember { mutableStateOf(false) }
@@ -179,7 +184,13 @@ internal fun StorageBreakdownCard(
     }
 
     LaunchedEffect(Unit) {
-        breakdown = StorageUsage.scan(context)
+        if (breakdown == null) {
+            breakdown = StorageUsage.scan(context)
+        } else if (System.nanoTime() - StorageUsage.lastScanNanos >= 2_000_000_000L) {
+            // Wait for the sheet's opening spring to settle before silently refreshing in place.
+            kotlinx.coroutines.delay(320)
+            breakdown = StorageUsage.scan(context)
+        }
     }
 
     val scheme = MaterialTheme.colorScheme
