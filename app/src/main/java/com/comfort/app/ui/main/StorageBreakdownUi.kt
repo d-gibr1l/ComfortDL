@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -82,6 +84,7 @@ import com.comfort.app.theme.AppBottomSheet
 import com.comfort.app.theme.ContinuousCapsuleShape
 import com.comfort.app.theme.ContinuousRoundedRectShape
 import com.comfort.app.theme.HeaderFontFamily
+import com.comfort.app.theme.SoftPopupDialog
 import com.comfort.app.ui.icons.outlined.CleaningServices
 import com.comfort.app.ui.icons.outlined.Database
 import com.comfort.app.ui.icons.outlined.Download
@@ -102,8 +105,8 @@ import kotlin.math.roundToInt
 private const val DEFAULT_VISIBLE_SITES = 5
 
 /** Bottom sheet opened from the Library header's top-left Database button: presents the visual
- * storage breakdown (total used, phone free space, segmented bar, category cards, expandable
- * engines/offloaded status, per-website usage, and one-tap safe cache cleanup). */
+ * storage breakdown (total used, phone free space, segmented bar, category cards with tappable
+ * Cache & temp confirmation cleanup, expandable engines/offloaded status, and per-website usage). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StorageBreakdownSheet(
@@ -147,8 +150,8 @@ internal fun StorageBreakdownSheet(
 /** Aesthetic Material 3 Expressive storage breakdown card: shows total space used with phone free
  * space, an animated segmented bar across Downloads / Private vault / Engines & runtime / Cache &
  * temp, an expandable per-engine view showing offloaded vs active components, a per-website
- * download breakdown, and one-tap safe cache cleanup. Private vault size and item count stay
- * hidden (and excluded from the total/bar) until [PrivateVault.unlocked] is true. */
+ * download breakdown, and a confirmation dialog when tapping Cache & temp. Private vault size and
+ * item count stay hidden (and excluded from the total/bar) until [PrivateVault.unlocked] is true. */
 @Composable
 internal fun StorageBreakdownCard(
     onRequestUnlockPrivate: (() -> Unit)? = null,
@@ -162,6 +165,7 @@ internal fun StorageBreakdownCard(
     var isRefreshing by remember { mutableStateOf(false) }
     var isClearingCache by remember { mutableStateOf(false) }
     var cacheCleared by remember { mutableStateOf(false) }
+    var confirmClearCache by remember { mutableStateOf(false) }
     var enginesExpanded by remember { mutableStateOf(false) }
     var showAllSites by remember { mutableStateOf(false) }
 
@@ -378,10 +382,25 @@ internal fun StorageBreakdownCard(
                 icon = Icons.Outlined.CleaningServices,
                 accent = cacheColor,
                 title = stringResource(R.string.storage_cat_cache),
-                subtitle = cacheSubtitle,
+                subtitle = if (isClearingCache) stringResource(R.string.clearing_cache) else cacheSubtitle,
                 sizeText = formatFileSize(data.cacheBytes),
                 percentText = sharePercent(data.cacheBytes),
+                loading = isClearingCache,
+                onClick = if (!isClearingCache && !isRefreshing && data.cleanableCacheBytes > 0L) {
+                    {
+                        haptics.performHapticFeedback(HapticFeedbackType.ContextClick)
+                        confirmClearCache = true
+                    }
+                } else null,
             )
+
+            ToggleReveal(cacheCleared) {
+                StatusRow(
+                    icon = Icons.Outlined.CheckCircle,
+                    text = stringResource(R.string.cache_cleared),
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+            }
         }
 
         // 4. Downloads by website breakdown (non-private only)
@@ -462,54 +481,105 @@ internal fun StorageBreakdownCard(
             }
         }
 
-        // 5. Clear cache action button + confirmation
-        Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.leftover_temp_files_from_interrupted_downloads),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
-        FilledTonalButton(
-            onClick = {
-                if (isClearingCache) return@FilledTonalButton
-                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                isClearingCache = true
-                scope.launch {
-                    breakdown = StorageUsage.clearCacheAndRescan(context)
-                    cacheCleared = true
-                    isClearingCache = false
-                }
-            },
-            enabled = !isClearingCache && !isRefreshing,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(50.dp),
-            shape = ContinuousRoundedRectShape(16.dp),
-        ) {
-            if (isClearingCache) {
-                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.clearing_cache))
-            } else {
-                Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                val label = if (data.cleanableCacheBytes > 0L) {
-                    stringResource(R.string.storage_clear_cache_x, formatFileSize(data.cleanableCacheBytes))
-                } else {
-                    stringResource(R.string.clear_cache)
-                }
-                Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
+    }
 
-        ToggleReveal(cacheCleared) {
-            Spacer(Modifier.height(8.dp))
-            StatusRow(
-                icon = Icons.Outlined.CheckCircle,
-                text = stringResource(R.string.cache_cleared),
-                tint = MaterialTheme.colorScheme.primary,
-            )
+    if (confirmClearCache) {
+        SoftPopupDialog(
+            onDismissRequest = { confirmClearCache = false },
+            maxWidth = 340.dp,
+        ) { close ->
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(cacheColor.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.CleaningServices,
+                            contentDescription = null,
+                            tint = cacheColor,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = stringResource(R.string.clear_cache),
+                        style = MaterialTheme.typography.titleLarge.copy(fontFamily = HeaderFontFamily),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    text = stringResource(R.string.storage_cache_cleanable, formatFileSize(data.cleanableCacheBytes)),
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        fontFeatureSettings = "tnum",
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.leftover_temp_files_from_interrupted_downloads),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilledTonalButton(
+                        onClick = { close { confirmClearCache = false } },
+                        modifier = Modifier.weight(1f),
+                        shape = ContinuousCapsuleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Button(
+                        onClick = {
+                            close {
+                                confirmClearCache = false
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                isClearingCache = true
+                                scope.launch {
+                                    breakdown = StorageUsage.clearCacheAndRescan(context)
+                                    cacheCleared = true
+                                    isClearingCache = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = ContinuousCapsuleShape,
+                        contentPadding = PaddingValues(horizontal = 14.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.clear_cache),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -570,6 +640,7 @@ private fun StorageCategoryTile(
     sizeText: String?,
     percentText: String?,
     lockedBadge: String? = null,
+    loading: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
     Surface(
@@ -617,7 +688,9 @@ private fun StorageCategoryTile(
                 )
             }
             Spacer(Modifier.width(10.dp))
-            if (lockedBadge != null) {
+            if (loading) {
+                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else if (lockedBadge != null) {
                 Surface(
                     shape = ContinuousCapsuleShape,
                     color = MaterialTheme.colorScheme.surfaceContainerHighest,
