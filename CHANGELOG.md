@@ -20,6 +20,8 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Clearer "Open this link in the browser" button on Home:** when a link is pasted into the Home box, the browser button now lights up in the theme accent color with a border, an open-in-new icon, the site's domain underneath, and a filled **Open** badge on the right.
 
 ### Fixed
+- **Storage sheet opening height jump:** preloading storage usage while Library is visible (and before opening the sheet) eliminates the brief loading flash and height jump right as the **Storage** bottom sheet slides up.
+- **Pressing Back while swiping away from Home:** pressing the phone's Back button while dragging or settling a swipe from **Home** to **Library** (or another page) now glides cleanly back instead of quitting the app.
 - **Music `⋮` sub-sheet interaction & flicker:** opening a sub-sheet (like **Song properties**) over the Music `⋮` sheet no longer allows options on the sheet underneath to be tapped, and dragging a sub-sheet down no longer flashes the sheet or Music viewer backdrop behind it.
 - **Smooth Batch link import close with keyboard open:** tapping outside the Batch link import sheet while the keyboard is up now slides down smoothly alongside the keyboard instead of stuttering.
 - **Configure sub-sheet backdrop drags:** dragging on the dimmed area behind **Extra commands** or **Filename templates** no longer pulls the outer Configure sheet underneath.
