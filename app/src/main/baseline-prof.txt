@@ -5,9 +5,9 @@
 # profiles; this covers the app's own code (all of it — small enough that precompiling everything
 # is cheap) and Coil, which drives every thumbnail. AGP rewrites these names through R8, and
 # androidx.profileinstaller (already a transitive dependency) applies it for sideloaded installs.
-HSPLcom/comfort/app/**->**(**)**
+HPLcom/comfort/app/**->**(**)**
 Lcom/comfort/app/**;
-HSPLcoil/**->**(**)**
+HPLcoil/**->**(**)**
 Lcoil/**;
-HSPLandroidx/recyclerview/**->**(**)**
+HPLandroidx/recyclerview/**->**(**)**
 Landroidx/recyclerview/**;
