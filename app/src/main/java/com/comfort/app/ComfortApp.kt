@@ -14,7 +14,10 @@ import kotlinx.coroutines.launch
 /** Process start-up: loads the user's Sites lists into VideoSiteRouter before anything routes a
  * link — the worker can start the process on its own, without any screen — and, once, sorts
  * downloads saved under the old folders into Download/Comfort's and renames old-style names. */
-class ComfortApp : Application() {
+class ComfortApp : Application(), androidx.work.Configuration.Provider {
+    override val workManagerConfiguration: androidx.work.Configuration
+        get() = androidx.work.Configuration.Builder().build()
+
     // The app's own language before Android 13 (see AppLanguage), for text built from the
     // application context: notifications, workers.
     override fun attachBaseContext(base: android.content.Context) {
