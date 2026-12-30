@@ -180,6 +180,8 @@ baselineProfile {
     // so CI and release builds bundle them directly without needing a connected device.
     saveInSrc = true
     automaticGenerationDuringBuild = false
+    dexLayoutOptimization = true
+    baselineProfileRulesRewrite = true
 }
 
 // Isolate the Baseline Profile generator and macrobenchmark variants under their own

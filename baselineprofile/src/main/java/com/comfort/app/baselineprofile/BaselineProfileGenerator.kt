@@ -33,7 +33,7 @@ class BaselineProfileGenerator {
     val rule = BaselineProfileRule()
 
     @Test
-    fun generate() {
+    fun generateStartupProfile() {
         val targetPackage = InstrumentationRegistry.getArguments()
             .getString("targetAppId")
             ?: "com.comfort.app.baseline"
@@ -41,6 +41,27 @@ class BaselineProfileGenerator {
         rule.collect(
             packageName = targetPackage,
             includeInStartupProfile = true,
+            maxIterations = 3,
+        ) {
+            pressHome()
+            startActivityAndWait()
+
+            // First-run Welcome screen on a fresh isolated install: dismiss to reach Home.
+            dismissWelcomeIfPresent(device)
+            device.wait(Until.hasObject(By.desc("Library")), 5_000)
+            device.waitForIdle()
+        }
+    }
+
+    @Test
+    fun generateBaselineProfile() {
+        val targetPackage = InstrumentationRegistry.getArguments()
+            .getString("targetAppId")
+            ?: "com.comfort.app.baseline"
+
+        rule.collect(
+            packageName = targetPackage,
+            includeInStartupProfile = false,
             maxIterations = 3,
         ) {
             pressHome()
@@ -64,6 +85,17 @@ class BaselineProfileGenerator {
                         toggleButton.click()
                         device.waitForIdle()
                         scrollMainContent(device)
+                    }
+                }
+
+                // Open and dismiss the Storage breakdown sheet so its classes are compiled.
+                runCatching {
+                    val storageButton = device.findObject(By.desc("Storage"))
+                    if (storageButton != null) {
+                        storageButton.click()
+                        device.waitForIdle()
+                        device.pressBack()
+                        device.waitForIdle()
                     }
                 }
 
