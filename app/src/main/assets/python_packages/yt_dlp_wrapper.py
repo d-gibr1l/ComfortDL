@@ -441,15 +441,20 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     # A file the in-app browser caught (WebBrowser.queueCaught) carries this marker: if yt-dlp
     # can't save it, it's downloaded directly instead (_direct_download). Not a yt-dlp flag, so
     # it's taken out before the rest reaches yt-dlp's own option parser.
-    direct_fallback = any(s and _DIRECT_FALLBACK_FLAG in s for s in (extra_args, shared_extra_args))
+    if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
+        return "Error: unsupported URL scheme"
+    # Internal browser markers are only honored from per-download extra_args (never shared_extra_args).
+    direct_fallback = bool(extra_args and _DIRECT_FALLBACK_FLAG in extra_args)
     if direct_fallback:
-        extra_args = extra_args and extra_args.replace(_DIRECT_FALLBACK_FLAG, " ")
-        shared_extra_args = shared_extra_args and shared_extra_args.replace(_DIRECT_FALLBACK_FLAG, " ")
+        extra_args = extra_args.replace(_DIRECT_FALLBACK_FLAG, " ")
+    if shared_extra_args and _DIRECT_FALLBACK_FLAG in shared_extra_args:
+        shared_extra_args = shared_extra_args.replace(_DIRECT_FALLBACK_FLAG, " ")
     # A video file the browser's player paired with a separate audio file (Instagram's are one
     # each): the saved video gets that audio merged in (_merge_audio) before it's reported.
     merge_audio, extra_args = _take_merge_audio(extra_args)
-    if not merge_audio:
-        merge_audio, shared_extra_args = _take_merge_audio(shared_extra_args)
+    _, shared_extra_args = _take_merge_audio(shared_extra_args)
+    if merge_audio and not re.match(r"^https?://", merge_audio, re.I):
+        merge_audio = None
     saved_any = [False]
     held_files = []
     _report = callback
@@ -1453,6 +1458,8 @@ def _merge_audio(video_path, audio_url, ydl_opts, ffmpeg_path, report):
     try:
         if not ffmpeg_path:
             raise ValueError("ffmpeg isn't available")
+        if not isinstance(audio_url, str) or not re.match(r"^https?://", audio_url, re.I):
+            raise ValueError("unsupported audio URL scheme")
         opener, headers = _page_opener(ydl_opts)
         with opener.open(urllib.request.Request(audio_url, headers=headers), timeout=30) as response:
             with open(audio_path, "wb") as f:
@@ -1542,6 +1549,8 @@ def _direct_download(url, download_dir, ydl_opts, callback, extra_args):
             callback(line)
 
     try:
+        if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
+            raise ValueError("unsupported URL scheme")
         opener, headers = _page_opener(ydl_opts)
         with opener.open(urllib.request.Request(url, headers=headers), timeout=30) as response:
             content_type = (response.headers.get_content_type() or "").lower()
@@ -1554,9 +1563,11 @@ def _direct_download(url, download_dir, ydl_opts, callback, extra_args):
                 name_from_header = urllib.parse.unquote(m.group(1)).strip()
             source_name = name_from_header or urllib.parse.unquote(urllib.parse.urlparse(response.url).path.rsplit("/", 1)[-1])
             ext = os.path.splitext(source_name)[1].lstrip(".").lower()
-            if not ext or len(ext) > 5:
+            if not re.fullmatch(r"[a-z0-9]{1,5}", ext):
                 ext = (mimetypes.guess_extension(content_type) or ".bin").lstrip(".")
                 ext = {"jpe": "jpg", "mpga": "mp3", "qt": "mov"}.get(ext, ext)
+                if not re.fullmatch(r"[a-z0-9]{1,5}", ext):
+                    ext = "bin"
             meta = _literal_metadata(extra_args)
             title = " - ".join(v for v in (meta.get("uploader"), meta.get("title")) if v) or os.path.splitext(source_name)[0] or "download"
             name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", f"{title} [{short_id(url)}]")[:180]

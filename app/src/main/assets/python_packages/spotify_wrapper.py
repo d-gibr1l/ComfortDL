@@ -70,6 +70,8 @@ def _ssl_context():
 
 
 def _fetch(url, timeout=15):
+    if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
+        raise ValueError("unsupported URL scheme")
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with net_resilience.urlopen(req, timeout=timeout, context=_ssl_context()) as resp:
         return resp.read()
@@ -78,6 +80,8 @@ def _fetch(url, timeout=15):
 def _resolve_redirect(url):
     """spotify.link/bare spotify.com share links 302-redirect to the real open.spotify.com URL —
     resolved here before parsing since those are the URLs actually shared from the Spotify app."""
+    if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
+        return url
     if "open.spotify.com" in url:
         return url
     try:

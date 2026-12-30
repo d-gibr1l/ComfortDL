@@ -313,17 +313,59 @@ def _socks_connection_classes():
     return SocksHTTPConnection, SocksHTTPSConnection
 
 
+def _is_http_url(url):
+    import urllib.parse
+    try:
+        return urllib.parse.urlparse(str(url or "")).scheme.lower() in ("http", "https")
+    except Exception:
+        return False
+
+
 def build_opener(*handlers, proxy_url=None):
-    """urllib.request.build_opener(*handlers) through [proxy_url], or the job's own proxy (the
-    environment PythonRuntime sets) without one — a SOCKS one included."""
+    """HTTP/HTTPS-only urllib opener through [proxy_url] (or the job's own proxy), excluding
+    FileHandler/FTPHandler/DataHandler so file:// or non-HTTP redirects can never read local files."""
     import functools
+    import urllib.error
     import urllib.request
+
+    class _HttpOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not _is_http_url(newurl):
+                raise urllib.error.URLError("unsupported redirect scheme")
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    class _HttpOnlyOpener(urllib.request.OpenerDirector):
+        def open(self, fullurl, data=None, timeout=socket._GLOBAL_DEFAULT_TIMEOUT):
+            target = fullurl.full_url if isinstance(fullurl, urllib.request.Request) else fullurl
+            if not _is_http_url(target):
+                raise ValueError("unsupported URL scheme")
+            return super().open(fullurl, data=data, timeout=timeout)
+
     proxy = proxy_url or _env_proxy()
     socks_args = _socks_args(proxy) if proxy else None
+    opener = _HttpOnlyOpener()
+    base_handlers = [
+        urllib.request.UnknownHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        _HttpOnlyRedirectHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ]
     if socks_args is None:
-        if proxy_url:
-            handlers += (urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}),)
-        return urllib.request.build_opener(*handlers)
+        has_http = any(isinstance(h, urllib.request.HTTPHandler) for h in handlers)
+        has_https = any(isinstance(h, urllib.request.HTTPSHandler) for h in handlers)
+        has_proxy = any(isinstance(h, urllib.request.ProxyHandler) for h in handlers)
+        if proxy_url and not has_proxy:
+            base_handlers.append(urllib.request.ProxyHandler({"http": proxy_url, "https": proxy_url}))
+        elif not has_proxy:
+            base_handlers.append(urllib.request.ProxyHandler())
+        if not has_http:
+            base_handlers.append(urllib.request.HTTPHandler())
+        if not has_https:
+            base_handlers.append(urllib.request.HTTPSHandler())
+        for h in (*base_handlers, *handlers):
+            opener.add_handler(h)
+        return opener
+
     http_class, https_class = _socks_connection_classes()
     context = next((h._context for h in handlers if isinstance(h, urllib.request.HTTPSHandler)), None)
 
@@ -340,7 +382,9 @@ def build_opener(*handlers, proxy_url=None):
 
     rest = [h for h in handlers if not isinstance(h, (urllib.request.HTTPHandler, urllib.request.HTTPSHandler, urllib.request.ProxyHandler))]
     # ProxyHandler({}): the environment's socks:// proxy must not also be tried as an HTTP one.
-    return urllib.request.build_opener(urllib.request.ProxyHandler({}), SocksHandler(), *rest)
+    for h in (*base_handlers, urllib.request.ProxyHandler({}), SocksHandler(), *rest):
+        opener.add_handler(h)
+    return opener
 
 
 def urlopen(req, timeout=None, context=None):

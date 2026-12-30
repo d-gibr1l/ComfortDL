@@ -6,6 +6,7 @@ import subprocess
 import yt_dlp
 from yt_dlp.postprocessor.ffmpeg import FFmpegPostProcessor
 import custom_names
+import net_resilience
 
 
 def _cache_preprocessed_player():
@@ -140,13 +141,13 @@ def _patch_external_downloader_progress():
         # number directly, best-effort — total size just stays unknown (matching pre-fix behavior,
         # not a regression) if even that fails.
         url = info_dict.get("url")
-        if not url:
+        if not url or not re.match(r"^https?://", str(url), re.I):
             return None
         headers = dict(info_dict.get("http_headers") or {})
         for method, extra_headers in (("HEAD", {}), ("GET", {"Range": "bytes=0-0"})):
             try:
                 req = urllib.request.Request(url, method=method, headers={**headers, **extra_headers})
-                with urllib.request.urlopen(req, timeout=10, context=_probe_ssl_context) as resp:
+                with net_resilience.urlopen(req, timeout=10, context=_probe_ssl_context) as resp:
                     if method == "GET":
                         content_range = resp.headers.get("Content-Range")
                         if content_range and "/" in content_range:
@@ -271,13 +272,15 @@ def _patch_embed_thumbnail_fallback():
         if os.path.splitext(filepath)[1].lower() in (".jpg", ".jpeg", ".png"):
             return
         url = entry.get("url") or ""
+        if not re.match(r"^https?://", str(url), re.I):
+            return
         jpg_url = url.replace("/vi_webp/", "/vi/").replace(".webp", ".jpg")
         if jpg_url == url:
             return
         jpg_path = os.path.splitext(filepath)[0] + ".jpg"
         try:
             req = urllib.request.Request(jpg_url, headers={"User-Agent": "Mozilla/5.0"})
-            with urllib.request.urlopen(req, timeout=15, context=_ssl_context) as resp:
+            with net_resilience.urlopen(req, timeout=15, context=_ssl_context) as resp:
                 data = resp.read()
             if not data:
                 return
