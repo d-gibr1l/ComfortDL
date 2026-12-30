@@ -125,8 +125,8 @@ internal suspend fun applyBrowserExtractedEntity(
 }
 
 internal suspend fun DownloadWorker.handleEngineOutputLine(run: DownloadRunContext, line: String) {
-    // Not in the system log either for an incognito one: Export logs includes it.
-    if (!run.incognito) android.util.Log.d("DownloadEngine", "Python output: $line")
+    // Never log private or incognito download output to logcat (Export logs bundles logcat).
+    if (!run.incognito && !run.isPrivate) android.util.Log.d("DownloadEngine", "Python output: ${DownloadLog.redact(line)}")
     // The engine itself couldn't start (its program or libraries refused by the
     // device: an x86 emulator translating ARM, a broken install): said so at the
     // end, not "No downloadable content found", which blamed the link.
@@ -377,7 +377,11 @@ internal suspend fun DownloadWorker.handleEngineOutputLine(run: DownloadRunConte
             } catch (e: Exception) {
                 // A stop is passed on, not logged away as a bad line.
                 if (e is CancellationException) throw e
-                android.util.Log.e("DownloadEngine", "Failed to process output line: $line", e)
+                if (run.incognito || run.isPrivate) {
+                    android.util.Log.e("DownloadEngine", "Failed to process engine output line", e)
+                } else {
+                    android.util.Log.e("DownloadEngine", "Failed to process output line: ${DownloadLog.redact(line)}", e)
+                }
             }
         }
     }

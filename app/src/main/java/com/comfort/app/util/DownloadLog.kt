@@ -43,8 +43,8 @@ object DownloadLog {
     fun line(context: Context, downloadId: String, text: String) {
         if (downloadId in incognito) return
         // Without the 0x1E an engine's report line starts with (comfort_events.py): it's only there
-        // to tell those apart on the pipe.
-        val body = text.trimStart('\u001E').replace('\n', ' ')
+        // to tell those apart on the pipe. Redact before writing so secrets never sit on disk.
+        val body = redact(text.trimStart('\u001E').replace('\n', ' '))
         val isProgress = body.startsWith("{\"event\":\"progress\"") || body.startsWith("{\"event\": \"progress\"")
         synchronized(lock) {
             runCatching {

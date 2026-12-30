@@ -319,7 +319,7 @@ object PrivateVault {
             throw e
         }
         FileProvider.getUriForFile(context, authority(context), target)
-    }.onFailure { android.util.Log.w("PrivateVault", "couldn't save ${source.name}", it) }.getOrNull()
+    }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private file", it) }.getOrNull()
 
     /** Copies [input] (a gallery file being made private) into the private folder as [name]. */
     fun saveStream(context: Context, input: java.io.InputStream, name: String): Uri? = runCatching {
@@ -331,7 +331,7 @@ object PrivateVault {
             throw e
         }
         FileProvider.getUriForFile(context, authority(context), target)
-    }.onFailure { android.util.Log.w("PrivateVault", "couldn't save $name", it) }.getOrNull()
+    }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private stream", it) }.getOrNull()
 
     /** The private Uri of [file], one in the private folder. */
     fun uriFor(context: Context, file: File): Uri = FileProvider.getUriForFile(context, authority(context), file)

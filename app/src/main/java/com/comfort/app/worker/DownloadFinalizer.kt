@@ -649,7 +649,11 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 run.saveFailures[file.name] = position
                 run.lastErrorLine.compareAndSet(null, "Couldn't save ${file.name} to the gallery")
                 runCatching { run.dao.forgetDownloadedFile(run.downloadId, file.name) }
-                android.util.Log.e("DownloadEngine", "Failed to save ${file.name}", e)
+                if (run.incognito || run.isPrivate) {
+                    android.util.Log.e("DownloadEngine", "Failed to save private/incognito file", e)
+                } else {
+                    android.util.Log.e("DownloadEngine", "Failed to save ${file.name}", e)
+                }
             }
         }
         // Always sync the DB count if any held file was skipped or failed to save,
