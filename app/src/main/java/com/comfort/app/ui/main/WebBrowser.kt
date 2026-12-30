@@ -817,7 +817,7 @@ internal fun BrowserTabPage(
                                     settings.displayZoomControls = false
                                     applyDesktopMode(this, desktopMode)
                                     applyLiveWebSettings(this)
-                                    addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
+                                    if (mediaSnifferOn) addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
                                     addJavascriptInterface(hitBridge, "ComfortHit")
                                     // In every frame (embedded players are iframes) and before the page's
                                     // own code, so its fetch/XHR and MediaSource are wrapped first.
@@ -893,7 +893,7 @@ internal fun BrowserTabPage(
                                         override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
                                             isLoading = true
                                             loadError = null
-                                            sniffer.reset()
+                                            sniffer.reset(url)
                                             adGate.newPage(url)
                                             if (url != null) currentUrl = url
                                             canGoBack = view.canGoBack()

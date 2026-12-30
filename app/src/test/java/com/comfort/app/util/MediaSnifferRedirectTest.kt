@@ -65,4 +65,26 @@ class MediaSnifferRedirectTest {
         assertNull(elsewhereHeaders["Authorization"])
         assertEquals("https://page.example/", elsewhereHeaders["Referer"])
     }
+
+    @Test fun isPublicHttpUrlBlocksLoopbackAndPrivateAddresses() {
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://127.0.0.1/secret")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://localhost:8080/api")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://10.0.0.1/admin")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://192.168.1.1/router")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://169.254.169.254/latest")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://[::1]/local")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("http://[fc00::1]/ula")))
+        org.junit.Assert.assertFalse(MediaSniffer.isPublicHttpUrl(URL("file:///etc/hosts")))
+    }
+
+    @Test(expected = java.io.IOException::class)
+    fun openFollowingRedirectsBlocksDisallowedUrl() {
+        MediaSniffer.openFollowingRedirects(
+            "http://127.0.0.1:${site.address.port}/video",
+            "HEAD",
+            emptyMap(),
+            ::cookiesFor,
+            urlAllowed = MediaSniffer::isPublicHttpUrl,
+        )
+    }
 }

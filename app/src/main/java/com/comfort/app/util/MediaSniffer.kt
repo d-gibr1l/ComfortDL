@@ -103,17 +103,20 @@ class MediaSniffer(
     private val rootJob = SupervisorJob()
     private val scope = CoroutineScope(rootJob + Dispatchers.IO)
     @Volatile private var pageJob = SupervisorJob(rootJob)
+    @Volatile private var pageDomain: String? = null
     private val checks = Semaphore(3)
     private val checked = java.util.Collections.synchronizedSet(HashSet<String>())
     private val probed = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val observedUrls = java.util.Collections.synchronizedSet(HashSet<String>())
     private val frameSlots = Semaphore(2)
     private val frames = android.util.LruCache<String, android.graphics.Bitmap>(48)
     private val noFrame = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** A new page: what the last one loaded no longer applies. */
-    fun reset() {
+    fun reset(pageUrl: String? = null) {
         pageJob.cancel()
         pageJob = SupervisorJob(rootJob)
+        pageDomain = pageUrl?.let(::registrableDomainOf)
         _items.update { emptyList() }
         _pieceBuilt.value = false
         _protected.value = false
@@ -121,6 +124,7 @@ class MediaSniffer(
         _playerPoster.value = null
         checked.clear()
         probed.clear()
+        observedUrls.clear()
         frames.evictAll()
         noFrame.clear()
     }
@@ -173,6 +177,7 @@ class MediaSniffer(
 
     fun onRequest(rawUrl: String, headers: Map<String, String>) {
         val url = wholeFile(rawUrl)
+        if (observedUrls.size < MAX_MEDIA * 4) observedUrls.add(url)
         val kind = kindOf(url)
         if (kind != null) {
             val kept = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
@@ -423,16 +428,65 @@ class MediaSniffer(
         runCatching { cookieStore()?.getCookie(url) }.getOrNull()
             ?.takeIf { it.isNotBlank() }?.let { mapOf("Cookie" to it) }.orEmpty()
 
-    /** [url] with [headers] and the browser's cookies for it. Redirects are followed here, not by
-     * HttpURLConnection: it kept a Cookie header set by hand on a redirect to another host, so a
-     * page reporting a site's open redirect as a "video" sent that site's login cookies to wherever
-     * it pointed. Each hop gets the cookies of its own host, and Authorization only on the first. */
-    private fun open(url: String, method: String, headers: Map<String, String>): HttpURLConnection =
-        openFollowingRedirects(url, method, headers, ::cookiesFor)
+    private fun canSendCookiesFor(url: String): Boolean {
+        if (url in observedUrls) return true
+        val currentSite = pageDomain ?: return false
+        return registrableDomainOf(url) == currentSite
+    }
+
+    /** [url] with [headers] and the browser's cookies for it (only when observed by WebView or
+     * same-site with the current page). Redirects are followed here and verified to stay on public
+     * HTTP/HTTPS hosts; each hop gets the cookies of its own host, and Authorization only on the
+     * initial origin (scheme + host + port). */
+    private fun open(url: String, method: String, headers: Map<String, String>): HttpURLConnection {
+        val allowInitialCookies = canSendCookiesFor(url)
+        return openFollowingRedirects(
+            url = url,
+            method = method,
+            headers = headers,
+            cookiesFor = { target ->
+                if (allowInitialCookies || canSendCookiesFor(target)) cookiesFor(target) else emptyMap()
+            },
+            urlAllowed = ::isPublicHttpUrl,
+        )
+    }
 
     companion object {
         const val JS_NAME = "ComfortSniffer"
         private const val MAX_REDIRECTS = 5
+
+        private fun effectivePort(u: URL): Int =
+            if (u.port != -1) u.port else if (u.protocol.equals("https", ignoreCase = true)) 443 else 80
+
+        private fun registrableDomainOf(url: String): String? =
+            runCatching { URL(url).host?.lowercase()?.removePrefix("www.") }
+                .getOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?.let { com.comfort.app.data.CookieStore.registrableDomain(it) }
+
+        internal fun isNonPublicAddress(addr: java.net.InetAddress): Boolean {
+            if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
+                addr.isSiteLocalAddress || addr.isMulticastAddress
+            ) return true
+            val raw = addr.address
+            // IPv6 ULA (fc00::/7)
+            if (raw.size == 16 && (raw[0].toInt() and 0xfe) == 0xfc) return true
+            // Carrier-grade NAT 100.64.0.0/10
+            if (raw.size == 4 && (raw[0].toInt() and 0xff) == 100 && (raw[1].toInt() and 0xc0) == 64) return true
+            return false
+        }
+
+        internal fun isPublicHttpUrl(url: URL): Boolean {
+            if (!url.protocol.equals("http", ignoreCase = true) && !url.protocol.equals("https", ignoreCase = true)) {
+                return false
+            }
+            val host = url.host?.lowercase()?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]") ?: return false
+            if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+                host.endsWith(".local") || host.endsWith(".internal")
+            ) return false
+            val addresses = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return false
+            return addresses.isNotEmpty() && addresses.none(::isNonPublicAddress)
+        }
 
         /** [open]'s requests, with [cookiesFor] giving each hop's cookies (the browser's, in the app). */
         internal fun openFollowingRedirects(
@@ -440,17 +494,24 @@ class MediaSniffer(
             method: String,
             headers: Map<String, String>,
             cookiesFor: (String) -> Map<String, String>,
+            urlAllowed: (URL) -> Boolean = { true },
         ): HttpURLConnection {
             var current = URL(url)
+            if (!urlAllowed(current)) throw java.io.IOException("Blocked URL")
+            val firstProtocol = current.protocol
             val firstHost = current.host
+            val firstPort = effectivePort(current)
             repeat(MAX_REDIRECTS + 1) {
+                val sameOrigin = current.protocol.equals(firstProtocol, ignoreCase = true) &&
+                    current.host.equals(firstHost, ignoreCase = true) &&
+                    effectivePort(current) == firstPort
                 val c = (current.openConnection() as HttpURLConnection).apply {
                     requestMethod = method
                     connectTimeout = 8_000
                     readTimeout = 8_000
                     instanceFollowRedirects = false
                     headers.forEach { (k, v) ->
-                        if (k.equals("authorization", ignoreCase = true) && !current.host.equals(firstHost, ignoreCase = true)) return@forEach
+                        if (k.equals("authorization", ignoreCase = true) && !sameOrigin) return@forEach
                         setRequestProperty(k, v)
                     }
                     cookiesFor(current.toString()).forEach { (k, v) -> setRequestProperty(k, v) }
@@ -459,7 +520,7 @@ class MediaSniffer(
                 val location = c.getHeaderField("Location")
                 c.disconnect()
                 val next = location?.let { runCatching { URL(current, it) }.getOrNull() }
-                    ?.takeIf { it.protocol == "https" || it.protocol == "http" }
+                    ?.takeIf { (it.protocol == "https" || it.protocol == "http") && urlAllowed(it) }
                     ?: throw java.io.IOException("Bad redirect")
                 current = next
             }
