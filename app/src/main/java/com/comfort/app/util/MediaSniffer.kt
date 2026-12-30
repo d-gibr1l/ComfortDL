@@ -243,6 +243,8 @@ class MediaSniffer(
     /** One appended piece of a recording: [id] the page's SourceBuffer, [mime] its type. */
     @JavascriptInterface
     fun chunk(id: String, mime: String, base64: String) {
+        if (!recorder.isActive) return
+        if (id.length > 128 || mime.length > 128 || base64.length > MseRecorder.MAX_BASE64_CHUNK_CHARS) return
         val bytes = runCatching { android.util.Base64.decode(base64, android.util.Base64.DEFAULT) }.getOrNull() ?: return
         recorder.append(id, mime, bytes)
     }

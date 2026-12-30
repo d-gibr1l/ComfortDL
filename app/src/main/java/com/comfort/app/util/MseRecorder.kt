@@ -40,25 +40,33 @@ class MseRecorder(private val workDir: File) {
         private set
 
     private val tracks = LinkedHashMap<String, Track>()
+    private var totalBytes = 0L
 
     fun start() {
         cancel()
         workDir.deleteRecursively()
         workDir.mkdirs()
+        totalBytes = 0L
         isActive = true
         _state.value = State(recording = true)
     }
 
     /** One appended piece of the SourceBuffer [id] (on WebView's JavaBridge thread). */
     fun append(id: String, mime: String, data: ByteArray) {
-        if (!isActive || data.isEmpty()) return
+        if (!isActive || data.isEmpty() || data.size > MAX_CHUNK_BYTES) return
         synchronized(tracks) {
-            val track = tracks.getOrPut(id) {
+            if (totalBytes + data.size > MAX_TOTAL_BYTES) return
+            if (workDir.usableSpace in 1L..MIN_FREE_BYTES) return
+            val track = tracks[id] ?: run {
+                if (tracks.size >= MAX_TRACKS) return
                 val file = File(workDir, "track${tracks.size}")
-                Track(mime, file, FileOutputStream(file, true))
+                Track(mime, file, FileOutputStream(file, true)).also { tracks[id] = it }
             }
-            runCatching { track.out.write(data) }.onSuccess { track.bytes += data.size }
-            _state.value = _state.value.copy(bytes = tracks.values.sumOf { it.bytes })
+            runCatching { track.out.write(data) }.onSuccess {
+                track.bytes += data.size
+                totalBytes += data.size
+            }
+            _state.value = _state.value.copy(bytes = totalBytes)
         }
     }
 
@@ -71,9 +79,18 @@ class MseRecorder(private val workDir: File) {
         synchronized(tracks) {
             tracks.values.forEach { runCatching { it.out.close() } }
             tracks.clear()
+            totalBytes = 0L
         }
         workDir.deleteRecursively()
         _state.value = State()
+    }
+
+    companion object {
+        internal const val MAX_TRACKS = 16
+        internal const val MAX_CHUNK_BYTES = 16 * 1024 * 1024
+        internal const val MAX_BASE64_CHUNK_CHARS = (MAX_CHUNK_BYTES / 3 + 2) * 4
+        internal const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
+        private const val MIN_FREE_BYTES = 64L * 1024 * 1024
     }
 
     /** Merges what was recorded into one file, saves it to the gallery and adds it to the
