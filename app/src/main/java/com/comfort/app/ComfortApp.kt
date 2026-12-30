@@ -41,6 +41,15 @@ class ComfortApp : Application(), androidx.work.Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            android.os.StrictMode.setThreadPolicy(
+                android.os.StrictMode.ThreadPolicy.Builder()
+                    .detectDiskReads()
+                    .detectDiskWrites()
+                    .penaltyLog()
+                    .build()
+            )
+        }
         // First: a crash anywhere after this is kept for the next launch (CrashReportDialog).
         com.comfort.app.util.CrashReport.install(this)
         // Only settings read on Frame 1 stay synchronous; everything else loads off the main thread.
