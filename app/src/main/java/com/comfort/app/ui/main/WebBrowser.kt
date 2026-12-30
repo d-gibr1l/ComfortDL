@@ -24,6 +24,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
@@ -34,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -42,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
@@ -264,6 +267,10 @@ internal fun BrowserTabPage(
     var findTotal by remember { mutableIntStateOf(0) }
     var fullScreenView by remember { mutableStateOf<View?>(null) }
     var fullScreenCallback by remember { mutableStateOf<WebChromeClient.CustomViewCallback?>(null) }
+    val currentActive by rememberUpdatedState(active)
+    val popupStack = remember { mutableStateListOf<BrowserPopupState>() }
+    var nextPopupId by remember { mutableLongStateOf(1L) }
+    val mainHandler = remember { android.os.Handler(android.os.Looper.getMainLooper()) }
     // The media this page loads (MediaSniffer), listed from the ⋮ menu.
     // The tab's cookies for the sniffer, which asks on WebView's own threads: fetched here, on the
     // main thread (WebView's profiles are only to be asked there: asked on another, it quietly
@@ -350,9 +357,21 @@ internal fun BrowserTabPage(
         webView?.clearMatches()
     }
 
+    fun closePopup(popup: BrowserPopupState, immediate: Boolean = false) {
+        if (!popupStack.remove(popup)) return
+        if (immediate) popup.destroy() else mainHandler.post { popup.destroy() }
+    }
+
+    fun closeAllPopups() {
+        val open = popupStack.toList()
+        popupStack.clear()
+        open.forEach { it.destroy() }
+    }
+
     fun goHome() {
         closeFind()
         exitFullScreen()
+        closeAllPopups()
         webView?.apply {
             stopLoading()
             (parent as? ViewGroup)?.removeView(this)
@@ -415,8 +434,9 @@ internal fun BrowserTabPage(
         }
     }
     // A tab behind another stops its videos and timers, and picks up again when it's back.
-    LaunchedEffect(active, webView) {
+    LaunchedEffect(active, webView, popupStack.size) {
         webView?.let { if (active) it.onResume() else it.onPause() }
+        popupStack.forEach { popup -> if (active) popup.webView.onResume() else popup.webView.onPause() }
         if (!active) menuOpen = false
     }
     LaunchedEffect(currentUrl, pageTitle, isHome) {
@@ -433,6 +453,7 @@ internal fun BrowserTabPage(
             sniffer.recorder.cancel()
             sniffer.close()
             exitFullScreen()
+            closeAllPopups()
             webView?.apply {
                 stopLoading()
                 (parent as? ViewGroup)?.removeView(this)
@@ -471,7 +492,7 @@ internal fun BrowserTabPage(
         fun applyLiveWebSettings(view: WebView) {
             view.settings.textZoom = textZoom
             view.settings.javaScriptCanOpenWindowsAutomatically = !blockPopups
-            view.settings.setSupportMultipleWindows(false)
+            view.settings.setSupportMultipleWindows(true)
             PrivateBrowsing.cookies(private)?.setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
                 runCatching {
@@ -480,6 +501,105 @@ internal fun BrowserTabPage(
                     )
                 }
             }
+        }
+
+        fun openPopup(originView: WebView, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
+            val transport = resultMsg?.obj as? WebView.WebViewTransport
+            if (!shouldAllowPopupWindow(currentActive, blockPopups, isUserGesture, popupStack.size, transport != null)) {
+                return false
+            }
+            val popupView = WebView(originView.context)
+            val popupState = BrowserPopupState(nextPopupId++, popupView)
+            popupView.apply {
+                if (private) PrivateBrowsing.attach(this)
+                com.comfort.app.util.DesktopIdentity.hideAppName(settings)
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                @Suppress("DEPRECATION")
+                settings.allowFileAccessFromFileURLs = false
+                @Suppress("DEPRECATION")
+                settings.allowUniversalAccessFromFileURLs = false
+                settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                settings.builtInZoomControls = true
+                settings.displayZoomControls = false
+                applyDesktopMode(this, desktopMode)
+                applyLiveWebSettings(this)
+                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    runCatching {
+                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, desktopViewportScript(desktopSize), setOf("*"))
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView, newProgress: Int) {
+                        popupState.progressState.floatValue = newProgress / 100f
+                    }
+
+                    override fun onReceivedTitle(view: WebView, title: String?) {
+                        popupState.title = title.orEmpty()
+                    }
+
+                    override fun onCreateWindow(
+                        view: WebView,
+                        isDialog: Boolean,
+                        isUserGesture: Boolean,
+                        resultMsg: android.os.Message?,
+                    ): Boolean = openPopup(view, isUserGesture, resultMsg)
+
+                    override fun onCloseWindow(window: WebView) {
+                        closePopup(popupState)
+                    }
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        if (shouldBlockPopupNavigation(blockPopups, request.hasGesture(), request.url.host)) {
+                            if (popupState.url.isBlank()) closePopup(popupState)
+                            return true
+                        }
+                        return handleNonWebLink(view.context, view, request)
+                    }
+
+                    override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? {
+                        adGate.block(request)?.let { return it }
+                        return null
+                    }
+
+                    override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+                        popupState.isLoading = true
+                        popupState.loadError = null
+                        if (url != null) popupState.url = url
+                        popupState.canGoBack = view.canGoBack()
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        popupState.isLoading = false
+                        if (url != null) popupState.url = url
+                        popupState.canGoBack = view.canGoBack()
+                    }
+
+                    override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                        if (url != null) popupState.url = url
+                        popupState.canGoBack = view.canGoBack()
+                    }
+
+                    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                        if (request.isForMainFrame) {
+                            popupState.loadError = error.description?.toString()?.ifBlank { null }
+                                ?: context.getString(R.string.the_page_didn_t_load)
+                        }
+                    }
+                }
+            }
+            transport!!.webView = popupView
+            resultMsg!!.sendToTarget()
+            popupStack.add(popupState)
+            return true
         }
 
         fun reloadBrowserSettings() {
@@ -508,20 +628,25 @@ internal fun BrowserTabPage(
             adGate.allowed = com.comfort.app.data.GalleryDlPreferences.adblockAllowedSites(context)
             adShieldRevision++
             webView?.let { applyLiveWebSettings(it) }
+            popupStack.forEach { applyLiveWebSettings(it.webView) }
         }
 
         // Predictive back from an active webpage back to the Start Page (when opened to Start Page
         // and WebView history is at the root).
         val pageBack = rememberBackRevealState(
-            enabled = active && !isHome && !canGoBack && startUrl.isBlank() && !settingsOpen && fullScreenView == null && !findOpen,
+            enabled = active && !isHome && !canGoBack && startUrl.isBlank() && !settingsOpen && fullScreenView == null && !findOpen && popupStack.isEmpty(),
         ) {
             goHome()
         }
 
-        // In-page back actions (fullscreen video, find bar, WebView history) take priority over pageBack.
-        BackHandler(enabled = active && !settingsOpen && (fullScreenView != null || findOpen || canGoBack)) {
+        // In-page back actions (fullscreen video, popup window, find bar, WebView history) take priority over pageBack.
+        BackHandler(enabled = active && !settingsOpen && (fullScreenView != null || popupStack.isNotEmpty() || findOpen || canGoBack)) {
             when {
                 fullScreenView != null -> exitFullScreen()
+                popupStack.isNotEmpty() -> {
+                    val top = popupStack.last()
+                    if (top.webView.canGoBack()) top.webView.goBack() else closePopup(top)
+                }
                 findOpen -> closeFind()
                 canGoBack -> webView?.goBack()
             }
@@ -728,6 +853,7 @@ internal fun BrowserTabPage(
                             shape = RectangleShape,
                             color = MaterialTheme.colorScheme.background,
                         ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize()) {
                                 if (fullScreenView == null) {
                                     Surface(
@@ -880,6 +1006,13 @@ internal fun BrowserTabPage(
                                             fullScreenView = null
                                             fullScreenCallback = null
                                         }
+
+                                        override fun onCreateWindow(
+                                            view: WebView,
+                                            isDialog: Boolean,
+                                            isUserGesture: Boolean,
+                                            resultMsg: android.os.Message?,
+                                        ): Boolean = openPopup(view, isUserGesture, resultMsg)
                                     }
                                     webViewClient = object : WebViewClient() {
                                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
@@ -1062,6 +1195,26 @@ internal fun BrowserTabPage(
                         onCancel = { sniffer.recorder.cancel() },
                     )
                 }
+                            }
+                            popupStack.forEachIndexed { index, popup ->
+                                key(popup.id) {
+                                    BrowserPopupLayer(
+                                        popup = popup,
+                                        private = private,
+                                        visible = index == popupStack.lastIndex,
+                                        zIndex = 3f + index,
+                                        onClose = { closePopup(popup) },
+                                        onBack = { popup.webView.goBack() },
+                                        onReloadOrStop = {
+                                            if (popup.isLoading) popup.webView.stopLoading()
+                                            else {
+                                                popup.loadError = null
+                                                popup.webView.reload()
+                                            }
+                                        },
+                                    )
+                                }
+                            }
                             }
                         }
                     }
@@ -1354,5 +1507,175 @@ private class AdGate(@Volatile var on: Boolean) {
         return android.webkit.WebResourceResponse(
             "text/plain", "utf-8", 200, "OK", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)),
         )
+    }
+}
+
+internal const val MAX_BROWSER_POPUPS = 3
+
+internal fun shouldAllowPopupWindow(
+    active: Boolean,
+    blockPopups: Boolean,
+    isUserGesture: Boolean,
+    currentPopupCount: Int,
+    hasTransport: Boolean,
+): Boolean {
+    if (!active || !hasTransport || currentPopupCount >= MAX_BROWSER_POPUPS) return false
+    if (blockPopups && !isUserGesture) return false
+    return true
+}
+
+internal fun shouldBlockPopupNavigation(
+    blockPopups: Boolean,
+    hasGesture: Boolean,
+    host: String?,
+): Boolean = blockPopups && !hasGesture && com.comfort.app.data.AdBlockList.isBlocked(host)
+
+internal fun popupHostLabel(url: String, title: String): String {
+    val host = runCatching {
+        val uri = java.net.URI(url)
+        if (uri.scheme.equals("http", ignoreCase = true) || uri.scheme.equals("https", ignoreCase = true)) {
+            uri.host?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+        } else null
+    }.getOrNull()
+    return host ?: title.ifBlank { url }
+}
+
+@Stable
+private class BrowserPopupState(val id: Long, val webView: WebView) {
+    var url by mutableStateOf("")
+    var title by mutableStateOf("")
+    var isLoading by mutableStateOf(true)
+    val progressState = mutableFloatStateOf(0f)
+    var canGoBack by mutableStateOf(false)
+    var loadError by mutableStateOf<String?>(null)
+    private var destroyed = false
+
+    fun destroy() {
+        if (destroyed) return
+        destroyed = true
+        webView.stopLoading()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.destroy()
+    }
+}
+
+@Composable
+private fun BrowserPopupLayer(
+    popup: BrowserPopupState,
+    private: Boolean,
+    visible: Boolean,
+    zIndex: Float,
+    onClose: () -> Unit,
+    onBack: () -> Unit,
+    onReloadOrStop: () -> Unit,
+) {
+    val secure = popup.url.startsWith("https://")
+    Surface(
+        modifier = Modifier
+            .fillMaxSize()
+            .zIndex(zIndex)
+            .graphicsLayer { alpha = if (visible) 1f else 0f },
+        shape = RectangleShape,
+        color = MaterialTheme.colorScheme.background,
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth().zIndex(1f),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(56.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(onClick = onClose) {
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.close),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        if (popup.canGoBack) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = stringResource(R.string.action_back),
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .padding(end = 8.dp),
+                            shape = RoundedCornerShape(22.dp),
+                            color = if (private) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    when {
+                                        private -> Icons.Outlined.Incognito
+                                        secure -> Icons.Rounded.Lock
+                                        else -> Icons.Rounded.Public
+                                    },
+                                    contentDescription = when {
+                                        private -> stringResource(R.string.browser_private_tab)
+                                        secure -> stringResource(R.string.secure_connection)
+                                        else -> null
+                                    },
+                                    tint = if (secure) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = popupHostLabel(popup.url, popup.title),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = onReloadOrStop, modifier = Modifier.size(34.dp)) {
+                                    Icon(
+                                        if (popup.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                                        contentDescription = if (popup.isLoading) stringResource(R.string.stop_loading) else stringResource(R.string.reload),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    BrowserProgressBar(isLoading = popup.isLoading, progressState = popup.progressState)
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                AndroidView(
+                    factory = {
+                        (popup.webView.parent as? ViewGroup)?.removeView(popup.webView)
+                        popup.webView
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+                popup.loadError?.let { message ->
+                    PageError(
+                        message = message,
+                        onRetry = {
+                            popup.loadError = null
+                            popup.webView.reload()
+                        },
+                    )
+                }
+            }
+        }
     }
 }
