@@ -218,14 +218,30 @@ object DownloadArchives {
         }
     }
 
+    private fun hiddenPrivateIds(context: Context): Set<String> {
+        if (PrivateVault.unlocked.value) return emptySet()
+        return runCatching {
+            val out = HashSet<String>()
+            AppDatabase.getDatabase(context).openHelper.readableDatabase
+                .query("SELECT id FROM downloads WHERE isPrivate = 1").use { c ->
+                    while (c.moveToNext()) {
+                        c.getString(0)?.let(out::add)
+                    }
+                }
+            out
+        }.getOrDefault(emptySet())
+    }
+
     /** Exports all saved `yt-dlp` archive entries (shared + per-download, deduplicated) as plain text. */
     fun exportYtDlpArchive(context: Context, output: OutputStream): Int {
+        val hiddenPrivate = hiddenPrivateIds(context)
         val lines = LinkedHashSet<String>()
         val shared = sharedYtDlpFile(context)
         if (shared.isFile) {
             shared.readLines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { lines.add(it) }
         }
         archivesDir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".ytdlp.txt") }?.forEach { file ->
+            if (file.name.substringBefore('.') in hiddenPrivate) return@forEach
             file.readLines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { lines.add(it) }
         }
         val payload = if (lines.isEmpty()) "" else lines.joinToString("\n", postfix = "\n")
@@ -263,7 +279,9 @@ object DownloadArchives {
             }
         }
 
+        val hiddenPrivate = hiddenPrivateIds(context)
         archivesDir(context).listFiles()?.filter { it.isFile }?.forEach { file ->
+            if (file.name.substringBefore('.') in hiddenPrivate) return@forEach
             when {
                 file.name.endsWith(".ytdlp.txt") ->
                     readYtDlpEntries(file, isShared = false).forEach(::record)

@@ -429,6 +429,10 @@ fun MainScreen(
                     com.comfort.app.music.MusicPlayer.stop()
                     showNowPlaying = false
                 }
+                runCatching { coil.Coil.imageLoader(context).memoryCache?.clear() }
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching { java.io.File(context.cacheDir, "shared_images").deleteRecursively() }
+                }
             }
         }
     }

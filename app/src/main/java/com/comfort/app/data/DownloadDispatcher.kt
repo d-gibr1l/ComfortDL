@@ -979,6 +979,7 @@ object DownloadDispatcher {
                 File(context.filesDir, "archives/$id.sqlite3").delete()
                 File(context.filesDir, "archives/$id.ytdlp.txt").delete()
                 File(context.filesDir, "archives/$id.instaloader.txt").delete()
+                File(context.filesDir, "comic_covers").listFiles { f -> f.name.startsWith("$id.") }?.forEach { it.delete() }
             }
             withStagingLock(id) { deleteStagingDir(context, id) }
             // A private download's files (PrivateVault) can't be reached once its entry is gone:

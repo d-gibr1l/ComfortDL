@@ -534,20 +534,27 @@ private data class ComicArchive(
  * and its pages in reading order ("2.jpg" before "10.jpg"). Bounds for vertical mode are loaded
  * lazily only when [ReadingMode.VERTICAL] is active so paged reading opens instantaneously. */
 private suspend fun openComic(context: Context, uri: Uri): ComicArchive = withContext(Dispatchers.IO) {
-    val dir = File(context.cacheDir, "comics").apply { mkdirs() }
-    val file = File(dir, "${uri.toString().hashCode().toUInt()}.cbz")
-    if (!file.isFile || file.length() == 0L) {
-        val tmp = File(dir, file.name + ".tmp")
-        context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-        ComicZipPool.evict(file)
-        tmp.renameTo(file)
+    // Private comics stay inside PrivateVault: open directly instead of copying into cacheDir/comics.
+    val privateFile = com.comfort.app.data.PrivateVault.fileFor(context, uri)?.takeIf { it.isFile && it.length() > 0L }
+    val file = if (privateFile != null) {
+        privateFile
+    } else {
+        val dir = File(context.cacheDir, "comics").apply { mkdirs() }
+        val cached = File(dir, "${uri.toString().hashCode().toUInt()}.cbz")
+        if (!cached.isFile || cached.length() == 0L) {
+            val tmp = File(dir, cached.name + ".tmp")
+            context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            ComicZipPool.evict(cached)
+            tmp.renameTo(cached)
+        }
+        // A few comics kept, not every one ever read.
+        dir.listFiles()?.filter { it.name.endsWith(".cbz") && it != cached }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach {
+            ComicZipPool.evict(it)
+            it.delete()
+        }
+        cached.setLastModified(System.currentTimeMillis())
+        cached
     }
-    // A few comics kept, not every one ever read.
-    dir.listFiles()?.filter { it.name.endsWith(".cbz") && it != file }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach {
-        ComicZipPool.evict(it)
-        it.delete()
-    }
-    file.setLastModified(System.currentTimeMillis())
     val lease = ComicZipPool.acquire(file)
     val names = try {
         lease.zip.entries().asSequence()
@@ -646,9 +653,14 @@ fun ComicReader(
     val comic by produceState<ComicArchive?>(null, request.uri) {
         value = runCatching { openComic(context, request.uri) }.onFailure { failed = true }.getOrNull()
     }
-    val progressKey = "page:${request.uri}"
-    val verticalIndexKey = "vindex:${request.uri}"
-    val verticalOffsetKey = "voffset:${request.uri}"
+    val keySuffix = if (com.comfort.app.data.PrivateVault.isPrivateUri(context, request.uri)) {
+        "private:${request.uri.toString().hashCode().toUInt()}"
+    } else {
+        request.uri.toString()
+    }
+    val progressKey = "page:$keySuffix"
+    val verticalIndexKey = "vindex:$keySuffix"
+    val verticalOffsetKey = "voffset:$keySuffix"
     if (handleBack) {
         BackHandler(onBack = onClose)
     }

@@ -84,7 +84,12 @@ object MediaAccess {
     /** Extracts the first image page from a readable `.cbz` URI into this install's own
      * `filesDir/comic_covers/<downloadId>.<ext>` and returns its `file://` URI. */
     private fun extractComicCover(context: Context, downloadId: String, cbzUri: Uri): String? = runCatching {
-        val coverDir = java.io.File(context.filesDir, "comic_covers").apply { mkdirs() }
+        val isPrivate = com.comfort.app.data.PrivateVault.isPrivateUri(context, cbzUri)
+        val coverDir = if (isPrivate) {
+            java.io.File(com.comfort.app.data.PrivateVault.dir(context), ".covers").apply { mkdirs() }
+        } else {
+            java.io.File(context.filesDir, "comic_covers").apply { mkdirs() }
+        }
         context.contentResolver.openInputStream(cbzUri)?.use { raw ->
             java.util.zip.ZipInputStream(java.io.BufferedInputStream(raw)).use { zis ->
                 while (true) {
@@ -95,7 +100,11 @@ object MediaAccess {
                     val outFile = java.io.File(coverDir, "$downloadId.$ext")
                     outFile.outputStream().buffered().use { out -> zis.copyTo(out) }
                     if (outFile.isFile && outFile.length() > 0L) {
-                        return@runCatching Uri.fromFile(outFile).toString()
+                        return@runCatching if (isPrivate) {
+                            com.comfort.app.data.PrivateVault.uriFor(context, outFile).toString()
+                        } else {
+                            Uri.fromFile(outFile).toString()
+                        }
                     }
                 }
             }

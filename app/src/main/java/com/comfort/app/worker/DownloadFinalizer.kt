@@ -700,7 +700,12 @@ private suspend fun DownloadWorker.packComicPages(run: DownloadRunContext) {
         }
     }
     // The cover: the first page, kept with the app (the .cbz itself is no picture).
-    val coverDir = File(applicationContext.filesDir, "comic_covers").apply { mkdirs() }
+    // Private comic covers live inside PrivateVault so they are never exposed or orphaned outside it.
+    val coverDir = if (run.isPrivate) {
+        File(com.comfort.app.data.PrivateVault.dir(applicationContext), ".covers").apply { mkdirs() }
+    } else {
+        File(applicationContext.filesDir, "comic_covers").apply { mkdirs() }
+    }
     val cover = File(coverDir, "${run.downloadId}.${pages.first().first.extension.lowercase()}")
     runCatching { pages.first().first.copyTo(cover, overwrite = true) }
     pages.forEach { (f, _, _) -> f.delete() }
@@ -717,7 +722,14 @@ private suspend fun DownloadWorker.packComicPages(run: DownloadRunContext) {
     val saved = run.dao.savedFiles(run.downloadId).firstOrNull { it.path == cbz.name }
     if (saved != null) {
         run.dao.setMediaUri(run.downloadId, saved.uri)
-        if (cover.isFile) run.dao.setThumbnail(run.downloadId, android.net.Uri.fromFile(cover).toString())
+        if (cover.isFile) {
+            val coverUri = if (run.isPrivate) {
+                com.comfort.app.data.PrivateVault.uriFor(applicationContext, cover).toString()
+            } else {
+                android.net.Uri.fromFile(cover).toString()
+            }
+            run.dao.setThumbnail(run.downloadId, coverUri)
+        }
     }
 }
 
