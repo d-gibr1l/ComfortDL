@@ -277,9 +277,18 @@ private fun NowPlayingContent(
             }
         }
     }
-    // The cover eases back a little while paused, as in most music players. Keep at 1f while
-    // opening so a brief buffering state on the first song never shrinks the landing cover mid-flight.
-    val coverScale by animateFloatAsState(if (shownState.isPlaying || (showing && !settled)) 1f else 0.9f, label = "coverScale")
+    // The cover eases back a little while paused, as in most music players. Hold at 1f only during
+    // a first-song opening flight before it has settled — never while dragging down or closing a paused player.
+    var hasSettledThisOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(active, settled) {
+        if (!active) hasSettledThisOpen = false
+        else if (settled) hasSettledThisOpen = true
+    }
+    val holdFullScaleForOpen = showing && !settled && !hasSettledThisOpen && openInPlace && !CoverFlight.morphing
+    val coverScale by animateFloatAsState(
+        if (shownState.isPlaying || holdFullScaleForOpen) 1f else 0.9f,
+        label = "coverScale",
+    )
 
     var heldPreviewLyrics by remember { mutableStateOf<com.comfort.app.music.Lyrics?>(null) }
     var heldPreviewSongId by remember { mutableStateOf<String?>(null) }
@@ -737,7 +746,7 @@ private fun NowPlayingContent(
                         } else {
                             var coverCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
                             fun recordSheetCover(coords: androidx.compose.ui.layout.LayoutCoordinates) {
-                                if (!coords.isAttached) return
+                                if (!coords.isAttached || CoverFlight.morphing) return
                                 val pushed = if (showQueue) 0f else dragY.value.coerceAtLeast(0f)
                                 // Its corners, not boundsInWindow: that's cut to the window, and
                                 // shrank to nothing as the player went off the bottom (the cover
