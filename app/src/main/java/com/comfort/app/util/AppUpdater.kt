@@ -42,6 +42,7 @@ object AppUpdater {
         val releaseNotes: String?,
         /** The APK's size, from the release's asset list; null if it didn't say. */
         val downloadBytes: Long? = null,
+        val sha256: String? = null,
     ) {
         // null latestVersion (no releases yet, or the check failed) is deliberately NOT "update
         // available" — same reasoning as EngineUpdater.VersionStatus.
@@ -71,7 +72,56 @@ object AppUpdater {
      * releases published yet, or a release with no .apk asset attached, all treated the same as
      * "nothing new to report right now" rather than a hard error (identical idiom to
      * EngineUpdater.fetchLatest). */
-    private class Latest(val version: String, val url: String, val notes: String?, val bytes: Long?)
+    private class Latest(val version: String, val url: String, val notes: String?, val bytes: Long?, val sha256: String?)
+
+    internal fun isAllowedReleaseUrl(urlStr: String): Boolean {
+        val u = runCatching { URL(urlStr) }.getOrNull() ?: return false
+        if (!u.protocol.equals("https", ignoreCase = true)) return false
+        val host = u.host.lowercase()
+        return host == "github.com" || host.endsWith(".githubusercontent.com")
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        file.inputStream().buffered(16 * 1024).use { input ->
+            val buf = ByteArray(16 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                digest.update(buf, 0, n)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun certDigests(info: android.content.pm.PackageInfo?): Set<String> {
+        if (info == null) return emptySet()
+        val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val signing = info.signingInfo ?: return emptySet()
+            if (signing.hasMultipleSigners()) signing.apkContentsSigners else signing.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        } ?: return emptySet()
+        val md = java.security.MessageDigest.getInstance("SHA-256")
+        return sigs.map { sig -> md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
+    }
+
+    private fun verifyApkMatchesInstalled(context: Context, apkFile: File): Boolean = runCatching {
+        val pm = context.packageManager
+        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+        } else {
+            @Suppress("DEPRECATION")
+            android.content.pm.PackageManager.GET_SIGNATURES
+        }
+        val installed = pm.getPackageInfo(context.packageName, flags)
+        val archive = pm.getPackageArchiveInfo(apkFile.absolutePath, flags) ?: return@runCatching false
+        if (archive.packageName != context.packageName) return@runCatching false
+        val installedCerts = certDigests(installed)
+        val archiveCerts = certDigests(archive)
+        installedCerts.isNotEmpty() && installedCerts == archiveCerts
+    }.getOrDefault(false)
 
     private fun fetchLatest(): Latest? = runCatching {
         val json = (URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection).run {
@@ -101,14 +151,18 @@ object AppUpdater {
             // Not just any APK: one built for another CPU downloads and then won't install.
             ?: apks.entries.firstOrNull { e -> KNOWN_ABIS.none { e.key.endsWith("-$it.apk") } }
         preferred?.let { (_, asset) ->
-            Latest(version, asset.getString("browser_download_url"), notes, asset.optLong("size").takeIf { it > 0 })
+            val url = asset.getString("browser_download_url")
+            if (!isAllowedReleaseUrl(url)) return@let null
+            val digest = asset.optString("digest").removePrefix("sha256:")
+                .takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) }
+            Latest(version, url, notes, asset.optLong("size").takeIf { it > 0 }, digest)
         }
     }.getOrNull()
 
     suspend fun check(context: Context): UpdateStatus = withContext(Dispatchers.IO) {
         val installed = installedVersion(context)
         val latest = fetchLatest()
-        UpdateStatus(installed, latest?.version, latest?.url, latest?.notes, latest?.bytes)
+        UpdateStatus(installed, latest?.version, latest?.url, latest?.notes, latest?.bytes, latest?.sha256)
     }
 
     /** Downloads [downloadUrl] into the app's own cache dir — content-provider'd back out to the
@@ -129,7 +183,7 @@ object AppUpdater {
 
     fun startDownload(context: Context, status: UpdateStatus) {
         if (downloadProgress.value != null) return // Already downloading
-        val downloadUrl = status.downloadUrl ?: return
+        val downloadUrl = status.downloadUrl?.takeIf(::isAllowedReleaseUrl) ?: return
         
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
         // Clean up any legacy root-level APKs and old updates so they don't waste space.
@@ -139,8 +193,12 @@ object AppUpdater {
         val apkFile = File(updatesDir, "Comfort-${fileVersion(status.latestVersion)}.apk")
 
         if (apkFile.exists() && apkFile.length() > 0L) {
-            promptInstall(context, apkFile)
-            return
+            val digestOk = status.sha256 == null || sha256Of(apkFile).equals(status.sha256, ignoreCase = true)
+            if (digestOk && verifyApkMatchesInstalled(context, apkFile)) {
+                promptInstall(context, apkFile)
+                return
+            }
+            apkFile.delete()
         }
 
         downloadProgress.value = 0f
@@ -155,6 +213,9 @@ object AppUpdater {
                     connectTimeout = 10_000
                     readTimeout = 30_000
                     try {
+                        val code = responseCode
+                        if (code !in 200..299) error("HTTP $code")
+                        if (!isAllowedReleaseUrl(url.toString())) error("unexpected download host")
                         val totalBytes = contentLengthLong
                         var downloadedBytes = 0L
                         inputStream.use { input ->
@@ -183,6 +244,14 @@ object AppUpdater {
                     } finally {
                         disconnect()
                     }
+                }
+                if (status.sha256 != null && !sha256Of(tempFile).equals(status.sha256, ignoreCase = true)) {
+                    tempFile.delete()
+                    error("update checksum mismatch")
+                }
+                if (!verifyApkMatchesInstalled(appContext, tempFile)) {
+                    tempFile.delete()
+                    error("update signature mismatch")
                 }
                 if (!tempFile.renameTo(apkFile)) {
                     tempFile.delete()

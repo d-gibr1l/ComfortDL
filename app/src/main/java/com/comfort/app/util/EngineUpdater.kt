@@ -116,7 +116,21 @@ object EngineUpdater {
             ?.removeSuffix(".dist-info")
     }
 
+    internal fun isAllowedUpdateUrl(urlStr: String): Boolean {
+        val u = runCatching { URL(urlStr) }.getOrNull() ?: return false
+        if (!u.protocol.equals("https", ignoreCase = true)) return false
+        val host = u.host.lowercase()
+        return host == "pypi.org" ||
+            host == "files.pythonhosted.org" ||
+            host == "api.github.com" ||
+            host == "github.com" ||
+            host == "codeload.github.com" ||
+            host == "codeberg.org" ||
+            host.endsWith(".githubusercontent.com")
+    }
+
     private suspend fun httpGetText(urlStr: String, retries: Int = 3): String? {
+        if (!isAllowedUpdateUrl(urlStr)) return null
         for (attempt in 1..retries) {
             val result = runCatching {
                 val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
@@ -129,7 +143,7 @@ object EngineUpdater {
                 conn.run {
                     try {
                         val code = responseCode
-                        if (code in 200..299) {
+                        if (code in 200..299 && isAllowedUpdateUrl(url.toString())) {
                             inputStream.bufferedReader().use { it.readText() }
                         } else {
                             null
@@ -148,6 +162,7 @@ object EngineUpdater {
     }
 
     private suspend fun downloadArtifactWithRetry(urlStr: String, destFile: File, retries: Int = 3): Boolean {
+        if (!isAllowedUpdateUrl(urlStr)) return false
         val partFile = File(destFile.parentFile, "${destFile.name}.part")
         for (attempt in 1..retries) {
             val success = runCatching {
@@ -160,7 +175,7 @@ object EngineUpdater {
                 conn.run {
                     try {
                         val code = responseCode
-                        if (code in 200..299) {
+                        if (code in 200..299 && isAllowedUpdateUrl(url.toString())) {
                             inputStream.buffered(16 * 1024).use { input ->
                                 partFile.outputStream().buffered(16 * 1024).use { output ->
                                     input.copyTo(output, 16 * 1024)
@@ -360,6 +375,7 @@ object EngineUpdater {
         val json = httpGetText("https://codeberg.org/api/v1/repos/mikf/gallery-dl/branches/master")
             ?: return@runCatching null
         val fullSha = JSONObject(json).getJSONObject("commit").getString("id")
+            .takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) } ?: return@runCatching null
         val version = "master-${fullSha.take(10)}"
         // That commit's zip, not the moving "master.zip": a commit landing between this check and
         // the download (up to a minute) installed newer code than the version shown.
@@ -376,6 +392,7 @@ object EngineUpdater {
         if (json != null) {
             val parsed = runCatching {
                 val fullSha = JSONObject(json).getJSONObject("commit").getString("sha")
+                    .takeIf { it.matches(Regex("[0-9a-fA-F]{40}")) } ?: return@runCatching null
                 FetchResult(
                     "master-${fullSha.take(10)}",
                     "https://github.com/instaloader/instaloader/archive/$fullSha.zip",
@@ -421,6 +438,7 @@ object EngineUpdater {
             else -> return null
         }
         if (!FORK_NAME.matches(owner) || !FORK_NAME.matches(repo)) return null
+        if (owner == "." || owner == ".." || repo == "." || repo == "..") return null
         return Fork(host, owner, repo)
     }
 
@@ -613,7 +631,12 @@ object EngineUpdater {
                 if (!downloadArtifactWithRetry(wheel.getString("url"), tempFile)) return@runCatching EjsSync.FAILED
                 if (!sha256Of(tempFile).equals(sha256, ignoreCase = true)) return@runCatching EjsSync.FAILED
                 staging.mkdirs()
-                tempFile.inputStream().use { PythonRuntime.unzipStreamTo(it, staging) }
+                tempFile.inputStream().use {
+                    PythonRuntime.unzipStreamTo(it, staging) { name ->
+                        val top = name.substringBefore('/')
+                        top == "yt_dlp_ejs" || (top.startsWith("yt_dlp_ejs-") && top.endsWith(".dist-info"))
+                    }
+                }
                 if (!File(staging, "yt_dlp_ejs/__init__.py").isFile ||
                     !File(staging, "yt_dlp_ejs-$wanted.dist-info").isDirectory
                 ) return@runCatching EjsSync.FAILED
@@ -699,8 +722,8 @@ object EngineUpdater {
                     error("Failed to download update for ${engine.displayName}")
                 }
 
-                // Verify checksum if available
-                if (artifactKind == ArtifactKind.TAR_GZ_SOURCE && status.sha256.isNullOrBlank()) {
+                // Require checksum on all PyPI wheels and release tarballs.
+                if ((artifactKind == ArtifactKind.TAR_GZ_SOURCE || artifactKind == ArtifactKind.WHEEL) && status.sha256.isNullOrBlank()) {
                     tempFile.delete()
                     error(context.getString(com.comfort.app.R.string.engine_update_no_checksum))
                 }
@@ -727,12 +750,19 @@ object EngineUpdater {
                 stagingName = staging.name.also { PythonRuntime.stagingInUse += it }
                 try {
                     when (artifactKind) {
-                        ArtifactKind.WHEEL -> tempFile.inputStream().use { PythonRuntime.unzipStreamTo(it, staging) }
+                        ArtifactKind.WHEEL -> tempFile.inputStream().use {
+                            PythonRuntime.unzipStreamTo(it, staging) { name ->
+                                val top = name.substringBefore('/')
+                                top == engine.packageDirName ||
+                                    (top.startsWith("${engine.packageDirName}-") && top.endsWith(".dist-info"))
+                            }
+                        }
                         ArtifactKind.TAR_GZ_SOURCE -> installFromTarGz(tempFile, staging, engine.packageDirName)
                         ArtifactKind.GIT_ZIP_SOURCE -> installFromGitZip(tempFile, staging, engine.packageDirName)
                     }
                     if (artifactKind != ArtifactKind.WHEEL) {
-                        File(staging, "${engine.packageDirName}-$version.dist-info").mkdirs()
+                        val safeVersion = version.filter { it.isLetterOrDigit() || it == '.' || it == '-' || it == '_' }.ifEmpty { "0" }
+                        File(staging, "${engine.packageDirName}-$safeVersion.dist-info").mkdirs()
                     }
                     val pkgDir = File(staging, engine.packageDirName)
                     if (!File(pkgDir, "__init__.py").isFile) {
