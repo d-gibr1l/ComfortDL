@@ -33,10 +33,14 @@ android {
 
     signingConfigs {
         create("release") {
-            storeFile = file("../release.keystore")
-            storePassword = "android"
-            keyAlias = "release"
-            keyPassword = "android"
+            val localProps = java.util.Properties().apply {
+                val f = rootProject.file("local.properties")
+                if (f.isFile) f.inputStream().use { load(it) }
+            }
+            storeFile = file(localProps.getProperty("release.storeFile") ?: System.getenv("RELEASE_STORE_FILE") ?: "../release.keystore")
+            storePassword = localProps.getProperty("release.storePassword") ?: System.getenv("RELEASE_STORE_PASSWORD") ?: ""
+            keyAlias = localProps.getProperty("release.keyAlias") ?: System.getenv("RELEASE_KEY_ALIAS") ?: "release"
+            keyPassword = localProps.getProperty("release.keyPassword") ?: System.getenv("RELEASE_KEY_PASSWORD") ?: ""
         }
     }
 
