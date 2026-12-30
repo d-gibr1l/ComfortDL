@@ -329,9 +329,12 @@ _EXTRA_NOT_ALLOWED_DESTS = {
     "load_info_filename", "config_locations", "getcomments", "add_postprocessors", "plugin_dirs",
     "netrc_cmd", "write_pages", "list_extractors", "list_extractor_descriptions",
     "list_impersonate_targets", "ap_list_mso", "rm_cachedir",
+    "external_downloader", "external_downloader_args", "ffmpeg_location", "js_runtimes",
+    "postprocessor_args", "cookiefile", "download_archive", "cachedir", "netrc_location",
+    "enable_file_urls",
 }
-# The same, for options with no dest (they print and exit).
-_EXTRA_NOT_ALLOWED_OPTS = {"--version", "--dump-user-agent"}
+# The same, for options with no dest (they print and exit, or define aliases bypassing checks).
+_EXTRA_NOT_ALLOWED_OPTS = {"--version", "--dump-user-agent", "--alias", "--preset-alias"}
 # Where an option's dest isn't the YoutubeDL key it ends up in.
 _EXTRA_DEST_KEYS = {
     "no_check_certificate": "nocheckcertificate", "continue_dl": "continuedl",
@@ -355,8 +358,16 @@ _EXTRA_NOT_ALLOWED_KEYS = {
     "listformats", "listsubtitles", "list_thumbnails", "forceurl", "forcetitle", "forceid",
     "forcethumbnail", "forcedescription", "forceduration", "forcefilename", "forceformat",
     "cookiesfrombrowser", "getcomments", "postprocessors", "write_pages", "netrc_cmd", "logger",
-    "progress_hooks", "postprocessor_hooks", "post_hooks", "load_info_filename",
+    "progress_hooks", "postprocessor_hooks", "post_hooks", "load_info_filename", "plugin_dirs",
+    "external_downloader", "external_downloader_args", "ffmpeg_location", "js_runtimes",
+    "postprocessor_args", "cookiefile", "download_archive", "cachedir", "netrc_location",
+    "enable_file_urls", "exec_cmd", "exec_before_dl_cmd", "config_locations", "batchfile",
 }
+_SAFE_EXTRA_POSTPROCESSORS = frozenset((
+    "MetadataParser", "MetadataFromField", "FFmpegSubtitlesConvertor", "FFmpegThumbnailsConvertor",
+    "FFmpegFixupStretched", "FFmpegFixupM4a", "FFmpegFixupM3u8", "FFmpegFixupTimestamp",
+    "FFmpegFixupDuration", "FFmpegFixupDuplicateMoov", "XAttrMetadata",
+))
 
 
 def _quiet_parse(tokens, alone=False):
@@ -395,18 +406,19 @@ def _is_url(token):
 
 def _stays_in_folder(template):
     """Whether an output template keeps its files inside the download folder: not absolute, no
-    "~", no ".." step. A saved filename format (Settings, a subscription, a backup that may come
-    from someone else) is joined onto the staging folder, and "../../shared_prefs/x%(id)s" wrote a
-    download over the app's own files."""
-    if not template or template.startswith("~") or os.path.isabs(template):
+    "~", no ".." step, and no directory separators (so a remote field value of ".." can't climb
+    out of staging)."""
+    if not template or template in (".", "..") or template.startswith("~") or os.path.isabs(template):
+        return False
+    if "/" in template or "\\" in template:
         return False
     return ".." not in re.split(r"[\\/]", template)
 
 
 def _file_name_template(template):
     """Whether an output template from the extras names only a file, so it can be put in the
-    download folder: no folder, no absolute or "~" path, not stdout ("-")."""
-    return bool(template) and template != "-" and not template.startswith("~") \
+    download folder: no folder, no absolute or "~" path, not stdout ("-"), not "."/".."."""
+    return bool(template) and template not in ("-", ".", "..") and not template.startswith("~") \
         and not os.path.isabs(template) and "/" not in template and "\\" not in template
 
 
@@ -737,7 +749,7 @@ def _merge_extras(ydl_opts, extras, download_dir=None, split_chapters=False):
     parsed, defaults = extras.parsed.ydl_opts, extras.defaults.ydl_opts
     named_keys = {_EXTRA_DEST_KEYS.get(d, d) for d in extras.named}
     for key, value in parsed.items():
-        if key in _EXTRA_APP_KEYS:
+        if key in _EXTRA_APP_KEYS or key in _EXTRA_NOT_ALLOWED_KEYS or key in _EXTRA_NOT_ALLOWED_DESTS:
             continue
         default = defaults.get(key)
         if value == default and key not in named_keys:
@@ -814,7 +826,8 @@ def _merge_extras(ydl_opts, extras, download_dir=None, split_chapters=False):
             # Before the tags, cover and chapters go in, so the converted file keeps them.
             pps.insert(_index("ModifyChapters", "FFmpegMetadata", "EmbedThumbnail"), pp)
             continue
-        pps.append(pp)
+        if key in _SAFE_EXTRA_POSTPROCESSORS:
+            pps.append(pp)
     named, keyframes = extras.given("force_keyframes_at_cuts")
     if named and keyframes:
         for pp in pps:
