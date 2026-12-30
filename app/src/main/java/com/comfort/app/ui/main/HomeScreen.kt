@@ -100,6 +100,7 @@ fun HomeScreen(
     // on top of that the whole time (choppy, measured: ~70 frames a second with nothing moving).
     active: () -> Boolean = { true },
 ) {
+    androidx.activity.compose.ReportDrawn()
     var url by remember { mutableStateOf("") }
     // The in-app browser (WebBrowser), open at this address; null when closed.
     var browserUrl by remember { mutableStateOf<String?>(null) }
