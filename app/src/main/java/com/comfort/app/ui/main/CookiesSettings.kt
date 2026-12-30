@@ -589,74 +589,69 @@ private fun CookieLoginSiteDialog(
     var customUrl by remember { mutableStateOf("") }
     var showCustomField by remember { mutableStateOf(false) }
 
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.log_in_via_built_in_browser)) },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-                Text(
-                    stringResource(R.string.choose_a_site_to_open_in),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+        title = stringResource(R.string.log_in_via_built_in_browser),
+        icon = Icons.Outlined.Cookie,
+        dismissLabel = stringResource(R.string.action_cancel),
+    ) { close ->
+        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp).verticalScroll(rememberScrollState())) {
+            Text(
+                stringResource(R.string.choose_a_site_to_open_in),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            sites.forEach { (name, url) ->
+                OutlinedButton(
+                    onClick = { close { onSelectSite(url) } },
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    shape = com.comfort.app.theme.ContinuousRoundedRectShape(14.dp),
+                ) {
+                    Text(name, modifier = Modifier.weight(1f))
+                    Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (!showCustomField) {
+                TextButton(
+                    onClick = { showCustomField = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.enter_custom_url))
+                }
+            } else {
+                OutlinedTextField(
+                    value = customUrl,
+                    onValueChange = { customUrl = it },
+                    label = { Text(stringResource(R.string.custom_url)) },
+                    placeholder = { Text("https://example.com/login") },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
+                    keyboardActions = KeyboardActions(onGo = {
+                        val target = customUrl.trim().let { if (!it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it }
+                        if (target.isNotBlank()) close { onSelectSite(target) }
+                    }),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 )
-                Spacer(Modifier.height(12.dp))
-                sites.forEach { (name, url) ->
-                    OutlinedButton(
-                        onClick = { onSelectSite(url) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(name, modifier = Modifier.weight(1f))
-                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
-                    }
-                }
                 Spacer(Modifier.height(8.dp))
-                if (!showCustomField) {
-                    TextButton(
-                        onClick = { showCustomField = true },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.enter_custom_url))
-                    }
-                } else {
-                    OutlinedTextField(
-                        value = customUrl,
-                        onValueChange = { customUrl = it },
-                        label = { Text(stringResource(R.string.custom_url)) },
-                        placeholder = { Text("https://example.com/login") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go),
-                        keyboardActions = KeyboardActions(onGo = {
-                            val target = customUrl.trim().let { if (!it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it }
-                            if (target.isNotBlank()) onSelectSite(target)
-                        }),
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Button(
-                        onClick = {
-                            val target = customUrl.trim().let { if (!it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it }
-                            if (target.isNotBlank()) onSelectSite(target)
-                        },
-                        enabled = customUrl.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
-                    ) {
-                        Text(stringResource(R.string.open_custom_url))
-                    }
+                Button(
+                    onClick = {
+                        val target = customUrl.trim().let { if (!it.startsWith("http://") && !it.startsWith("https://")) "https://$it" else it }
+                        if (target.isNotBlank()) close { onSelectSite(target) }
+                    },
+                    enabled = customUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                ) {
+                    Text(stringResource(R.string.open_custom_url))
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 /** Shared by the Cookies & Login settings screen, the Queue's per-download "Add cookies" error-card

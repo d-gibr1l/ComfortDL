@@ -302,48 +302,43 @@ internal fun ShortcutEditDialog(
     var url by remember { mutableStateOf(initialUrl) }
     val cleanUrl = url.trim().let { if (it.isEmpty() || it.contains("://")) it else "https://$it" }
     val valid = !showUrl || BrowserStore.recordable(cleanUrl) && cleanUrl.length > "https://".length
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    when {
-                        !showUrl -> R.string.rename
-                        adding -> R.string.browser_add_shortcut
-                        else -> R.string.browser_edit_shortcut
-                    },
-                ),
+        title = stringResource(
+            when {
+                !showUrl -> R.string.rename
+                adding -> R.string.browser_add_shortcut
+                else -> R.string.browser_edit_shortcut
+            },
+        ),
+        icon = androidx.compose.material.icons.Icons.Outlined.Edit,
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.done),
+        confirmEnabled = valid,
+        onConfirm = { onSave(title.trim(), if (showUrl) cleanUrl else initialUrl) },
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text(stringResource(R.string.browser_shortcut_name)) },
+                singleLine = true,
+                shape = MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showUrl) {
                 OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.browser_shortcut_name)) },
+                    value = url,
+                    onValueChange = { url = it },
+                    label = { Text(stringResource(R.string.browser_shortcut_address)) },
                     singleLine = true,
+                    shape = MaterialTheme.shapes.medium,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (showUrl) {
-                    OutlinedTextField(
-                        value = url,
-                        onValueChange = { url = it },
-                        label = { Text(stringResource(R.string.browser_shortcut_address)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onSave(title.trim(), if (showUrl) cleanUrl else initialUrl) }, enabled = valid) {
-                Text(stringResource(R.string.done))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        }
+    }
 }
 
 private fun copyLink(context: Context, url: String) {

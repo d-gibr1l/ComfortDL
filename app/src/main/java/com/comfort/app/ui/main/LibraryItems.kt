@@ -1025,26 +1025,23 @@ internal fun RenameDialog(
 ) {
     var text by remember { mutableStateOf(currentTitle) }
 
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
-            )
-        },
-        confirmButton = {
-            TextButton(onClick = { if (text.isNotBlank()) onConfirm(text) }) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+        title = stringResource(R.string.rename),
+        icon = Icons.Outlined.Edit,
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.action_save),
+        confirmEnabled = text.isNotBlank(),
+        onConfirm = { if (text.isNotBlank()) onConfirm(text) },
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth().clearFocusOnKeyboardDismiss(),
+        )
+    }
 }
 
 @Composable

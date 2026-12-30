@@ -32,7 +32,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import com.comfort.app.ui.icons.outlined.MusicNote
+import com.comfort.app.ui.icons.outlined.Subtitles
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.text.font.FontWeight
@@ -179,37 +183,40 @@ private fun InfoBlock(label: String, value: String, modifier: Modifier = Modifie
 @Composable
 internal fun TrackPickerDialog(tracks: VideoTracks, subtitles: Boolean, onDismiss: () -> Unit) {
     val options: List<VideoTrack?> = if (subtitles) listOf<VideoTrack?>(null) + tracks.subtitles else tracks.audio
-    androidx.compose.material3.AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (subtitles) R.string.subtitles else R.string.audio_track)) },
-        text = {
-            Column(Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                options.forEach { option ->
-                    val selected = if (option == null) tracks.subtitlesOff else option.selected
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(MaterialTheme.shapes.medium)
-                            .clickable {
+        title = stringResource(if (subtitles) R.string.subtitles else R.string.audio_track),
+        icon = if (subtitles) Icons.Outlined.Subtitles else Icons.Outlined.MusicNote,
+        dismissLabel = stringResource(R.string.action_cancel),
+    ) { close ->
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(max = 360.dp)
+                .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+        ) {
+            options.forEach { option ->
+                val selected = if (option == null) tracks.subtitlesOff else option.selected
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(MaterialTheme.shapes.medium)
+                        .clickable {
+                            close {
                                 if (subtitles) tracks.selectSubtitles(option) else option?.let(tracks::selectAudio)
                                 onDismiss()
                             }
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        androidx.compose.material3.RadioButton(selected = selected, onClick = null)
-                        Spacer(Modifier.width(12.dp))
-                        Text(option?.label ?: stringResource(R.string.subtitles_off_short), style = MaterialTheme.typography.bodyLarge)
-                    }
+                        }
+                        .padding(vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    androidx.compose.material3.RadioButton(selected = selected, onClick = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(option?.label ?: stringResource(R.string.subtitles_off_short), style = MaterialTheme.typography.bodyLarge)
                 }
             }
-        },
-        confirmButton = {},
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+        }
+    }
 }
 
 /** Comfort: [offsetMs] as the ⋮ menus and the timing controls show it ("+0.5 s", "−1.2 s"). */

@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import com.comfort.app.ui.icons.automirrored.outlined.Article
 import com.comfort.app.ui.icons.outlined.DeleteSweep
 import androidx.compose.material3.*
@@ -180,22 +181,30 @@ internal fun LogViewer(onDismiss: () -> Unit, downloadId: String? = null, title:
     }
 
     if (confirmClear) {
-        AlertDialog(
-            shape = com.comfort.app.theme.DialogShape,
+        com.comfort.app.theme.SoftActionDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text(stringResource(R.string.clear_logs_question)) },
-            text = { Text(stringResource(R.string.clear_logs_description)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    confirmClear = false
-                    scope.launch {
-                        withContext(Dispatchers.IO) { DownloadLog.clear(context) }
-                        lines = emptyList()
-                    }
-                }) { Text(stringResource(R.string.clear_logs)) }
+            title = stringResource(R.string.clear_logs_question),
+            icon = Icons.Outlined.Delete,
+            accentColor = MaterialTheme.colorScheme.error,
+            confirmContainerColor = MaterialTheme.colorScheme.error,
+            confirmContentColor = MaterialTheme.colorScheme.onError,
+            confirmIcon = Icons.Outlined.Delete,
+            dismissLabel = stringResource(R.string.action_cancel),
+            confirmLabel = stringResource(R.string.clear_logs),
+            onConfirm = {
+                confirmClear = false
+                scope.launch {
+                    withContext(Dispatchers.IO) { DownloadLog.clear(context) }
+                    lines = emptyList()
+                }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ) {
+            Text(
+                stringResource(R.string.clear_logs_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

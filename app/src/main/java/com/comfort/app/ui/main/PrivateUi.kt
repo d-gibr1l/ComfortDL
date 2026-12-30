@@ -160,15 +160,20 @@ internal fun rememberMovePrivate(viewModel: com.comfort.app.viewmodel.DownloadsV
 /** Said once, before the first private download: where they're kept, and what removes them. */
 @Composable
 internal fun PrivateWarningDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Lock, contentDescription = null) },
-        title = { Text(stringResource(R.string.private_warning_title)) },
-        text = { Text(stringResource(R.string.private_warning_message)) },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.private_warning_ok)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-    )
+        title = stringResource(R.string.private_warning_title),
+        icon = Icons.Outlined.Lock,
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.private_warning_ok),
+        onConfirm = onConfirm,
+    ) {
+        Text(
+            stringResource(R.string.private_warning_message),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
 }
 
 private class PendingUnlock { var onDone: (() -> Unit)? = null }

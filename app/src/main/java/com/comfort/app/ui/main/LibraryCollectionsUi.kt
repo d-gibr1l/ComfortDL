@@ -290,44 +290,33 @@ private fun CollectionsHowToUseDialog(onDismiss: () -> Unit) {
         stringResource(R.string.collections_how_to_use_step_filter),
         stringResource(R.string.collections_how_to_use_step_manage),
     )
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Bookmarks, contentDescription = null) },
-        title = {
-            Text(
-                stringResource(R.string.collections_how_to_use_title),
-                fontFamily = HeaderFontFamily,
-                fontWeight = FontWeight.SemiBold,
-            )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                steps.forEachIndexed { index, text ->
-                    Row(verticalAlignment = Alignment.Top) {
-                        Text(
-                            "${index + 1}.",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = HeaderFontFamily),
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.width(20.dp),
-                        )
-                        Text(
-                            text,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
+        title = stringResource(R.string.collections_how_to_use_title),
+        icon = Icons.Outlined.Bookmarks,
+        confirmLabel = stringResource(R.string.collections_how_to_use_ok),
+        onConfirm = onDismiss,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            steps.forEachIndexed { index, text ->
+                Row(verticalAlignment = Alignment.Top) {
+                    Text(
+                        "${index + 1}.",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = HeaderFontFamily),
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.width(20.dp),
+                    )
+                    Text(
+                        text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
-        },
-        confirmButton = {
-            Button(onClick = onDismiss) {
-                Text(stringResource(R.string.collections_how_to_use_ok), fontFamily = HeaderFontFamily)
-            }
-        },
-    )
+        }
+    }
 }
 
 /**
@@ -507,27 +496,21 @@ private fun RenameCollectionDialog(
     onConfirm: (String) -> Unit,
 ) {
     var text by remember(currentName) { mutableStateOf(currentName) }
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.rename)) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                singleLine = true,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        },
-        confirmButton = {
-            TextButton(
-                enabled = text.isNotBlank(),
-                onClick = { onConfirm(text) },
-            ) { Text(stringResource(R.string.action_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+        title = stringResource(R.string.rename),
+        icon = Icons.Outlined.Edit,
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = stringResource(R.string.action_save),
+        confirmEnabled = text.isNotBlank(),
+        onConfirm = { onConfirm(text) },
+    ) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            singleLine = true,
+            shape = MaterialTheme.shapes.medium,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

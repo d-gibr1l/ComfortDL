@@ -14,6 +14,7 @@ import com.comfort.app.ui.icons.outlined.AvTimer
 import com.comfort.app.ui.icons.outlined.Language
 import com.comfort.app.ui.icons.outlined.Subtitles
 import com.comfort.app.ui.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Refresh
 
 import android.net.Uri
@@ -508,42 +509,30 @@ fun MediaViewerScreen(
     }
     if (showRenameDialog && currentItem != null) {
         var renameValue by remember(currentItem) { mutableStateOf(renameText(currentItem)) }
-        androidx.compose.material3.AlertDialog(
-            shape = com.comfort.app.theme.DialogShape,
+        com.comfort.app.theme.SoftActionDialog(
             onDismissRequest = { showRenameDialog = false },
-            title = { androidx.compose.material3.Text(stringResource(R.string.rename)) },
-            text = {
-                androidx.compose.foundation.layout.Column {
-                    androidx.compose.material3.OutlinedTextField(
-                        value = renameValue,
-                        onValueChange = { renameValue = it },
-                        label = { androidx.compose.material3.Text(stringResource(R.string.command_template_name)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
+            title = stringResource(R.string.rename),
+            icon = androidx.compose.material.icons.Icons.Outlined.Edit,
+            dismissLabel = stringResource(R.string.action_cancel),
+            confirmLabel = stringResource(R.string.action_save),
+            confirmEnabled = renameValue.isNotBlank(),
+            onConfirm = {
+                val trimmed = renameValue.trim()
+                if (trimmed.isNotEmpty() && trimmed != renameText(currentItem)) {
+                    onRename(currentItem, trimmed)
                 }
+                showRenameDialog = false
             },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        val trimmed = renameValue.trim()
-                        if (trimmed.isNotEmpty() && trimmed != renameText(currentItem)) {
-                            onRename(currentItem, trimmed)
-                        }
-                        showRenameDialog = false
-                    }
-                ) {
-                    androidx.compose.material3.Text(stringResource(R.string.action_save))
-                }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = { showRenameDialog = false }
-                ) {
-                    androidx.compose.material3.Text(stringResource(R.string.action_cancel))
-                }
-            }
-        )
+        ) {
+            androidx.compose.material3.OutlinedTextField(
+                value = renameValue,
+                onValueChange = { renameValue = it },
+                label = { androidx.compose.material3.Text(stringResource(R.string.command_template_name)) },
+                singleLine = true,
+                shape = androidx.compose.material3.MaterialTheme.shapes.medium,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
     var showInfoCard by remember { mutableStateOf(false) }

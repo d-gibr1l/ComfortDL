@@ -16,17 +16,36 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -170,6 +189,121 @@ fun SoftPopupDialog(
                     .clickable(interactionSource = null, indication = null) {},
             ) {
                 content { then -> close(then) }
+            }
+        }
+    }
+}
+
+/**
+ * Shared action dialog matching Comfort's Clear cache confirmation popup:
+ * circular tinted icon header, bold title, body content, and side-by-side pill action buttons
+ * inside [SoftPopupDialog].
+ */
+@Composable
+fun SoftActionDialog(
+    onDismissRequest: () -> Unit,
+    title: String,
+    icon: ImageVector,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    maxWidth: Dp = 340.dp,
+    dismissLabel: String? = null,
+    confirmLabel: String? = null,
+    confirmEnabled: Boolean = true,
+    confirmIcon: ImageVector? = null,
+    confirmContainerColor: Color = MaterialTheme.colorScheme.primary,
+    confirmContentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    onConfirm: (() -> Unit)? = null,
+    closeOnConfirm: Boolean = true,
+    extraActions: (@Composable (close: (() -> Unit) -> Unit) -> Unit)? = null,
+    body: @Composable ColumnScope.(close: (() -> Unit) -> Unit) -> Unit,
+) {
+    SoftPopupDialog(
+        onDismissRequest = onDismissRequest,
+        maxWidth = maxWidth,
+    ) { close ->
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(accentColor.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontFamily = HeaderFontFamily),
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.height(14.dp))
+            body(close)
+            if (extraActions != null || dismissLabel != null || (confirmLabel != null && onConfirm != null)) {
+                Spacer(Modifier.height(20.dp))
+                if (extraActions != null) {
+                    extraActions(close)
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        if (dismissLabel != null) {
+                            FilledTonalButton(
+                                onClick = { close(onDismissRequest) },
+                                modifier = Modifier.weight(1f),
+                                shape = ContinuousCapsuleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                            ) {
+                                Text(
+                                    text = dismissLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (confirmLabel != null && onConfirm != null) {
+                            Button(
+                                onClick = { if (closeOnConfirm) close(onConfirm) else onConfirm() },
+                                enabled = confirmEnabled,
+                                modifier = Modifier.weight(1f),
+                                shape = ContinuousCapsuleShape,
+                                contentPadding = PaddingValues(horizontal = 14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = confirmContainerColor,
+                                    contentColor = confirmContentColor,
+                                ),
+                            ) {
+                                if (confirmIcon != null) {
+                                    Icon(
+                                        imageVector = confirmIcon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                }
+                                Text(
+                                    text = confirmLabel,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }

@@ -9,6 +9,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -73,46 +75,91 @@ fun CrashReportDialog() {
         CrashReport.clear(context)
         report = null
     }
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = ::done,
-        title = { Text(stringResource(R.string.crash_title)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.crash_body), style = MaterialTheme.typography.bodyMedium)
-                Spacer(Modifier.height(12.dp))
-                Surface(
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    shape = com.comfort.app.theme.ContinuousRoundedRectShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+        title = stringResource(R.string.crash_title),
+        icon = Icons.Outlined.Warning,
+        accentColor = MaterialTheme.colorScheme.error,
+        maxWidth = 360.dp,
+        extraActions = { close ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = { close(::done) },
+                    modifier = Modifier.weight(1f),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     Text(
-                        text,
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp,
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .horizontalScroll(rememberScrollState())
-                            .padding(10.dp),
+                        stringResource(R.string.dismiss),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalButton(
+                    onClick = {
+                        close {
+                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
+                                ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.crash_title), text))
+                            done()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.copy),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    )
+                }
+                Button(
+                    onClick = {
+                        close {
+                            val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                            runCatching { context.startActivity(Intent.createChooser(send, null)) }
+                            done()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.share),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                     )
                 }
             }
         },
-        confirmButton = {
-            Row {
-                TextButton(onClick = {
-                    (context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager)
-                        ?.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.crash_title), text))
-                    done()
-                }) { Text(stringResource(R.string.copy)) }
-                TextButton(onClick = {
-                    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                    runCatching { context.startActivity(Intent.createChooser(send, null)) }
-                    done()
-                }) { Text(stringResource(R.string.share)) }
+    ) {
+        Column {
+            Text(
+                stringResource(R.string.crash_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(12.dp))
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                shape = com.comfort.app.theme.ContinuousRoundedRectShape(16.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp),
+            ) {
+                Text(
+                    text,
+                    fontFamily = FontFamily.Monospace,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .horizontalScroll(rememberScrollState())
+                        .padding(10.dp),
+                )
             }
-        },
-        dismissButton = { TextButton(onClick = ::done) { Text(stringResource(R.string.dismiss)) } },
-    )
+        }
+    }
 }

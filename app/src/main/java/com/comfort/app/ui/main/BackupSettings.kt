@@ -355,59 +355,71 @@ internal fun BackupSettingsScreen(onBack: () -> Unit, highlightKey: String? = nu
         var takeHistory by remember(backup) { mutableStateOf(contents.history > 0) }
         var takeSubscriptions by remember(backup) { mutableStateOf(contents.subscriptions > 0) }
         var takeCookies by remember(backup) { mutableStateOf(contents.hasCookies) }
-        AlertDialog(
-            shape = com.comfort.app.theme.DialogShape,
+        com.comfort.app.theme.SoftActionDialog(
             onDismissRequest = { pending = null },
-            title = { Text(stringResource(R.string.restore_dialog_title)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(stringResource(R.string.restore_dialog_contains, describe(contents)))
-                    Spacer(Modifier.height(4.dp))
-                    if (contents.settings > 0) RestoreChoice(stringResource(R.string.backup_part_settings), takeSettings) { takeSettings = it }
-                    if (contents.history > 0) RestoreChoice(stringResource(R.string.backup_part_history), takeHistory) { takeHistory = it }
-                    if (contents.subscriptions > 0) RestoreChoice(stringResource(R.string.backup_part_subscriptions), takeSubscriptions) { takeSubscriptions = it }
-                    if (contents.hasCookies) RestoreChoice(stringResource(R.string.backup_part_cookies), takeCookies) { takeCookies = it }
+            title = stringResource(R.string.restore_dialog_title),
+            icon = Icons.Outlined.Restore,
+            dismissLabel = stringResource(R.string.action_cancel),
+            confirmLabel = stringResource(R.string.restore_confirm),
+            confirmEnabled = takeSettings || takeHistory || takeSubscriptions || takeCookies,
+            onConfirm = {
+                pending = null
+                busy = true
+                scope.launch {
+                    message = runCatching {
+                        val restored = BackupRestore.restore(context, backup, BackupRestore.Parts(takeSettings, takeCookies, takeHistory, takeSubscriptions))
+                        if (restored.settings > 0) askRestart = true
+                        res.getString(R.string.restore_done, describe(restored))
+                    }.getOrElse { res.getString(R.string.restore_failed, it.message ?: it.javaClass.simpleName) }
+                    busy = false
                 }
             },
-            confirmButton = {
-                TextButton(
-                    enabled = takeSettings || takeHistory || takeSubscriptions || takeCookies,
-                    onClick = {
-                        pending = null
-                        busy = true
-                        scope.launch {
-                            message = runCatching {
-                                val restored = BackupRestore.restore(context, backup, BackupRestore.Parts(takeSettings, takeCookies, takeHistory, takeSubscriptions))
-                                if (restored.settings > 0) askRestart = true
-                                res.getString(R.string.restore_done, describe(restored))
-                            }.getOrElse { res.getString(R.string.restore_failed, it.message ?: it.javaClass.simpleName) }
-                            busy = false
-                        }
-                    },
-                ) { Text(stringResource(R.string.restore_confirm)) }
-            },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    stringResource(R.string.restore_dialog_contains, describe(contents)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(6.dp))
+                Surface(
+                    shape = com.comfort.app.theme.ContinuousRoundedRectShape(16.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)) {
+                        if (contents.settings > 0) RestoreChoice(stringResource(R.string.backup_part_settings), takeSettings) { takeSettings = it }
+                        if (contents.history > 0) RestoreChoice(stringResource(R.string.backup_part_history), takeHistory) { takeHistory = it }
+                        if (contents.subscriptions > 0) RestoreChoice(stringResource(R.string.backup_part_subscriptions), takeSubscriptions) { takeSubscriptions = it }
+                        if (contents.hasCookies) RestoreChoice(stringResource(R.string.backup_part_cookies), takeCookies) { takeCookies = it }
+                    }
+                }
+            }
+        }
     }
 
     if (askRestart) {
-        AlertDialog(
-            shape = com.comfort.app.theme.DialogShape,
+        com.comfort.app.theme.SoftActionDialog(
             onDismissRequest = { askRestart = false },
-            title = { Text(stringResource(R.string.restore_restart_title)) },
-            text = { Text(stringResource(R.string.restore_restart_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    // A fresh start, so every screen reads the restored settings.
-                    val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
-                    if (launch?.component != null) {
-                        context.startActivity(Intent.makeRestartActivityTask(launch.component))
-                        Runtime.getRuntime().exit(0)
-                    }
-                }) { Text(stringResource(R.string.restore_restart_now)) }
+            title = stringResource(R.string.restore_restart_title),
+            icon = Icons.Outlined.Refresh,
+            dismissLabel = stringResource(R.string.restore_restart_later),
+            confirmLabel = stringResource(R.string.restore_restart_now),
+            onConfirm = {
+                // A fresh start, so every screen reads the restored settings.
+                val launch = context.packageManager.getLaunchIntentForPackage(context.packageName)
+                if (launch?.component != null) {
+                    context.startActivity(Intent.makeRestartActivityTask(launch.component))
+                    Runtime.getRuntime().exit(0)
+                }
             },
-            dismissButton = { TextButton(onClick = { askRestart = false }) { Text(stringResource(R.string.restore_restart_later)) } },
-        )
+        ) {
+            Text(
+                stringResource(R.string.restore_restart_text),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

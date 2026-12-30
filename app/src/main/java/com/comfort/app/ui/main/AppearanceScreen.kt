@@ -500,36 +500,36 @@ private fun LanguageRow() {
         }
     }
     if (picking) {
-        AlertDialog(
-            shape = com.comfort.app.theme.DialogShape,
+        com.comfort.app.theme.SoftActionDialog(
             onDismissRequest = { picking = false },
-            title = { Text(title) },
-            text = {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    com.comfort.app.util.AppLanguage.SUPPORTED.forEach { tag ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(MaterialTheme.shapes.medium)
-                                .clickable {
+            title = title,
+            icon = Icons.Outlined.Language,
+            dismissLabel = stringResource(R.string.action_cancel),
+        ) { close ->
+            Column(Modifier.fillMaxWidth().heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                com.comfort.app.util.AppLanguage.SUPPORTED.forEach { tag ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(MaterialTheme.shapes.medium)
+                            .clickable {
+                                close {
                                     picking = false
                                     if (tag != current) {
                                         (context as? android.app.Activity)?.let { com.comfort.app.util.AppLanguage.set(it, tag) }
                                     }
                                 }
-                                .padding(vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = tag == current, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(label(tag), style = MaterialTheme.typography.bodyLarge)
-                        }
+                            }
+                            .padding(vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = tag == current, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label(tag), style = MaterialTheme.typography.bodyLarge)
                     }
                 }
-            },
-            confirmButton = {},
-            dismissButton = { TextButton(onClick = { picking = false }) { Text(stringResource(R.string.action_cancel)) } },
-        )
+            }
+        }
     }
 }
 

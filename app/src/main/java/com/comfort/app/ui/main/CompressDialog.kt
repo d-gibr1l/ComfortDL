@@ -7,6 +7,8 @@ import android.widget.Toast
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material.icons.Icons
+import com.comfort.app.ui.icons.outlined.Compress
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -40,100 +42,100 @@ internal fun CompressDialog(item: DownloadEntity, fileUri: Uri, onDismiss: () ->
         onDismiss()
     }
 
-    AlertDialog(
-        shape = com.comfort.app.theme.DialogShape,
+    com.comfort.app.theme.SoftActionDialog(
         onDismissRequest = ::close,
-        title = { Text(if (running) stringResource(R.string.compressing) else stringResource(R.string.compress_video)) },
-        text = {
-            Column {
-                val current = info
-                when {
-                    running -> {
-                        val shownProgress = com.comfort.app.ui.music.rememberGlidingFraction(target = progress, liveSmoothMs = 250)
-                        Text(
-                            stringResource(R.string.making_a_x_p_copy, target ?: 0),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        LinearProgressIndicator(progress = { shownProgress.value }, modifier = Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(6.dp))
-                        GlidingPercentText(
-                            progress = { shownProgress.value },
-                            style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    current == null -> Text(stringResource(R.string.reading_the_video), style = MaterialTheme.typography.bodyMedium)
-                    targets.isEmpty() -> Text(
-                        stringResource(R.string.this_video_is_already_x_p, current.shortSide),
+        title = if (running) stringResource(R.string.compressing) else stringResource(R.string.compress_video),
+        icon = Icons.Outlined.Compress,
+        dismissLabel = stringResource(R.string.action_cancel),
+        confirmLabel = if (!running && targets.isNotEmpty()) stringResource(R.string.compress) else null,
+        confirmEnabled = target != null,
+        closeOnConfirm = false,
+        onConfirm = {
+            val t = target ?: return@SoftActionDialog
+            progress = 0f
+            job = scope.launch {
+                val saved = VideoCompressor.compress(context, item, fileUri, t) { progress = it }
+                Toast.makeText(
+                    context,
+                    if (saved != null) context.getString(R.string.saved_the_p_copy, t) else context.getString(R.string.couldn_t_compress_this_video),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                onDismiss()
+            }
+        },
+    ) {
+        Column {
+            val current = info
+            when {
+                running -> {
+                    val shownProgress = com.comfort.app.ui.music.rememberGlidingFraction(target = progress, liveSmoothMs = 250)
+                    Text(
+                        stringResource(R.string.making_a_x_p_copy, target ?: 0),
                         style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    else -> {
-                        Text(
-                            stringResource(R.string.saves_a_smaller_copy_next_to, current.shortSide, formatFileSize(current.bytes)),
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            targets.forEachIndexed { index, t ->
-                                val selected = target == t
-                                val interactionSource = remember { MutableInteractionSource() }
-                                FilterChip(
-                                    selected = selected,
-                                    onClick = { target = t },
-                                    modifier = Modifier.weight(1f).height(40.dp).semantics { role = Role.RadioButton },
-                                    interactionSource = interactionSource,
-                                    shape = rememberMorphingChipShape(index, targets.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
-                                    label = {
-                                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                            Text("${t}p", style = MaterialTheme.typography.labelLarge)
-                                        }
-                                    },
-                                    colors = FilterChipDefaults.filterChipColors(
-                                        // A step above the dialog's own surfaceContainerHigh: in it, unselected chips vanished.
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ),
-                                    border = null,
-                                )
-                            }
-                        }
-                        target?.let { t ->
-                            Spacer(Modifier.height(10.dp))
-                            Text(
-                                stringResource(R.string.about_x, formatFileSize(VideoCompressor.estimateBytes(current, t))),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    Spacer(Modifier.height(16.dp))
+                    LinearProgressIndicator(progress = { shownProgress.value }, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(6.dp))
+                    GlidingPercentText(
+                        progress = { shownProgress.value },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                current == null -> Text(
+                    stringResource(R.string.reading_the_video),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                targets.isEmpty() -> Text(
+                    stringResource(R.string.this_video_is_already_x_p, current.shortSide),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> {
+                    Text(
+                        stringResource(R.string.saves_a_smaller_copy_next_to, current.shortSide, formatFileSize(current.bytes)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        targets.forEachIndexed { index, t ->
+                            val selected = target == t
+                            val interactionSource = remember { MutableInteractionSource() }
+                            FilterChip(
+                                selected = selected,
+                                onClick = { target = t },
+                                modifier = Modifier.weight(1f).height(40.dp).semantics { role = Role.RadioButton },
+                                interactionSource = interactionSource,
+                                shape = rememberMorphingChipShape(index, targets.size, selected = selected, interactionSource = interactionSource, height = 40.dp),
+                                label = {
+                                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                        Text("${t}p", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    // A step above the dialog's own surfaceContainerHigh: in it, unselected chips vanished.
+                                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                ),
+                                border = null,
                             )
                         }
                     }
+                    target?.let { t ->
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            stringResource(R.string.about_x, formatFileSize(VideoCompressor.estimateBytes(current, t))),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
-        },
-        confirmButton = {
-            if (!running && targets.isNotEmpty()) {
-                TextButton(
-                    enabled = target != null,
-                    onClick = {
-                        val t = target ?: return@TextButton
-                        progress = 0f
-                        job = scope.launch {
-                            val saved = VideoCompressor.compress(context, item, fileUri, t) { progress = it }
-                            Toast.makeText(
-                                context,
-                                if (saved != null) context.getString(R.string.saved_the_p_copy, t) else context.getString(R.string.couldn_t_compress_this_video),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                            onDismiss()
-                        }
-                    },
-                ) { Text(stringResource(R.string.compress)) }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = ::close) { Text(stringResource(R.string.action_cancel)) }
-        },
-    )
+        }
+    }
 }
