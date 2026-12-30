@@ -19,6 +19,7 @@
   <a href="https://d-gibr1l.github.io/ComfortDL/"><b>Website</b></a> ·
   <a href="#features"><b>Features</b></a> ·
   <a href="#screenshots"><b>Screenshots</b></a> ·
+  <a href="#architecture"><b>Architecture</b></a> ·
   <a href="#building"><b>Build it</b></a>
 </p>
 
@@ -348,7 +349,50 @@ while offline, it waits for internet and installs before starting queued downloa
   </tr>
 </table>
 
-## How it works
+## Architecture
+
+```mermaid
+flowchart TD
+    MainActivity["MainActivity · Material 3 Expressive"] --> MainScreen["MainScreen · Swipeable Tabs & Overlays"]
+    ShareActivity["ShareActivity · Floating Share Sheet"] --> LinkRouter["LinkRouterViewModel<br/>Content Detection · Preview · Picker"]
+
+    MainScreen --> Home["Home<br/>Paste · YouTube Search · Batch Import · Browser"]
+    MainScreen --> Library["Library<br/>Grid/List · Collections · Private Vault · Storage"]
+    MainScreen --> Queue["Download Queue<br/>Pause/Resume · Schedule · Subscriptions"]
+    MainScreen --> Settings["Settings<br/>Profiles · Archives · Backups · Updaters"]
+
+    Home --> LinkRouter
+    Home --> WebBrowser["In-App Browser<br/>Media Sniffer · MSE Recorder · Cookies"]
+    Library --> BuiltInPlayers["Built-in Media Experience<br/>Photo/Video Viewer · Music Player · Comic Reader"]
+    MainScreen --> BuiltInPlayers
+
+    LinkRouter --> Dispatcher["DownloadDispatcher + WorkManager<br/>Concurrency · Retries · Stall Watchdog"]
+    Queue --> Dispatcher
+
+    subgraph Runtime["Bundled Subprocess Runtime"]
+        PyServer["Python 3.14 Fork Server (py_server.py)<br/>Preloaded Engines over Private Unix Socket"]
+        Engines["yt-dlp · gallery-dl · Instaloader · Spotify"]
+        Native["FFmpeg · aria2c · QuickJS · curl_cffi"]
+        PyServer --> Engines
+        Engines --> Native
+    end
+
+    Dispatcher --> PyServer
+    Dispatcher --> BgBrowser["Background Browser Route<br/>Passive Signed-in Instagram Fallback"]
+
+    subgraph Storage["Local Storage & Persistence"]
+        Room["Room Database (gallerydl_database)<br/>Downloads · Saved Files · Subscriptions"]
+        MediaOut["MediaStore / SAF Folders<br/>Gallery · Music/Comfort · Custom Trees"]
+        Vault["Private Vault & App Data<br/>files/private · no_backup Cookies · Archives"]
+    end
+
+    Dispatcher --> Storage
+    BuiltInPlayers --> Storage
+    Library --> Storage
+    Settings --> Storage
+```
+
+### How it works
 
 gallery-dl, yt-dlp and Instaloader (plus a small Spotify wrapper that scrapes Spotify's public
 embed pages, then delegates the actual audio download to yt-dlp) run in a real standalone Python
@@ -360,8 +404,34 @@ errors), next to the engines' own log output. A bundled `ffmpeg` build handles m
 exact trims, audio conversion (MP3/M4A/Opus/FLAC), volume levelling and MP4 conversion.
 
 Room + WorkManager persist the download queue across process death; the UI is 100% Jetpack Compose
-with Material 3 Expressive components, with a bundled ART Baseline Profile for faster startup and
-scrolling.
+with Material 3 Expressive components, with split ART Startup & Baseline Profiles for faster cold
+start and scrolling.
+
+## Project Structure
+
+```text
+app/src/main/
+├── assets/python_packages/     # Engine wrappers, py_server.py fork server, curl_cffi TLS patch, bundled .tar.zst engines
+├── jniLibs/                    # Per-ABI native binaries (Python 3.14, FFmpeg, aria2c, QuickJS)
+├── java/com/comfort/app/
+│   ├── data/                   # Room entities/DAO/DB, DownloadDispatcher, PrivateVault/Moves, BackupRestore, CookieStore, SiteProfiles
+│   ├── music/                  # Media3 MusicService, ExoPlayer queue, home-screen widget
+│   │   └── lyrics/             # Synced & word-timed lyrics providers, LRC parser/writer, YouTube alignment
+│   ├── theme/                  # Material 3 Expressive themes (Yin & Yang default), continuous shapes, sheet motion
+│   ├── ui/
+│   │   ├── comic/              # Built-in .cbz manga/comic reader (RTL, LTR, vertical webtoon)
+│   │   ├── icons/              # Custom bundled Material Symbols vector icons
+│   │   ├── main/               # Home, Library, Queue, Settings, Preview/Picker sheets, In-App Browser, Storage breakdown
+│   │   ├── music/              # Morphing Mini Player <-> Now Playing sheet, CoverCarousel, lyrics UI
+│   │   └── viewer/             # Built-in photo & video viewer, filmstrip, zoom, metadata stripping share
+│   ├── util/                   # PythonRuntime, EngineUpdater, AppUpdater, MediaStoreHelper, MediaSniffer, BackgroundBrowserExtractor
+│   ├── viewmodel/              # DownloadsViewModel, LinkRouterViewModel, UpdatesViewModel
+│   └── worker/                 # DownloadWorker, engine runners, finalizer, subscriptions, auto-backup, notifications
+└── res/                        # Adaptive icons, 16-locale strings, XML backup/FileProvider/network configs
+
+baselineprofile/                # Macrobenchmark Startup & Baseline Profile generators
+tools/                          # Wrapper tests, runtime zstd trimmer, curl_cffi cross-compile scripts
+```
 
 ## Building
 
