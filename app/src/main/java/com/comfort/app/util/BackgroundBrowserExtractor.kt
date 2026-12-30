@@ -397,6 +397,13 @@ object BackgroundBrowserExtractor {
                 webView = WebView(context.applicationContext).apply {
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = true
+                    settings.allowFileAccess = false
+                    settings.allowContentAccess = false
+                    @Suppress("DEPRECATION")
+                    settings.allowFileAccessFromFileURLs = false
+                    @Suppress("DEPRECATION")
+                    settings.allowUniversalAccessFromFileURLs = false
+                    settings.mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.mediaPlaybackRequiresUserGesture = false
                     settings.useWideViewPort = true
                     settings.loadWithOverviewMode = true
@@ -437,10 +444,15 @@ object BackgroundBrowserExtractor {
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                             val u = request.url
                             val scheme = u.scheme?.lowercase()
-                            if (scheme != "http" && scheme != "https") {
-                                // Prevent intent:// redirects to the Instagram app from blanking WebView.
+                            if (scheme != "https") {
+                                // Prevent intent:// or cleartext redirects from leaving HTTPS Instagram pages.
                                 return true
                             }
+                            val host = u.host?.lowercase().orEmpty()
+                            val allowedHost = host == "instagram.com" || host.endsWith(".instagram.com") ||
+                                host == "facebook.com" || host.endsWith(".facebook.com") ||
+                                cfg.mediaHostSuffixes.any { host == it || host.endsWith(".$it") }
+                            if (!allowedHost) return true
                             if (isAuthOrChallenge(u.path, cfg)) {
                                 stopWith(Stop.AUTH_WALL)
                                 return true
@@ -666,6 +678,15 @@ object BackgroundBrowserExtractor {
         val note: String,
     )
 
+    private fun isAllowedMediaUrl(url: String): Boolean {
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        if (!parsed.scheme.equals("https", ignoreCase = true)) return false
+        val host = parsed.host?.lowercase().orEmpty()
+        return host == "cdninstagram.com" || host.endsWith(".cdninstagram.com") ||
+            host == "fbcdn.net" || host.endsWith(".fbcdn.net") ||
+            host == "instagram.com" || host.endsWith(".instagram.com")
+    }
+
     /**
      * Parses Instagram's embedded DASH MPD XML (`video_dash_manifest`) and selects the best video
      * track matching [quality] (using short-side resolution just like yt-dlp's `res:N`) plus the
@@ -709,7 +730,7 @@ object BackgroundBrowserExtractor {
                         "baseurl" -> {
                             inBaseUrl = false
                             val u = baseUrlBuf.toString().trim()
-                            if (u.startsWith("http")) {
+                            if (isAllowedMediaUrl(u)) {
                                 val lowerMime = repMime.lowercase()
                                 val isVideo = lowerMime.startsWith("video") || (repWidth > 0 && repHeight > 0 && !lowerMime.startsWith("audio"))
                                 val isAudio = lowerMime.startsWith("audio")
@@ -1031,10 +1052,10 @@ object BackgroundBrowserExtractor {
                     // (they're whole files with their sound), not always the largest.
                     val version = if (isVideo) pickVersion(item.optJSONArray("versions"), quality) else null
                     val u = version ?: item.optString("url").trim()
-                    if (u.startsWith("http")) {
+                    if (isAllowedMediaUrl(u)) {
                         add(
                             Slide(
-                                url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { it.startsWith("http") }, picked = version != null,
+                                url = u, isVideo = isVideo, thumb = item.optString("thumb").trim().takeIf { isAllowedMediaUrl(it) }, picked = version != null,
                                 durationMs = item.optDouble("dur", 0.0).takeIf { isVideo && it > 0.0 }?.let { (it * 1000).toLong() },
                             ),
                         )

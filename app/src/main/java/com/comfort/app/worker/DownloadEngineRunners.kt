@@ -518,19 +518,39 @@ internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
         .trim()
         .take(maxBaseChars)
     val cm = android.webkit.CookieManager.getInstance()
-    fun open(url: String, isVideo: Boolean = false) = (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
-        instanceFollowRedirects = true
-        if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
-        setRequestProperty("Accept", if (isVideo) "*/*" else "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
-        setRequestProperty("Referer", "https://www.instagram.com/")
-        setRequestProperty("Sec-Fetch-Site", "cross-site")
-        setRequestProperty("Sec-Fetch-Mode", "no-cors")
-        setRequestProperty("Sec-Fetch-Dest", if (isVideo) "video" else "image")
-        val host = android.net.Uri.parse(url).host?.lowercase().orEmpty()
-        val isSignedCdn = host.endsWith("cdninstagram.com") || host.endsWith("fbcdn.net")
-        if (!isSignedCdn) {
-            cm.getCookie(url)?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+    fun open(url: String, isVideo: Boolean = false, method: String = "GET", connectMs: Int = 15_000, readMs: Int = 30_000): java.net.HttpURLConnection {
+        var current = java.net.URL(url)
+        repeat(6) {
+            if (!current.protocol.equals("https", ignoreCase = true) && !current.protocol.equals("http", ignoreCase = true)) {
+                throw java.io.IOException("Unsupported scheme")
+            }
+            val conn = (current.openConnection() as java.net.HttpURLConnection).apply {
+                requestMethod = method
+                connectTimeout = connectMs
+                readTimeout = readMs
+                instanceFollowRedirects = false
+                if (browserExtracted.userAgent.isNotBlank()) setRequestProperty("User-Agent", browserExtracted.userAgent)
+                setRequestProperty("Accept", if (isVideo) "*/*" else "image/avif,image/webp,image/apng,image/*,*/*;q=0.8")
+                setRequestProperty("Referer", "https://www.instagram.com/")
+                setRequestProperty("Sec-Fetch-Site", "cross-site")
+                setRequestProperty("Sec-Fetch-Mode", "no-cors")
+                setRequestProperty("Sec-Fetch-Dest", if (isVideo) "video" else "image")
+                val host = current.host.lowercase()
+                val isSignedCdn = host.endsWith("cdninstagram.com") || host.endsWith("fbcdn.net")
+                val isInstagramHost = host == "instagram.com" || host.endsWith(".instagram.com")
+                if (!isSignedCdn && isInstagramHost) {
+                    cm.getCookie(current.toString())?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
+                }
+            }
+            if (conn.responseCode !in 300..399) return conn
+            val location = conn.getHeaderField("Location")
+            conn.disconnect()
+            val next = location?.let { runCatching { java.net.URL(current, it) }.getOrNull() }
+                ?.takeIf { it.protocol.equals("https", ignoreCase = true) }
+                ?: throw java.io.IOException("Bad redirect")
+            current = next
         }
+        throw java.io.IOException("Too many redirects")
     }
     cb(emit(org.json.JSONObject().put("type", "total").put("count", slides.size)))
     // The slides' sizes, from asking (all at once, alongside the downloads,
@@ -632,7 +652,7 @@ internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
                 launch(kotlinx.coroutines.Dispatchers.IO) {
                     val bytes = kotlinx.coroutines.withTimeoutOrNull(20_000L) {
                         runCatching {
-                            val conn = open(slide.url, isVideo = slide.isVideo).apply { requestMethod = "HEAD"; connectTimeout = 15_000; readTimeout = 15_000 }
+                            val conn = open(slide.url, isVideo = slide.isVideo, method = "HEAD", connectMs = 15_000, readMs = 15_000)
                             try { if (conn.responseCode in 200..299) conn.contentLengthLong else -1L } finally { conn.disconnect() }
                         }.getOrDefault(-1L)
                     } ?: -1L
@@ -671,10 +691,7 @@ internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
                                 var why = ""
                                 ok = runCatching {
                                     kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                        val conn = open(slide.url, isVideo = slide.isVideo).apply {
-                                            connectTimeout = 15_000
-                                            readTimeout = 30_000
-                                        }
+                                        val conn = open(slide.url, isVideo = slide.isVideo, method = "GET", connectMs = 15_000, readMs = 30_000)
                                         val disconnector = launch {
                                             try {
                                                 kotlinx.coroutines.awaitCancellation()
