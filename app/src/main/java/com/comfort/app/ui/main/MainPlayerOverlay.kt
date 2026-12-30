@@ -30,7 +30,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,7 +76,11 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
     var dragging by mutableStateOf(false)
     var draggingFromMini by mutableStateOf(false)
     var morphSuppressed by mutableStateOf(false)
-    var activeMorph by mutableStateOf(false)
+    var openMode by mutableStateOf(PlayerOpenMode.SLIDE_UP)
+    var targetOpen by mutableStateOf(false)
+
+    val activeMorph: Boolean
+        get() = isSheetMorphing(openMode, targetOpen)
 
     private var settleJob: Job? = null
 
@@ -124,6 +127,8 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
         dragging = false
         draggingFromMini = false
         val expand = shouldExpandSheet(progress.value, velocityY, wasOpen, velocityThresholdPx)
+        openMode = PlayerOpenMode.SLIDE_UP
+        targetOpen = expand
         onTargetChange(expand)
         animateTo(expand, reducedMotion)
     }
@@ -320,15 +325,17 @@ internal fun MainNowPlayingOverlay(
     val playerOpenProgress = sheetController.progress
     var playerClosingWithFlight by remember { mutableStateOf(false) }
     val playerTargetOpen = showNowPlaying && music.song != null
+    SideEffect {
+        sheetController.openMode = playerOpenMode
+        sheetController.targetOpen = playerTargetOpen
+    }
 
     LaunchedEffect(playerTargetOpen, music.song == null) {
         if (music.song == null) {
             sheetController.cancelSettle()
             sheetController.dragging = false
             sheetController.draggingFromMini = false
-            sheetController.activeMorph = false
-            CoverFlight.morphing = false
-            CoverFlight.sheetMorphProgress = 0f
+            sheetController.targetOpen = false
             playerOpenProgress.snapTo(0f)
             return@LaunchedEffect
         }
@@ -415,23 +422,14 @@ internal fun MainNowPlayingOverlay(
         }
     }
 
-    // Keep CoverFlight morph state and activeMorph synchronized with progress frame-by-frame.
-    LaunchedEffect(sheetController) {
-        snapshotFlow {
-            val p = sheetController.progress.value
-            val morph = sheetController.isSheetMorphing(latestPlayerOpenMode, latestShowNowPlaying && latestMusic.song != null)
-            p to morph
-        }.collect { (p, morph) ->
-            sheetController.activeMorph = morph
-            CoverFlight.sheetMorphProgress = p
-            CoverFlight.morphing = morph
-        }
-    }
-    DisposableEffect(Unit) {
+    // Register synchronous snapshot-backed providers so CoverFlightOverlay, MiniPlayer,
+    // and NowPlayingScreen always switch on/off on the exact same frame (zero 1-frame flicker).
+    DisposableEffect(sheetController) {
+        CoverFlight.morphProgressProvider = { sheetController.progress.value }
+        CoverFlight.morphingProvider = { sheetController.activeMorph }
         onDispose {
-            sheetController.activeMorph = false
-            CoverFlight.morphing = false
-            CoverFlight.sheetMorphProgress = 0f
+            CoverFlight.morphProgressProvider = null
+            CoverFlight.morphingProvider = null
         }
     }
 
@@ -439,7 +437,8 @@ internal fun MainNowPlayingOverlay(
         derivedStateOf {
             (latestShowNowPlaying && latestMusic.song != null) ||
                 sheetController.dragging ||
-                playerOpenProgress.value > 0f
+                playerOpenProgress.value > 0f ||
+                sheetController.activeMorph
         }
     }
     val settledNow by remember {
@@ -511,6 +510,8 @@ internal fun MainNowPlayingOverlay(
                     CoverFlight.finishOpen()
                     if (!latestIsMediaViewerOpen()) ViewerOrigin.closed()
                     if (sheetController.canMorph) {
+                        sheetController.openMode = PlayerOpenMode.SLIDE_UP
+                        sheetController.targetOpen = false
                         onPlayerOpenModeChange(PlayerOpenMode.SLIDE_UP)
                         onCloseNowPlaying()
                     } else {
@@ -547,6 +548,7 @@ internal fun MainNowPlayingOverlay(
                 },
                 canMorphToMini = { sheetController.canMorph },
                 onSheetDragStart = {
+                    sheetController.openMode = PlayerOpenMode.SLIDE_UP
                     onPlayerOpenModeChange(PlayerOpenMode.SLIDE_UP)
                     sheetController.onDragStart(fromMini = false)
                 },

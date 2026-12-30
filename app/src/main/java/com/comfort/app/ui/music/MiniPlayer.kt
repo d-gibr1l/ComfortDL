@@ -124,12 +124,13 @@ fun MiniPlayer(
                 }
             },
     ) {
-    val surfaceColor = if (isMorphing()) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh
+    val morphing = isMorphing()
+    val surfaceColor = if (morphing) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh
     Surface(
         onClick = onOpen,
         shape = RoundedCornerShape(20.dp),
         color = surfaceColor,
-        shadowElevation = if (isMorphing()) 0.dp else 6.dp,
+        shadowElevation = if (morphing) 0.dp else 6.dp,
         modifier = Modifier
             .fillMaxWidth()
             .height(64.dp)

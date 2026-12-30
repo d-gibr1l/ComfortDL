@@ -55,11 +55,16 @@ internal object CoverFlight {
     /** Resting window bounds of the mini player pill (recorded only while not morphing). */
     var miniBar by mutableStateOf<Rect?>(null)
 
+    /** Synchronous providers backed by Compose snapshot state so MiniPlayer, NowPlaying,
+     * and CoverFlightOverlay always switch morphing on/off on the exact same frame. */
+    var morphProgressProvider: (() -> Float)? by mutableStateOf(null)
+    var morphingProvider: (() -> Boolean)? by mutableStateOf(null)
+
     /** Live 0..1 progress of the unified Mini Player <-> Now Playing sheet morph. */
-    var sheetMorphProgress by mutableFloatStateOf(0f)
+    val sheetMorphProgress: Float get() = morphProgressProvider?.invoke() ?: 0f
 
     /** True while the unified Mini Player <-> Now Playing sheet morph is active. */
-    var morphing by mutableStateOf(false)
+    val morphing: Boolean get() = morphingProvider?.invoke() == true
 
     /** Whether the mini player will show once the player is closed (set by the screen holding
      * both): only then does the cover go to it. */
