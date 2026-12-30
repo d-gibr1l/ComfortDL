@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Exposes context.cacheDir (where AppUpdater.downloadApk writes app_update.apk) and the
-     private downloads' folder (PrivateVault: filesDir/private) through the FileProvider declared in
-     AndroidManifest.xml. It isn't exported: another app reads one of these only when this app
-     grants it that one file (Share, Open with). Nothing else in the app's storage is reachable. -->
+<!-- Exposes only the dedicated cache subfolders needed for cross-app hand-offs (update APKs,
+     extracted audio cover art, stripped shared images) and PrivateVault (filesDir/private).
+     Nothing else in cacheDir or filesDir (cookies, staging, logs) is reachable via FileProvider. -->
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <cache-path name="app_update" path="." />
+    <cache-path name="app_update" path="updates/" />
+    <cache-path name="audio_art" path="audio_art/" />
+    <cache-path name="shared_images" path="shared_images/" />
     <files-path name="private" path="private/" />
 </paths>

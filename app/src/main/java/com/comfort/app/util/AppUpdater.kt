@@ -131,11 +131,13 @@ object AppUpdater {
         if (downloadProgress.value != null) return // Already downloading
         val downloadUrl = status.downloadUrl ?: return
         
-        // Clean up any old updates (both incomplete .tmp and old .apk files) so they don't waste space
-        context.cacheDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.name != "Comfort-${fileVersion(status.latestVersion)}.apk" }?.forEach { it.delete() }
-        
-        val apkFile = File(context.cacheDir, "Comfort-${fileVersion(status.latestVersion)}.apk")
-        
+        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
+        // Clean up any legacy root-level APKs and old updates so they don't waste space.
+        context.cacheDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.isFile }?.forEach { it.delete() }
+        updatesDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.name != "Comfort-${fileVersion(status.latestVersion)}.apk" }?.forEach { it.delete() }
+
+        val apkFile = File(updatesDir, "Comfort-${fileVersion(status.latestVersion)}.apk")
+
         if (apkFile.exists() && apkFile.length() > 0L) {
             promptInstall(context, apkFile)
             return
@@ -143,10 +145,10 @@ object AppUpdater {
 
         downloadProgress.value = 0f
         downloadError.value = null
-        
+
         val appContext = context.applicationContext
-        
-        val tempFile = File(appContext.cacheDir, "Comfort-${fileVersion(status.latestVersion)}.apk.tmp")
+
+        val tempFile = File(File(appContext.cacheDir, "updates").apply { mkdirs() }, "Comfort-${fileVersion(status.latestVersion)}.apk.tmp")
         downloadJob = scope.launch {
             runCatching {
                 (URL(downloadUrl).openConnection() as HttpURLConnection).run {
