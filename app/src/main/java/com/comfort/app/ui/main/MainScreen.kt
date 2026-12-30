@@ -364,7 +364,7 @@ fun MainScreen(
     var playerOpenMode by remember { mutableStateOf(PlayerOpenMode.SLIDE_UP) }
     val playerReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
     val playerSheetController = rememberPlayerSheetController()
-    val playerVelocityThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 500.dp.toPx() }
+    val playerVelocityThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 260.dp.toPx() }
     // The player fully up, settled and not being dragged: it covers everything, so what's under it
     // isn't drawn. It was, every frame, the Library's list and all (~a third of each frame's
     // drawing time on a Galaxy A22).

@@ -50,6 +50,7 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.lifecycle.repeatOnLifecycle
 
 /** Height of [MiniPlayer] plus the gap under it — what pages add to their bottom clearance while it shows. */
@@ -118,20 +119,38 @@ fun MiniPlayer(
             }
             .pointerInput(Unit) {
                 val tracker = VelocityTracker()
+                var seeded = false
+                var dragStartTimeMs = 0L
+                var lastEventTimeMs = 0L
+                var totalDragY = 0f
                 detectVerticalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
+                        seeded = false
+                        dragStartTimeMs = 0L
+                        lastEventTimeMs = 0L
+                        totalDragY = 0f
                         latestOnDragStart()
                     },
                     onDragEnd = {
-                        latestOnDragEnd(tracker.calculateVelocity().y)
+                        val tracked = tracker.calculateVelocity().y
+                        val elapsedMs = (lastEventTimeMs - dragStartTimeMs).coerceAtLeast(1L)
+                        val vy = if (tracked != 0f) tracked else if (seeded) totalDragY * 1000f / elapsedMs else 0f
+                        latestOnDragEnd(vy)
                     },
                     onDragCancel = {
                         latestOnDragCancel()
                     },
                 ) { change, amount ->
                     change.consume()
-                    tracker.addPosition(change.uptimeMillis, change.position)
+                    if (!seeded) {
+                        seeded = true
+                        dragStartTimeMs = change.previousUptimeMillis
+                        tracker.addPosition(change.previousUptimeMillis, change.previousPosition)
+                    }
+                    tracker.addPointerInputChange(change)
+                    totalDragY += amount
+                    lastEventTimeMs = change.uptimeMillis
                     latestOnDragDelta(amount)
                 }
             },

@@ -72,21 +72,21 @@ class PlayerSheetMotionTest {
 
     @Test
     fun shouldExpandSheetHandlesFlicksAndThresholds() {
-        val threshold = 500f
+        val threshold = 260f
 
         // Fast upward flick always expands, fast downward flick always collapses.
-        assertTrue(shouldExpandSheet(0.05f, -800f, wasOpen = false, velocityThresholdPx = threshold))
-        assertTrue(shouldExpandSheet(0.2f, -800f, wasOpen = true, velocityThresholdPx = threshold))
-        assertFalse(shouldExpandSheet(0.95f, 800f, wasOpen = true, velocityThresholdPx = threshold))
-        assertFalse(shouldExpandSheet(0.8f, 800f, wasOpen = false, velocityThresholdPx = threshold))
+        assertTrue(shouldExpandSheet(0.05f, -300f, wasOpen = false, velocityThresholdPx = threshold))
+        assertTrue(shouldExpandSheet(0.2f, -300f, wasOpen = true, velocityThresholdPx = threshold))
+        assertFalse(shouldExpandSheet(0.95f, 300f, wasOpen = true, velocityThresholdPx = threshold))
+        assertFalse(shouldExpandSheet(0.8f, 300f, wasOpen = false, velocityThresholdPx = threshold))
 
-        // Slow release from closed: >= 0.25 expands.
-        assertFalse(shouldExpandSheet(0.24f, 0f, wasOpen = false, velocityThresholdPx = threshold))
-        assertTrue(shouldExpandSheet(0.25f, 0f, wasOpen = false, velocityThresholdPx = threshold))
+        // Slow release from closed: >= 0.18 expands.
+        assertFalse(shouldExpandSheet(0.17f, 0f, wasOpen = false, velocityThresholdPx = threshold))
+        assertTrue(shouldExpandSheet(0.18f, 0f, wasOpen = false, velocityThresholdPx = threshold))
 
-        // Slow release from open: < 0.78 collapses.
-        assertFalse(shouldExpandSheet(0.77f, 0f, wasOpen = true, velocityThresholdPx = threshold))
-        assertTrue(shouldExpandSheet(0.78f, 0f, wasOpen = true, velocityThresholdPx = threshold))
+        // Slow release from open: < 0.85 collapses.
+        assertFalse(shouldExpandSheet(0.84f, 0f, wasOpen = true, velocityThresholdPx = threshold))
+        assertTrue(shouldExpandSheet(0.85f, 0f, wasOpen = true, velocityThresholdPx = threshold))
     }
 
     @Test

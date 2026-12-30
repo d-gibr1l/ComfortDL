@@ -255,7 +255,7 @@ internal fun shouldExpandSheet(
 ): Boolean {
     if (velocityYPxPerSec < -velocityThresholdPx) return true
     if (velocityYPxPerSec > velocityThresholdPx) return false
-    return if (wasOpen) progress >= 0.78f else progress >= 0.25f
+    return if (wasOpen) progress >= 0.85f else progress >= 0.18f
 }
 
 /** Backdrop reveal alpha during a first-song cover-flight open: holds clear briefly while the

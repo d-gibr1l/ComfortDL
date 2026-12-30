@@ -108,6 +108,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.repeatOnLifecycle
@@ -488,15 +489,25 @@ private fun NowPlayingContent(
             .pointerInput(Unit) {
                 val tracker = VelocityTracker()
                 var morphDragging = false
+                var seeded = false
+                var dragStartTimeMs = 0L
+                var lastEventTimeMs = 0L
+                var totalDragY = 0f
                 detectVerticalDragGestures(
                     onDragStart = {
                         tracker.resetTracking()
                         morphDragging = false
+                        seeded = false
+                        dragStartTimeMs = 0L
+                        lastEventTimeMs = 0L
+                        totalDragY = 0f
                     },
                     onDragEnd = {
                         if (morphDragging) {
                             morphDragging = false
-                            val vy = tracker.calculateVelocity().y
+                            val tracked = tracker.calculateVelocity().y
+                            val elapsedMs = (lastEventTimeMs - dragStartTimeMs).coerceAtLeast(1L)
+                            val vy = if (tracked != 0f) tracked else if (seeded) totalDragY * 1000f / elapsedMs else 0f
                             latestOnSheetDragEnd(vy)
                             return@detectVerticalDragGestures
                         }
@@ -536,7 +547,14 @@ private fun NowPlayingContent(
                     },
                 ) { change, amount ->
                     change.consume()
-                    tracker.addPosition(change.uptimeMillis, change.position)
+                    if (!seeded) {
+                        seeded = true
+                        dragStartTimeMs = change.previousUptimeMillis
+                        tracker.addPosition(change.previousUptimeMillis, change.previousPosition)
+                    }
+                    tracker.addPointerInputChange(change)
+                    totalDragY += amount
+                    lastEventTimeMs = change.uptimeMillis
                     if (!latestShowQueue && !latestLyricsShown && latestCanMorphToMini() && (morphDragging || amount > 0f)) {
                         if (!morphDragging) {
                             morphDragging = true

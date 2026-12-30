@@ -62,6 +62,7 @@ import com.comfort.app.ui.music.sheetShadowElevationDp
 import com.comfort.app.ui.music.shouldExpandSheet
 import com.comfort.app.ui.viewer.ViewerOrigin
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -85,6 +86,7 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
     val activeMorph: Boolean by derivedStateOf { isSheetMorphing(openMode, targetOpen) }
 
     private var settleJob: Job? = null
+    private var dragProgress = 0f
 
     val canMorph: Boolean
         get() = CoverFlight.miniPlayerNext &&
@@ -109,14 +111,16 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
 
     fun onDragStart(fromMini: Boolean) {
         cancelSettle()
+        dragProgress = progress.value
         dragging = true
         draggingFromMini = fromMini
     }
 
     fun onDragDelta(deltaY: Float, fallbackHeightPx: Float) {
         val travel = (CoverFlight.miniBar?.top?.takeIf { it > 1f } ?: fallbackHeightPx).coerceAtLeast(1f)
-        val next = (progress.value - deltaY / travel).coerceIn(0f, 1f)
-        scope.launch {
+        dragProgress = (dragProgress - deltaY / travel).coerceIn(0f, 1f)
+        val next = dragProgress
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
             if (dragging) progress.snapTo(next)
         }
     }
@@ -130,7 +134,7 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
     ) {
         dragging = false
         draggingFromMini = false
-        val expand = shouldExpandSheet(progress.value, velocityY, wasOpen, velocityThresholdPx)
+        val expand = shouldExpandSheet(dragProgress, velocityY, wasOpen, velocityThresholdPx)
         openMode = PlayerOpenMode.SLIDE_UP
         targetOpen = expand
         onTargetChange(expand)
