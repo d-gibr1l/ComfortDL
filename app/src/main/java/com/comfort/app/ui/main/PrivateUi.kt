@@ -193,15 +193,16 @@ internal fun PrivateMoveProgressBanner(
             animationSpec = tween(120),
             label = "privateMoveFraction",
         )
+        val containerColor = MaterialTheme.colorScheme.inverseSurface
+        val contentColor = MaterialTheme.colorScheme.inverseOnSurface
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             shape = com.comfort.app.theme.ContinuousRoundedRectShape(20.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-            contentColor = MaterialTheme.colorScheme.onSurface,
+            color = containerColor,
+            contentColor = contentColor,
             shadowElevation = 6.dp,
-            tonalElevation = 2.dp,
         ) {
             Column(
                 modifier = Modifier
@@ -216,13 +217,13 @@ internal fun PrivateMoveProgressBanner(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(contentColor.copy(alpha = 0.14f)),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(
                             imageVector = if (current.toPrivate) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = contentColor,
                             modifier = Modifier.size(18.dp),
                         )
                     }
@@ -231,6 +232,7 @@ internal fun PrivateMoveProgressBanner(
                         text = label,
                         style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily),
                         fontWeight = FontWeight.Medium,
+                        color = contentColor,
                         maxLines = 1,
                         overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -243,7 +245,7 @@ internal fun PrivateMoveProgressBanner(
                                 fontFamily = HeaderFontFamily,
                                 fontFeatureSettings = "tnum",
                             ),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = contentColor,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
@@ -256,8 +258,8 @@ internal fun PrivateMoveProgressBanner(
                             .fillMaxWidth()
                             .height(5.dp)
                             .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        color = contentColor,
+                        trackColor = contentColor.copy(alpha = 0.22f),
                         strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                         drawStopIndicator = {},
                     )
@@ -267,8 +269,8 @@ internal fun PrivateMoveProgressBanner(
                             .fillMaxWidth()
                             .height(5.dp)
                             .clip(CircleShape),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        color = contentColor,
+                        trackColor = contentColor.copy(alpha = 0.22f),
                         strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
                     )
                 }
