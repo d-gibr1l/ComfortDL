@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import re
 import shlex
 import sys
 import time
@@ -335,6 +336,7 @@ _REFUSED_DESTS = frozenset((
     "configs_toml", "config_type", "config", "cookies_from_browser", "server", "extractor_sources",
     "cache_file", "cache_status", "cache_show", "cache_clear", "cache_vacuum", "errorfile",
     "logfile", "unsupportedfile", "cookies-update", "write-pages", "download", "help", "version",
+    "cookies", "archive",
 ))
 _REFUSED_FLAGS = frozenset((
     "--zip", "--cbz", "-N", "--print", "--Print", "--print-to-file", "--Print-to-file", "--exec",
@@ -343,7 +345,14 @@ _REFUSED_FLAGS = frozenset((
 # The same, as -o config keys (their last part).
 _REFUSED_KEYS = frozenset((
     "part-directory", "logfile", "unsupportedfile", "errorfile", "cookies-update", "write-pages",
-    "globals", "module-sources",
+    "globals", "module-sources", "module", "cmdline-args", "raw-options", "config-file",
+    "archive", "cookies", "ffmpeg-location", "mkvmerge-location",
+))
+_SAFE_POSTPROCESSORS = frozenset(("metadata", "mtime", "classify", "hash", "rename"))
+_REFUSED_PP_KEYS = frozenset((
+    "base-directory", "command", "expression", "function", "module", "ffmpeg-location",
+    "mkvmerge-location", "filter", "event", "cmdline-args", "raw-options", "config-file",
+    "archive", "cookies",
 ))
 _FILTER_DESTS = frozenset(("file-filter", "post-filter", "child-filter"))
 _FILTER_KEYS = frozenset(("image-filter", "file-filter", "post-filter", "child-filter", "chapter-filter"))
@@ -430,8 +439,58 @@ def _parse_error(parser, group):
     return None
 
 
+def _is_safe_filter_expr(expr):
+    """AST allowlist for gallery-dl filter expressions: allows comparisons, boolean/arithmetic ops,
+    literals, indexing, and non-dunder attribute access, while blocking calls, lambdas,
+    comprehensions, and private/dunder attributes that could execute arbitrary Python."""
+    import ast
+    allowed = (
+        ast.Expression, ast.BoolOp, ast.UnaryOp, ast.Compare, ast.BinOp, ast.IfExp,
+        ast.Name, ast.Constant, ast.List, ast.Tuple, ast.Set, ast.Subscript, ast.Slice,
+        ast.Attribute, ast.Load,
+        ast.And, ast.Or, ast.Not, ast.Invert, ast.UAdd, ast.USub,
+        ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE, ast.Is, ast.IsNot, ast.In, ast.NotIn,
+        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
+    )
+    try:
+        tree = ast.parse(expr, mode="eval")
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if not isinstance(node, allowed):
+            return False
+        if isinstance(node, ast.Name) and node.id.startswith("_"):
+            return False
+        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
+            return False
+    return True
+
+
+def _is_safe_pp_spec(value):
+    """Whether a -o postprocessors=... value names only allowlisted safe postprocessors."""
+    items = value if isinstance(value, list) else [value]
+    for item in items:
+        if isinstance(item, str):
+            if item.lower() not in _SAFE_POSTPROCESSORS:
+                return False
+        elif isinstance(item, dict):
+            name = item.get("name")
+            if not isinstance(name, str) or name.lower() not in _SAFE_POSTPROCESSORS:
+                return False
+            for k, v in item.items():
+                if str(k).lower() in _REFUSED_PP_KEYS or custom_names.runs_code(v):
+                    return False
+                if str(k).lower() == "directory" and _has_parent_segment(v):
+                    return False
+        else:
+            return False
+    return True
+
+
 def _filter_error(expr):
     # gallery-dl only warns about a filter that doesn't compile, and then downloads everything.
+    if not _is_safe_filter_expr(expr):
+        return "filter expression not allowed"
     try:
         gallery_dl.util.compile_filter(expr)
     except Exception as e:  # noqa: BLE001
@@ -478,11 +537,12 @@ def _refusal(action, spelling, values):
         error = _filter_error(value)
         return ("extra_invalid", error) if error else None
     # The filename format is joined onto the download folder: "../" or "/..." would put files
-    # outside it (where they're never saved), the same hole the directory checks close.
-    if action.dest == "filename" and _has_parent_segment(value):
+    # outside it (where they're never saved), and formatter code escapes ("\fE...") run Python.
+    if action.dest == "filename" and (_has_parent_segment(value) or custom_names.runs_code(value)):
         return "extra_not_allowed", value
-    if action.dest == "postprocessors" and spelling in ("-P", "--postprocessor") and value in ("zip", "exec"):
-        return "extra_not_allowed", value
+    if action.dest == "postprocessors" and spelling in ("-P", "--postprocessor"):
+        if not isinstance(value, str) or value.lower() not in _SAFE_POSTPROCESSORS:
+            return "extra_not_allowed", value
     if action.dest == "path-restrict" and action.nargs != 0:
         try:
             return ("extra_not_allowed", value) if _keeps_separators(value) else None
@@ -495,18 +555,20 @@ def _refusal(action, spelling, values):
         parts = key.split(".")
         last, top = parts[-1], len(parts) == 1
         if action.dest == "options_pp":
-            # Post processor options (the metadata writer's): its own folder, relative to each file's.
-            if last == "base-directory" or (last == "directory" and _has_parent_segment(parsed)):
+            # Post processor options: block dangerous keys, formatter code, and parent traversal.
+            if (last in _REFUSED_PP_KEYS
+                    or (last == "directory" and _has_parent_segment(parsed))
+                    or custom_names.runs_code(parsed)):
                 return "extra_not_allowed", value
             return None
         # --directory sets the top-level base-directory and directory, which beat every
         # extractor's own (config.interpolate), so only top-level ones can move files.
         if (last in _REFUSED_KEYS or (top and last == "base-directory")
-                or (top and last == "directory" and _has_parent_segment(parsed))
-                or (last == "filename" and _has_parent_segment(parsed))
+                or (top and last == "directory" and (_has_parent_segment(parsed) or isinstance(parsed, dict)))
+                or (last == "filename" and (_has_parent_segment(parsed) or isinstance(parsed, dict)))
                 or (last == "download" and parsed is False)
                 or (last == "cookies" and not isinstance(parsed, str))
-                or (last == "postprocessors" and ("zip" in str(parsed) or "exec" in str(parsed)))
+                or (last == "postprocessors" and not _is_safe_pp_spec(parsed))
                 or custom_names.runs_code(parsed)):
             return "extra_not_allowed", value
         if last in _FILTER_KEYS and isinstance(parsed, str):
@@ -700,8 +762,11 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     # they set the same thing, as when the app joined them into one set.
     def note(**fields):
         (callback or print)(event("note", **fields))
+    if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
+        return "Error: unsupported URL scheme"
     args.extend(_extras(shared_extra_args, True, note))
     args.extend(_extras(extra_args, False, note))
+    args.append("--")
     args.append(url)
 
     sys.argv = args
@@ -809,8 +874,11 @@ def list_items(url, cookies_path=None, extra_args=None, shared_extra_args=None):
         args.extend(["--cookies", cookies_path])
     # Checked as download() does (a stray -g or link broke the listing's JSON); the notes aren't
     # shown while listing, the download reports them.
+    if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
+        return "[]"
     args.extend(_extras(shared_extra_args, True, lambda **fields: None))
     args.extend(_extras(extra_args, False, lambda **fields: None))
+    args.append("--")
     args.append(url)
 
     sys.argv = args

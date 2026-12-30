@@ -41,7 +41,7 @@ def runs_code(value):
     if isinstance(value, (list, tuple)):
         return any(runs_code(v) for v in value)
     if isinstance(value, dict):
-        return any(runs_code(v) for v in value.values())
+        return any(runs_code(k) or runs_code(v) for k, v in value.items())
     return False
 
 
