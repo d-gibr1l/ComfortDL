@@ -423,6 +423,12 @@ interface DownloadDao {
     @Query("SELECT d.url FROM downloads d JOIN downloaded_files f ON f.downloadId = d.id WHERE f.filename = :filename LIMIT 1")
     suspend fun urlForSavedFile(filename: String): String?
 
+    @Query("SELECT id FROM downloads WHERE isPrivate = 1")
+    suspend fun getPrivateIdsOnce(): List<String>
+
+    @Query("SELECT id FROM downloads WHERE isPrivate = 1")
+    fun getPrivateIdsFlow(): Flow<List<String>>
+
     @Query("SELECT * FROM duplicate_attempts ORDER BY dateAdded DESC")
     fun getDuplicateAttemptsFlow(): Flow<List<DuplicateAttempt>>
 

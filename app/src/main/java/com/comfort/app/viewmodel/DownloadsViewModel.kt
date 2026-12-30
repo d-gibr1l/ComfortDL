@@ -282,7 +282,21 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
     /** Library's own "Duplicates" filter — see DuplicateAttempt's doc comment for what these
      * actually are (a link that "Prevent duplicate downloads" recognized as already queued/
      * running/finished, so nothing was actually re-downloaded). */
-    val duplicateAttemptsFlow: StateFlow<List<com.comfort.app.data.DuplicateAttempt>> = dao.getDuplicateAttemptsFlow()
+    val duplicateAttemptsFlow: StateFlow<List<com.comfort.app.data.DuplicateAttempt>> = combine(
+        dao.getDuplicateAttemptsFlow(),
+        dao.getPrivateIdsFlow(),
+        com.comfort.app.data.PrivateVault.unlocked,
+    ) { attempts, privateIds, unlocked ->
+        if (unlocked) attempts
+        else {
+            val privateSet = privateIds.toHashSet()
+            val ctx = getApplication<Application>()
+            attempts.filter { attempt ->
+                attempt.originalDownloadId !in privateSet &&
+                    attempt.thumbnailPath?.let { com.comfort.app.data.PrivateVault.isPrivateUri(ctx, it) } != true
+            }
+        }
+    }
         .throttleLatest(LIST_UPDATE_MS) // a deleted-files scan or bulk delete is a burst too
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

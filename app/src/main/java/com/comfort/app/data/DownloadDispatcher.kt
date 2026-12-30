@@ -224,18 +224,20 @@ object DownloadDispatcher {
      * a different tracking token (X's "?a=…&s=09") is still found, and a Reddit post by where its
      * share links are known to lead ([ShareLinks.known]). Never goes online: it answers at once. */
     private suspend fun findExisting(context: Context, dao: DownloadDao, url: String, itemFilter: String?, excludeId: String? = null): DownloadEntity? {
+        val allowPrivate = PrivateVault.unlocked.value
+        val matches: (DownloadEntity) -> Boolean = { it.id != excludeId && (allowPrivate || !it.isPrivate) }
         val key = UrlKey.of(url)
-        dao.findActiveOrFinishedByUrlKey(key, itemFilter).firstOrNull { it.id != excludeId }?.let { return it }
+        dao.findActiveOrFinishedByUrlKey(key, itemFilter).firstOrNull(matches)?.let { return it }
         val postKey = (if (ShareLinks.isShareLink(url)) ShareLinks.known(context, url) else key) ?: return null
         if (!postKey.startsWith(ShareLinks.REDDIT_POST)) return null
         if (postKey != key) {
             // A share link: the post's own link, saved earlier.
             dao.findActiveOrFinishedByUrlKey(postKey, itemFilter)
-                .firstOrNull { it.id != excludeId }?.let { return it }
+                .firstOrNull(matches)?.let { return it }
         }
         // Another share of the same post, among those whose post is known.
         return dao.findActiveOrFinishedLike(ShareLinks.LIKE_PATTERN, itemFilter).firstOrNull { saved ->
-            saved.id != excludeId && UrlKey.of(saved.url) != key && ShareLinks.known(context, saved.url) == postKey
+            matches(saved) && UrlKey.of(saved.url) != key && ShareLinks.known(context, saved.url) == postKey
         }
     }
 
