@@ -186,9 +186,16 @@ class MainActivity : ComponentActivity() {
         com.comfort.app.data.PrivateVault.unlocked,
         com.comfort.app.data.PrivateVault.blockScreenshots,
       ) { open, block -> open to block }.collect { (open, block) ->
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setRecentsScreenshotEnabled(!open)
-        if (open && block) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+          setRecentsScreenshotEnabled(!open)
+          if (open && block) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+          else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+          // Android 7-12 lacks setRecentsScreenshotEnabled(): keep FLAG_SECURE while open so
+          // Recents never captures a task snapshot of unlocked private media.
+          if (open) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+          else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
       }
     }
 

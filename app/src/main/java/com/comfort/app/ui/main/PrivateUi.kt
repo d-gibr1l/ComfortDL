@@ -308,6 +308,12 @@ internal fun PrivatePinSheet(
         sheetState = rememberSturdySheetState(),
         contentWindowInsets = { WindowInsets(0) },
     ) {
+        val sheetView = androidx.compose.ui.platform.LocalView.current
+        DisposableEffect(sheetView) {
+            val win = (sheetView.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            win?.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            onDispose { win?.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
