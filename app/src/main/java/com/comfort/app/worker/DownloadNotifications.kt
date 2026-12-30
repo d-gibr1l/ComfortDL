@@ -431,13 +431,18 @@ object DownloadNotifications {
 
     fun notifyFailed(context: Context, downloadId: String, title: String, errorMessage: String? = null) {
         clearDownloadCache(downloadId)
+        val contentText = if (isPrivate(downloadId)) {
+            context.getString(R.string.download_failed)
+        } else {
+            errorMessage?.takeIf { it.isNotBlank() } ?: context.getString(R.string.download_failed)
+        }
         val notification = NotificationCompat.Builder(context, resultsChannel(context))
             // Same idea as notifyFinished's checkmark, mirrored — a distinct error glyph instead
             // of the plain app icon, so a failure reads as clearly wrong at a glance.
             .setSmallIcon(R.drawable.ic_notif_error)
             .setContentTitle(shownTitle(context, downloadId, title))
             .privateIf(downloadId)
-            .setContentText(errorMessage?.takeIf { it.isNotBlank() } ?: context.getString(R.string.download_failed))
+            .setContentText(contentText)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
