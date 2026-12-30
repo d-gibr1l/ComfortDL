@@ -24,6 +24,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Clearer "Open this link in the browser" button on Home:** when a link is pasted into the Home box, the browser button now lights up in the theme accent color with a border, an open-in-new icon, the site's domain underneath, and a filled **Open** badge on the right.
 
 ### Fixed
+- **Paused cover drag-down & Mini Player flicker:** dragging down Now Playing while music is paused now keeps the album cover smoothly at its paused size instead of growing back, and closing the song sheet no longer flickers the Mini Player on the final frame.
 - **Storage sheet opening height jump:** preloading storage usage while Library is visible (and before opening the sheet) eliminates the brief loading flash and height jump right as the **Storage** bottom sheet slides up.
 - **Pressing Back while swiping away from Home:** pressing the phone's Back button while dragging or settling a swipe from **Home** to **Library** (or another page) now glides cleanly back instead of quitting the app.
 - **Music `⋮` sub-sheet interaction & flicker:** opening a sub-sheet (like **Song properties**) over the Music `⋮` sheet no longer allows options on the sheet underneath to be tapped, and dragging a sub-sheet down no longer flashes the sheet or Music viewer backdrop behind it.
