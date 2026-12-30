@@ -54,6 +54,46 @@ object BackupRestore {
         GalleryDlPreferences.KEY_INSTALOADER_UPDATE_CHANNEL,
     )
 
+    /** Security-sensitive settings that are never restored from a backup (which may come from
+     * someone else): extra commands, proxy routing, custom headers, and disabling TLS checks. */
+    private val UNSAFE_RESTORE_SETTINGS = setOf(
+        GalleryDlPreferences.KEY_EXTRA_ARGS,
+        GalleryDlPreferences.KEY_EXTRA_ARGS_YT_DLP,
+        GalleryDlPreferences.KEY_EXTRA_ARGS_GALLERY_DL,
+        GalleryDlPreferences.KEY_EXTRA_ARGS_ENABLED,
+        GalleryDlPreferences.KEY_PROXY_ENABLED,
+        GalleryDlPreferences.KEY_PROXY_URL,
+        GalleryDlPreferences.KEY_NO_CHECK_CERTIFICATES,
+        GalleryDlPreferences.KEY_CUSTOM_HEADERS,
+    )
+
+    /** Settings that can embed credentials (proxy auth, Authorization/Cookie headers): exported
+     * only when the user explicitly opts in to including logins/cookies. */
+    private val SENSITIVE_EXPORT_SETTINGS = setOf(
+        GalleryDlPreferences.KEY_PROXY_URL,
+        GalleryDlPreferences.KEY_CUSTOM_HEADERS,
+    )
+
+    private val RESTORABLE_STATUSES = setOf("FINISHED", "SAVED", "DELETED")
+
+    internal fun isUnsafeRestoredUri(uriStr: String?, packageName: String? = null): Boolean {
+        if (uriStr.isNullOrBlank()) return false
+        val lower = uriStr.trim().lowercase()
+        if (lower.startsWith("file:")) return true
+        val parsed = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return false
+        if (parsed.scheme.equals("file", ignoreCase = true)) return true
+        val auth = parsed.authority.orEmpty()
+        if (auth.endsWith(".fileprovider", ignoreCase = true)) {
+            if (packageName == null || auth.equals("$packageName.fileprovider", ignoreCase = true)) return true
+        }
+        return false
+    }
+
+    internal fun isSafeRestoredUrl(url: String?): Boolean =
+        url != null && (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
+
+    internal fun isUnsafeRestoreSetting(key: String): Boolean = key in UNSAFE_RESTORE_SETTINGS
+
     private fun isForkSetting(key: String, o: JSONObject?): Boolean =
         key.startsWith(FORK_KEY_PREFIX) ||
             (key in CHANNEL_KEYS && o?.optString("v") == EngineUpdateChannel.CUSTOM.name)
@@ -94,7 +134,8 @@ object BackupRestore {
                     for (file in SETTINGS_FILES) {
                         writer.name(file).beginObject()
                         context.getSharedPreferences(file, Context.MODE_PRIVATE).all.forEach { (key, value) ->
-                            if (key in SKIPPED_SETTINGS) return@forEach
+                            if (key in SKIPPED_SETTINGS || key in STATE_KEYS) return@forEach
+                            if (!parts.cookies && key in SENSITIVE_EXPORT_SETTINGS) return@forEach
                             if (writeSetting(writer, key, value)) settingsCount++
                         }
                         writer.endObject()
@@ -458,7 +499,7 @@ object BackupRestore {
                     continue
                 }
                 val entry = readSettingObject(reader)
-                if (key in SKIPPED_SETTINGS || key in STATE_KEYS) continue
+                if (key in SKIPPED_SETTINGS || key in STATE_KEYS || isUnsafeRestoreSetting(key)) continue
                 if (isForkSetting(key, entry)) continue
                 if (decodeSetting(editor, key, entry, current[key])) count++
             }
@@ -653,6 +694,10 @@ object BackupRestore {
                 isComfortCache[uriStr] = false
                 continue
             }
+            if (isUnsafeRestoredUri(uriStr, context.packageName)) {
+                isComfortCache[uriStr] = false
+                continue
+            }
             if (parsed.authority != android.provider.MediaStore.AUTHORITY) {
                 isComfortCache[uriStr] = true
                 continue
@@ -800,6 +845,7 @@ object BackupRestore {
 
     private fun readRowContentValues(
         reader: android.util.JsonReader,
+        table: String,
         columns: Set<String>,
         idColumn: String?,
         allowedIds: Set<String>?,
@@ -842,6 +888,25 @@ object BackupRestore {
             if (!DOWNLOAD_ID.matches(idVal)) return null
             if (allowedIds != null && idVal !in allowedIds) return null
         }
+        if (table == "downloads") {
+            if (!isSafeRestoredUrl(urlVal)) return null
+            if ("isPrivate" in columns) values.put("isPrivate", 0L)
+            if ("status" in columns && values.getAsString("status") !in RESTORABLE_STATUSES) {
+                values.put("status", "FINISHED")
+            }
+            if ("extraCommands" in columns) values.putNull("extraCommands")
+            if ("mediaUri" in columns && isUnsafeRestoredUri(values.getAsString("mediaUri"))) {
+                values.putNull("mediaUri")
+            }
+            if ("thumbnailPath" in columns && isUnsafeRestoredUri(values.getAsString("thumbnailPath"))) {
+                values.putNull("thumbnailPath")
+            }
+        } else if (table == "saved_files") {
+            if (isUnsafeRestoredUri(values.getAsString("uri"))) return null
+        } else if (table == "subscriptions") {
+            if (!isSafeRestoredUrl(urlVal)) return null
+            if ("extraCommands" in columns) values.putNull("extraCommands")
+        }
         if (backfillUrlKey && !hasUrlKey && urlVal != null && "urlKey" in columns) {
             values.put("urlKey", UrlKey.of(urlVal))
         }
@@ -873,7 +938,7 @@ object BackupRestore {
                 reader.skipValue()
                 continue
             }
-            val (values, rowId) = readRowContentValues(reader, columns, idColumn, allowedIds, backfillUrlKey) ?: continue
+            val (values, rowId) = readRowContentValues(reader, table, columns, idColumn, allowedIds, backfillUrlKey) ?: continue
             if (db.insert(table, SQLiteDatabase.CONFLICT_IGNORE, values) != -1L) {
                 inserted++
                 if (!rowId.isNullOrEmpty()) insertedIds?.add(rowId)
@@ -904,7 +969,7 @@ object BackupRestore {
                 reader.skipValue()
                 continue
             }
-            val (values, _) = readRowContentValues(reader, columns, idColumn, null, false) ?: continue
+            val (values, _) = readRowContentValues(reader, table, columns, idColumn, null, false) ?: continue
             out += values
         }
         reader.endArray()
