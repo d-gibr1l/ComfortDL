@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.baselineprofile)
@@ -33,7 +35,7 @@ android {
 
     signingConfigs {
         create("release") {
-            val localProps = java.util.Properties().apply {
+            val localProps = Properties().apply {
                 val f = rootProject.file("local.properties")
                 if (f.isFile) f.inputStream().use { load(it) }
             }
