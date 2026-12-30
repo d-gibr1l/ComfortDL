@@ -96,13 +96,16 @@ class MainActivity : ComponentActivity() {
     }
     val action = intent.action
     // A .cbz opened with Comfort from another app (a file manager): the comic reader.
+    // Never accept internal app file:// paths or our own FileProvider URIs from external intents.
     if (action == Intent.ACTION_VIEW && intent.data != null) {
       val data = intent.data!!
-      val name = runCatching {
-        contentResolver.query(data, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-      }.getOrNull() ?: data.lastPathSegment
-      if (com.comfort.app.data.ComicSites.isComicFile(name, intent.type ?: contentResolver.getType(data))) {
-        com.comfort.app.ui.comic.ComicReaderRequest.request = com.comfort.app.ui.comic.ComicRequest(data, name?.substringBeforeLast('.') ?: getString(R.string.comic))
+      if (!isInternalAppUri(data)) {
+        val name = runCatching {
+          contentResolver.query(data, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+        }.getOrNull() ?: data.lastPathSegment
+        if (com.comfort.app.data.ComicSites.isComicFile(name, intent.type ?: contentResolver.getType(data))) {
+          com.comfort.app.ui.comic.ComicReaderRequest.request = com.comfort.app.ui.comic.ComicRequest(data, name?.substringBeforeLast('.') ?: getString(R.string.comic))
+        }
       }
       intent.action = Intent.ACTION_MAIN
     } else if (action == ACTION_OPEN_DOWNLOAD) {
@@ -112,6 +115,22 @@ class MainActivity : ComponentActivity() {
       // Handled: a later recreation mustn't act on it again.
       intent.action = Intent.ACTION_MAIN
     }
+  }
+
+  private fun isInternalAppUri(uri: android.net.Uri): Boolean {
+    if (uri.authority.equals("$packageName.fileprovider", ignoreCase = true)) return true
+    if (uri.scheme.equals("file", ignoreCase = true)) {
+      val path = uri.path ?: return true
+      val canonical = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return true
+      val appRoots = listOfNotNull(
+        runCatching { java.io.File(applicationInfo.dataDir).canonicalPath }.getOrNull(),
+        runCatching { filesDir.canonicalPath }.getOrNull(),
+        runCatching { cacheDir.canonicalPath }.getOrNull(),
+        runCatching { noBackupFilesDir.canonicalPath }.getOrNull(),
+      )
+      if (appRoots.any { root -> canonical == root || canonical.startsWith(root + java.io.File.separator) }) return true
+    }
+    return false
   }
 
   override fun onNewIntent(intent: Intent) {

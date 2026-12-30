@@ -432,6 +432,15 @@ fun MainScreen(
             }
         }
     }
+    val activeComicRequest = com.comfort.app.ui.comic.ComicReaderRequest.request
+    LaunchedEffect(activeComicRequest) {
+        val uri = activeComicRequest?.uri ?: return@LaunchedEffect
+        if (!com.comfort.app.data.PrivateVault.unlocked.value &&
+            com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)
+        ) {
+            com.comfort.app.ui.comic.ComicReaderRequest.request = null
+        }
+    }
     LaunchedEffect(music.song) {
         val currentSong = music.song ?: return@LaunchedEffect
         if (!com.comfort.app.data.PrivateVault.unlocked.value &&
