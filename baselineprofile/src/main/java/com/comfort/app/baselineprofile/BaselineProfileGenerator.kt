@@ -43,13 +43,13 @@ class BaselineProfileGenerator {
             includeInStartupProfile = true,
             maxIterations = 3,
         ) {
+            grantPostNotifications(device, targetPackage)
             pressHome()
             startActivityAndWait()
 
-            // First-run Welcome screen on a fresh isolated install: dismiss to reach Home.
-            dismissWelcomeIfPresent(device)
-            device.wait(Until.hasObject(By.desc("Library")), 5_000)
-            device.waitForIdle()
+            // Wait just until Home appears (dismissing first-run Welcome if shown),
+            // without extra idle time so delayed 3s background workers stay out of startup-prof.
+            waitForHomeAndDismissWelcome(device)
         }
     }
 
@@ -64,12 +64,12 @@ class BaselineProfileGenerator {
             includeInStartupProfile = false,
             maxIterations = 3,
         ) {
+            grantPostNotifications(device, targetPackage)
             pressHome()
             startActivityAndWait()
 
             // First-run Welcome screen on a fresh isolated install: dismiss to reach Home.
-            dismissWelcomeIfPresent(device)
-            device.wait(Until.hasObject(By.desc("Library")), 5_000)
+            waitForHomeAndDismissWelcome(device)
             device.waitForIdle()
 
             // 1. Switch to Library tab and exercise Grid + List scrolling and flinging.
@@ -128,13 +128,25 @@ class BaselineProfileGenerator {
     }
 }
 
-internal fun dismissWelcomeIfPresent(device: UiDevice) {
-    runCatching {
-        val skip = device.wait(Until.findObject(By.text("Skip")), 2_500)
+internal fun grantPostNotifications(device: UiDevice, packageName: String) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        runCatching {
+            device.executeShellCommand("pm grant $packageName android.permission.POST_NOTIFICATIONS")
+        }
+    }
+}
+
+internal fun waitForHomeAndDismissWelcome(device: UiDevice) {
+    val deadline = System.currentTimeMillis() + 5_000L
+    while (System.currentTimeMillis() < deadline) {
+        if (device.hasObject(By.desc("Library"))) return
+        val skip = device.findObject(By.text("Skip"))
         if (skip != null) {
             skip.click()
-            device.waitForIdle()
+            device.wait(Until.hasObject(By.desc("Library")), 3_000)
+            return
         }
+        Thread.sleep(100)
     }
 }
 

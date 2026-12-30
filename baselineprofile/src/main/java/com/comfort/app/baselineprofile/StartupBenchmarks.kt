@@ -56,10 +56,10 @@ class StartupBenchmarks {
                 // Dismiss first-run Welcome once before measuring so every measured iteration
                 // captures a true cold start straight to the Home screen.
                 if (!welcomeCleared) {
+                    grantPostNotifications(device, targetPackage)
                     pressHome()
                     startActivityAndWait()
-                    dismissWelcomeIfPresent(device)
-                    device.wait(Until.hasObject(By.desc("Library")), 5_000)
+                    waitForHomeAndDismissWelcome(device)
                     welcomeCleared = true
                     killProcess()
                 }
