@@ -44,4 +44,14 @@ class PrivatePinTest {
         assertEquals(300_000L, PrivateVault.pinLockoutDurationMs(7))
         assertEquals(300_000L, PrivateVault.pinLockoutDurationMs(12))
     }
+
+    @Test
+    fun computePinLockoutRemainingMs_enforcesMonotonicAndRebootCooldown() {
+        // Same boot: remaining counts down monotonically.
+        assertEquals(20_000L, PrivateVault.computePinLockoutRemainingMs(130_000L, 4, 30_000L, 110_000L, 4))
+        assertEquals(0L, PrivateVault.computePinLockoutRemainingMs(130_000L, 4, 30_000L, 130_000L, 4))
+        // After reboot: cannot bypass cooldown by rebooting immediately.
+        assertEquals(25_000L, PrivateVault.computePinLockoutRemainingMs(130_000L, 4, 30_000L, 5_000L, 5))
+        assertEquals(0L, PrivateVault.computePinLockoutRemainingMs(130_000L, 4, 30_000L, 35_000L, 5))
+    }
 }

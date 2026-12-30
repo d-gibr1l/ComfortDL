@@ -36,6 +36,9 @@ object PrivateVault {
     private const val KEY_PIN_HASH = "custom_pin_hash"
     private const val KEY_PIN_FAILED_COUNT = "custom_pin_failed_count"
     private const val KEY_PIN_LOCKOUT_UNTIL_MS = "custom_pin_lockout_until_ms"
+    private const val KEY_PIN_LOCKOUT_UNTIL_ELAPSED_MS = "custom_pin_lockout_until_elapsed_ms"
+    private const val KEY_PIN_LOCKOUT_BOOT_COUNT = "custom_pin_lockout_boot_count"
+    private const val KEY_PIN_LOCKOUT_DURATION_MS = "custom_pin_lockout_duration_ms"
 
     const val MIN_PIN_LENGTH = 4
     const val MAX_PIN_LENGTH = 8
@@ -161,11 +164,48 @@ object PrivateVault {
         else -> 300_000L
     }
 
+    internal fun computePinLockoutRemainingMs(
+        untilElapsedMs: Long,
+        storedBootCount: Int,
+        durationMs: Long,
+        nowElapsedMs: Long,
+        currentBootCount: Int,
+    ): Long {
+        if (untilElapsedMs <= 0L) return 0L
+        val cappedDuration = durationMs.coerceIn(0L, 300_000L)
+        if (storedBootCount != currentBootCount || nowElapsedMs < 0L) {
+            return (cappedDuration - nowElapsedMs.coerceAtLeast(0L)).coerceIn(0L, 300_000L)
+        }
+        return (untilElapsedMs - nowElapsedMs).coerceIn(0L, 300_000L)
+    }
+
+    private fun currentBootCount(context: Context): Int = runCatching {
+        android.provider.Settings.Global.getInt(
+            context.contentResolver,
+            android.provider.Settings.Global.BOOT_COUNT,
+            0,
+        )
+    }.getOrDefault(0)
+
     /** Remaining cooldown in ms before another custom PIN guess is allowed, or 0 if not locked out. */
-    fun pinLockoutRemainingMs(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
-        val until = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
-        return (until - nowMs).coerceIn(0L, 300_000L)
+    fun pinLockoutRemainingMs(
+        context: Context,
+        nowElapsedMs: Long = android.os.SystemClock.elapsedRealtime(),
+    ): Long {
+        val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val untilElapsed = p.getLong(KEY_PIN_LOCKOUT_UNTIL_ELAPSED_MS, 0L)
+        if (untilElapsed > 0L) {
+            return computePinLockoutRemainingMs(
+                untilElapsedMs = untilElapsed,
+                storedBootCount = p.getInt(KEY_PIN_LOCKOUT_BOOT_COUNT, -1),
+                durationMs = p.getLong(KEY_PIN_LOCKOUT_DURATION_MS, 300_000L),
+                nowElapsedMs = nowElapsedMs,
+                currentBootCount = currentBootCount(context),
+            )
+        }
+        // Legacy fallback if a wall-clock lockout was stored before upgrading.
+        val legacyUntil = p.getLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
+        return (legacyUntil - System.currentTimeMillis()).coerceIn(0L, 300_000L)
     }
 
     fun setCustomPin(context: Context, pin: String) = synchronized(pinLock) {
@@ -177,13 +217,16 @@ object PrivateVault {
             .putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
             .remove(KEY_PIN_FAILED_COUNT)
             .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+            .remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED_MS)
+            .remove(KEY_PIN_LOCKOUT_BOOT_COUNT)
+            .remove(KEY_PIN_LOCKOUT_DURATION_MS)
             .commit()
         _hasCustomPin.value = true
     }
 
     fun verifyCustomPin(context: Context, pin: String): Boolean = synchronized(pinLock) {
-        val now = System.currentTimeMillis()
-        if (pinLockoutRemainingMs(context, now) > 0L) return false
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (pinLockoutRemainingMs(context, nowElapsed) > 0L) return false
         if (!isValidPin(pin)) return false
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val saltB64 = p.getString(KEY_PIN_SALT, null) ?: return false
@@ -198,6 +241,9 @@ object PrivateVault {
             p.edit()
                 .remove(KEY_PIN_FAILED_COUNT)
                 .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+                .remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED_MS)
+                .remove(KEY_PIN_LOCKOUT_BOOT_COUNT)
+                .remove(KEY_PIN_LOCKOUT_DURATION_MS)
                 .commit()
             return true
         }
@@ -205,7 +251,12 @@ object PrivateVault {
         val lockoutMs = pinLockoutDurationMs(failed)
         p.edit().apply {
             putInt(KEY_PIN_FAILED_COUNT, failed)
-            if (lockoutMs > 0L) putLong(KEY_PIN_LOCKOUT_UNTIL_MS, now + lockoutMs)
+            remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+            if (lockoutMs > 0L) {
+                putLong(KEY_PIN_LOCKOUT_UNTIL_ELAPSED_MS, nowElapsed + lockoutMs)
+                putInt(KEY_PIN_LOCKOUT_BOOT_COUNT, currentBootCount(context))
+                putLong(KEY_PIN_LOCKOUT_DURATION_MS, lockoutMs)
+            }
         }.commit()
         return false
     }
@@ -216,6 +267,9 @@ object PrivateVault {
             .remove(KEY_PIN_HASH)
             .remove(KEY_PIN_FAILED_COUNT)
             .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+            .remove(KEY_PIN_LOCKOUT_UNTIL_ELAPSED_MS)
+            .remove(KEY_PIN_LOCKOUT_BOOT_COUNT)
+            .remove(KEY_PIN_LOCKOUT_DURATION_MS)
             .commit()
         _hasCustomPin.value = false
     }
