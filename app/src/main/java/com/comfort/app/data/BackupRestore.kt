@@ -78,13 +78,16 @@ object BackupRestore {
 
     internal fun isUnsafeRestoredUri(uriStr: String?, packageName: String? = null): Boolean {
         if (uriStr.isNullOrBlank()) return false
-        val lower = uriStr.trim().lowercase()
+        val trimmed = uriStr.trim()
+        val lower = trimmed.lowercase()
         if (lower.startsWith("file:")) return true
-        val parsed = runCatching { Uri.parse(uriStr) }.getOrNull() ?: return false
-        if (parsed.scheme.equals("file", ignoreCase = true)) return true
-        val auth = parsed.authority.orEmpty()
-        if (auth.endsWith(".fileprovider", ignoreCase = true)) {
-            if (packageName == null || auth.equals("$packageName.fileprovider", ignoreCase = true)) return true
+        val authority = if ("://" in trimmed) {
+            trimmed.substringAfter("://").substringBefore('/').substringBefore('?').substringBefore('#').lowercase()
+        } else {
+            runCatching { Uri.parse(trimmed).authority.orEmpty().lowercase() }.getOrDefault("")
+        }
+        if (authority.endsWith(".fileprovider")) {
+            if (packageName == null || authority == "${packageName.lowercase()}.fileprovider") return true
         }
         return false
     }
