@@ -11,38 +11,176 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.util.lerp
+import androidx.compose.ui.zIndex
 import com.comfort.app.music.MusicState
 import com.comfort.app.ui.music.CoverFlight
-import com.comfort.app.ui.music.CoverFlightOverlay
 import com.comfort.app.ui.music.MiniPlayer
 import com.comfort.app.ui.music.NowPlayingScreen
 import com.comfort.app.ui.music.openBackdropAlpha
 import com.comfort.app.ui.music.openControlsAlpha
+import com.comfort.app.ui.music.sheetBackdropAlpha
+import com.comfort.app.ui.music.sheetBottomProgress
+import com.comfort.app.ui.music.sheetControlsAlpha
+import com.comfort.app.ui.music.sheetEdgeProgress
+import com.comfort.app.ui.music.shouldExpandSheet
 import com.comfort.app.ui.viewer.ViewerOrigin
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal enum class PlayerOpenMode { COVER_FLIGHT, FIRST_FALLBACK, SLIDE_UP }
+
+private val SheetEase = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** Single source of truth for the continuous Mini Player <-> Now Playing morphing sheet. */
+@Stable
+internal class PlayerSheetController(private val scope: CoroutineScope) {
+    val progress = Animatable(0f)
+    var dragging by mutableStateOf(false)
+    var draggingFromMini by mutableStateOf(false)
+    var morphSuppressed by mutableStateOf(false)
+    var activeMorph by mutableStateOf(false)
+
+    private var settleJob: Job? = null
+
+    val canMorph: Boolean
+        get() = CoverFlight.miniPlayerNext &&
+            CoverFlight.miniBar != null &&
+            CoverFlight.miniCover != null &&
+            CoverFlight.sheetCover != null &&
+            !morphSuppressed
+
+    fun isSheetMorphing(playerOpenMode: PlayerOpenMode, playerTargetOpen: Boolean): Boolean {
+        val p = progress.value
+        return (playerOpenMode == PlayerOpenMode.SLIDE_UP || !playerTargetOpen) &&
+            canMorph &&
+            (dragging || (p > 0f && p < 1f))
+    }
+
+    fun cancelSettle() {
+        settleJob?.cancel()
+        settleJob = null
+    }
+
+    fun onDragStart(fromMini: Boolean) {
+        cancelSettle()
+        dragging = true
+        draggingFromMini = fromMini
+    }
+
+    fun onDragDelta(deltaY: Float, fallbackHeightPx: Float) {
+        val travel = (CoverFlight.miniBar?.top?.takeIf { it > 1f } ?: fallbackHeightPx).coerceAtLeast(1f)
+        val next = (progress.value - deltaY / travel).coerceIn(0f, 1f)
+        scope.launch {
+            if (dragging) progress.snapTo(next)
+        }
+    }
+
+    fun onDragEnd(
+        velocityY: Float,
+        wasOpen: Boolean,
+        velocityThresholdPx: Float,
+        reducedMotion: Boolean,
+        onTargetChange: (Boolean) -> Unit,
+    ) {
+        dragging = false
+        draggingFromMini = false
+        val expand = shouldExpandSheet(progress.value, velocityY, wasOpen, velocityThresholdPx)
+        onTargetChange(expand)
+        animateTo(expand, reducedMotion)
+    }
+
+    fun onDragCancel(wasOpen: Boolean, reducedMotion: Boolean) {
+        dragging = false
+        draggingFromMini = false
+        animateTo(wasOpen, reducedMotion)
+    }
+
+    fun animateTo(open: Boolean, reducedMotion: Boolean, onDone: (() -> Unit)? = null) {
+        cancelSettle()
+        val target = if (open) 1f else 0f
+        val dist = abs(target - progress.value)
+        val baseMs = if (reducedMotion) 180f else if (open) 360f else 350f
+        val durationMs = if (reducedMotion) 180 else (baseMs * dist).roundToInt().coerceIn(180, 360)
+        settleJob = scope.launch {
+            progress.animateTo(
+                targetValue = target,
+                animationSpec = tween(durationMillis = durationMs, easing = SheetEase),
+            )
+            onDone?.invoke()
+        }
+    }
+}
+
+@Composable
+internal fun rememberPlayerSheetController(): PlayerSheetController {
+    val scope = rememberCoroutineScope()
+    return remember(scope) { PlayerSheetController(scope) }
+}
+
+private class MorphSheetShape(
+    private val progress: () -> Float,
+    private val cornerPx: Float,
+) : Shape {
+    override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
+        val mini = CoverFlight.miniBar ?: return Outline.Rectangle(androidx.compose.ui.geometry.Rect(0f, 0f, size.width, size.height))
+        val p = progress().coerceIn(0f, 1f)
+        val edgeT = sheetEdgeProgress(p)
+        val bottomT = sheetBottomProgress(p)
+        val top = lerp(mini.top, 0f, p)
+        val bottom = lerp(mini.bottom, size.height, bottomT)
+        val left = lerp(mini.left, 0f, edgeT)
+        val right = lerp(mini.right, size.width, edgeT)
+        val r = lerp(cornerPx, 0f, edgeT)
+        return Outline.Rounded(
+            RoundRect(
+                left = left,
+                top = top,
+                right = right,
+                bottom = bottom,
+                cornerRadius = CornerRadius(r, r),
+            ),
+        )
+    }
+}
 
 // Just above the navigation pill (or the bottom edge, beside a rail), on every page.
 @Composable
@@ -56,22 +194,32 @@ internal fun BoxScope.MainMiniPlayerHost(
     selectedTab: Int,
     outgoingTab: Int?,
     tabBack: BackRevealState,
+    sheetController: PlayerSheetController,
+    rootHeightPx: () -> Float,
+    reducedMotion: Boolean,
+    velocityThresholdPx: Float,
     onOpen: () -> Unit,
+    onDragTargetChange: (Boolean) -> Unit,
 ) {
+    val morphingNow = sheetController.activeMorph
     AnimatedVisibility(
-        // Also under Now Playing while it's dragged down towards it, there as the player fades.
-        visible = showMiniPlayer || (showNowPlaying && playerDragged && miniPlayerNext),
+        // Also under Now Playing while it's dragged down towards it, or riding on top during morph.
+        visible = showMiniPlayer || (morphingNow && miniPlayerNext) || (showNowPlaying && playerDragged && miniPlayerNext),
         // Shown by the page: it fades in with the page itself (the alpha below), nothing of its own.
         // Or there at once under the closing player, when its cover flies into this one.
-        enter = if (miniPlayerByPage || showNowPlaying || CoverFlight.flight != null) EnterTransition.None
+        enter = if (miniPlayerByPage || showNowPlaying || morphingNow || CoverFlight.flight != null) EnterTransition.None
             else slideInVertically { it } + fadeIn(),
         // Gone at once: it has already faded with the page (the alpha below). A fade of its own,
         // started as the page change ended, brought it back at full for a moment first.
-        exit = if (miniPlayerByPage || showNowPlaying) ExitTransition.None
+        exit = if (miniPlayerByPage || showNowPlaying || morphingNow) ExitTransition.None
             else slideOutVertically { it } + fadeOut(),
         modifier = Modifier
+            .zIndex(if (morphingNow) 2f else 0f)
             .align(Alignment.BottomCenter)
-            .padding(bottom = navBarOnlyClearance() - if (useNavRail) 0.dp else 8.dp)
+            .padding(
+                start = if (useNavRail) 80.dp else 0.dp,
+                bottom = navBarOnlyClearance() - if (useNavRail) 0.dp else 8.dp,
+            )
             .padding(horizontal = 16.dp)
             .widthIn(max = CONTENT_MAX_WIDTH)
             // Library-only (miniPlayerByPage): it fades with the Library page, frame for frame, as
@@ -82,31 +230,67 @@ internal fun BoxScope.MainMiniPlayerHost(
             // Leaving the Library for another tab (Settings): that page fades in over it, so this
             // fades out as it does, rather than going before the Library has.
             .graphicsLayer {
-                if (miniPlayerByPage) alpha = when {
+                if (miniPlayerByPage && !sheetController.activeMorph) alpha = when {
                     selectedTab == 1 -> tabBack.frontAlpha.value
                     outgoingTab == 1 -> 1f - tabBack.frontAlpha.value
                     else -> 0f
                 }
             },
     ) {
-        MiniPlayer(onOpen = onOpen)
+        MiniPlayer(
+            onOpen = onOpen,
+            morphProgress = { sheetController.progress.value },
+            isMorphing = { sheetController.activeMorph },
+            onDragStart = {
+                if (sheetController.canMorph) {
+                    sheetController.onDragStart(fromMini = true)
+                } else {
+                    onOpen()
+                }
+            },
+            onDragDelta = { deltaY ->
+                if (sheetController.dragging && sheetController.draggingFromMini) {
+                    sheetController.onDragDelta(deltaY, rootHeightPx())
+                }
+            },
+            onDragEnd = { velocityY ->
+                if (sheetController.dragging && sheetController.draggingFromMini) {
+                    sheetController.onDragEnd(
+                        velocityY = velocityY,
+                        wasOpen = false,
+                        velocityThresholdPx = velocityThresholdPx,
+                        reducedMotion = reducedMotion,
+                        onTargetChange = onDragTargetChange,
+                    )
+                }
+            },
+            onDragCancel = {
+                if (sheetController.dragging && sheetController.draggingFromMini) {
+                    sheetController.onDragCancel(wasOpen = false, reducedMotion = reducedMotion)
+                }
+            },
+        )
     }
 }
 
 // The music player's full screen, over everything. Pre-composed once a song is loaded (after
 // a short idle delay so cold startup on Home stays fast) and kept warm while hidden — opening
-// then skips the ~100ms composition/lyrics/SmallBlur stall and slides up smoothly from rest.
+// then skips the ~100ms composition/lyrics/SmallBlur stall and morphs smoothly from the Mini Player.
 @Composable
 internal fun MainNowPlayingOverlay(
     showNowPlaying: Boolean,
     music: MusicState,
     playerOpenMode: PlayerOpenMode,
     playerReducedMotion: Boolean,
+    sheetController: PlayerSheetController,
+    rootHeightPx: () -> Float,
+    velocityThresholdPx: Float,
     isMediaViewerOpen: () -> Boolean,
     awaitIdleForPrewarm: suspend () -> Unit,
     onPlayerOpenModeChange: (PlayerOpenMode) -> Unit,
     onPlayerSettledChange: (Boolean) -> Unit,
     onPlayerDraggedChange: (Boolean) -> Unit,
+    onDragTargetChange: (Boolean) -> Unit,
     onCloseNowPlaying: () -> Unit,
 ) {
     val latestShowNowPlaying by rememberUpdatedState(showNowPlaying)
@@ -133,15 +317,28 @@ internal fun MainNowPlayingOverlay(
             playerPrewarmed = true
         }
     }
-    val playerOpenProgress = remember { Animatable(0f) }
+    val playerOpenProgress = sheetController.progress
     var playerClosingWithFlight by remember { mutableStateOf(false) }
     val playerTargetOpen = showNowPlaying && music.song != null
-    LaunchedEffect(playerTargetOpen) {
+
+    LaunchedEffect(playerTargetOpen, music.song == null) {
+        if (music.song == null) {
+            sheetController.cancelSettle()
+            sheetController.dragging = false
+            sheetController.draggingFromMini = false
+            sheetController.activeMorph = false
+            CoverFlight.morphing = false
+            CoverFlight.sheetMorphProgress = 0f
+            playerOpenProgress.snapTo(0f)
+            return@LaunchedEffect
+        }
+        if (sheetController.dragging) return@LaunchedEffect
         if (playerTargetOpen) {
             playerClosingWithFlight = false
             playerPrewarmed = true
             when (latestPlayerOpenMode) {
                 PlayerOpenMode.COVER_FLIGHT -> {
+                    sheetController.cancelSettle()
                     try {
                         // Hold cleanly at p = 0 (cover sitting pixel-matched over the tapped card)
                         // until sheetCover is measured and two consecutive frames land on time
@@ -155,9 +352,6 @@ internal fun MainNowPlayingOverlay(
                             last = now
                         }
                         if (CoverFlight.sheetCover != null && CoverFlight.openingFlight != null) {
-                            // FastOutSlowInEasing (matching the Media Viewer's growth curve): an even
-                            // start lets the eye clearly see the cover lift out of the Library card
-                            // before gliding smoothly into Now Playing's cover position.
                             playerOpenProgress.animateTo(
                                 targetValue = 1f,
                                 animationSpec = tween(
@@ -168,7 +362,6 @@ internal fun MainNowPlayingOverlay(
                                 CoverFlight.openingProgress = value
                             }
                         } else {
-                            // Graceful fallback if destination cover wasn't measured yet.
                             CoverFlight.finishOpen()
                             if (!latestIsMediaViewerOpen()) ViewerOrigin.closed()
                             onPlayerOpenModeChange(PlayerOpenMode.FIRST_FALLBACK)
@@ -176,7 +369,7 @@ internal fun MainNowPlayingOverlay(
                                 targetValue = 1f,
                                 animationSpec = tween(
                                     durationMillis = if (latestPlayerReducedMotion) 180 else 340,
-                                    easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
+                                    easing = SheetEase,
                                 ),
                             )
                         }
@@ -186,61 +379,91 @@ internal fun MainNowPlayingOverlay(
                     }
                 }
                 PlayerOpenMode.FIRST_FALLBACK -> {
+                    sheetController.cancelSettle()
                     CoverFlight.finishOpen()
                     withFrameNanos { it }
                     playerOpenProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
                             durationMillis = if (latestPlayerReducedMotion) 180 else 340,
-                            easing = CubicBezierEasing(0.2f, 0f, 0f, 1f),
+                            easing = SheetEase,
                         ),
                     )
                 }
                 PlayerOpenMode.SLIDE_UP -> {
-                    // Existing MiniPlayer slide-up path, preserved as-is.
-                    var last = withFrameNanos { it }
-                    val holdUntil = last + 250_000_000L
-                    var onTime = 0
-                    while (onTime < 2 && last < holdUntil) {
-                        val now = withFrameNanos { it }
-                        onTime = if (now - last < 20_000_000L) onTime + 1 else 0
-                        last = now
+                    if (playerOpenProgress.value < 1f) {
+                        sheetController.animateTo(open = true, reducedMotion = latestPlayerReducedMotion)
                     }
-                    playerOpenProgress.animateTo(
-                        1f,
-                        tween(
-                            durationMillis = 400,
-                            easing = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f),
-                        ),
-                    )
                 }
             }
         } else if (playerOpenProgress.value > 0f) {
             CoverFlight.finishOpen()
             if (!latestIsMediaViewerOpen()) ViewerOrigin.closed()
-            val withFlight = CoverFlight.flight != null
+            val withFlight = CoverFlight.flight != null && !sheetController.canMorph
             playerClosingWithFlight = withFlight
-            playerOpenProgress.animateTo(
-                0f,
-                if (withFlight) tween(160)
-                else tween(300, easing = FastOutSlowInEasing),
-            )
-            playerClosingWithFlight = false
-            onPlayerDraggedChange(false)
+            if (withFlight) {
+                sheetController.cancelSettle()
+                playerOpenProgress.animateTo(0f, tween(160))
+                playerClosingWithFlight = false
+                onPlayerDraggedChange(false)
+            } else {
+                sheetController.animateTo(open = false, reducedMotion = latestPlayerReducedMotion) {
+                    playerClosingWithFlight = false
+                    onPlayerDraggedChange(false)
+                }
+            }
         }
     }
+
+    // Keep CoverFlight morph state and activeMorph synchronized with progress frame-by-frame.
+    LaunchedEffect(sheetController) {
+        snapshotFlow {
+            val p = sheetController.progress.value
+            val morph = sheetController.isSheetMorphing(latestPlayerOpenMode, latestShowNowPlaying && latestMusic.song != null)
+            p to morph
+        }.collect { (p, morph) ->
+            sheetController.activeMorph = morph
+            CoverFlight.sheetMorphProgress = p
+            CoverFlight.morphing = morph
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            sheetController.activeMorph = false
+            CoverFlight.morphing = false
+            CoverFlight.sheetMorphProgress = 0f
+        }
+    }
+
     val playerActive by remember {
-        derivedStateOf { (latestShowNowPlaying && latestMusic.song != null) || playerOpenProgress.value > 0f }
+        derivedStateOf {
+            (latestShowNowPlaying && latestMusic.song != null) ||
+                sheetController.dragging ||
+                playerOpenProgress.value > 0f
+        }
     }
     val settledNow by remember {
-        derivedStateOf { (latestShowNowPlaying && latestMusic.song != null) && playerOpenProgress.value >= 1f }
+        derivedStateOf {
+            (latestShowNowPlaying && latestMusic.song != null) &&
+                !sheetController.dragging &&
+                playerOpenProgress.value >= 1f
+        }
     }
     SideEffect { onPlayerSettledChange(settledNow) }
+
     if (playerPrewarmed || (music.song != null && playerActive)) {
         val isCoverFlightOpen = playerOpenMode == PlayerOpenMode.COVER_FLIGHT && playerTargetOpen && !settledNow
-        val controlsRisePx = with(LocalDensity.current) { 24.dp.toPx() }
+        val isSheetMorph = sheetController.activeMorph
+        val density = LocalDensity.current
+        val controlsRisePx = with(density) { 24.dp.toPx() }
+        val morphControlsRisePx = with(density) { 16.dp.toPx() }
+        val morphCornerPx = with(density) { 20.dp.toPx() }
+        val morphShape = remember(morphCornerPx) { MorphSheetShape({ sheetController.progress.value }, morphCornerPx) }
+        val miniSurfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
+
         Box(
             modifier = Modifier
+                .zIndex(1f)
                 .fillMaxSize()
                 .layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
@@ -253,52 +476,99 @@ internal fun MainNowPlayingOverlay(
                 .graphicsLayer {
                     val p = playerOpenProgress.value
                     when {
+                        isSheetMorph -> {
+                            alpha = 1f
+                            translationY = 0f
+                            shape = morphShape
+                            clip = true
+                        }
                         playerClosingWithFlight -> {
                             alpha = p
                             translationY = 0f
+                            clip = false
                         }
                         playerOpenMode == PlayerOpenMode.COVER_FLIGHT && playerTargetOpen -> {
                             alpha = 1f
                             translationY = 0f
+                            clip = false
                         }
                         playerOpenMode == PlayerOpenMode.FIRST_FALLBACK && playerTargetOpen -> {
                             alpha = p
                             translationY = if (playerReducedMotion) 0f else (1f - p) * 36.dp.toPx()
+                            clip = false
                         }
                         else -> {
                             alpha = 1f
                             translationY = (1f - p) * size.height
+                            clip = false
                         }
                     }
-                },
+                }
+                .then(if (isSheetMorph) Modifier.background(miniSurfaceColor) else Modifier),
         ) {
             NowPlayingScreen(
                 onClose = {
                     CoverFlight.finishOpen()
                     if (!latestIsMediaViewerOpen()) ViewerOrigin.closed()
-                    // The mini player comes back where it will be seen: the cover shrinks into it.
-                    if (CoverFlight.miniPlayerNext) CoverFlight.start(latestMusic.song)
-                    onCloseNowPlaying()
+                    if (sheetController.canMorph) {
+                        onPlayerOpenModeChange(PlayerOpenMode.SLIDE_UP)
+                        onCloseNowPlaying()
+                    } else {
+                        // Fallback when Mini Player isn't coming back (or lyrics/queue open).
+                        if (CoverFlight.miniPlayerNext) CoverFlight.start(latestMusic.song)
+                        onCloseNowPlaying()
+                    }
                 },
-                showing = playerTargetOpen,
+                showing = playerTargetOpen || sheetController.dragging,
                 active = playerActive,
                 settled = settledNow,
                 onDragged = onPlayerDraggedChange,
-                openInPlace = playerOpenMode != PlayerOpenMode.SLIDE_UP && playerTargetOpen,
+                openInPlace = (playerOpenMode != PlayerOpenMode.SLIDE_UP && playerTargetOpen) || isSheetMorph || sheetController.canMorph,
                 backdropAlpha = {
-                    if (isCoverFlightOpen) openBackdropAlpha(playerOpenProgress.value) else 1f
+                    when {
+                        isSheetMorph -> sheetBackdropAlpha(playerOpenProgress.value)
+                        isCoverFlightOpen -> openBackdropAlpha(playerOpenProgress.value)
+                        else -> 1f
+                    }
                 },
                 controlsAlpha = {
-                    if (isCoverFlightOpen) openControlsAlpha(playerOpenProgress.value) else 1f
+                    when {
+                        isSheetMorph -> sheetControlsAlpha(playerOpenProgress.value)
+                        isCoverFlightOpen -> openControlsAlpha(playerOpenProgress.value)
+                        else -> 1f
+                    }
                 },
                 controlsOffsetY = {
-                    if (isCoverFlightOpen && !playerReducedMotion) {
-                        (1f - openControlsAlpha(playerOpenProgress.value)) * controlsRisePx
-                    } else 0f
+                    when {
+                        isSheetMorph && !playerReducedMotion -> (1f - sheetControlsAlpha(playerOpenProgress.value)) * morphControlsRisePx
+                        isCoverFlightOpen && !playerReducedMotion -> (1f - openControlsAlpha(playerOpenProgress.value)) * controlsRisePx
+                        else -> 0f
+                    }
+                },
+                canMorphToMini = { sheetController.canMorph },
+                onSheetDragStart = {
+                    onPlayerOpenModeChange(PlayerOpenMode.SLIDE_UP)
+                    sheetController.onDragStart(fromMini = false)
+                },
+                onSheetDragDelta = { deltaY ->
+                    sheetController.onDragDelta(deltaY, rootHeightPx())
+                },
+                onSheetDragEnd = { velocityY ->
+                    sheetController.onDragEnd(
+                        velocityY = velocityY,
+                        wasOpen = true,
+                        velocityThresholdPx = velocityThresholdPx,
+                        reducedMotion = latestPlayerReducedMotion,
+                        onTargetChange = onDragTargetChange,
+                    )
+                },
+                onSheetDragCancel = {
+                    sheetController.onDragCancel(wasOpen = true, reducedMotion = latestPlayerReducedMotion)
+                },
+                onMorphSuppressedChange = { suppressed ->
+                    sheetController.morphSuppressed = suppressed
                 },
             )
         }
     }
-    // Its cover on the way into the mini player, over the fading player.
-    CoverFlightOverlay()
 }

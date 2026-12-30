@@ -46,7 +46,9 @@ import androidx.compose.ui.unit.dp
 import com.comfort.app.music.MusicPlayer
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.lifecycle.repeatOnLifecycle
 
 /** Height of [MiniPlayer] plus the gap under it — what pages add to their bottom clearance while it shows. */
@@ -58,7 +60,16 @@ val MINI_PLAYER_HEIGHT = 72.dp
  * line along its bottom shows how far into the song it is.
  */
 @Composable
-fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+fun MiniPlayer(
+    onOpen: () -> Unit,
+    modifier: Modifier = Modifier,
+    morphProgress: () -> Float = { 0f },
+    isMorphing: () -> Boolean = { false },
+    onDragStart: () -> Unit = {},
+    onDragDelta: (Float) -> Unit = {},
+    onDragEnd: (velocityY: Float) -> Unit = {},
+    onDragCancel: () -> Unit = {},
+) {
     val state by MusicPlayer.state.collectAsState()
     val song = state.song ?: return
     val shownState = rememberReturnMusicState(state)
@@ -69,6 +80,11 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
     // only inside LinearProgressIndicator's progress lambda so ticks never recompose MiniPlayer.
     val shownPositionState = rememberGlidingPosition { positionState.longValue }
     val openPlayerDescription = stringResource(R.string.now_playing_x_open_player, song.title)
+    val latestIsMorphing by androidx.compose.runtime.rememberUpdatedState(isMorphing)
+    val latestOnDragStart by androidx.compose.runtime.rememberUpdatedState(onDragStart)
+    val latestOnDragDelta by androidx.compose.runtime.rememberUpdatedState(onDragDelta)
+    val latestOnDragEnd by androidx.compose.runtime.rememberUpdatedState(onDragEnd)
+    val latestOnDragCancel by androidx.compose.runtime.rememberUpdatedState(onDragCancel)
     LaunchedEffect(lifecycleOwner, state.isPlaying, song.id, state.seekId) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             positionState.longValue = MusicPlayer.position()
@@ -79,33 +95,54 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
         }
     }
 
-    Surface(
-        onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shadowElevation = 6.dp,
+    // Keep bounds recording and vertical drag handling on an un-translated outer Box so dragging
+    // the visual pill upward never creates a pointer-coordinate feedback loop or shifts miniBar.
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .height(64.dp)
-            .semantics { contentDescription = openPlayerDescription }
-            // Swipe up opens Now Playing, like a tap.
+            .onGloballyPositioned {
+                if (!latestIsMorphing()) CoverFlight.miniBar = it.boundsInWindow()
+            }
             .pointerInput(Unit) {
-                var total = 0f
+                val tracker = VelocityTracker()
                 detectVerticalDragGestures(
-                    onDragStart = { total = 0f },
+                    onDragStart = {
+                        tracker.resetTracking()
+                        latestOnDragStart()
+                    },
                     onDragEnd = {
-                        if (total < -40.dp.toPx()) {
-                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
-                            onOpen()
-                        }
+                        latestOnDragEnd(tracker.calculateVelocity().y)
+                    },
+                    onDragCancel = {
+                        latestOnDragCancel()
                     },
                 ) { change, amount ->
                     change.consume()
-                    total += amount
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    latestOnDragDelta(amount)
                 }
             },
     ) {
-        Column {
+    val surfaceColor = if (isMorphing()) Color.Transparent else MaterialTheme.colorScheme.surfaceContainerHigh
+    Surface(
+        onClick = onOpen,
+        shape = RoundedCornerShape(20.dp),
+        color = surfaceColor,
+        shadowElevation = if (isMorphing()) 0.dp else 6.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .graphicsLayer {
+                translationY = if (isMorphing()) -morphProgress() * (CoverFlight.miniBar?.top ?: 0f) else 0f
+            }
+            .semantics { contentDescription = openPlayerDescription },
+    ) {
+        Column(
+            modifier = Modifier.graphicsLayer {
+                alpha = if (isMorphing()) sheetMiniAlpha(morphProgress()) else 1f
+            },
+        ) {
             // How far into the song, along the top edge (Auxio's mini player).
             com.comfort.app.ui.MediaLtr {
             LinearProgressIndicator(
@@ -129,8 +166,8 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                                 .size(48.dp)
                                 // Where Now Playing's cover lands as it closes (CoverFlight); hidden
                                 // until it has.
-                                .onGloballyPositioned { if (shown.id == shownState.song?.id) CoverFlight.miniCover = it.boundsInWindow() }
-                                .graphicsLayer { alpha = if (CoverFlight.flight != null) 0f else 1f }
+                                .onGloballyPositioned { if (!CoverFlight.morphing && shown.id == shownState.song?.id) CoverFlight.miniCover = it.boundsInWindow() }
+                                .graphicsLayer { alpha = if (CoverFlight.coverOut) 0f else 1f }
                                 .clip(RoundedCornerShape(12.dp)),
                         ) {
                             CoverImage(shown, blurred = false, modifier = Modifier.size(48.dp))
@@ -174,6 +211,7 @@ fun MiniPlayer(onOpen: () -> Unit, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
     }
 }
 

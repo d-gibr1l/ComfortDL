@@ -363,6 +363,8 @@ fun MainScreen(
     var showNowPlaying by remember { mutableStateOf(false) }
     var playerOpenMode by remember { mutableStateOf(PlayerOpenMode.SLIDE_UP) }
     val playerReducedMotion = com.comfort.app.util.rememberIsReducedMotionEnabled()
+    val playerSheetController = rememberPlayerSheetController()
+    val playerVelocityThresholdPx = with(androidx.compose.ui.platform.LocalDensity.current) { 500.dp.toPx() }
     // The player fully up, settled and not being dragged: it covers everything, so what's under it
     // isn't drawn. It was, every frame, the Library's list and all (~a third of each frame's
     // drawing time on a Galaxy A22).
@@ -796,24 +798,14 @@ fun MainScreen(
                 activeDownloadsCount = activeDownloadsCount,
                 hasEngineUpdate = anyUpdateAvailable,
                 rootHeightPx = { rootHeightPx },
+                sheetNavExitProgress = {
+                    if (playerSheetController.activeMorph || (showNowPlaying && music.song != null)) {
+                        com.comfort.app.ui.music.sheetNavExitProgress(playerSheetController.progress.value)
+                    } else 0f
+                },
                 onSelect = onTabSelect,
             )
         }
-        MainMiniPlayerHost(
-            showMiniPlayer = showMiniPlayer,
-            showNowPlaying = showNowPlaying,
-            playerDragged = playerDragged,
-            miniPlayerNext = miniPlayerNext,
-            miniPlayerByPage = miniPlayerByPage,
-            useNavRail = useNavRail,
-            selectedTab = selectedTab,
-            outgoingTab = outgoingTab,
-            tabBack = tabBack,
-            onOpen = {
-                playerOpenMode = PlayerOpenMode.SLIDE_UP
-                showNowPlaying = true
-            },
-        )
 
         // Composed after FloatingNavBar (draws on top of it) and inset by the same
         // navBarClearance() the FAB below already uses to clear the pill — otherwise this
@@ -1039,13 +1031,48 @@ fun MainScreen(
         music = music,
         playerOpenMode = playerOpenMode,
         playerReducedMotion = playerReducedMotion,
+        sheetController = playerSheetController,
+        rootHeightPx = { rootHeightPx },
+        velocityThresholdPx = playerVelocityThresholdPx,
         isMediaViewerOpen = { mediaViewer != null },
         awaitIdleForPrewarm = ::awaitIdleForPrewarm,
         onPlayerOpenModeChange = { playerOpenMode = it },
         onPlayerSettledChange = { playerSettled = it },
         onPlayerDraggedChange = { playerDragged = it },
+        onDragTargetChange = { expand ->
+            playerOpenMode = PlayerOpenMode.SLIDE_UP
+            showNowPlaying = expand
+        },
         onCloseNowPlaying = { showNowPlaying = false },
     )
+    // Sibling of MainNowPlayingOverlay (zIndex 1f) and CoverFlightOverlay (zIndex 3f) so the fading
+    // Mini Player title/buttons ride visibly above the morphing sheet backdrop while staying under
+    // the single morphing album cover. Hidden when full-screen media viewer or browser covers tabs.
+    MainMiniPlayerHost(
+        showMiniPlayer = showMiniPlayer && mediaViewer == null && browserRequest == null,
+        showNowPlaying = showNowPlaying,
+        playerDragged = playerDragged,
+        miniPlayerNext = miniPlayerNext,
+        miniPlayerByPage = miniPlayerByPage,
+        useNavRail = useNavRail,
+        selectedTab = selectedTab,
+        outgoingTab = outgoingTab,
+        tabBack = tabBack,
+        sheetController = playerSheetController,
+        rootHeightPx = { rootHeightPx },
+        reducedMotion = playerReducedMotion,
+        velocityThresholdPx = playerVelocityThresholdPx,
+        onOpen = {
+            playerOpenMode = PlayerOpenMode.SLIDE_UP
+            showNowPlaying = true
+        },
+        onDragTargetChange = { expand ->
+            playerOpenMode = PlayerOpenMode.SLIDE_UP
+            showNowPlaying = expand
+        },
+    )
+    // Drawn above both the morphing sheet (zIndex 1f) and the fading Mini Player (zIndex 2f).
+    com.comfort.app.ui.music.CoverFlightOverlay(modifier = Modifier.zIndex(3f))
     }
     }
 }

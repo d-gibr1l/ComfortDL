@@ -107,6 +107,7 @@ import com.comfort.app.ui.icons.automirrored.rounded.QueueMusic
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.lifecycle.repeatOnLifecycle
@@ -133,16 +134,38 @@ fun NowPlayingScreen(
     // True when opening in place (cover flight / fade-rise at wrapper translationY = 0) so
     // CoverFlight.sheetCover can be recorded on frame 0 without leaking a bottom-slide offset.
     openInPlace: Boolean = false,
-    // Separate backdrop & controls reveal lambdas read in graphicsLayer during cover-flight open.
+    // Separate backdrop & controls reveal lambdas read in graphicsLayer during cover-flight/morph.
     backdropAlpha: () -> Float = { 1f },
     controlsAlpha: () -> Float = { 1f },
     controlsOffsetY: () -> Float = { 0f },
+    canMorphToMini: () -> Boolean = { false },
+    onSheetDragStart: () -> Unit = {},
+    onSheetDragDelta: (Float) -> Unit = {},
+    onSheetDragEnd: (velocityY: Float) -> Unit = {},
+    onSheetDragCancel: () -> Unit = {},
+    onMorphSuppressedChange: (Boolean) -> Unit = {},
 ) {
     // Music settings › Cover background off, in light mode: a white player (PlayerInk).
     val coverBackdropOn by com.comfort.app.music.MusicSettings.coverBackground.value.collectAsState()
     val playerLight = !coverBackdropOn && MaterialTheme.colorScheme.background.luminance() > 0.5f
     androidx.compose.runtime.CompositionLocalProvider(LocalPlayerLight provides playerLight) {
-        NowPlayingContent(onClose, showing, active, settled, onDragged, openInPlace, backdropAlpha, controlsAlpha, controlsOffsetY)
+        NowPlayingContent(
+            onClose = onClose,
+            showing = showing,
+            active = active,
+            settled = settled,
+            onDragged = onDragged,
+            openInPlace = openInPlace,
+            backdropAlpha = backdropAlpha,
+            controlsAlpha = controlsAlpha,
+            controlsOffsetY = controlsOffsetY,
+            canMorphToMini = canMorphToMini,
+            onSheetDragStart = onSheetDragStart,
+            onSheetDragDelta = onSheetDragDelta,
+            onSheetDragEnd = onSheetDragEnd,
+            onSheetDragCancel = onSheetDragCancel,
+            onMorphSuppressedChange = onMorphSuppressedChange,
+        )
     }
 }
 
@@ -158,6 +181,12 @@ private fun NowPlayingContent(
     backdropAlpha: () -> Float,
     controlsAlpha: () -> Float,
     controlsOffsetY: () -> Float,
+    canMorphToMini: () -> Boolean,
+    onSheetDragStart: () -> Unit,
+    onSheetDragDelta: (Float) -> Unit,
+    onSheetDragEnd: (velocityY: Float) -> Unit,
+    onSheetDragCancel: () -> Unit,
+    onMorphSuppressedChange: (Boolean) -> Unit,
 ) {
     val state by MusicPlayer.state.collectAsState()
     val shownState = rememberReturnMusicState(state, enabled = active)
@@ -337,26 +366,40 @@ private fun NowPlayingContent(
     val rootView = androidx.compose.ui.platform.LocalView.current.rootView
     val screenHeight = rootView.height.toFloat().takeIf { it > 0f } ?: with(density) { LocalConfiguration.current.screenHeightDp.dp.toPx() }
     val closeToMini: () -> Unit = {
-        val landing = CoverFlight.landingDrag()
-        if (landing == null || showQueue) onClose()
-        else scope.launch {
-            // The cover eases into the mini player's cover, slowing as it arrives; the player goes
-            // all the way down in the same time.
-            val start = dragY.value.coerceAtLeast(0f)
-            val left = ((landing - start) / landing).coerceIn(0f, 1f)
-            val spec = androidx.compose.animation.core.tween<Float>(
-                (450 * left).toInt().coerceAtLeast(240),
-                easing = if (start > 0f) androidx.compose.animation.core.LinearOutSlowInEasing else androidx.compose.animation.core.FastOutSlowInEasing,
-            )
-            val cover = androidx.compose.animation.core.Animatable(start.coerceAtMost(landing))
-            coverClosing = cover
-            val coverDone = launch { cover.animateTo(landing, spec) }
-            dragY.animateTo(screenHeight, spec)
-            coverDone.join()
+        if (!showQueue && !lyricsShown && canMorphToMini()) {
             onClose()
+        } else {
+            val landing = CoverFlight.landingDrag()
+            if (landing == null || showQueue) onClose()
+            else scope.launch {
+                // The cover eases into the mini player's cover, slowing as it arrives; the player goes
+                // all the way down in the same time.
+                val start = dragY.value.coerceAtLeast(0f)
+                val left = ((landing - start) / landing).coerceIn(0f, 1f)
+                val spec = androidx.compose.animation.core.tween<Float>(
+                    (450 * left).toInt().coerceAtLeast(240),
+                    easing = if (start > 0f) androidx.compose.animation.core.LinearOutSlowInEasing else androidx.compose.animation.core.FastOutSlowInEasing,
+                )
+                val cover = androidx.compose.animation.core.Animatable(start.coerceAtMost(landing))
+                coverClosing = cover
+                val coverDone = launch { cover.animateTo(landing, spec) }
+                dragY.animateTo(screenHeight, spec)
+                coverDone.join()
+                onClose()
+            }
         }
     }
     closeToMiniRef[0] = closeToMini
+    androidx.compose.runtime.SideEffect {
+        onMorphSuppressedChange(showQueue || lyricsShown)
+    }
+    val latestCanMorphToMini by androidx.compose.runtime.rememberUpdatedState(canMorphToMini)
+    val latestOnSheetDragStart by androidx.compose.runtime.rememberUpdatedState(onSheetDragStart)
+    val latestOnSheetDragDelta by androidx.compose.runtime.rememberUpdatedState(onSheetDragDelta)
+    val latestOnSheetDragEnd by androidx.compose.runtime.rememberUpdatedState(onSheetDragEnd)
+    val latestOnSheetDragCancel by androidx.compose.runtime.rememberUpdatedState(onSheetDragCancel)
+    val latestShowQueue by androidx.compose.runtime.rememberUpdatedState(showQueue)
+    val latestLyricsShown by androidx.compose.runtime.rememberUpdatedState(lyricsShown)
 
     // Landscape: the cover on the left, the controls (or the queue, in their place) on the right.
     val landscapeLayout = LocalConfiguration.current.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
@@ -434,11 +477,23 @@ private fun NowPlayingContent(
             // Takes every touch: nothing under this screen reacts.
             .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
             .pointerInput(Unit) {
+                val tracker = VelocityTracker()
+                var morphDragging = false
                 detectVerticalDragGestures(
+                    onDragStart = {
+                        tracker.resetTracking()
+                        morphDragging = false
+                    },
                     onDragEnd = {
+                        if (morphDragging) {
+                            morphDragging = false
+                            val vy = tracker.calculateVelocity().y
+                            latestOnSheetDragEnd(vy)
+                            return@detectVerticalDragGestures
+                        }
                         scope.launch {
                             val y = dragY.value
-                            if (showQueue) {
+                            if (latestShowQueue) {
                                 // As far as closing the player: a pull past the list's top that
                                 // the list passes up shouldn't close it by accident.
                                 if (y > closeAfter) {
@@ -450,10 +505,6 @@ private fun NowPlayingContent(
                             }
                             if (y > closeAfter || y < -queueAfter) haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.GestureThresholdActivate)
                             if (y > closeAfter) {
-                                // With the cover showing, it flies into the mini player from where
-                                // the finger left it (CoverFlight) as the player fades there.
-                                // Otherwise on down from there, then closed: snapping back up first
-                                // and sliding out from the top flickered.
                                 if (CoverFlight.landingDrag() != null) {
                                     closeToMini()
                                     return@launch
@@ -466,10 +517,26 @@ private fun NowPlayingContent(
                             dragY.animateTo(0f, androidx.compose.animation.core.spring(stiffness = 600f))
                         }
                     },
-                    onDragCancel = { scope.launch { dragY.animateTo(0f) } },
+                    onDragCancel = {
+                        if (morphDragging) {
+                            morphDragging = false
+                            latestOnSheetDragCancel()
+                            return@detectVerticalDragGestures
+                        }
+                        scope.launch { dragY.animateTo(0f) }
+                    },
                 ) { change, amount ->
                     change.consume()
-                    scope.launch { dragY.snapTo(dragY.value + amount) }
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    if (!latestShowQueue && !latestLyricsShown && latestCanMorphToMini() && (morphDragging || amount > 0f)) {
+                        if (!morphDragging) {
+                            morphDragging = true
+                            latestOnSheetDragStart()
+                        }
+                        latestOnSheetDragDelta(amount)
+                    } else {
+                        scope.launch { dragY.snapTo(dragY.value + amount) }
+                    }
                 }
             },
     ) { PlayerSheetHost {

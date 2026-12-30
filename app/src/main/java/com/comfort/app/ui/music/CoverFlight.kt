@@ -52,6 +52,15 @@ internal object CoverFlight {
      * drawn, so it lands where the mini player really is. */
     var miniCover by mutableStateOf<Rect?>(null)
 
+    /** Resting window bounds of the mini player pill (recorded only while not morphing). */
+    var miniBar by mutableStateOf<Rect?>(null)
+
+    /** Live 0..1 progress of the unified Mini Player <-> Now Playing sheet morph. */
+    var sheetMorphProgress by mutableFloatStateOf(0f)
+
+    /** True while the unified Mini Player <-> Now Playing sheet morph is active. */
+    var morphing by mutableStateOf(false)
+
     /** Whether the mini player will show once the player is closed (set by the screen holding
      * both): only then does the cover go to it. */
     var miniPlayerNext by mutableStateOf(false)
@@ -88,8 +97,8 @@ internal object CoverFlight {
     /** Shared 0..1 progress driven by MainScreen's playerOpenProgress during [openingFlight]. */
     var openingProgress by mutableFloatStateOf(0f)
 
-    /** Whether a copy of the cover is out (being dragged, opening, or closing): the real ones are hidden. */
-    val coverOut: Boolean get() = flight != null || openingFlight != null || dragging
+    /** Whether a copy of the cover is out (being dragged, opening, morphing, or closing): the real ones are hidden. */
+    val coverOut: Boolean get() = flight != null || openingFlight != null || dragging || morphing
 
     private val dragging: Boolean get() = drag != null && landingDrag() != null
 
@@ -166,6 +175,13 @@ internal object CoverFlight {
     }
 
     internal fun shownRect(): Rect? {
+        if (morphing) {
+            val from = miniCover
+            val to = sheetCover
+            if (from != null && to != null && !from.isEmpty && !to.isEmpty) {
+                return sheetCoverRect(from, to, sheetMorphProgress)
+            }
+        }
         flight?.let { f ->
             val to = miniCover ?: return f.from
             return lerp(f.from, to, f.progress.value)
@@ -176,6 +192,46 @@ internal object CoverFlight {
 
 // Material's emphasized curve, near the player's own opening slide.
 private val FlightEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** Full Now Playing controls fade in during the final 35% of opening (and fade out first when closing). */
+internal fun sheetControlsAlpha(progress: Float): Float =
+    ((progress.coerceIn(0f, 1f) - 0.65f) / 0.35f).coerceIn(0f, 1f)
+
+/** Mini Player text, buttons, and top progress bar fade out cleanly over the first 25% of opening. */
+internal fun sheetMiniAlpha(progress: Float): Float =
+    (1f - progress.coerceIn(0f, 1f) / 0.25f).coerceIn(0f, 1f)
+
+/** Now Playing blurred/colored backdrop blends over the Mini Player surface over 0..0.25. */
+internal fun sheetBackdropAlpha(progress: Float): Float =
+    (progress.coerceIn(0f, 1f) / 0.25f).coerceIn(0f, 1f)
+
+/** Side insets and pill corners un-round to full edge-to-edge width over 0..0.28. */
+internal fun sheetEdgeProgress(progress: Float): Float =
+    (progress.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 1f)
+
+/** Sheet bottom edge expands from miniBar.bottom to the bottom of the screen over 0..0.35. */
+internal fun sheetBottomProgress(progress: Float): Float =
+    (progress.coerceIn(0f, 1f) / 0.35f).coerceIn(0f, 1f)
+
+/** Floating bottom navigation bar glides downward and fades out over 0..0.35. */
+internal fun sheetNavExitProgress(progress: Float): Float =
+    (progress.coerceIn(0f, 1f) / 0.35f).coerceIn(0f, 1f)
+
+/** 1:1 linear interpolation of the album cover bounds from Mini Player to Now Playing. */
+internal fun sheetCoverRect(miniCover: Rect, sheetCover: Rect, progress: Float): Rect =
+    lerp(miniCover, sheetCover, progress.coerceIn(0f, 1f))
+
+/** Decides whether releasing a sheet drag settles expanded (true) or collapsed to Mini Player (false). */
+internal fun shouldExpandSheet(
+    progress: Float,
+    velocityYPxPerSec: Float,
+    wasOpen: Boolean,
+    velocityThresholdPx: Float,
+): Boolean {
+    if (velocityYPxPerSec < -velocityThresholdPx) return true
+    if (velocityYPxPerSec > velocityThresholdPx) return false
+    return if (wasOpen) progress >= 0.78f else progress >= 0.25f
+}
 
 /** Backdrop reveal alpha during a first-song cover-flight open: holds clear briefly while the
  * cover visibly lifts off its Library/Home card, then fades smoothly to full opacity as it lands. */
@@ -203,9 +259,9 @@ internal fun openCornerRadiiPx(
     return lerp(fromTopPx, toRadiusPx, p) to lerp(fromBottomPx, toRadiusPx, p)
 }
 
-/** The moving cover, drawn over everything (after Now Playing) while it's dragged or flying. */
+/** The moving cover, drawn over everything (after Now Playing and the fading Mini Player) while it's dragged, morphing, or flying. */
 @Composable
-internal fun CoverFlightOverlay() {
+internal fun CoverFlightOverlay(modifier: Modifier = Modifier) {
     val opening = CoverFlight.openingFlight
     if (opening != null) {
         val density = LocalDensity.current
@@ -213,7 +269,7 @@ internal fun CoverFlightOverlay() {
         val song = CoverFlight.song
         val pillHole = androidx.compose.runtime.remember { Path() }
         Box(
-            Modifier
+            modifier
                 .fillMaxSize()
                 .drawWithContent {
                     val pill = ViewerOrigin.navPill
@@ -322,7 +378,7 @@ internal fun CoverFlightOverlay() {
     // 1x1 px while NowPlayingScreen is pre-warmed off-screen and stretch 1 pixel to 500x500 on drag.
     val song = CoverFlight.song ?: return
     if (CoverFlight.sheetCover == null && CoverFlight.flight == null) return
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         Box(
             Modifier
                 .layout { measurable, _ ->
@@ -340,11 +396,18 @@ internal fun CoverFlightOverlay() {
                         return@graphicsLayer
                     }
                     alpha = 1f
-                    val p = CoverFlight.shownRect()?.let { CoverFlight.shrink(it) } ?: 0f
-                    // The big cover's 20 dp corners to the mini player's 12 dp, its shadow going.
-                    shape = RoundedCornerShape(lerp(20f, 12f, p).dp)
-                    clip = true
-                    shadowElevation = lerp(24f, 0f, p).dp.toPx()
+                    if (CoverFlight.morphing) {
+                        val p = CoverFlight.sheetMorphProgress.coerceIn(0f, 1f)
+                        shape = RoundedCornerShape(lerp(12f, 20f, p).dp)
+                        clip = true
+                        shadowElevation = lerp(0f, 24f, p).dp.toPx()
+                    } else {
+                        val p = CoverFlight.shownRect()?.let { CoverFlight.shrink(it) } ?: 0f
+                        // The big cover's 20 dp corners to the mini player's 12 dp, its shadow going.
+                        shape = RoundedCornerShape(lerp(20f, 12f, p).dp)
+                        clip = true
+                        shadowElevation = lerp(24f, 0f, p).dp.toPx()
+                    }
                 },
         ) {
             CoverImage(song, blurred = false, fixedSizePx = 1024, modifier = Modifier.fillMaxSize())

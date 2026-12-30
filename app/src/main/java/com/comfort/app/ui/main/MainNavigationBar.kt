@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -125,15 +126,22 @@ internal fun BoxScope.MainFloatingNavBarChrome(
     activeDownloadsCount: Int,
     hasEngineUpdate: Boolean,
     rootHeightPx: () -> Float,
+    sheetNavExitProgress: () -> Float = { 0f },
     onSelect: (Int) -> Unit,
 ) {
     val navScrimBg = MaterialTheme.colorScheme.background
     val scrimClipPath = remember { androidx.compose.ui.graphics.Path() }
+    val navExitModifier = Modifier.graphicsLayer {
+        val exit = sheetNavExitProgress().coerceIn(0f, 1f)
+        translationY = exit * size.height
+        alpha = 1f - exit
+    }
     Box(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .height(navBarClearance())
+            .then(navExitModifier)
             // Keep the bottom fade visible during predictive back without changing colour
             // over the bright swiping page or leaving a light band over the dimmed backdrop:
             // draw un-dimmed inside the swiping page's rounded rect and dimmed outside it.
@@ -195,6 +203,7 @@ internal fun BoxScope.MainFloatingNavBarChrome(
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .height((navBarOnlyClearance() - 50.dp).coerceAtLeast(0.dp))
+            .then(navExitModifier)
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) awaitPointerEvent().changes.forEach { it.consume() }
@@ -208,7 +217,7 @@ internal fun BoxScope.MainFloatingNavBarChrome(
         activeDownloadsCount = activeDownloadsCount,
         hasEngineUpdate = hasEngineUpdate,
         onSelect = onSelect,
-        modifier = Modifier.align(Alignment.BottomCenter),
+        modifier = Modifier.align(Alignment.BottomCenter).then(navExitModifier),
     )
 }
 
