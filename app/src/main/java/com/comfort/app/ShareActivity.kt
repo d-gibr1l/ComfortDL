@@ -170,55 +170,6 @@ class ShareActivity : ComponentActivity() {
         return com.comfort.app.data.SharedText.withoutAppPromos(urls)
     }
 
-    companion object {
-        private val IPV4_LITERAL = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
-
-        /** Rejects non-HTTP(S) schemes and localhost / LAN / link-local IP literals on external
-         * Share/View intents so zero-permission apps cannot trigger local-network SSRF. */
-        internal fun isSafeExternalShareUrl(raw: String): Boolean {
-            val trimmed = raw.trim()
-            if (trimmed.isEmpty()) return false
-            val withScheme = if ("://" in trimmed) {
-                if (!trimmed.startsWith("http://", ignoreCase = true) &&
-                    !trimmed.startsWith("https://", ignoreCase = true)
-                ) return false
-                trimmed
-            } else {
-                "https://$trimmed"
-            }
-            val host = runCatching { java.net.URI(withScheme).host }.getOrNull()
-                ?.lowercase()?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]")
-                ?: return false
-            if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
-                host.endsWith(".local") || host.endsWith(".internal")
-            ) return false
-            IPV4_LITERAL.matchEntire(host)?.let { m ->
-                val o1 = m.groupValues[1].toIntOrNull() ?: return false
-                val o2 = m.groupValues[2].toIntOrNull() ?: return false
-                val o3 = m.groupValues[3].toIntOrNull() ?: return false
-                val o4 = m.groupValues[4].toIntOrNull() ?: return false
-                if (o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255) return false
-                if (o1 == 0 || o1 == 10 || o1 == 127) return false
-                if (o1 == 169 && o2 == 254) return false
-                if (o1 == 172 && o2 in 16..31) return false
-                if (o1 == 192 && o2 == 168) return false
-                if (o1 == 100 && o2 in 64..127) return false
-                if (o1 >= 224) return false
-                return true
-            }
-            if (":" in host) {
-                // Reject loopback, unspecified, link-local (fe80::/10), ULA (fc00::/7), and IPv4-mapped IPv6 literals.
-                val normalized = host.lowercase()
-                if (normalized == "::1" || normalized == "::" || normalized.startsWith("fe8") ||
-                    normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb") ||
-                    normalized.startsWith("fc") || normalized.startsWith("fd") ||
-                    normalized.startsWith("ff") || normalized.contains("ffff:")
-                ) return false
-            }
-            return true
-        }
-    }
-
     // The app's own language before Android 13 (see AppLanguage).
     override fun attachBaseContext(newBase: android.content.Context) {
         super.attachBaseContext(com.comfort.app.util.AppLanguage.wrap(newBase))
@@ -402,8 +353,54 @@ class ShareActivity : ComponentActivity() {
         window.attributes = window.attributes.apply { alpha = 1f }
     }
 
-    private companion object {
-        const val ENQUEUE_WAIT_MS = 500L
+    companion object {
+        private const val ENQUEUE_WAIT_MS = 500L
+        private val IPV4_LITERAL = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
+
+        /** Rejects non-HTTP(S) schemes and localhost / LAN / link-local IP literals on external
+         * Share/View intents so zero-permission apps cannot trigger local-network SSRF. */
+        internal fun isSafeExternalShareUrl(raw: String): Boolean {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty()) return false
+            val withScheme = if ("://" in trimmed) {
+                if (!trimmed.startsWith("http://", ignoreCase = true) &&
+                    !trimmed.startsWith("https://", ignoreCase = true)
+                ) return false
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+            val host = runCatching { java.net.URI(withScheme).host }.getOrNull()
+                ?.lowercase()?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]")
+                ?: return false
+            if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+                host.endsWith(".local") || host.endsWith(".internal")
+            ) return false
+            IPV4_LITERAL.matchEntire(host)?.let { m ->
+                val o1 = m.groupValues[1].toIntOrNull() ?: return false
+                val o2 = m.groupValues[2].toIntOrNull() ?: return false
+                val o3 = m.groupValues[3].toIntOrNull() ?: return false
+                val o4 = m.groupValues[4].toIntOrNull() ?: return false
+                if (o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255) return false
+                if (o1 == 0 || o1 == 10 || o1 == 127) return false
+                if (o1 == 169 && o2 == 254) return false
+                if (o1 == 172 && o2 in 16..31) return false
+                if (o1 == 192 && o2 == 168) return false
+                if (o1 == 100 && o2 in 64..127) return false
+                if (o1 >= 224) return false
+                return true
+            }
+            if (":" in host) {
+                // Reject loopback, unspecified, link-local (fe80::/10), ULA (fc00::/7), and IPv4-mapped IPv6 literals.
+                val normalized = host.lowercase()
+                if (normalized == "::1" || normalized == "::" || normalized.startsWith("fe8") ||
+                    normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb") ||
+                    normalized.startsWith("fc") || normalized.startsWith("fd") ||
+                    normalized.startsWith("ff") || normalized.contains("ffff:")
+                ) return false
+            }
+            return true
+        }
     }
 }
 
