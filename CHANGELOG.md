@@ -24,6 +24,7 @@ What's changed in each version of Comfort, newest first. **Unreleased** is what'
 - **Clearer "Open this link in the browser" button on Home:** when a link is pasted into the Home box, the browser button now lights up in the theme accent color with a border, an open-in-new icon, the site's domain underneath, and a filled **Open** badge on the right.
 
 ### Fixed
+- **Song sheet flick-down sensitivity:** flicking down on Now Playing (and flicking up on the Mini Player) now responds smoothly and reliably even on quick, short flicks.
 - **Song sheet tap-to-open, Back-to-close, and shadow snap:** tapping the Mini Player to open Now Playing no longer drops the album cover off the bottom of the screen or hides the Mini Player for a frame, pressing Back to close no longer shifts the shrinking sheet too low over the bottom navigation bar, and the Mini Player shadow now fades smoothly into place as the bar settles.
 - **Paused cover drag-down & Mini Player flicker:** dragging down Now Playing while music is paused now keeps the album cover smoothly at its paused size instead of growing back, and closing the song sheet no longer flickers the Mini Player on the final frame.
 - **Storage sheet opening height jump:** preloading storage usage while Library is visible (and before opening the sheet) eliminates the brief loading flash and height jump right as the **Storage** bottom sheet slides up.
