@@ -26,13 +26,14 @@ import java.io.File
  * the app version, phone and Android version) before the process dies as it would have, and the
  * next time Comfort opens it shows them once, to copy or share. */
 object CrashReport {
-    private fun file(context: Context) = File(context.filesDir, "last_crash.txt")
+    private fun file(context: Context) = File(context.noBackupFilesDir, "last_crash.txt")
+    private fun legacyFile(context: Context) = File(context.filesDir, "last_crash.txt")
 
     fun install(context: Context) {
         val app = context.applicationContext
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
-            runCatching { file(app).writeText(describe(app, thread, error)) }
+            runCatching { file(app).writeText(DownloadLog.redact(describe(app, thread, error))) }
             previous?.uncaughtException(thread, error)
         }
     }
@@ -52,10 +53,14 @@ object CrashReport {
     }
 
     /** The report left by the last crash, if there is one not yet seen. */
-    fun pending(context: Context): String? = file(context).takeIf { it.isFile }?.let { runCatching { it.readText() }.getOrNull() }
+    fun pending(context: Context): String? {
+        legacyFile(context).takeIf { it.isFile }?.delete()
+        return file(context).takeIf { it.isFile }?.let { runCatching { DownloadLog.redact(it.readText()) }.getOrNull() }
+    }
 
     fun clear(context: Context) {
         file(context).delete()
+        legacyFile(context).delete()
     }
 }
 
