@@ -292,7 +292,7 @@ internal suspend fun DownloadWorker.handleEngineOutputLine(run: DownloadRunConte
             try {
                 var candidate = File(event.path)
                 if (candidate.isAbsolute && candidate.isFile &&
-                    candidate.canonicalPath.startsWith(run.stagingDir.canonicalPath)
+                    candidate.canonicalPath.startsWith(run.stagingDir.canonicalPath + File.separator)
                 ) {
                     // gallery-dl's own --download-archive isn't reliably updated
                     // before a pause/cancel interrupt can land, so a file we've

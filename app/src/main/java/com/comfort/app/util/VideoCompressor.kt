@@ -81,9 +81,15 @@ object VideoCompressor {
                 ?: return@withContext null
             coroutineContext.ensureActive()
 
-            val name = (queryName(context, source) ?: item.title).substringBeforeLast('.')
+            val rawName = (queryName(context, source) ?: item.title).substringBeforeLast('.')
                 .replace(Regex("""\s*\(\d{3,4}p\)$"""), "")
+            val name = rawName
+                .replace(Regex("""[\\/:*?"<>|\u0000-\u001f]"""), "_")
+                .trim(' ', '.')
+                .ifBlank { "video" }
+                .take(120)
             val output = File(work, "$name (${target}p).mp4")
+            if (output.canonicalFile.parentFile != work.canonicalFile) return@withContext null
             // Scale the short side to the target, then crop both sides to multiples of 16 — the
             // phone's H.264 encoder rejects other sizes ("Invalid argument": 1080-wide and 480x854
             // frames failed on a Galaxy S24). Frames are already upright here: ffmpeg applies the
