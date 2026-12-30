@@ -214,6 +214,10 @@ internal fun sheetBackdropAlpha(progress: Float): Float =
 internal fun sheetEdgeProgress(progress: Float): Float =
     (progress.coerceIn(0f, 1f) / 0.28f).coerceIn(0f, 1f)
 
+/** Mini Player drop shadow fades out as the pill expands edge-to-edge (and fades back in on settle). */
+internal fun sheetShadowElevationDp(progress: Float): Float =
+    lerp(6f, 0f, sheetEdgeProgress(progress))
+
 /** Sheet bottom edge expands from miniBar.bottom to the bottom of the screen over 0..0.35. */
 internal fun sheetBottomProgress(progress: Float): Float =
     (progress.coerceIn(0f, 1f) / 0.35f).coerceIn(0f, 1f)

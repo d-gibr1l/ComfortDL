@@ -118,4 +118,13 @@ class PlayerSheetMotionTest {
         assertTrue(isSheetMorphActive(canMorph = true, dragging = true, progress = 0.5f, isSlideUpMode = false, targetOpen = true))
         assertTrue(isSheetMorphActive(canMorph = true, dragging = true, progress = 1f, isSlideUpMode = true, targetOpen = true))
     }
+
+    @Test
+    fun shadowElevationRampsSmoothlyWithEdgeProgress() {
+        assertEquals(6f, sheetShadowElevationDp(-0.1f), 1e-4f)
+        assertEquals(6f, sheetShadowElevationDp(0f), 1e-4f)
+        assertEquals(3f, sheetShadowElevationDp(0.14f), 1e-4f)
+        assertEquals(0f, sheetShadowElevationDp(0.28f), 1e-4f)
+        assertEquals(0f, sheetShadowElevationDp(1f), 1e-4f)
+    }
 }

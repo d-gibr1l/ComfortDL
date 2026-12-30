@@ -58,6 +58,7 @@ import com.comfort.app.ui.music.sheetBackdropAlpha
 import com.comfort.app.ui.music.sheetBottomProgress
 import com.comfort.app.ui.music.sheetControlsAlpha
 import com.comfort.app.ui.music.sheetEdgeProgress
+import com.comfort.app.ui.music.sheetShadowElevationDp
 import com.comfort.app.ui.music.shouldExpandSheet
 import com.comfort.app.ui.viewer.ViewerOrigin
 import kotlinx.coroutines.CoroutineScope
@@ -486,26 +487,31 @@ internal fun MainNowPlayingOverlay(
                             translationY = 0f
                             shape = morphShape
                             clip = true
+                            shadowElevation = sheetShadowElevationDp(p).dp.toPx()
                         }
                         playerClosingWithFlight -> {
                             alpha = p
                             translationY = 0f
                             clip = false
+                            shadowElevation = 0f
                         }
                         playerOpenMode == PlayerOpenMode.COVER_FLIGHT && playerTargetOpen -> {
                             alpha = 1f
                             translationY = 0f
                             clip = false
+                            shadowElevation = 0f
                         }
                         playerOpenMode == PlayerOpenMode.FIRST_FALLBACK && playerTargetOpen -> {
                             alpha = p
                             translationY = if (playerReducedMotion) 0f else (1f - p) * 36.dp.toPx()
                             clip = false
+                            shadowElevation = 0f
                         }
                         else -> {
                             alpha = 1f
                             translationY = (1f - p) * size.height
                             clip = false
+                            shadowElevation = 0f
                         }
                     }
                 }
