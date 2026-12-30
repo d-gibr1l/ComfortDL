@@ -162,7 +162,7 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                 Button(
                     onClick = { showSitePicker = true },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Public, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -226,7 +226,7 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                         }
                     },
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -381,7 +381,7 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                                 }
                             },
                             modifier = Modifier.weight(1f).height(50.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -393,7 +393,7 @@ internal fun CookiesSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                                 pendingDelete = PendingCookieDelete.All
                             },
                             modifier = Modifier.weight(1f).height(50.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
                             Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -541,6 +541,7 @@ private fun SiteCookiesSheet(
                         }
                         onCopy(context.getString(R.string.x_cookies, site.label), text)
                     },
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -606,7 +607,7 @@ private fun CookieLoginSiteDialog(
                 OutlinedButton(
                     onClick = { close { onSelectSite(url) } },
                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    shape = com.comfort.app.theme.ContinuousRoundedRectShape(14.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Text(name, modifier = Modifier.weight(1f))
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -617,6 +618,7 @@ private fun CookieLoginSiteDialog(
                 TextButton(
                     onClick = { showCustomField = true },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))

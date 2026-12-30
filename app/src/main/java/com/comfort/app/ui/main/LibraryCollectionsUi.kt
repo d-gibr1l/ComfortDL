@@ -478,7 +478,7 @@ internal fun AssignCollectionsSheet(
                     onDismiss()
                 },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.medium,
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Text(stringResource(R.string.action_save))
             }

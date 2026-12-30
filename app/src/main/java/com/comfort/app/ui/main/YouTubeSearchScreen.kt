@@ -157,7 +157,7 @@ internal fun YouTubeSearchScreen(
                         if (results.isNotEmpty() && (loading || error != null)) item(key = "footer") {
                             Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                 if (loading) CircularProgressIndicator(modifier = Modifier.size(28.dp))
-                                else TextButton(onClick = { loadPage(page + 1) }) { Text(stringResource(R.string.search_retry)) }
+                                else TextButton(onClick = { loadPage(page + 1) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.search_retry)) }
                             }
                         }
                     }
@@ -177,7 +177,7 @@ internal fun YouTubeSearchScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(12.dp))
-                            OutlinedButton(onClick = { loadPage(1) }) { Text(stringResource(R.string.search_retry)) }
+                            OutlinedButton(onClick = { loadPage(1) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.search_retry)) }
                         }
                         results.isEmpty() && page > 0 -> Text(
                             stringResource(R.string.search_no_results, searched),

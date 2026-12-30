@@ -900,6 +900,7 @@ private fun PickerValueButton(text: String, onClick: () -> Unit) {
         onClick = onClick,
         contentPadding = PaddingValues(start = 16.dp, end = 8.dp),
         modifier = Modifier.widthIn(max = 180.dp),
+        shape = com.comfort.app.theme.ContinuousCapsuleShape,
     ) {
         Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
         Icon(Icons.Outlined.ArrowDropDown, contentDescription = null, modifier = Modifier.size(20.dp))

@@ -78,7 +78,7 @@ internal fun SavedLinksSheet(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 trailing = {
                     if (links.isNotEmpty()) {
-                        TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.clear_all)) }
+                        TextButton(onClick = { confirmClear = true }, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.clear_all)) }
                     }
                 },
             )
@@ -95,7 +95,7 @@ internal fun SavedLinksSheet(
                     FilledTonalButton(
                         onClick = { onDownloadAll(links.map { it.url }.reversed()) },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).height(48.dp),
-                        shape = MaterialTheme.shapes.extraLarge,
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

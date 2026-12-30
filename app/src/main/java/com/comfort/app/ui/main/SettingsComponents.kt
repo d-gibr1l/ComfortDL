@@ -611,12 +611,12 @@ internal fun ConfirmDeleteSheet(title: String, message: String, confirmLabel: St
                 OutlinedButton(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f).height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) { Text(stringResource(R.string.action_cancel)) }
                 Button(
                     onClick = onConfirm,
                     modifier = Modifier.weight(1f).height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = MaterialTheme.colorScheme.error,
                         contentColor = MaterialTheme.colorScheme.onError,
@@ -829,7 +829,7 @@ internal fun SizeSheetField(
 
     OutlinedButton(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = com.comfort.app.theme.ContinuousCapsuleShape,
         onClick = { showSheet = true },
     ) {
         Row(

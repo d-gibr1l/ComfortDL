@@ -175,12 +175,12 @@ internal fun ErrorDetailsSheet(
                         }
                     },
                     modifier = Modifier.weight(1f).height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) { Text(stringResource(R.string.copy)) }
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f).height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) { Text(stringResource(R.string.done)) }
             }
         }
@@ -362,7 +362,7 @@ internal fun StartAtDialog(
                     if (note != null) Text(note, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (onRemove != null) {
-                    TextButton(onClick = onRemove) { Text(stringResource(R.string.remove_start_time)) }
+                    TextButton(onClick = onRemove, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.remove_start_time)) }
                 }
             }
             Row(

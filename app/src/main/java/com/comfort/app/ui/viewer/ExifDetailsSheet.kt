@@ -576,6 +576,7 @@ fun ExifDetailsSheet(
                                 }
                             },
                             contentPadding = PaddingValues(0.dp),
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) { Text(stringResource(R.string.open_in_maps)) }
                     }
                 }
@@ -588,6 +589,7 @@ fun ExifDetailsSheet(
                             showDeepMetadataSheet = true
                         },
                         contentPadding = PaddingValues(0.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) { Text(stringResource(R.string.view_deep_metadata_x_tags, e.allTags.size)) }
                 }
             }

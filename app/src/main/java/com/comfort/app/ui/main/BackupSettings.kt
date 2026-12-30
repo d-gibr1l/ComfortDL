@@ -143,7 +143,7 @@ internal fun BackupSettingsScreen(onBack: () -> Unit, highlightKey: String? = nu
                     },
                     enabled = !busy && (includeSettings || includeHistory || includeSubscriptions || includeCookies),
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -205,7 +205,7 @@ internal fun BackupSettingsScreen(onBack: () -> Unit, highlightKey: String? = nu
                             )
                         }
                         Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = { folderPicker.launch(null) }) {
+                        TextButton(onClick = { folderPicker.launch(null) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Text(stringResource(if (folderName == null) R.string.auto_backup_choose_folder else R.string.auto_backup_change_folder))
                         }
                     }
@@ -307,7 +307,7 @@ internal fun BackupSettingsScreen(onBack: () -> Unit, highlightKey: String? = nu
                         },
                         enabled = !autoRunning && !busy && !autoConfig.folderUri.isNullOrBlank() && autoConfig.hasAnyPart,
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         if (autoRunning) {
                             CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -333,7 +333,7 @@ internal fun BackupSettingsScreen(onBack: () -> Unit, highlightKey: String? = nu
                     onClick = { importLauncher.launch(arrayOf("application/json", "application/octet-stream", "text/plain")) },
                     enabled = !busy,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

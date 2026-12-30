@@ -199,6 +199,7 @@ internal fun BatchImportSheet(
                     FilledTonalButton(
                         onClick = { filePicker.launch(arrayOf("text/plain", "text/*", "*/*")) },
                         modifier = Modifier.weight(1f).height(46.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -215,6 +216,7 @@ internal fun BatchImportSheet(
                             }
                         },
                         modifier = Modifier.weight(1f).height(46.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.ContentPaste, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -244,6 +246,7 @@ internal fun BatchImportSheet(
                                 },
                                 modifier = Modifier.height(40.dp),
                                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                shape = com.comfort.app.theme.ContinuousCapsuleShape,
                             ) {
                                 Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(6.dp))
@@ -259,6 +262,7 @@ internal fun BatchImportSheet(
                             .fillMaxWidth()
                             .padding(horizontal = 20.dp)
                             .height(42.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -290,6 +294,7 @@ internal fun BatchImportSheet(
                             },
                             modifier = Modifier.weight(1f).height(40.dp),
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(
                                 if (allSelected) Icons.Outlined.Deselect else Icons.Outlined.SelectAll,
@@ -316,6 +321,7 @@ internal fun BatchImportSheet(
                                 containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f),
                                 contentColor = MaterialTheme.colorScheme.onErrorContainer,
                             ),
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(Icons.Outlined.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))

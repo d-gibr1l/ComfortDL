@@ -215,6 +215,7 @@ private fun DownloadArchiveSheet(
                     onClick = { importPicker.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) },
                     enabled = !busy,
                     modifier = Modifier.weight(1f).height(46.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.FileOpen, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -224,6 +225,7 @@ private fun DownloadArchiveSheet(
                     onClick = { exportPicker.launch("comfort-archive.txt") },
                     enabled = !busy && allEntries.any { it.engine == DownloadArchives.EngineKind.YT_DLP },
                     modifier = Modifier.weight(1f).height(46.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -425,6 +427,7 @@ private fun DownloadArchiveSheet(
                         enabled = !busy,
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))

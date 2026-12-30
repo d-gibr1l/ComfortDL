@@ -618,7 +618,7 @@ private fun PostSiteRuleEditorSheet(
                     OutlinedButton(
                         onClick = onDelete,
                         modifier = Modifier.weight(1f),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(stringResource(R.string.delete))
                     }
@@ -636,7 +636,7 @@ private fun PostSiteRuleEditorSheet(
                         )
                     },
                     modifier = Modifier.weight(1f),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Text(stringResource(R.string.action_save))
                 }

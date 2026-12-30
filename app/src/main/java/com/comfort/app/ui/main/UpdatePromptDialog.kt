@@ -152,6 +152,7 @@ private fun UpdatePromptSheet(
                 androidx.compose.material3.OutlinedButton(
                     onClick = onCancel,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -162,6 +163,7 @@ private fun UpdatePromptSheet(
                     onClick = onConfirm,
                     enabled = confirmEnabled,
                     modifier = Modifier.fillMaxWidth().height(56.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(confirmIcon, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(8.dp))
@@ -177,6 +179,7 @@ private fun UpdatePromptSheet(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Text(stringResource(R.string.later), style = MaterialTheme.typography.titleMedium, maxLines = 1)
             }

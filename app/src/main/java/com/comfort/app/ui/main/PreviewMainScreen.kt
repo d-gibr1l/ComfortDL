@@ -53,10 +53,10 @@ private fun LoadMoreRow(loading: Boolean, onLoadMore: (all: Boolean) -> Unit) {
             )
         } else {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = { onLoadMore(false) }, modifier = Modifier.weight(1f)) {
+                FilledTonalButton(onClick = { onLoadMore(false) }, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.load_more_count, 50), maxLines = 1)
                 }
-                OutlinedButton(onClick = { onLoadMore(true) }, modifier = Modifier.weight(1f)) {
+                OutlinedButton(onClick = { onLoadMore(true) }, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.load_all), maxLines = 1)
                 }
             }
@@ -158,7 +158,7 @@ internal fun MainPreviewScreen(
             // provide before it was removed, moved here so it survives without needing its own
             // dedicated row.
             if (isList) {
-                TextButton(onClick = song.onToggleAll) {
+                TextButton(onClick = song.onToggleAll, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(if (song.selectedNums.size == song.tracks.size) stringResource(R.string.deselect_all) else stringResource(R.string.select_all))
                 }
             }
@@ -491,7 +491,7 @@ internal fun MainPreviewScreen(
                 OutlinedButton(
                     onClick = onSubscribe,
                     modifier = Modifier.height(56.dp),
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Subscriptions, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

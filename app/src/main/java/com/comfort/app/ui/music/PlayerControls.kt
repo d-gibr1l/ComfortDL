@@ -346,7 +346,7 @@ internal fun LyricsTimingControls(offsetMs: Long, onChange: (Long) -> Unit) {
                 color = Ink.copy(alpha = 0.7f),
                 modifier = Modifier.weight(1f),
             )
-            androidx.compose.material3.TextButton(onClick = { onChange(0L) }, enabled = offsetMs != 0L) {
+            androidx.compose.material3.TextButton(onClick = { onChange(0L) }, enabled = offsetMs != 0L, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                 Text(stringResource(R.string.subtitle_timing_reset), color = Ink.copy(alpha = if (offsetMs != 0L) 1f else 0.38f))
             }
         }

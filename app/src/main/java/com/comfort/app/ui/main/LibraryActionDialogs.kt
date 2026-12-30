@@ -102,12 +102,12 @@ internal fun LibraryAudioActionsRow(
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Button(onClick = { playSongs(songs, false) }, modifier = Modifier.weight(1f)) {
+                        Button(onClick = { playSongs(songs, false) }, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.play_all))
                         }
-                        FilledTonalButton(onClick = { playSongs(songs, true) }, modifier = Modifier.weight(1f)) {
+                        FilledTonalButton(onClick = { playSongs(songs, true) }, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.shuffle))

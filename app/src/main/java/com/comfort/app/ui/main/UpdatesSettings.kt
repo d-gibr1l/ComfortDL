@@ -168,7 +168,7 @@ private fun EngineScreen(engine: com.comfort.app.data.DownloadEngine, onBack: ()
                     SettingsErrorBanner(errorText.orEmpty())
                 }
                 Spacer(Modifier.height(14.dp))
-                OutlinedButton(onClick = { updates.checkEngines() }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = { updates.checkEngines() }, enabled = !checking, modifier = Modifier.fillMaxWidth(), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     if (checking) {
                         CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
                     } else {
@@ -404,6 +404,7 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
             },
             enabled = custom.trim() != saved && custom.isNotBlank(),
             modifier = Modifier.fillMaxWidth(),
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
         ) { Text(stringResource(R.string.action_save)) }
     } else {
         // What's sent now, so it can be checked (or copied into Custom).
@@ -472,8 +473,8 @@ private fun ForkFields(info: EngineUpdater.EngineInfo, onUse: (EngineUpdater.For
     )
     Spacer(Modifier.height(8.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        OutlinedButton(onClick = onStable, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fork_back_to_stable)) }
-        Button(onClick = { confirm = parsed }, enabled = parsed != null, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.fork_use)) }
+        OutlinedButton(onClick = onStable, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.fork_back_to_stable)) }
+        Button(onClick = { confirm = parsed }, enabled = parsed != null, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.fork_use)) }
     }
     confirm?.let { chosen ->
         ConfirmDeleteSheet(
@@ -552,7 +553,7 @@ private fun EngineChoiceCard(
                     }
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onOpen) {
+                TextButton(onClick = onOpen, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.engine_updates_and_settings))
                     Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(18.dp))
                 }
@@ -640,6 +641,7 @@ private fun InstagramBrowserEngineCard() {
                                 }
                             },
                             enabled = !igUpdating,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Text("Reset")
                         }
@@ -663,6 +665,7 @@ private fun InstagramBrowserEngineCard() {
                             }
                         },
                         enabled = !igUpdating,
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(if (igUpdating) "Updating…" else "Update")
                     }
@@ -832,7 +835,7 @@ private fun AppUpdateSection() {
             SettingsErrorBanner(downloadError.orEmpty())
         }
         Spacer(Modifier.height(14.dp))
-        OutlinedButton(onClick = { updates.checkApp() }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { updates.checkApp() }, enabled = !checking, modifier = Modifier.fillMaxWidth(), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
             if (checking) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
@@ -875,6 +878,7 @@ private fun AppUpdateRow(status: AppUpdater.UpdateStatus, downloadProgress: Floa
             status.updateAvailable -> Button(
                 onClick = onUpdate,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) { Text(stringResource(R.string.update_to_v_x, status.latestVersion.orEmpty()), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily)) }
             status.latestVersion != null -> Text(
                 stringResource(R.string.up_to_date),
@@ -896,7 +900,7 @@ private fun AppUpdateRow(status: AppUpdater.UpdateStatus, downloadProgress: Floa
 private fun UpdateAllEnginesButton(outdated: Int, anyUpdating: Boolean, onClick: () -> Unit) {
     if (outdated < 2 || anyUpdating) return
     Spacer(Modifier.height(12.dp))
-    androidx.compose.material3.FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+    androidx.compose.material3.FilledTonalButton(onClick = onClick, modifier = Modifier.fillMaxWidth(), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
         Icon(Icons.Outlined.SystemUpdateAlt, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
         Text(stringResource(R.string.update_all_engines, outdated))
@@ -997,7 +1001,7 @@ private fun EnginesSection(onOpen: (com.comfort.app.data.DownloadEngine) -> Unit
             SettingsErrorBanner(errorText.orEmpty())
         }
         Spacer(Modifier.height(14.dp))
-        OutlinedButton(onClick = { updates.checkEngines() }, enabled = !checking, modifier = Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { updates.checkEngines() }, enabled = !checking, modifier = Modifier.fillMaxWidth(), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
             if (checking) {
                 CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
             } else {
@@ -1064,6 +1068,7 @@ private fun EngineUpdateRowContent(status: EngineUpdater.VersionStatus, updating
                 onClick = onUpdate,
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 modifier = Modifier.widthIn(max = 190.dp),
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Text(
                     stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)),
@@ -1131,6 +1136,7 @@ private fun EngineCard(
                     status.updateAvailable -> Button(
                         onClick = onUpdate,
                         contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) { Text(stringResource(R.string.update_to_x, shownVersion(status.latestVersion.orEmpty(), withV = false, fork = fork)), style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis) }
                     status.latestVersion != null -> Surface(
                         shape = MaterialTheme.shapes.small,

@@ -87,6 +87,7 @@ internal fun QueueBulkEditSheet(
                 onClick = { onApply(quality, outputFormat, audioFormat) },
                 enabled = quality != null || outputFormat != null || audioFormat != null,
                 modifier = Modifier.fillMaxWidth().height(52.dp),
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Text(stringResource(R.string.bulk_edit_apply))
             }

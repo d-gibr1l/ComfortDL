@@ -84,7 +84,7 @@ internal fun CommandTemplatesSection() {
     OutlinedButton(
         onClick = { editing = CommandTemplate("", "") },
         modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = com.comfort.app.theme.ContinuousCapsuleShape,
     ) {
         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(8.dp))
@@ -212,13 +212,14 @@ internal fun CommandTemplateDialog(
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(52.dp)) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(52.dp), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.action_cancel))
                 }
                 Button(
                     enabled = valid,
                     onClick = { onSave(CommandTemplate(name.trim(), args.trim())) },
                     modifier = Modifier.weight(1f).height(52.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Text(stringResource(R.string.action_save))
                 }

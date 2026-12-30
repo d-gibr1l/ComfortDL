@@ -407,7 +407,7 @@ fun SharePickerScreen(
                         }
                     }
                     if (state == ListingState.LOADED) {
-                        TextButton(onClick = { picker.toggleAll() }) {
+                        TextButton(onClick = { picker.toggleAll() }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Text(if (allSelected) stringResource(R.string.deselect_all) else stringResource(R.string.select_all))
                         }
                     }
@@ -912,7 +912,7 @@ fun SharePickerScreen(
                             Button(
                                 onClick = { showLoginDialog = true },
                                 modifier = Modifier.fillMaxWidth().height(50.dp),
-                                shape = MaterialTheme.shapes.medium,
+                                shape = com.comfort.app.theme.ContinuousCapsuleShape,
                             ) {
                                 Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(8.dp))
@@ -923,7 +923,7 @@ fun SharePickerScreen(
                         OutlinedButton(
                             onClick = { onRetry?.invoke() ?: picker.retry() },
                             modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -938,7 +938,7 @@ fun SharePickerScreen(
                             // rather than forcing through.
                             onClick = { onDownload(url, SharePickerOptions()) },
                             modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Text(stringResource(R.string.try_downloading_anyway))
                         }
@@ -955,14 +955,14 @@ fun SharePickerScreen(
                                 onDismiss()
                             },
                             modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(Icons.Outlined.SaveClock, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.save_for_later))
                         }
                         Spacer(Modifier.height(10.dp))
-                        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Text(stringResource(R.string.action_cancel))
                         }
                     }

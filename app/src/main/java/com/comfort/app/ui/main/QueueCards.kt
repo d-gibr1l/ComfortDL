@@ -1065,7 +1065,7 @@ fun QueueItemCard(
                                 Icon(Icons.Outlined.Info, contentDescription = stringResource(R.string.error_details))
                             }
                             if (isCookieRelatedError(item.errorMessage)) {
-                                TextButton(onClick = onAddCookies) {
+                                TextButton(onClick = onAddCookies, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                                     Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
                                     Text(stringResource(R.string.add_cookies))

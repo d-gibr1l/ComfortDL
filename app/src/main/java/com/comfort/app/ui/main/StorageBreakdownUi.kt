@@ -476,6 +476,7 @@ internal fun StorageBreakdownCard(
                                     haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                                     showAllSites = !showAllSites
                                 },
+                                shape = com.comfort.app.theme.ContinuousCapsuleShape,
                             ) {
                                 Text(
                                     text = if (showAllSites) {

@@ -157,7 +157,7 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                 OutlinedButton(
                     onClick = saveFormat,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Save, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -238,7 +238,7 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                     OutlinedButton(
                         onClick = { downloadLocationLauncher.launch(null) },
                         modifier = Modifier.weight(1f).height(50.dp),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
@@ -251,7 +251,7 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                                 GalleryDlPreferences.setDownloadLocationUri(context, null)
                             },
                             modifier = Modifier.weight(1f).height(50.dp),
-                            shape = MaterialTheme.shapes.medium,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Text(stringResource(R.string.use_default))
                         }
@@ -370,7 +370,7 @@ internal fun foldersSettingsItems(): androidx.compose.foundation.lazy.LazyListSc
                     },
                     enabled = !isClearingCache,
                     modifier = Modifier.fillMaxWidth().height(50.dp),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     if (isClearingCache) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -431,7 +431,7 @@ private fun FolderOverrideRow(
         OutlinedButton(
             onClick = onChoose,
             modifier = Modifier.weight(1f).height(50.dp),
-            shape = MaterialTheme.shapes.medium,
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
         ) {
             Icon(Icons.Outlined.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -441,7 +441,7 @@ private fun FolderOverrideRow(
             OutlinedButton(
                 onClick = onUseDefault,
                 modifier = Modifier.weight(1f).height(50.dp),
-                shape = MaterialTheme.shapes.medium,
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Text(stringResource(R.string.use_default))
             }

@@ -113,7 +113,7 @@ internal fun ColumnScope.ScheduleRandomStarts(onChange: (Boolean) -> Unit, onSit
             }
         }
         Spacer(Modifier.height(8.dp))
-        OutlinedButton(onClick = { picking = true }, shape = MaterialTheme.shapes.medium) {
+        OutlinedButton(onClick = { picking = true }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.size(8.dp))
             Text(stringResource(R.string.add_site))
@@ -306,7 +306,7 @@ private fun SitePickerSheet(current: Set<String>, onDone: (Set<String>) -> Unit,
             Button(
                 onClick = { onDone(selected) },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = MaterialTheme.shapes.medium,
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) { Text(stringResource(R.string.done)) }
             Spacer(Modifier.height(12.dp))
             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))

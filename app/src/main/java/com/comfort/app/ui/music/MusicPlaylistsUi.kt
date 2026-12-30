@@ -380,7 +380,7 @@ private fun AddToPlaylistContent(
                 onDismiss()
             },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
         ) {
             Text(stringResource(R.string.action_save))
         }
@@ -433,7 +433,7 @@ internal fun PlaylistsBrowserInWindowSheet(
                 FilledTonalButton(
                     onClick = { saveQueueDialog = true },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.medium,
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -663,6 +663,7 @@ private fun MusicPlaylistDetailContent(
                 enabled = resolved.isNotEmpty(),
                 onClick = { onPlay(resolved, false) },
                 modifier = Modifier.weight(1f),
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -672,6 +673,7 @@ private fun MusicPlaylistDetailContent(
                 enabled = resolved.isNotEmpty(),
                 onClick = { onPlay(resolved, true) },
                 modifier = Modifier.weight(1f),
+                shape = com.comfort.app.theme.ContinuousCapsuleShape,
             ) {
                 Icon(Icons.Rounded.Shuffle, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
@@ -683,7 +685,7 @@ private fun MusicPlaylistDetailContent(
         OutlinedButton(
             onClick = { pickingSongs = true },
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.medium,
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
         ) {
             Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
@@ -884,6 +886,7 @@ private fun PickPlaylistSongsDialog(
                                 val ids = filteredSongs.mapTo(HashSet()) { it.id }
                                 picked = if (allFilteredSelected) picked - ids else picked + ids
                             },
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Text(
                                 stringResource(if (allFilteredSelected) R.string.deselect_all else R.string.select_all),
@@ -1055,12 +1058,12 @@ private fun PickPlaylistSongsDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = { close(onDismiss) }) {
+                    TextButton(onClick = { close(onDismiss) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                         Text(stringResource(R.string.action_cancel), fontFamily = HeaderFontFamily)
                     }
                     Button(
                         onClick = { close { onSave(picked) } },
-                        shape = RoundedCornerShape(20.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(stringResource(R.string.action_save), fontFamily = HeaderFontFamily)
                     }
@@ -1108,13 +1111,13 @@ private fun CreatePlaylistDialog(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(onClick = { close(onDismiss) }) {
+                TextButton(onClick = { close(onDismiss) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.action_cancel), fontFamily = HeaderFontFamily)
                 }
                 Button(
                     enabled = name.isNotBlank(),
                     onClick = { close { onCreate(name) } },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Text(confirmLabel, fontFamily = HeaderFontFamily)
                 }

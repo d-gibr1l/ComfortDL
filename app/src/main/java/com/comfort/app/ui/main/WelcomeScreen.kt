@@ -176,7 +176,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                     )
                 }
                 Spacer(Modifier.weight(1f))
-                if (page < 2) TextButton(onClick = { finish() }) { Text(stringResource(R.string.welcome_skip), style = MaterialTheme.typography.labelLarge.copy(fontFamily = HeaderFontFamily)) }
+                if (page < 2) TextButton(onClick = { finish() }, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.welcome_skip), style = MaterialTheme.typography.labelLarge.copy(fontFamily = HeaderFontFamily)) }
             }
             AnimatedContent(
                 targetState = page,
@@ -213,6 +213,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                         onClick = { if (page > 0) page-- },
                         modifier = Modifier.weight(backShare).height(56.dp).graphicsLayer { alpha = backShare.coerceIn(0f, 1f) },
                         contentPadding = PaddingValues(0.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) { Text(stringResource(R.string.action_back), style = MaterialTheme.typography.titleMedium.copy(fontFamily = HeaderFontFamily), maxLines = 1) }
                     Spacer(Modifier.width(12.dp * backShare.coerceIn(0f, 1f)))
                 }
@@ -220,6 +221,7 @@ fun WelcomeScreen(onDone: () -> Unit) {
                 Button(
                     onClick = { if (page < 2) page++ else if (needsAllow) allowAll() else finish() },
                     modifier = Modifier.weight(1f).height(56.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     val label = when { page < 2 -> R.string.welcome_next; needsAllow -> R.string.welcome_allow; else -> R.string.welcome_start }
                     androidx.compose.animation.AnimatedContent(targetState = label, label = "welcomeNextLabel") { shown ->
@@ -357,7 +359,7 @@ private fun NotificationsPage(allowed: Boolean, unrestricted: Boolean, onAllowNo
         if (allowed) {
             AssistChip(onClick = {}, label = { Text(stringResource(R.string.welcome_notifications_on)) }, leadingIcon = { Icon(Icons.Outlined.Check, contentDescription = null) })
         } else {
-            FilledTonalButton(onClick = onAllowNotifications) {
+            FilledTonalButton(onClick = onAllowNotifications, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                 Text(stringResource(R.string.welcome_notifications_allow), style = MaterialTheme.typography.labelLarge.copy(fontFamily = HeaderFontFamily))
             }
         }
@@ -390,6 +392,7 @@ private fun BatteryCard(on: Boolean, onAllow: () -> Unit) {
                 FilledTonalButton(
                     onClick = onAllow,
                     modifier = Modifier.fillMaxWidth(),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(8.dp))

@@ -493,7 +493,7 @@ internal fun HistorySheet(
                 modifier = Modifier.padding(horizontal = 16.dp),
                 trailing = {
                     if (history.isNotEmpty()) {
-                        TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.browser_clear_history)) }
+                        TextButton(onClick = { confirmClear = true }, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.browser_clear_history)) }
                     }
                 },
             )

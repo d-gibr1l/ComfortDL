@@ -175,6 +175,7 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
             onClick = submit,
             enabled = link.isNotBlank() && !adding,
             modifier = Modifier.fillMaxWidth().height(48.dp),
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
         ) {
             if (adding) {
                 CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(18.dp), color = LocalContentColor.current)
@@ -358,12 +359,12 @@ private fun SubscriptionCard(
             }
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilledTonalButton(onClick = onCheckNow, enabled = !checking) {
+                FilledTonalButton(onClick = onCheckNow, enabled = !checking, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.subscriptions_check_now))
                 }
-                OutlinedButton(onClick = onTogglePaused) {
+                OutlinedButton(onClick = onTogglePaused, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Icon(
                         if (subscription.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                         contentDescription = null,

@@ -235,7 +235,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                         if (listState is AdBlockList.State.Downloading) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            TextButton(onClick = { scope.launch { runCatching { AdBlockList.update(context) } } }) {
+                            TextButton(onClick = { scope.launch { runCatching { AdBlockList.update(context) } } }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                                 Text(stringResource(R.string.update_now))
                             }
                         }
@@ -294,6 +294,7 @@ internal fun BrowserSettingsScreen(onBack: () -> Unit, highlightKey: String? = n
                 OutlinedButton(
                     onClick = { confirmClear = true },
                     modifier = Modifier.fillMaxWidth(),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))

@@ -594,6 +594,7 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                                 .onFailure { runCatching { context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.Bolt, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(8.dp))
@@ -636,6 +637,7 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                                     }
                             },
                             modifier = Modifier.fillMaxWidth(),
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(Icons.Outlined.Schedule, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(8.dp))
@@ -945,7 +947,7 @@ private fun TimePickerButton(
         modifier = modifier.semantics {
             contentDescription = timeDescription
         },
-        shape = MaterialTheme.shapes.medium,
+        shape = com.comfort.app.theme.ContinuousCapsuleShape,
         onClick = { showPicker = true },
     ) {
         Column {

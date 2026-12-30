@@ -406,6 +406,7 @@ internal fun QueuePanel(headerScrolls: Boolean = false) {
                     ),
                     contentPadding = PaddingValues(start = 14.dp, end = 18.dp),
                     modifier = Modifier.padding(end = 12.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Icon(Icons.Rounded.PlaylistRemove, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.size(8.dp))

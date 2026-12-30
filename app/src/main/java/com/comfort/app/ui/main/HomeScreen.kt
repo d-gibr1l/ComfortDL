@@ -396,7 +396,7 @@ fun HomeScreen(
                                     .weight(configureShare)
                                     .height(52.dp)
                                     .graphicsLayer { alpha = configureShare },
-                                shape = MaterialTheme.shapes.extraLarge,
+                                shape = com.comfort.app.theme.ContinuousCapsuleShape,
                                 // Not switched off for a search: it greyed out at once, then faded. Its
                                 // tap does nothing then (onClick), and it's gone a moment later.
                                 enabled = url.isNotBlank(),
@@ -422,7 +422,7 @@ fun HomeScreen(
                                 }
                             },
                             modifier = Modifier.weight(1f).height(52.dp),
-                            shape = MaterialTheme.shapes.extraLarge,
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                             enabled = url.isNotBlank(),
                             colors = androidx.compose.material3.ButtonDefaults.buttonColors(
                                 containerColor = androidx.compose.animation.animateColorAsState(

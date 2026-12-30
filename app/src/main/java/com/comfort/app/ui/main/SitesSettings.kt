@@ -216,6 +216,7 @@ internal fun SitesSection() {
                             focusManager.clearFocus()
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -263,7 +264,8 @@ internal fun SitesSection() {
                                     engineSites = com.comfort.app.util.EngineSitesRepository.load(context)
                                     loadFailed = engineSites == null
                                 }
-                            }) {
+                            },
+                                shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                                 Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.retry))
@@ -291,7 +293,8 @@ internal fun SitesSection() {
                     com.comfort.app.data.VideoSiteRouter.resetSites(context)
                     justAdded = null
                     revision++
-                }) {
+                },
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.restore_defaults))

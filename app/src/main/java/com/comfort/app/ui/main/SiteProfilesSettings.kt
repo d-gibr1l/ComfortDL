@@ -394,6 +394,7 @@ private fun SiteProfileEditorSheet(
                     OutlinedButton(
                         onClick = onDelete,
                         modifier = Modifier.weight(1f).height(48.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(stringResource(R.string.delete), fontFamily = HeaderFontFamily)
                     }
@@ -414,6 +415,7 @@ private fun SiteProfileEditorSheet(
                         )
                     },
                     modifier = Modifier.weight(1f).height(48.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Text(stringResource(R.string.action_save), fontFamily = HeaderFontFamily)
                 }

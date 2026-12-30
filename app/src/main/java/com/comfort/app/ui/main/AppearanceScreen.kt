@@ -464,7 +464,7 @@ private fun AppSizeCard() {
                 steps = Math.round((max - min) / com.comfort.app.theme.AppSize.STEP) - 1,
             )
             AnimatedVisibility(visible = saved != com.comfort.app.theme.AppSize.DEFAULT && dragging == null) {
-                androidx.compose.material3.TextButton(onClick = { com.comfort.app.theme.AppSize.set(context, com.comfort.app.theme.AppSize.DEFAULT) }) {
+                androidx.compose.material3.TextButton(onClick = { com.comfort.app.theme.AppSize.set(context, com.comfort.app.theme.AppSize.DEFAULT) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.reset_to_default))
                 }
             }

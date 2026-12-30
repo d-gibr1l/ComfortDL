@@ -476,6 +476,7 @@ internal fun MediaAccessCard(downloads: List<DownloadEntity>, modifier: Modifier
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(stringResource(R.string.media_access_allow), fontFamily = HeaderFontFamily)
                     }
@@ -505,6 +506,7 @@ internal fun MediaAccessCard(downloads: List<DownloadEntity>, modifier: Modifier
                     Button(
                         onClick = { comicsTreeLauncher.launch(MediaAccess.initialComicsFolderUri()) },
                         modifier = Modifier.fillMaxWidth(),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(stringResource(R.string.comics_access_allow), fontFamily = HeaderFontFamily)
                     }

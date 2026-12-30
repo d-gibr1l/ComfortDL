@@ -143,6 +143,7 @@ internal fun SleepTimerSheet(onDismiss: () -> Unit) {
                 androidx.compose.material3.FilledTonalButton(
                     onClick = { com.comfort.app.music.MusicSettings.setSleepTimer(minutes); chosen = minutes; onDismiss() },
                     modifier = Modifier.align(Alignment.End),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) { Text(stringResource(R.string.sleep_start), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
             }
         }
@@ -169,6 +170,7 @@ internal fun SpeedPitchSheet(onDismiss: () -> Unit) {
             onClick = { com.comfort.app.music.MusicSettings.speed.set(1f); com.comfort.app.music.MusicSettings.pitch.set(1f) },
             enabled = speed != 1f || pitch != 1f,
             modifier = Modifier.align(Alignment.End),
+            shape = com.comfort.app.theme.ContinuousCapsuleShape,
         ) { Text(stringResource(R.string.reset_to_normal), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
     }
 }
@@ -543,7 +545,7 @@ private fun DefaultLyricsProviderDialog(
             ) {
                 FilledTonalButton(
                     onClick = { close(onDismiss) },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     contentPadding = PaddingValues(horizontal = 24.dp, vertical = 10.dp),
                 ) {
                     Text(

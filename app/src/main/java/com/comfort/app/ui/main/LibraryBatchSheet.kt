@@ -340,7 +340,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        TextButton(onClick = { selected = if (allPicked) emptySet() else all.map { it.uri.toString() }.toSet() }) {
+                        TextButton(onClick = { selected = if (allPicked) emptySet() else all.map { it.uri.toString() }.toSet() }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Text(stringResource(if (allPicked) R.string.deselect_all else R.string.select_all), maxLines = 1)
                         }
                         IconButton(onClick = {

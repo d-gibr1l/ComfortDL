@@ -316,7 +316,8 @@ private fun TabSwitcher(
                 TextButton(onClick = {
                     tabsHaptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.Confirm)
                     onCloseAll()
-                }) { Text(stringResource(R.string.browser_close_all_tabs)) }
+                },
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.browser_close_all_tabs)) }
             }
             val cardHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
             LazyVerticalGrid(
@@ -344,13 +345,13 @@ private fun TabSwitcher(
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Button(onClick = { onNewTab(false) }, modifier = Modifier.weight(1f)) {
+                Button(onClick = { onNewTab(false) }, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.browser_new_tab), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (privateAvailable) {
-                    OutlinedButton(onClick = { onNewTab(true) }, modifier = Modifier.weight(1f)) {
+                    OutlinedButton(onClick = { onNewTab(true) }, modifier = Modifier.weight(1f), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                         Icon(Icons.Outlined.Incognito, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.browser_private_tab), maxLines = 1, overflow = TextOverflow.Ellipsis)

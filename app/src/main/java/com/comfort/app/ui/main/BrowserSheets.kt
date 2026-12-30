@@ -211,7 +211,7 @@ internal fun CaughtMediaSheet(
                     )
                     if (!drmProtected) {
                         Spacer(Modifier.height(12.dp))
-                        FilledTonalButton(onClick = onRecord) {
+                        FilledTonalButton(onClick = onRecord, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                             Icon(Icons.Outlined.FiberManualRecord, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(stringResource(R.string.record_while_it_plays))

@@ -89,8 +89,8 @@ internal fun RecordingBar(bytes: Long, ended: Boolean, saving: Boolean, onStop: 
                 modifier = Modifier.weight(1f),
             )
             if (!saving) {
-                TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) }
-                Button(onClick = onStop, enabled = bytes > 0) { Text(stringResource(R.string.stop_and_save)) }
+                TextButton(onClick = onCancel, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.action_cancel)) }
+                Button(onClick = onStop, enabled = bytes > 0, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.stop_and_save)) }
             }
         }
     }

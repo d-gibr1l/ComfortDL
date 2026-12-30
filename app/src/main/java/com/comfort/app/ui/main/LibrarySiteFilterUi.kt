@@ -315,6 +315,7 @@ internal fun LibrarySiteFilterSheet(
                     FilledTonalButton(
                         onClick = { onSelectedSitesChange(emptyList()) },
                         modifier = Modifier.weight(1f).height(46.dp),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(stringResource(R.string.clear_all), fontFamily = HeaderFontFamily)
                     }
@@ -322,6 +323,7 @@ internal fun LibrarySiteFilterSheet(
                 Button(
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f).height(46.dp),
+                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) {
                     Text(stringResource(R.string.done), fontFamily = HeaderFontFamily)
                 }

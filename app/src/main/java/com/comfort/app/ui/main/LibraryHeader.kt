@@ -467,7 +467,7 @@ internal fun LibraryHeader(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.weight(1f),
                 )
-                TextButton(onClick = onClearDeleted) { Text(stringResource(R.string.clear_all)) }
+                TextButton(onClick = onClearDeleted, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.clear_all)) }
             }
             // A file put back from the gallery's recycle bin isn't seen again: the gallery gives it a
             // new identity Comfort has no access to (it would need permission to read all your

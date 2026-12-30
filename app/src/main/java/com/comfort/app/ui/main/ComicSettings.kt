@@ -90,7 +90,7 @@ private fun ComicSitesSheet(onDismiss: () -> Unit) {
                 subtitle = stringResource(R.string.comic_sites_subtitle),
                 modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
             ) {
-                TextButton(onClick = { ComicSites.resetToDefaults(context); sites = ComicSites.sites(context) }) {
+                TextButton(onClick = { ComicSites.resetToDefaults(context); sites = ComicSites.sites(context) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) {
                     Text(stringResource(R.string.reset_to_default))
                 }
             }

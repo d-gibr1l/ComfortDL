@@ -731,7 +731,7 @@ private fun LoadingSheet(onDismiss: () -> Unit, isDuplicate: Boolean, onDownload
                         Button(
                             onClick = onDownloadNow,
                             modifier = Modifier.fillMaxWidth().height(56.dp),
-                            shape = RoundedCornerShape(28.dp),
+                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         ) {
                             Icon(Icons.Outlined.ArrowDownward, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))

@@ -262,6 +262,7 @@ fun DownloadEventSnackbarHost(snackbars: AppSnackbars, modifier: Modifier = Modi
                     TextButton(
                         onClick = { data.performAction() },
                         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
+                        shape = com.comfort.app.theme.ContinuousCapsuleShape,
                     ) {
                         Text(actionLabel, style = MaterialTheme.typography.labelLarge)
                     }
