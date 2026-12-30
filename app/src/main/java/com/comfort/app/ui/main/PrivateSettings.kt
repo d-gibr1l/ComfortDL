@@ -33,6 +33,8 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: com.comfort.app.viewmodel.DownloadsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val count by viewModel.privateCount.collectAsState()
+    val unlocked by PrivateVault.unlocked.collectAsState()
+    val unlock = rememberPrivateUnlock()
     val lockAfter by PrivateVault.lockAfterSeconds.collectAsState()
     val blockScreenshots by PrivateVault.blockScreenshots.collectAsState()
     val chipAlways by PrivateVault.chipAlways.collectAsState()
@@ -41,9 +43,9 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
     // Pin flow state: null (closed), "set_new", "set_confirm", "change_verify", "remove_verify".
     var pinFlow by remember { mutableStateOf<String?>(null) }
     var pendingNewPin by remember { mutableStateOf<String?>(null) }
-    // The files in the app's private folder, added up off the main thread.
-    val bytes by produceState(0L, count) {
-        value = withContext(Dispatchers.IO) {
+    // Only walk the private folder and expose count/bytes once unlocked.
+    val bytes by produceState(0L, count, unlocked) {
+        value = if (!unlocked) 0L else withContext(Dispatchers.IO) {
             PrivateVault.dir(context).walkTopDown().filter { it.isFile }.sumOf { it.length() }
         }
     }
@@ -114,7 +116,10 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
     SettingsSubScaffold(title = stringResource(R.string.private_settings), topicIcon = Icons.Outlined.Lock, onBack = onBack) {
         item {
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.large)
+                    .clickable(enabled = !unlocked && PrivateVault.canLock(context)) { unlock {} },
                 shape = MaterialTheme.shapes.large,
                 color = MaterialTheme.colorScheme.surfaceContainerHigh,
             ) {
@@ -123,9 +128,12 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            if (count == 0) stringResource(R.string.private_none_yet)
-                            else pluralStringResource(R.plurals.private_downloads_count, count, count) +
-                                " · " + android.text.format.Formatter.formatShortFileSize(context, bytes),
+                            when {
+                                !unlocked && PrivateVault.canLock(context) -> stringResource(R.string.storage_private_locked_badge) + " · " + stringResource(R.string.storage_private_locked)
+                                count == 0 -> stringResource(R.string.private_none_yet)
+                                else -> pluralStringResource(R.plurals.private_downloads_count, count, count) +
+                                    " · " + android.text.format.Formatter.formatShortFileSize(context, bytes)
+                            },
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -143,7 +151,11 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
                         .clip(RoundedCornerShape(16.dp))
                         .clickable {
                             pendingNewPin = null
-                            pinFlow = if (hasCustomPin) "change_verify" else "set_new"
+                            when {
+                                hasCustomPin -> pinFlow = "change_verify"
+                                PrivateVault.canLock(context) -> unlock { pinFlow = "set_new" }
+                                else -> pinFlow = "set_new"
+                            }
                         }
                         .padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -202,7 +214,10 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
                         )
                     },
                     selected = lockAfter,
-                    onSelect = { PrivateVault.setLockAfterSeconds(context, it) },
+                    onSelect = { chosen ->
+                        if (PrivateVault.canLock(context)) unlock { PrivateVault.setLockAfterSeconds(context, chosen) }
+                        else PrivateVault.setLockAfterSeconds(context, chosen)
+                    },
                 )
                 Spacer(Modifier.height(12.dp))
                 IconToggleRow(
@@ -210,7 +225,10 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
                     title = stringResource(R.string.private_block_screenshots),
                     subtitle = stringResource(R.string.private_block_screenshots_subtitle),
                     checked = blockScreenshots,
-                    onCheckedChange = { PrivateVault.setBlockScreenshots(context, it) },
+                    onCheckedChange = { enabled ->
+                        if (PrivateVault.canLock(context)) unlock { PrivateVault.setBlockScreenshots(context, enabled) }
+                        else PrivateVault.setBlockScreenshots(context, enabled)
+                    },
                 )
             }
         }
