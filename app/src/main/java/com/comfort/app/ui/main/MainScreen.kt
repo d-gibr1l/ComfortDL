@@ -387,6 +387,8 @@ fun MainScreen(
                 // The music notification's tap.
                 com.comfort.app.MainActivity.ACTION_OPEN_NOW_PLAYING -> {
                     playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                    playerSheetController.openMode = PlayerOpenMode.FIRST_FALLBACK
+                    playerSheetController.targetOpen = true
                     showNowPlaying = true
                 }
                 // The app-update notification's tap.
@@ -512,9 +514,12 @@ fun MainScreen(
                 com.comfort.app.music.MusicPlayer.play(context, audioList, target.id)
                 if (!alreadyPlaying) {
                     playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                    playerSheetController.openMode = PlayerOpenMode.FIRST_FALLBACK
+                    playerSheetController.targetOpen = true
                     showNowPlaying = true
                 }
             } else {
+                playerSheetController.targetOpen = false
                 showNowPlaying = false
                 val viewableList = if (history.any { it.id == target.id }) {
                     history.filter { !it.isAudio && it.isPrivate == target.isPrivate }
@@ -572,10 +577,13 @@ fun MainScreen(
                         com.comfort.app.ui.viewer.ViewerOrigin.viewingId = request.startId
                         com.comfort.app.ui.viewer.ViewerOrigin.cardHidden = true
                         playerOpenMode = PlayerOpenMode.COVER_FLIGHT
+                        playerSheetController.openMode = PlayerOpenMode.COVER_FLIGHT
                     } else {
                         com.comfort.app.ui.viewer.ViewerOrigin.closed()
                         playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                        playerSheetController.openMode = PlayerOpenMode.FIRST_FALLBACK
                     }
+                    playerSheetController.targetOpen = true
                     showNowPlaying = true
                 }
             } else {
@@ -588,6 +596,8 @@ fun MainScreen(
             com.comfort.app.music.MusicPlayer.play(context, songs, null, shuffle)
             if (!alreadyPlaying) {
                 playerOpenMode = PlayerOpenMode.FIRST_FALLBACK
+                playerSheetController.openMode = PlayerOpenMode.FIRST_FALLBACK
+                playerSheetController.targetOpen = true
                 showNowPlaying = true
             }
         },
@@ -1041,9 +1051,14 @@ fun MainScreen(
         onPlayerDraggedChange = { playerDragged = it },
         onDragTargetChange = { expand ->
             playerOpenMode = PlayerOpenMode.SLIDE_UP
+            playerSheetController.openMode = PlayerOpenMode.SLIDE_UP
+            playerSheetController.targetOpen = expand
             showNowPlaying = expand
         },
-        onCloseNowPlaying = { showNowPlaying = false },
+        onCloseNowPlaying = {
+            playerSheetController.targetOpen = false
+            showNowPlaying = false
+        },
     )
     // Sibling of MainNowPlayingOverlay (zIndex 1f) and CoverFlightOverlay (zIndex 3f) so the fading
     // Mini Player title/buttons ride visibly above the morphing sheet backdrop while staying under
@@ -1064,10 +1079,14 @@ fun MainScreen(
         velocityThresholdPx = playerVelocityThresholdPx,
         onOpen = {
             playerOpenMode = PlayerOpenMode.SLIDE_UP
+            playerSheetController.openMode = PlayerOpenMode.SLIDE_UP
+            playerSheetController.targetOpen = true
             showNowPlaying = true
         },
         onDragTargetChange = { expand ->
             playerOpenMode = PlayerOpenMode.SLIDE_UP
+            playerSheetController.openMode = PlayerOpenMode.SLIDE_UP
+            playerSheetController.targetOpen = expand
             showNowPlaying = expand
         },
     )

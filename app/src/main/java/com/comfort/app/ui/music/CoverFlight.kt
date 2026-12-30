@@ -226,6 +226,22 @@ internal fun sheetNavExitProgress(progress: Float): Float =
 internal fun sheetCoverRect(miniCover: Rect, sheetCover: Rect, progress: Float): Rect =
     lerp(miniCover, sheetCover, progress.coerceIn(0f, 1f))
 
+/** True while the Mini Player <-> Now Playing morph should own rendering (including frame 0 of tap-open and Back-close). */
+internal fun isSheetMorphActive(
+    canMorph: Boolean,
+    dragging: Boolean,
+    progress: Float,
+    isSlideUpMode: Boolean,
+    targetOpen: Boolean,
+): Boolean {
+    if (!canMorph) return false
+    if (dragging) return true
+    val p = progress.coerceIn(0f, 1f)
+    val openingFromRest = isSlideUpMode && targetOpen && p < 1f
+    val closingToRest = !targetOpen && p > 0f
+    return openingFromRest || closingToRest
+}
+
 /** Decides whether releasing a sheet drag settles expanded (true) or collapsed to Mini Player (false). */
 internal fun shouldExpandSheet(
     progress: Float,

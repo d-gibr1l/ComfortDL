@@ -50,6 +50,7 @@ import com.comfort.app.music.MusicState
 import com.comfort.app.ui.music.CoverFlight
 import com.comfort.app.ui.music.MiniPlayer
 import com.comfort.app.ui.music.NowPlayingScreen
+import com.comfort.app.ui.music.isSheetMorphActive
 import com.comfort.app.ui.music.openBackdropAlpha
 import com.comfort.app.ui.music.openControlsAlpha
 import com.comfort.app.ui.music.sheetBackdropAlpha
@@ -79,8 +80,7 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
     var openMode by mutableStateOf(PlayerOpenMode.SLIDE_UP)
     var targetOpen by mutableStateOf(false)
 
-    val activeMorph: Boolean
-        get() = isSheetMorphing(openMode, targetOpen)
+    val activeMorph: Boolean by derivedStateOf { isSheetMorphing(openMode, targetOpen) }
 
     private var settleJob: Job? = null
 
@@ -91,12 +91,14 @@ internal class PlayerSheetController(private val scope: CoroutineScope) {
             CoverFlight.sheetCover != null &&
             !morphSuppressed
 
-    fun isSheetMorphing(playerOpenMode: PlayerOpenMode, playerTargetOpen: Boolean): Boolean {
-        val p = progress.value
-        return (playerOpenMode == PlayerOpenMode.SLIDE_UP || !playerTargetOpen) &&
-            canMorph &&
-            (dragging || (p > 0f && p < 1f))
-    }
+    fun isSheetMorphing(playerOpenMode: PlayerOpenMode, playerTargetOpen: Boolean): Boolean =
+        isSheetMorphActive(
+            canMorph = canMorph,
+            dragging = dragging,
+            progress = progress.value,
+            isSlideUpMode = playerOpenMode == PlayerOpenMode.SLIDE_UP,
+            targetOpen = playerTargetOpen,
+        )
 
     fun cancelSettle() {
         settleJob?.cancel()
@@ -524,7 +526,7 @@ internal fun MainNowPlayingOverlay(
                 active = playerActive,
                 settled = settledNow,
                 onDragged = onPlayerDraggedChange,
-                openInPlace = (playerOpenMode != PlayerOpenMode.SLIDE_UP && playerTargetOpen) || isSheetMorph || sheetController.canMorph,
+                openInPlace = (playerOpenMode != PlayerOpenMode.SLIDE_UP && playerTargetOpen) || isSheetMorph,
                 backdropAlpha = {
                     when {
                         isSheetMorph -> sheetBackdropAlpha(playerOpenProgress.value)

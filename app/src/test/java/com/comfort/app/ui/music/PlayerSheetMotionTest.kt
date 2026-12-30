@@ -88,4 +88,34 @@ class PlayerSheetMotionTest {
         assertFalse(shouldExpandSheet(0.77f, 0f, wasOpen = true, velocityThresholdPx = threshold))
         assertTrue(shouldExpandSheet(0.78f, 0f, wasOpen = true, velocityThresholdPx = threshold))
     }
+
+    @Test
+    fun isSheetMorphActiveCoversFrameZeroOpenAndClose() {
+        // Never active when morphing is unavailable.
+        assertFalse(isSheetMorphActive(canMorph = false, dragging = true, progress = 0.5f, isSlideUpMode = true, targetOpen = true))
+        assertFalse(isSheetMorphActive(canMorph = false, dragging = false, progress = 1f, isSlideUpMode = true, targetOpen = false))
+
+        // At rest closed.
+        assertFalse(isSheetMorphActive(canMorph = true, dragging = false, progress = 0f, isSlideUpMode = true, targetOpen = false))
+
+        // Frame 0 of tap-to-open.
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = false, progress = 0f, isSlideUpMode = true, targetOpen = true))
+
+        // Cover-flight / fallback opens never trigger sheet morph.
+        assertFalse(isSheetMorphActive(canMorph = true, dragging = false, progress = 0f, isSlideUpMode = false, targetOpen = true))
+        assertFalse(isSheetMorphActive(canMorph = true, dragging = false, progress = 0.5f, isSlideUpMode = false, targetOpen = true))
+
+        // At rest open.
+        assertFalse(isSheetMorphActive(canMorph = true, dragging = false, progress = 1f, isSlideUpMode = true, targetOpen = true))
+
+        // Frame 0 and mid-flight of Back/chevron close.
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = false, progress = 1f, isSlideUpMode = true, targetOpen = false))
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = false, progress = 1f, isSlideUpMode = false, targetOpen = false))
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = false, progress = 0.4f, isSlideUpMode = true, targetOpen = false))
+
+        // Active while dragging at any progress.
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = true, progress = 0f, isSlideUpMode = true, targetOpen = false))
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = true, progress = 0.5f, isSlideUpMode = false, targetOpen = true))
+        assertTrue(isSheetMorphActive(canMorph = true, dragging = true, progress = 1f, isSlideUpMode = true, targetOpen = true))
+    }
 }

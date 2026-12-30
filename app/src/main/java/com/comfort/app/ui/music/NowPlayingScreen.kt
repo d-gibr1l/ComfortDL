@@ -753,7 +753,9 @@ private fun NowPlayingContent(
                                 // then jumped to the top-left as it closed).
                                 val topLeft = coords.localToWindow(androidx.compose.ui.geometry.Offset.Zero)
                                 val bottomRight = coords.localToWindow(androidx.compose.ui.geometry.Offset(coords.size.width.toFloat(), coords.size.height.toFloat()))
-                                CoverFlight.sheetCover = androidx.compose.ui.geometry.Rect(topLeft, bottomRight).translate(0f, -pushed)
+                                val rect = androidx.compose.ui.geometry.Rect(topLeft, bottomRight).translate(0f, -pushed)
+                                if (rect.isEmpty || rect.top < 0f || rect.bottom > screenHeight + 1f) return
+                                CoverFlight.sheetCover = rect
                             }
                             LaunchedEffect(settled, openInPlace, active) {
                                 if (settled || (active && openInPlace)) coverCoords?.let { recordSheetCover(it) }
