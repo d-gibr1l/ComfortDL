@@ -30,6 +30,34 @@ object AppImageLoader {
      * the share picker badly — a dozen-plus preview thumbnails all come from the same CDN host,
      * so most of them just queue behind the first 5 instead of loading in parallel. */
     private fun buildClient(): OkHttpClient = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .addInterceptor { chain ->
+            var request = chain.request()
+            var response = chain.proceed(request)
+            var redirects = 0
+            while (response.code in setOf(301, 302, 303, 307, 308) && redirects < 5) {
+                val location = response.header("Location") ?: break
+                val nextUrl = request.url.resolve(location) ?: break
+                if (nextUrl.scheme != "http" && nextUrl.scheme != "https") break
+                val sameOrigin = nextUrl.host.equals(request.url.host, ignoreCase = true) &&
+                    nextUrl.port == request.url.port &&
+                    (nextUrl.scheme == request.url.scheme || nextUrl.scheme == "https")
+                response.close()
+                val nextBuilder = request.newBuilder().url(nextUrl)
+                if (!sameOrigin) {
+                    nextBuilder.removeHeader("Cookie")
+                    nextBuilder.removeHeader("Authorization")
+                }
+                if (response.code == 303 || ((response.code == 301 || response.code == 302) && request.method != "GET" && request.method != "HEAD")) {
+                    nextBuilder.method("GET", null)
+                }
+                request = nextBuilder.build()
+                response = chain.proceed(request)
+                redirects++
+            }
+            response
+        }
         // IPv4 addresses first. A network can hand out IPv6 addresses it can't route (the PC
         // hotspot the phone was on: an IPv6 ping to i.ytimg.com lost every packet, IPv4 was
         // fine), Android lists IPv6 first then, and OkHttp 4 tries each address in turn,

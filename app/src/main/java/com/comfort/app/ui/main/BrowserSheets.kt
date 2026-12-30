@@ -52,6 +52,7 @@ internal fun CaughtMediaSheet(
     drmProtected: Boolean,
     streamPicture: String?,
     frameOf: suspend (com.comfort.app.util.MediaSniffer.Caught) -> android.graphics.Bitmap?,
+    private: Boolean = false,
     onRecord: () -> Unit,
     // The quality picked for an HLS stream, or null for what Settings' video quality gives.
     onQueue: (com.comfort.app.util.MediaSniffer.Caught, com.comfort.app.util.MediaSniffer.HlsVariant?) -> Unit,
@@ -148,7 +149,7 @@ internal fun CaughtMediaSheet(
                                 }
                             }
                         },
-                        leadingContent = { MediaThumb(item, streamPicture, frameOf) },
+                        leadingContent = { MediaThumb(item, streamPicture, frameOf, private = private) },
                         // The sheet's own color behind every row, not ListItem's surface white.
                         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         trailingContent = {
@@ -289,7 +290,9 @@ private fun MediaThumb(
     item: com.comfort.app.util.MediaSniffer.Caught,
     streamPicture: String?,
     frameOf: suspend (com.comfort.app.util.MediaSniffer.Caught) -> android.graphics.Bitmap?,
+    private: Boolean = false,
 ) {
+    val context = LocalContext.current
     val shape = RoundedCornerShape(12.dp)
     // (tried, frame): the poster stands in only once the frame has failed, so it can't flash in
     // before the real frame.
@@ -330,8 +333,19 @@ private fun MediaThumb(
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (picture != null) {
+            val thumbModel = remember(picture, private) {
+                if (private) {
+                    coil.request.ImageRequest.Builder(context)
+                        .data(picture)
+                        .diskCachePolicy(coil.request.CachePolicy.DISABLED)
+                        .memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                        .build()
+                } else {
+                    picture
+                }
+            }
             coil.compose.AsyncImage(
-                model = picture,
+                model = thumbModel,
                 contentDescription = null,
                 contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -486,10 +500,12 @@ internal class BrowserHitBridge(
         if (json.length > 16_384) return
         val o = runCatching { org.json.JSONObject(json) }.getOrNull() ?: return
         if (o.optString("n") != nonce) return
+        fun safeHttpUrl(raw: String): String =
+            raw.trim().take(2048).takeIf { it.startsWith("http://", ignoreCase = true) || it.startsWith("https://", ignoreCase = true) }.orEmpty()
         val mediaKind = o.optString("mediaKind").takeIf { it == "image" || it == "video" }.orEmpty()
-        val mediaSrc = o.optString("mediaSrc").trim().take(2048)
-        val poster = o.optString("poster").trim().take(2048)
-        val linkHref = o.optString("linkHref").trim().take(2048)
+        val mediaSrc = safeHttpUrl(o.optString("mediaSrc"))
+        val poster = safeHttpUrl(o.optString("poster"))
+        val linkHref = safeHttpUrl(o.optString("linkHref"))
         val label = o.optString("label").trim().take(120)
         if (mediaSrc.isEmpty() && poster.isEmpty() && linkHref.isEmpty()) return
         onHitCallback(BrowserLongPressHit(mediaKind, mediaSrc, poster, linkHref, label))
@@ -505,6 +521,9 @@ internal fun buildLongPressHitScript(nonce: String): String = """
     if (window.__comfortHit) return;
     Object.defineProperty(window, '__comfortHit', { value: 1, enumerable: false });
     var N = "$nonce";
+    var stringify = JSON.stringify;
+    var hitBridgeObj = window.ComfortHit;
+    var sendHitFn = (hitBridgeObj && typeof hitBridgeObj.onHit === 'function') ? hitBridgeObj.onHit.bind(hitBridgeObj) : null;
     var lastAt = 0, timer = 0, sx = 0, sy = 0;
     var LAZY = ['data-src', 'data-original', 'data-lazy-src', 'data-lazy', 'data-url'];
     function s(v) { return typeof v === 'string' ? v.trim() : ''; }
@@ -580,7 +599,10 @@ internal fun buildLongPressHitScript(nonce: String): String = """
       var now = Date.now();
       if (now - lastAt < 800) return;
       lastAt = now;
-      try { if (window.ComfortHit && window.ComfortHit.onHit) window.ComfortHit.onHit(JSON.stringify(o)); } catch (e) {}
+      try {
+        var fn = sendHitFn || (window.ComfortHit && typeof window.ComfortHit.onHit === 'function' ? window.ComfortHit.onHit.bind(window.ComfortHit) : null);
+        if (fn) fn(stringify(o));
+      } catch (e) {}
     }
     function clearT() { if (timer) { clearTimeout(timer); timer = 0; } }
     document.addEventListener('contextmenu', function (e) {
@@ -647,7 +669,7 @@ internal fun BrowserLongPressSheet(
     // Fetched as the page fetched it: many image hosts refuse the image loader's own OkHttp user
     // agent (Wikimedia answers 403), or want the page as Referer, or the site's cookies.
     val context = androidx.compose.ui.platform.LocalContext.current
-    val previewRequest = remember(previewImage, pageUrl, userAgent) {
+    val previewRequest = remember(previewImage, pageUrl, userAgent, private) {
         previewImage?.let { url ->
             coil.request.ImageRequest.Builder(context)
                 .data(url)
@@ -656,6 +678,10 @@ internal fun BrowserLongPressSheet(
                     if (pageUrl.startsWith("http")) addHeader("Referer", pageUrl)
                     runCatching { PrivateBrowsing.cookies(private)?.getCookie(url) }.getOrNull()
                         ?.takeIf { it.isNotBlank() }?.let { addHeader("Cookie", it) }
+                    if (private) {
+                        diskCachePolicy(coil.request.CachePolicy.DISABLED)
+                        memoryCachePolicy(coil.request.CachePolicy.DISABLED)
+                    }
                 }
                 .crossfade(true)
                 .build()

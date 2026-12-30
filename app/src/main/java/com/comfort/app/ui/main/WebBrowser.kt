@@ -1011,6 +1011,7 @@ internal fun BrowserTabPage(
                         drmProtected = drmProtected,
                         streamPicture = playerPoster ?: pagePicture,
                         frameOf = sniffer::frameOf,
+                        private = private,
                         onRecord = {
                             mediaSheetOpen = false
                             sniffer.recorder.start()
