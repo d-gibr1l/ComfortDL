@@ -2040,4 +2040,8 @@
     <string name="show_compress_video">Comprimir video en la biblioteca</string>
     <string name="show_compress_video_subtitle">Mostrar la opción Comprimir video en el menú ⋮ de un video</string>
     <string name="clues_show_compress_video">comprimir video reducir tamaño ffmpeg biblioteca</string>
+    <string name="moving_to_private">Moviendo a privado…</string>
+    <string name="moving_to_private_progress">Moviendo a privado (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Quitando de privado…</string>
+    <string name="unhiding_from_private_progress">Quitando de privado (%1$d/%2$d)…</string>
 </resources>

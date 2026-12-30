@@ -1989,4 +1989,8 @@
     <string name="show_compress_video">Video komprimieren in der Bibliothek</string>
     <string name="show_compress_video_subtitle">Option „Video komprimieren“ im ⋮-Menü eines Videos anzeigen</string>
     <string name="clues_show_compress_video">video komprimieren größe verkleinern ffmpeg bibliothek</string>
+    <string name="moving_to_private">Wird in Privat verschoben…</string>
+    <string name="moving_to_private_progress">Wird in Privat verschoben (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Wird wieder eingeblendet…</string>
+    <string name="unhiding_from_private_progress">Wird wieder eingeblendet (%1$d/%2$d)…</string>
 </resources>

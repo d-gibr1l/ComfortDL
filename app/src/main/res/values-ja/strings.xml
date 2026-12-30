@@ -1937,4 +1937,8 @@
     <string name="show_compress_video">ライブラリで動画を圧縮</string>
     <string name="show_compress_video_subtitle">動画の ⋮ メニューに「動画を圧縮」を表示します</string>
     <string name="clues_show_compress_video">動画 圧縮 サイズ縮小 ffmpeg ライブラリ</string>
+    <string name="moving_to_private">プライベートに移動中…</string>
+    <string name="moving_to_private_progress">プライベートに移動中 (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">非表示を解除中…</string>
+    <string name="unhiding_from_private_progress">非表示を解除中 (%1$d/%2$d)…</string>
 </resources>

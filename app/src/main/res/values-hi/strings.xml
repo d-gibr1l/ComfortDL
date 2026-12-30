@@ -1989,4 +1989,8 @@
     <string name="show_compress_video">लाइब्रेरी में वीडियो कंप्रेस करें</string>
     <string name="show_compress_video_subtitle">वीडियो के ⋮ मेन्यू में वीडियो कंप्रेस करें विकल्प दिखाएं</string>
     <string name="clues_show_compress_video">वीडियो कंप्रेस आकार कम ffmpeg लाइब्रेरी</string>
+    <string name="moving_to_private">प्राइवेट में भेजा जा रहा है…</string>
+    <string name="moving_to_private_progress">प्राइवेट में भेजा जा रहा है (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">वापस लाया जा रहा है…</string>
+    <string name="unhiding_from_private_progress">वापस लाया जा रहा है (%1$d/%2$d)…</string>
 </resources>

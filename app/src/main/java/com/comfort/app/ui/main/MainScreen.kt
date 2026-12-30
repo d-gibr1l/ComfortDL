@@ -850,6 +850,15 @@ fun MainScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = navBarClearance() + fabClearance),
             )
         }
+        val privateMoveProgress by com.comfort.app.data.PrivateMoves.progress.collectAsState()
+        val moveFabClearance by androidx.compose.animation.core.animateDpAsState(FabInset.current, label = "privateMoveOverFab")
+        PrivateMoveProgressBanner(
+            progress = privateMoveProgress,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .widthIn(max = CONTENT_MAX_WIDTH)
+                .padding(bottom = navBarClearance() + moveFabClearance),
+        )
         // If a queued download is waiting for aria2's libraries to finish installing first,
         // explain the brief pause with an in-progress snackbar on whichever tab the user is on.
         val aria2Install by com.comfort.app.util.Aria2Runtime.install.collectAsState()

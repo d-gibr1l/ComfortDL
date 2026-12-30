@@ -1937,4 +1937,8 @@
     <string name="show_compress_video">在媒体库中压缩视频</string>
     <string name="show_compress_video_subtitle">在视频的 ⋮ 菜单中显示“压缩视频”选项</string>
     <string name="clues_show_compress_video">压缩 视频 缩小 体积 ffmpeg 媒体库</string>
+    <string name="moving_to_private">正在移至私密…</string>
+    <string name="moving_to_private_progress">正在移至私密 (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">正在取消隐藏…</string>
+    <string name="unhiding_from_private_progress">正在取消隐藏 (%1$d/%2$d)…</string>
 </resources>

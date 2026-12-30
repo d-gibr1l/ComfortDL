@@ -2095,4 +2095,8 @@
     <string name="show_compress_video">Сжатие видео в библиотеке</string>
     <string name="show_compress_video_subtitle">Показывать пункт «Сжать видео» в меню ⋮ видео</string>
     <string name="clues_show_compress_video">сжать видео уменьшить размер ffmpeg библиотека</string>
+    <string name="moving_to_private">Перемещение в личное…</string>
+    <string name="moving_to_private_progress">Перемещение в личное (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Возврат в библиотеку…</string>
+    <string name="unhiding_from_private_progress">Возврат в библиотеку (%1$d/%2$d)…</string>
 </resources>

@@ -1989,4 +1989,8 @@
     <string name="show_compress_video">Kitaplıkta videoyu sıkıştır</string>
     <string name="show_compress_video_subtitle">Bir videonun ⋮ menüsünde Videoyu sıkıştır seçeneğini göster</string>
     <string name="clues_show_compress_video">video sıkıştır boyut küçült ffmpeg kitaplık</string>
+    <string name="moving_to_private">Özele taşınıyor…</string>
+    <string name="moving_to_private_progress">Özele taşınıyor (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Gizlilik kaldırılıyor…</string>
+    <string name="unhiding_from_private_progress">Gizlilik kaldırılıyor (%1$d/%2$d)…</string>
 </resources>

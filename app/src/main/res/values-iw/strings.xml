@@ -2042,4 +2042,8 @@
     <string name="show_compress_video">דחיסת וידאו בספרייה</string>
     <string name="show_compress_video_subtitle">הצג את האפשרות דחיסת וידאו בתפריט ⋮ של סרטון</string>
     <string name="clues_show_compress_video">דחיסה וידאו הקטנה גודל ffmpeg ספרייה</string>
+    <string name="moving_to_private">מעביר לפרטי…</string>
+    <string name="moving_to_private_progress">מעביר לפרטי (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">מבטל הסתרה…</string>
+    <string name="unhiding_from_private_progress">מבטל הסתרה (%1$d/%2$d)…</string>
 </resources>

@@ -2009,4 +2009,8 @@
     <string name="show_compress_video">Comprimi video nella libreria</string>
     <string name="show_compress_video_subtitle">Mostra l\'opzione Comprimi video nel menu ⋮ di un video</string>
     <string name="clues_show_compress_video">comprimi video riduci dimensioni ffmpeg libreria</string>
+    <string name="moving_to_private">Spostamento in privato…</string>
+    <string name="moving_to_private_progress">Spostamento in privato (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Rimozione da privato…</string>
+    <string name="unhiding_from_private_progress">Rimozione da privato (%1$d/%2$d)…</string>
 </resources>

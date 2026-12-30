@@ -31,6 +31,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Lock
+import com.comfort.app.ui.icons.outlined.LockOpen
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -154,6 +155,124 @@ internal fun rememberMovePrivate(viewModel: com.comfort.app.viewmodel.DownloadsV
             !PrivateVault.canLock(context) -> Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
             !PrivateVault.warned(context) -> afterWarning = ids
             else -> move(ids, true)
+        }
+    }
+}
+
+/** Non-blocking floating progress pill shown while moving downloads to or from Private. */
+@Composable
+internal fun PrivateMoveProgressBanner(
+    progress: com.comfort.app.data.PrivateMoves.Progress?,
+    modifier: Modifier = Modifier,
+) {
+    // Keep the last non-null snapshot while fading out so text doesn't vanish mid-exit.
+    var lastShown by remember { mutableStateOf(progress) }
+    if (progress != null) lastShown = progress
+    androidx.compose.animation.AnimatedVisibility(
+        visible = progress != null,
+        enter = androidx.compose.animation.fadeIn(tween(180)) +
+            androidx.compose.animation.slideInVertically(tween(220)) { it / 2 },
+        exit = androidx.compose.animation.fadeOut(tween(160)) +
+            androidx.compose.animation.slideOutVertically(tween(180)) { it / 2 },
+        modifier = modifier,
+    ) {
+        val current = lastShown ?: return@AnimatedVisibility
+        val label = when {
+            current.toPrivate && current.totalItems > 1 ->
+                stringResource(R.string.moving_to_private_progress, current.completedItems.coerceAtMost(current.totalItems), current.totalItems)
+            current.toPrivate ->
+                stringResource(R.string.moving_to_private)
+            current.totalItems > 1 ->
+                stringResource(R.string.unhiding_from_private_progress, current.completedItems.coerceAtMost(current.totalItems), current.totalItems)
+            else ->
+                stringResource(R.string.unhiding_from_private)
+        }
+        val fraction = current.fraction
+        val smoothFraction by androidx.compose.animation.core.animateFloatAsState(
+            targetValue = fraction ?: 0f,
+            animationSpec = tween(120),
+            label = "privateMoveFraction",
+        )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            shape = com.comfort.app.theme.ContinuousRoundedRectShape(20.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shadowElevation = 6.dp,
+            tonalElevation = 2.dp,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (current.toPrivate) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.titleSmall.copy(fontFamily = HeaderFontFamily),
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    current.percent?.let { pct ->
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            text = "$pct%",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontFamily = HeaderFontFamily,
+                                fontFeatureSettings = "tnum",
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                if (fraction != null) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { smoothFraction.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                        drawStopIndicator = {},
+                    )
+                } else {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                        strokeCap = androidx.compose.ui.graphics.StrokeCap.Round,
+                    )
+                }
+            }
         }
     }
 }

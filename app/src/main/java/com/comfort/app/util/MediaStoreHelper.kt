@@ -537,7 +537,21 @@ object MediaStoreHelper {
      * (PrivateMoves), so one cut off midway never shows private files in the gallery. A copy in a
      * folder picked in Settings can't be pending: it's published as usual.
      */
-    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null, private: Boolean = false, pending: Boolean = false): Uri? {
+    private fun copyStream(input: java.io.InputStream, output: java.io.OutputStream, onBytesCopied: ((Long) -> Unit)?) {
+        if (onBytesCopied == null) {
+            input.copyTo(output)
+            return
+        }
+        val buf = ByteArray(64 * 1024)
+        while (true) {
+            val n = input.read(buf)
+            if (n < 0) break
+            output.write(buf, 0, n)
+            if (n > 0) onBytesCopied(n.toLong())
+        }
+    }
+
+    fun saveMediaToGallery(context: Context, sourceFile: File, forceAudioMime: Boolean = false, savedAt: Long? = null, subPath: String? = null, private: Boolean = false, pending: Boolean = false, onBytesCopied: ((Long) -> Unit)? = null): Uri? {
         val at = savedAt ?: System.currentTimeMillis()
         // Whatever the engine left as this file's mtime (a server's Last-Modified = upload time,
         // for Redgifs) must not become the saved file's date: copies made by some gallery/profile
@@ -626,12 +640,12 @@ object MediaStoreHelper {
             else -> GalleryDlPreferences.getDownloadLocationUri(context)
         }
         if (customTreeUri != null) {
-            saveToCustomTree(context, customTreeUri, sourceFile, mimeType, subPath)?.let { return it }
+            saveToCustomTree(context, customTreeUri, sourceFile, mimeType, subPath, onBytesCopied)?.let { return it }
             // Permission revoked or the folder was deleted outside the app — fall back to the
             // default location rather than silently losing the download.
         }
 
-        return saveToMediaStore(context, sourceFile, mimeType, subPath, pending)
+        return saveToMediaStore(context, sourceFile, mimeType, subPath, pending, onBytesCopied)
     }
 
     /** Pulls the cover art embedded in an audio file's own metadata (ID3/MP4 "covr" atom/etc,
@@ -716,7 +730,7 @@ object MediaStoreHelper {
         }
     }
 
-    private fun saveToCustomTree(context: Context, treeUri: Uri, sourceFile: File, mimeType: String, subPath: String? = null): Uri? {
+    private fun saveToCustomTree(context: Context, treeUri: Uri, sourceFile: File, mimeType: String, subPath: String? = null, onBytesCopied: ((Long) -> Unit)? = null): Uri? {
         var dir = DocumentFile.fromTreeUri(context, treeUri) ?: return null
         if (!dir.canWrite()) return null
         // The site's and playlist's folders, made when missing.
@@ -734,7 +748,7 @@ object MediaStoreHelper {
         // truncated file in the user's folder: it's removed, and the failure still goes up.
         val copied = try {
             context.contentResolver.openOutputStream(doc.uri)?.use { out ->
-                sourceFile.inputStream().use { it.copyTo(out) }
+                sourceFile.inputStream().use { copyStream(it, out, onBytesCopied) }
                 true
             } ?: false
         } catch (e: Exception) {
@@ -782,18 +796,18 @@ object MediaStoreHelper {
         return File(dir, "$base (${System.currentTimeMillis()})$ext")
     }
 
-    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null, pending: Boolean = false): Uri? {
+    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null, pending: Boolean = false, onBytesCopied: ((Long) -> Unit)? = null): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Real .mkv used to get flat-out rejected by MediaStore's own insert() with its honest
             // "video/x-matroska" type — try it as given first (correct on modern Android, avoiding
             // the DISPLAY_NAME/MIME_TYPE mismatch described in saveMediaToGallery's own comment),
             // and only fall back to lying about the type if that actually fails, keeping the
             // original fix's safety net for whatever device/OS combination still needs it.
-            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath, pending = pending)
+            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath, pending = pending, onBytesCopied = onBytesCopied)
                 // A song Music/ wouldn't take: where everything else goes.
-                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath, pending = pending) else null)
+                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath, pending = pending, onBytesCopied = onBytesCopied) else null)
                 ?: when (mimeType) {
-                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath, pending = pending)
+                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath, pending = pending, onBytesCopied = onBytesCopied)
                     // "audio/webm" isn't a MIME MediaStore's Audio collection reliably accepts on
                     // every device (reproduced live: a Spotify opus/webm track's insert came back
                     // null, silently — see insertIntoMediaStore's own runCatching — turning a
@@ -801,7 +815,7 @@ object MediaStoreHelper {
                     // link"). Falling back to the plain, always-accepted "video/webm" guess trades
                     // away its indexing as a song, but a download that succeeds as a "video"
                     // beats one that fails outright.
-                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath, pending = pending)
+                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath, pending = pending, onBytesCopied = onBytesCopied)
                     else -> null
                 }
         } else {
@@ -817,7 +831,7 @@ object MediaStoreHelper {
             val destFile = uniqueFile(publicDir, OldNames.visibleName(sourceFile.name))
             try {
                 sourceFile.inputStream().use { input ->
-                    destFile.outputStream().use { output -> input.copyTo(output) }
+                    destFile.outputStream().use { output -> copyStream(input, output, onBytesCopied) }
                 }
             } catch (e: Exception) {
                 // No truncated file left in Downloads (see saveToCustomTree).
@@ -929,7 +943,7 @@ object MediaStoreHelper {
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null, pending: Boolean = false): Uri? {
+    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null, pending: Boolean = false, onBytesCopied: ((Long) -> Unit)? = null): Uri? {
         val resolver = context.contentResolver
         // A song: the Audio collection, in Music/Comfort ([MUSIC_RELATIVE_DIR]). Anything else (or
         // a song Music/ refused): the Downloads collection, the one that accepts Download/ paths,
@@ -947,7 +961,7 @@ object MediaStoreHelper {
         val uri = runCatching { resolver.insert(collection, values) }.getOrNull() ?: return null
         val copied = runCatching {
             resolver.openOutputStream(uri)?.use { out ->
-                sourceFile.inputStream().use { it.copyTo(out) }
+                sourceFile.inputStream().use { copyStream(it, out, onBytesCopied) }
                 true
             } ?: false
         }.getOrDefault(false)

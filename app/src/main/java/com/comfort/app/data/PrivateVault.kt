@@ -322,10 +322,29 @@ object PrivateVault {
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private file", it) }.getOrNull()
 
     /** Copies [input] (a gallery file being made private) into the private folder as [name]. */
-    fun saveStream(context: Context, input: java.io.InputStream, name: String): Uri? = runCatching {
+    fun saveStream(
+        context: Context,
+        input: java.io.InputStream,
+        name: String,
+        onBytesCopied: ((Long) -> Unit)? = null,
+    ): Uri? = runCatching {
         val target = uniqueFile(dir(context), name)
         try {
-            input.use { src -> target.outputStream().use { src.copyTo(it) } }
+            input.use { src ->
+                target.outputStream().use { dst ->
+                    if (onBytesCopied == null) {
+                        src.copyTo(dst)
+                    } else {
+                        val buf = ByteArray(64 * 1024)
+                        while (true) {
+                            val n = src.read(buf)
+                            if (n < 0) break
+                            dst.write(buf, 0, n)
+                            if (n > 0) onBytesCopied(n.toLong())
+                        }
+                    }
+                }
+            }
         } catch (e: Exception) {
             target.delete()
             throw e

@@ -2201,4 +2201,8 @@
     <string name="show_compress_video">ضغط الفيديو في المكتبة</string>
     <string name="show_compress_video_subtitle">إظهار خيار ضغط الفيديو في قائمة ⋮ الخاصة بالفيديو</string>
     <string name="clues_show_compress_video">ضغط فيديو تصغير حجم ffmpeg مكتبة</string>
+    <string name="moving_to_private">جارٍ النقل إلى الخاص…</string>
+    <string name="moving_to_private_progress">جارٍ النقل إلى الخاص (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">جارٍ إلغاء الإخفاء…</string>
+    <string name="unhiding_from_private_progress">جارٍ إلغاء الإخفاء (%1$d/%2$d)…</string>
 </resources>

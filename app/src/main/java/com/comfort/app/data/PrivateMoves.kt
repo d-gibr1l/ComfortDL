@@ -11,6 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -25,6 +28,30 @@ import kotlin.coroutines.resume
  */
 object PrivateMoves {
     data class Outcome(val moved: Int, val skipped: Int, val cancelled: Boolean = false)
+
+    data class Progress(
+        val toPrivate: Boolean,
+        val completedItems: Int,
+        val totalItems: Int,
+        val bytesCopied: Long = 0L,
+        val totalBytes: Long = 0L,
+        val finalizing: Boolean = false,
+    ) {
+        val fraction: Float?
+            get() = when {
+                finalizing -> null
+                totalBytes > 0L -> (bytesCopied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                totalItems > 0 -> (completedItems.toFloat() / totalItems.toFloat()).coerceIn(0f, 1f)
+                else -> null
+            }
+
+        val percent: Int?
+            get() = fraction?.let { (it * 100f).toInt().coerceIn(0, 100) }
+    }
+
+    private val _progress = MutableStateFlow<Progress?>(null)
+    /** Live progress of an active Move to Private / Unhide job, or null when idle. */
+    val progress: StateFlow<Progress?> = _progress.asStateFlow()
 
     private data class StagedPrivate(
         val directDone: Map<String, Map<String, String>>,
@@ -59,6 +86,9 @@ object PrivateMoves {
         val app = context.applicationContext
         moving.incrementAndGet()
         activeIds.addAll(ids)
+        if (ids.isNotEmpty()) {
+            _progress.value = Progress(toPrivate = private, completedItems = 0, totalItems = ids.size)
+        }
         scope.launch {
             try {
                 val outcome = try {
@@ -70,12 +100,15 @@ object PrivateMoves {
                     android.util.Log.e("PrivateMoves", "move failed", e)
                     Outcome(0, ids.size)
                 }
+                _progress.value = null
                 withContext(Dispatchers.Main) { onDone(outcome) }
                 delay(1500)
             } finally {
                 DeletedFiles.leaving.value = DeletedFiles.leaving.value - ids
                 activeIds.removeAll(ids)
-                moving.decrementAndGet()
+                if (moving.decrementAndGet() <= 0) {
+                    _progress.value = null
+                }
             }
         }
     }
@@ -116,12 +149,16 @@ object PrivateMoves {
         val allowConsent = onNeedConsent != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R
         val staged = stageMakePrivate(context, db, ids, allowConsent)
         if (staged.consentUris.isEmpty() || onNeedConsent == null) {
+            if (staged.directDone.isNotEmpty()) {
+                _progress.value = _progress.value?.copy(finalizing = true)
+            }
             finish(db, staged.directDone, private = true) {
                 MediaStoreHelper.deleteSavedFiles(context, staged.directDone.values.flatMap { it.keys }.map(Uri::parse))
             }
             return@withContext Outcome(staged.directDone.size, staged.skipped)
         }
 
+        _progress.value = _progress.value?.copy(finalizing = true)
         val granted = suspendCancellableCoroutine<Boolean> { cont ->
             scope.launch(Dispatchers.Main) {
                 if (!cont.isActive) return@launch
@@ -174,18 +211,52 @@ object PrivateMoves {
         val recorded = (dao.allSavedFileUris() + dao.allFileUris()).mapNotNullTo(HashSet()) { mediaId(it) }
         // Companions taken by a download before in this move: once, not copied for each.
         val claimed = HashSet<String>()
-        for (id in ids) {
+        val itemsList = ids.toList()
+        val totalItems = itemsList.size
+        // Pre-resolve file sizes so even moving a single large video shows smooth byte progress.
+        val urisById = LinkedHashMap<String, List<String>>(totalItems)
+        var totalBytes = 0L
+        for (id in itemsList) {
             val entity = dao.getById(id) ?: continue
             if (entity.isPrivate) continue
             val uris = filesOf(entity, dao.savedFiles(id).map { it.uri })
                 .filter { isGalleryUri(context, it) && MediaStoreHelper.exists(context, it, failOpen = false) }
+            urisById[id] = uris
+            for (u in uris) {
+                totalBytes += contentSize(context, Uri.parse(u))
+            }
+        }
+        var completedItems = 0
+        var copiedBytes = 0L
+        var lastEmitAt = 0L
+        fun report(force: Boolean = false) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!force && now - lastEmitAt < 60L) return
+            lastEmitAt = now
+            _progress.value = Progress(
+                toPrivate = true,
+                completedItems = completedItems,
+                totalItems = totalItems,
+                bytesCopied = copiedBytes,
+                totalBytes = totalBytes,
+            )
+        }
+        report(force = true)
+        for (id in itemsList) {
+            val entity = dao.getById(id) ?: continue
+            if (entity.isPrivate) continue
+            val uris = urisById[id].orEmpty()
             if (uris.isEmpty()) {
                 skipped++
+                completedItems++
+                report(force = true)
                 continue
             }
             val needConsent = MediaStoreHelper.needsDeleteConsent(context, uris.map(Uri::parse))
             if (needConsent.isNotEmpty() && !allowConsent) {
                 skipped++
+                completedItems++
+                report(force = true)
                 continue
             }
             // Its lyrics, subtitles and info files too (not recorded): left in the gallery, their
@@ -207,13 +278,23 @@ object PrivateMoves {
                 // that couldn't be written (a full phone) fails it, as left in the gallery its
                 // name would give the private item away.
                 if (source == null && old in companions) { lost++; continue }
-                val copy = source?.let { PrivateVault.saveStream(context, it, name) } ?: break
+                val trackBytes = old !in companions
+                val copy = source?.let {
+                    PrivateVault.saveStream(context, it, name) { n ->
+                        if (trackBytes) {
+                            copiedBytes += n
+                            report()
+                        }
+                    }
+                } ?: break
                 copies[old] = copy.toString()
                 if (shown != null) PrivateVault.fileFor(context, copy)?.let { renamed[old] = it.nameWithoutExtension }
             }
             if (copies.size != uris.size + companions.size - lost) {
                 copies.values.forEach { PrivateVault.delete(context, Uri.parse(it)) }
                 skipped++
+                completedItems++
+                report(force = true)
                 continue
             }
             claimed += copies.keys
@@ -223,6 +304,8 @@ object PrivateMoves {
                 consentDone[id] = copies
                 consentUris += needConsent
             }
+            completedItems++
+            report(force = true)
         }
         return StagedPrivate(directDone, consentDone, consentUris.toList(), skipped)
     }
@@ -243,15 +326,47 @@ object PrivateMoves {
         // with the most of (PrivateVault.ownerBase), and only once in a move.
         val usedBases = usedPrivate.mapNotNullTo(HashSet()) { PrivateVault.fileFor(context, Uri.parse(it))?.nameWithoutExtension }
         val claimed = HashSet<String>()
-        for (id in ids) {
+        val itemsList = ids.toList()
+        val totalItems = itemsList.size
+        // Pre-compute private file sizes for smooth byte-level progress.
+        val filesById = LinkedHashMap<String, Pair<List<String>, List<Pair<String, File>>>>(totalItems)
+        var totalBytes = 0L
+        for (id in itemsList) {
             val entity = dao.getById(id) ?: continue
             if (!entity.isPrivate) continue
-            val private = filesOf(entity, dao.savedFiles(id).map { it.uri }).filter { PrivateVault.isPrivateUri(context, it) }
-            val files = private.mapNotNull { old -> PrivateVault.fileFor(context, Uri.parse(old))?.takeIf { it.isFile }?.let { old to it } }
+            val privateUris = filesOf(entity, dao.savedFiles(id).map { it.uri }).filter { PrivateVault.isPrivateUri(context, it) }
+            val resolved = privateUris.mapNotNull { old -> PrivateVault.fileFor(context, Uri.parse(old))?.takeIf { it.isFile }?.let { old to it } }
+            filesById[id] = privateUris to resolved
+            if (resolved.isNotEmpty() && resolved.size >= privateUris.size) {
+                totalBytes += resolved.sumOf { it.second.length() }
+            }
+        }
+        var completedItems = 0
+        var copiedBytes = 0L
+        var lastEmitAt = 0L
+        fun report(force: Boolean = false) {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!force && now - lastEmitAt < 60L) return
+            lastEmitAt = now
+            _progress.value = Progress(
+                toPrivate = false,
+                completedItems = completedItems,
+                totalItems = totalItems,
+                bytesCopied = copiedBytes,
+                totalBytes = totalBytes,
+            )
+        }
+        report(force = true)
+        for (id in itemsList) {
+            val entity = dao.getById(id) ?: continue
+            if (!entity.isPrivate) continue
+            val (private, files) = filesById[id] ?: continue
             // Not with a file gone (cleared, or a backup restored without them): it was marked not
             // private and showed in the Library pointing at nothing.
             if (files.isEmpty() || files.size < private.size) {
                 skipped++
+                completedItems++
+                report(force = true)
                 continue
             }
             // Its lyrics, subtitles and info files too, after it (see makePrivate): each companion
@@ -273,6 +388,7 @@ object PrivateMoves {
                 // A copy: saving may rewrite the file (an MP4's dates) and moves it on some paths.
                 val follow = companions[old]?.let { (base, of) -> renamed[of]?.let { file.name.replaceFirst(base, it) } }
                 val temp = File(staging, follow ?: file.name)
+                val trackBytes = old !in companions
                 val uri = runCatching {
                     file.copyTo(temp, overwrite = true)
                     MediaStoreHelper.saveMediaToGallery(
@@ -282,6 +398,7 @@ object PrivateMoves {
                         // Unseen in the gallery till it's recorded (finish): cut off before
                         // then, it never shows there (Android drops it in about a week).
                         pending = true,
+                        onBytesCopied = if (trackBytes) { n -> copiedBytes += n; report() } else null,
                     )
                 }.getOrNull()
                 if (uri != null) savedAt[uri.toString()] = temp.lastModified()
@@ -293,10 +410,17 @@ object PrivateMoves {
             if (saved.size != allFiles.size) {
                 MediaStoreHelper.deleteSavedFiles(context, saved.values.map(Uri::parse))
                 skipped++
+                completedItems++
+                report(force = true)
                 continue
             }
             claimed += companions.keys
             done[id] = saved
+            completedItems++
+            report(force = true)
+        }
+        if (done.isNotEmpty()) {
+            _progress.value = _progress.value?.copy(finalizing = true)
         }
         finish(db, done, private = false, beforeRecording = {
             for (new in done.values.flatMap { it.values }) MediaStoreHelper.publishPending(context, Uri.parse(new), savedAt[new] ?: 0L)
@@ -433,4 +557,9 @@ object PrivateMoves {
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
             ?.use { if (it.moveToFirst()) it.getString(0) else null }
     }.getOrNull()?.takeIf { it.isNotBlank() }
+
+    private fun contentSize(context: Context, uri: Uri): Long = runCatching {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)
+            ?.use { if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else 0L }
+    }.getOrNull()?.takeIf { it > 0L } ?: 0L
 }

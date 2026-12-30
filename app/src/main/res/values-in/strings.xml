@@ -1968,4 +1968,8 @@
     <string name="show_compress_video">Kompres video di Pustaka</string>
     <string name="show_compress_video_subtitle">Tampilkan opsi Kompres video di menu ⋮ video</string>
     <string name="clues_show_compress_video">kompres video kecilkan ukuran ffmpeg pustaka</string>
+    <string name="moving_to_private">Memindahkan ke pribadi…</string>
+    <string name="moving_to_private_progress">Memindahkan ke pribadi (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Mengembalikan dari pribadi…</string>
+    <string name="unhiding_from_private_progress">Mengembalikan dari pribadi (%1$d/%2$d)…</string>
 </resources>

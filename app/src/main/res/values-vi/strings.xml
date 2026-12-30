@@ -1937,4 +1937,8 @@
     <string name="show_compress_video">Nén video trong Thư viện</string>
     <string name="show_compress_video_subtitle">Hiện tùy chọn Nén video trong menu ⋮ của video</string>
     <string name="clues_show_compress_video">nén video giảm dung lượng ffmpeg thư viện</string>
+    <string name="moving_to_private">Đang chuyển sang riêng tư…</string>
+    <string name="moving_to_private_progress">Đang chuyển sang riêng tư (%1$d/%2$d)…</string>
+    <string name="unhiding_from_private">Đang bỏ ẩn…</string>
+    <string name="unhiding_from_private_progress">Đang bỏ ẩn (%1$d/%2$d)…</string>
 </resources>
