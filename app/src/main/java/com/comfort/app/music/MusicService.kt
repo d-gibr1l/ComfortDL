@@ -246,11 +246,23 @@ class MusicService : MediaSessionService() {
             return
         }
         if (queueIdsDirty || cachedSavedIds.size != count) {
-            cachedSavedIds = List(count) { p.getMediaItemAt(it).mediaId }
+            cachedSavedIds = List(count) { i ->
+                val item = p.getMediaItemAt(i)
+                val uri = item.localConfiguration?.uri
+                if (uri != null && com.comfort.app.data.PrivateVault.isPrivateUri(this, uri)) null else item.mediaId
+            }.filterNotNull()
             queueIdsDirty = false
         }
+        if (cachedSavedIds.isEmpty()) {
+            saveJob?.cancel()
+            saveJob = scope.launch(Dispatchers.IO) {
+                getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).apply()
+            }
+            return
+        }
         val idsSnapshot = cachedSavedIds
-        val index = p.currentMediaItemIndex
+        val currentId = p.currentMediaItem?.mediaId
+        val index = idsSnapshot.indexOf(currentId).coerceAtLeast(0)
         val position = p.currentPosition.coerceAtLeast(0)
         val shuffle = p.shuffleModeEnabled
         val repeat = p.repeatMode
@@ -285,7 +297,7 @@ class MusicService : MediaSessionService() {
             for (chunk in baseIds.chunked(500)) {
                 for (entity in dao.getByIds(chunk)) byBaseId[entity.id] = entity
             }
-            val found = baseIds.mapNotNull { byBaseId[it] }.filter { it.isAudio }
+            val found = baseIds.mapNotNull { byBaseId[it] }.filter { it.isAudio && !it.isPrivate }
             Triple(parsed, parsedIds, found)
         } ?: return null
         val byId = songsFor(applicationContext, downloads).associateBy { it.id }
@@ -327,7 +339,10 @@ class MusicService : MediaSessionService() {
         val p = session?.player ?: return
         val item = p.currentMediaItem
         val playing = p.isPlaying
-        if (item == null) {
+        val isPrivateItem = item?.localConfiguration?.uri?.let {
+            com.comfort.app.data.PrivateVault.isPrivateUri(this, it)
+        } == true
+        if (item == null || isPrivateItem) {
             widgetJob?.cancel()
             cachedWidgetCoverId = null
             cachedWidgetCover = null
