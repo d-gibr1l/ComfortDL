@@ -261,7 +261,11 @@ fun mergeNetscapeCookies(existing: String, host: String, cookieHeader: String): 
         val name = pair.substring(0, idx).trim().replace(Regex("[\\t\\r\\n]"), "")
         val value = pair.substring(idx + 1).trim().replace(Regex("[\\t\\r\\n]"), "")
         if (name.isEmpty()) return@mapNotNull null
-        "$domain\tTRUE\t/\tTRUE\t$expiry\t$name\t$value"
+        // RFC 6265bis: __Host- cookies must stay host-only (never widened to sibling subdomains).
+        val hostOnly = name.startsWith("__Host-")
+        val entryDomain = if (hostOnly) cleanHost else domain
+        val includeSubdomains = if (hostOnly) "FALSE" else "TRUE"
+        "$entryDomain\t$includeSubdomains\t/\tTRUE\t$expiry\t$name\t$value"
     }
     val keptExisting = existing.lineSequence()
         .filter { line ->

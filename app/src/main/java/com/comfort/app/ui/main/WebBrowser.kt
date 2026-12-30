@@ -472,7 +472,7 @@ internal fun BrowserTabPage(
             view.settings.textZoom = textZoom
             view.settings.javaScriptCanOpenWindowsAutomatically = !blockPopups
             view.settings.setSupportMultipleWindows(false)
-            CookieManager.getInstance().setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
+            PrivateBrowsing.cookies(private)?.setAcceptThirdPartyCookies(view, !blockThirdPartyCookies)
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.ALGORITHMIC_DARKENING)) {
                 runCatching {
                     androidx.webkit.WebSettingsCompat.setAlgorithmicDarkeningAllowed(
