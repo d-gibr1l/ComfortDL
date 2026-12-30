@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -65,6 +66,7 @@ fun MiniPlayer(
     modifier: Modifier = Modifier,
     morphProgress: () -> Float = { 0f },
     isMorphing: () -> Boolean = { false },
+    canRecordBounds: Boolean = true,
     onDragStart: () -> Unit = {},
     onDragDelta: (Float) -> Unit = {},
     onDragEnd: (velocityY: Float) -> Unit = {},
@@ -81,10 +83,19 @@ fun MiniPlayer(
     val shownPositionState = rememberGlidingPosition { positionState.longValue }
     val openPlayerDescription = stringResource(R.string.now_playing_x_open_player, song.title)
     val latestIsMorphing by androidx.compose.runtime.rememberUpdatedState(isMorphing)
+    val latestCanRecordBounds by androidx.compose.runtime.rememberUpdatedState(canRecordBounds)
     val latestOnDragStart by androidx.compose.runtime.rememberUpdatedState(onDragStart)
     val latestOnDragDelta by androidx.compose.runtime.rememberUpdatedState(onDragDelta)
     val latestOnDragEnd by androidx.compose.runtime.rememberUpdatedState(onDragEnd)
     val latestOnDragCancel by androidx.compose.runtime.rememberUpdatedState(onDragCancel)
+    var barCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    var coverCoords by remember { mutableStateOf<androidx.compose.ui.layout.LayoutCoordinates?>(null) }
+    LaunchedEffect(canRecordBounds) {
+        if (canRecordBounds && !latestIsMorphing()) {
+            barCoords?.takeIf { it.isAttached }?.let { CoverFlight.miniBar = it.boundsInWindow() }
+            coverCoords?.takeIf { it.isAttached }?.let { CoverFlight.miniCover = it.boundsInWindow() }
+        }
+    }
     LaunchedEffect(lifecycleOwner, state.isPlaying, song.id, state.seekId) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             positionState.longValue = MusicPlayer.position()
@@ -102,7 +113,8 @@ fun MiniPlayer(
             .fillMaxWidth()
             .height(64.dp)
             .onGloballyPositioned {
-                if (!latestIsMorphing()) CoverFlight.miniBar = it.boundsInWindow()
+                barCoords = it
+                if (latestCanRecordBounds && !latestIsMorphing()) CoverFlight.miniBar = it.boundsInWindow()
             }
             .pointerInput(Unit) {
                 val tracker = VelocityTracker()
@@ -167,7 +179,12 @@ fun MiniPlayer(
                                 .size(48.dp)
                                 // Where Now Playing's cover lands as it closes (CoverFlight); hidden
                                 // until it has.
-                                .onGloballyPositioned { if (!CoverFlight.morphing && shown.id == shownState.song?.id) CoverFlight.miniCover = it.boundsInWindow() }
+                                .onGloballyPositioned {
+                                    if (shown.id == shownState.song?.id) {
+                                        coverCoords = it
+                                        if (latestCanRecordBounds && !CoverFlight.morphing) CoverFlight.miniCover = it.boundsInWindow()
+                                    }
+                                }
                                 .graphicsLayer { alpha = if (CoverFlight.coverOut) 0f else 1f }
                                 .clip(RoundedCornerShape(12.dp)),
                         ) {

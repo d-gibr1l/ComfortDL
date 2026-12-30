@@ -1,6 +1,7 @@
 package com.comfort.app.ui.main
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
@@ -244,10 +245,13 @@ internal fun BoxScope.MainMiniPlayerHost(
                 }
             },
     ) {
+        val boundsReady = (transition.currentState == EnterExitState.Visible &&
+            transition.targetState == EnterExitState.Visible) || CoverFlight.flight != null
         MiniPlayer(
             onOpen = onOpen,
             morphProgress = { sheetController.progress.value },
             isMorphing = { sheetController.activeMorph },
+            canRecordBounds = boundsReady,
             onDragStart = {
                 if (sheetController.canMorph) {
                     sheetController.onDragStart(fromMini = true)
