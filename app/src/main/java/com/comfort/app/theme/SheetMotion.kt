@@ -534,7 +534,11 @@ class SheetDragController(initialOffset: Float = 0f) {
  * `confirmValueChange` can apply the exact same [shouldDismissSheet] policy as custom sheets. */
 @OptIn(ExperimentalMaterial3Api::class)
 object SheetVelocityTracker {
-    private data class Metrics(var lastVelocityPx: Float = 0f, var lastHeightPx: Float = 0f)
+    private data class Metrics(
+        var lastVelocityPx: Float = 0f,
+        var lastHeightPx: Float = 0f,
+        var minDismissDragDp: Float = SheetDismissDragThreshold.value,
+    )
 
     private val entries = WeakHashMap<SheetState, Metrics>()
 
@@ -550,12 +554,20 @@ object SheetVelocityTracker {
         entry(state).lastHeightPx = heightPx
     }
 
+    fun recordMinDismissDrag(state: SheetState, minDismissDragDp: Float) {
+        entry(state).minDismissDragDp = minDismissDragDp
+    }
+
     fun lastVelocity(state: SheetState): Float = synchronized(entries) {
         entries[state]?.lastVelocityPx ?: 0f
     }
 
     fun lastHeight(state: SheetState): Float = synchronized(entries) {
         entries[state]?.lastHeightPx ?: 0f
+    }
+
+    fun minDismissDragDp(state: SheetState): Float = synchronized(entries) {
+        entries[state]?.minDismissDragDp ?: SheetDismissDragThreshold.value
     }
 }
 

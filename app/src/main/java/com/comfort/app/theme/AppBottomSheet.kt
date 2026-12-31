@@ -1,12 +1,16 @@
 package com.comfort.app.theme
 
 import android.view.WindowManager
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ColorScheme
@@ -25,26 +29,37 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /**
  * Shared sturdy state for every bottom sheet in the app (default for [AppBottomSheet]):
@@ -91,6 +106,7 @@ fun rememberAppBottomSheetState(
         )
     }
     stateRef[0] = state
+    SheetVelocityTracker.recordMinDismissDrag(state, minDismissDrag.value)
     // Where the sheet sits open, read whenever it comes to rest there — and updated if the
     // sheet grows taller while open (e.g. importing links into a previously short sheet shifts
     // requireOffset() upward without leaving Expanded).
@@ -176,9 +192,33 @@ fun Modifier.sheetImePadding(): Modifier = composed {
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
+internal fun isOpeningBounceActive(
+    currentValue: SheetValue,
+    targetValue: SheetValue,
+): Boolean = currentValue == SheetValue.Hidden && targetValue == SheetValue.Expanded
+
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun isBounceDragActive(
+    currentValue: SheetValue,
+    targetValue: SheetValue,
+    bounceDismissing: Boolean,
+    bounceOffsetPx: Float,
+    bounceAnimating: Boolean,
+): Boolean = !bounceDismissing && (
+    isOpeningBounceActive(currentValue, targetValue) ||
+        bounceOffsetPx > 0f ||
+        bounceAnimating
+    )
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SheetInteractiveImeHost(
     sheetState: SheetState,
+    bounceDrag: SheetDragController,
+    bounceDragActive: Boolean,
+    bounceDismissing: Boolean,
+    bouncePullDown: NestedScrollConnection,
+    onReleaseBounceDrag: (Float) -> Unit,
     dragHandle: (@Composable () -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -191,13 +231,31 @@ private fun SheetInteractiveImeHost(
             if (opened) everOpened = true
         }
     }
-    val sheetDismissing = everOpened && sheetState.targetValue == SheetValue.Hidden
+    val sheetDismissing = bounceDismissing || (everOpened && sheetState.targetValue == SheetValue.Hidden)
+    val currentBounceDismissing by rememberUpdatedState(bounceDismissing)
+    val bounceDragState = rememberDraggableState { delta -> bounceDrag.dragBy(delta) }
     val imeDrag = rememberInteractiveImeDragController()
     CompositionLocalProvider(LocalSheetDismissing provides sheetDismissing) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .trackSheetDismissMetrics(sheetState)
+                .pointerInput(sheetState) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Initial)
+                            if (currentBounceDismissing) event.changes.forEach { it.consume() }
+                        }
+                    }
+                }
+                .nestedScroll(bouncePullDown)
+                .draggable(
+                    orientation = Orientation.Vertical,
+                    enabled = bounceDragActive,
+                    state = bounceDragState,
+                    onDragStarted = { bounceDrag.cancelAnimation() },
+                    onDragStopped = { velocity -> onReleaseBounceDrag(velocity) },
+                )
                 .nestedScroll(imeDrag.nestedScrollConnection)
                 .interactiveImeDrag(imeDrag),
         ) {
@@ -243,11 +301,98 @@ fun AppBottomSheet(
     val dark = base.background.luminance() < 0.5f
     val baseMotion = MaterialTheme.motionScheme
     val softSheetMotion = remember(baseMotion) { softHideMotionScheme(baseMotion) }
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    val currentOnDismissRequest by rememberUpdatedState(onDismissRequest)
+    val bounceDrag = remember(sheetState) { SheetDragController() }
+    var bounceDismissing by remember(sheetState) { mutableStateOf(false) }
+    val bounceDragActive = isBounceDragActive(
+        currentValue = sheetState.currentValue,
+        targetValue = sheetState.targetValue,
+        bounceDismissing = bounceDismissing,
+        bounceOffsetPx = bounceDrag.offset,
+        bounceAnimating = bounceDrag.isAnimating,
+    )
+    fun releaseBounceDrag(velocityPx: Float) {
+        if (bounceDismissing) return
+        val heightPx = SheetVelocityTracker.lastHeight(sheetState).takeIf { it > 0f }
+            ?: with(density) { 400.dp.toPx() }
+        val maxDragDp = SheetVelocityTracker.minDismissDragDp(sheetState)
+        if (shouldDismissSheet(
+                offsetPx = bounceDrag.offset,
+                velocityPxPerSec = velocityPx,
+                sheetHeightPx = heightPx,
+                density = density.density,
+                maxDragDp = maxDragDp,
+            )
+        ) {
+            bounceDismissing = true
+            if (velocityPx >= SheetDismissFlingVelocity.value * density.density) {
+                bounceDrag.animateDismiss(
+                    scope = scope,
+                    targetHeightPx = heightPx,
+                    initialVelocity = velocityPx,
+                    extraPx = with(density) { 64.dp.toPx() },
+                    onFinished = {},
+                )
+            } else {
+                bounceDrag.cancelAnimation()
+            }
+            scope.launch {
+                try {
+                    sheetState.hide()
+                } finally {
+                    if (!sheetState.isVisible && sheetState.targetValue == SheetValue.Hidden) {
+                        currentOnDismissRequest()
+                    } else {
+                        bounceDismissing = false
+                        bounceDrag.animateToOpen(scope, initialVelocity = 0f)
+                    }
+                }
+            }
+        } else {
+            bounceDrag.animateToOpen(scope, initialVelocity = velocityPx)
+        }
+    }
+    val currentBounceDragActive by rememberUpdatedState(bounceDragActive)
+    val currentReleaseBounceDrag by rememberUpdatedState(::releaseBounceDrag)
+    val bouncePullDown = remember(sheetState, density) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f || bounceDrag.offset <= 0f || bounceDismissing) return Offset.Zero
+                val used = maxOf(available.y, -bounceDrag.offset)
+                bounceDrag.dragBy(used)
+                return Offset(0f, used)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f || source != NestedScrollSource.UserInput || !currentBounceDragActive) {
+                    return Offset.Zero
+                }
+                bounceDrag.dragBy(available.y)
+                return Offset(0f, available.y)
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (bounceDrag.offset <= 0f || bounceDismissing) return Velocity.Zero
+                currentReleaseBounceDrag(available.y)
+                return available
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (bounceDrag.offset > 0f && !bounceDrag.isAnimating && !bounceDismissing) {
+                    currentReleaseBounceDrag(0f)
+                }
+                return Velocity.Zero
+            }
+        }
+    }
+    val sheetModifier = modifier.offset { IntOffset(0, bounceDrag.offset.roundToInt()) }
     if (!dark) {
         MaterialTheme(motionScheme = softSheetMotion) {
             ModalBottomSheet(
                 onDismissRequest = onDismissRequest,
-                modifier = modifier,
+                modifier = sheetModifier,
                 sheetState = sheetState,
                 shape = shape,
                 containerColor = containerColor,
@@ -255,7 +400,16 @@ fun AppBottomSheet(
                 contentWindowInsets = contentWindowInsets,
             ) {
                 MaterialTheme(motionScheme = baseMotion) {
-                    SheetInteractiveImeHost(sheetState = sheetState, dragHandle = dragHandle, content = content)
+                    SheetInteractiveImeHost(
+                        sheetState = sheetState,
+                        bounceDrag = bounceDrag,
+                        bounceDragActive = bounceDragActive,
+                        bounceDismissing = bounceDismissing,
+                        bouncePullDown = bouncePullDown,
+                        onReleaseBounceDrag = { releaseBounceDrag(it) },
+                        dragHandle = dragHandle,
+                        content = content,
+                    )
                 }
             }
         }
@@ -265,7 +419,7 @@ fun AppBottomSheet(
         MaterialTheme(motionScheme = softSheetMotion) {
             ModalBottomSheet(
                 onDismissRequest = onDismissRequest,
-                modifier = modifier,
+                modifier = sheetModifier,
                 sheetState = sheetState,
                 shape = shape,
                 containerColor = base.surface,
@@ -275,7 +429,16 @@ fun AppBottomSheet(
             ) {
                 CompositionLocalProvider(LocalSheetBaseScheme provides base) {
                     MaterialTheme(colorScheme = base, motionScheme = baseMotion) {
-                        SheetInteractiveImeHost(sheetState = sheetState, dragHandle = dragHandle, content = content)
+                        SheetInteractiveImeHost(
+                            sheetState = sheetState,
+                            bounceDrag = bounceDrag,
+                            bounceDragActive = bounceDragActive,
+                            bounceDismissing = bounceDismissing,
+                            bouncePullDown = bouncePullDown,
+                            onReleaseBounceDrag = { releaseBounceDrag(it) },
+                            dragHandle = dragHandle,
+                            content = content,
+                        )
                     }
                 }
             }
@@ -286,7 +449,7 @@ fun AppBottomSheet(
     MaterialTheme(motionScheme = softSheetMotion) {
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
-            modifier = modifier,
+            modifier = sheetModifier,
             sheetState = sheetState,
             shape = shape,
             containerColor = raised.surfaceContainerLow,
@@ -296,7 +459,16 @@ fun AppBottomSheet(
         ) {
             CompositionLocalProvider(LocalSheetBaseScheme provides base) {
                 MaterialTheme(colorScheme = raised, motionScheme = baseMotion) {
-                    SheetInteractiveImeHost(sheetState = sheetState, dragHandle = dragHandle, content = content)
+                    SheetInteractiveImeHost(
+                        sheetState = sheetState,
+                        bounceDrag = bounceDrag,
+                        bounceDragActive = bounceDragActive,
+                        bounceDismissing = bounceDismissing,
+                        bouncePullDown = bouncePullDown,
+                        onReleaseBounceDrag = { releaseBounceDrag(it) },
+                        dragHandle = dragHandle,
+                        content = content,
+                    )
                 }
             }
         }
