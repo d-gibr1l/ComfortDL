@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 object MusicSettings {
     private const val PREFS = "music_player"
-    private var prefs: SharedPreferences? = null
+    @Volatile private var prefs: SharedPreferences? = null
 
     private fun bool(key: String, default: Boolean) = Setting(key, default, { p, k, d -> p.getBoolean(k, d) }, { e, k, v -> e.putBoolean(k, v) })
     private fun int(key: String, default: Int) = Setting(key, default, { p, k, d -> p.getInt(k, d) }, { e, k, v -> e.putInt(k, v) })
@@ -83,10 +83,13 @@ object MusicSettings {
     /** Reads the saved values; called by the app and the service as they start. */
     fun init(context: Context) {
         if (prefs != null) return
-        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs = p
-        all.forEach { it.load(p) }
-        com.comfort.app.music.lyrics.LyricsCache.init(context)
+        synchronized(this) {
+            if (prefs != null) return
+            val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            all.forEach { it.load(p) }
+            com.comfort.app.music.lyrics.LyricsCache.init(context)
+            prefs = p
+        }
     }
 
     private val all: List<Setting<*>> by lazy {

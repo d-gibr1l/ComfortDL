@@ -52,18 +52,24 @@ class ComfortApp : Application(), androidx.work.Configuration.Provider {
         }
         // First: a crash anywhere after this is kept for the next launch (CrashReportDialog).
         com.comfort.app.util.CrashReport.install(this)
-        // Only settings read on Frame 1 stay synchronous; everything else loads off the main thread.
-        com.comfort.app.data.GestureSettings.init(this)
-        com.comfort.app.theme.AppSize.init(this)
-        com.comfort.app.data.LibrarySettings.init(this)
-        com.comfort.app.data.PrivateVault.init(this)
+        // Pre-warm SharedPreferences & caches read on Frame 1 off the main thread in parallel
+        // so they are already parsed in memory by the time MainActivity.setContent runs.
         val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         appScope.launch {
+            getSharedPreferences("welcome", MODE_PRIVATE)
+            getSharedPreferences(GalleryDlPreferences.PREFS_NAME, MODE_PRIVATE)
+            com.comfort.app.data.RecentDownloadsCache.get(this@ComfortApp)
+            com.comfort.app.music.MusicSettings.init(this@ComfortApp)
             com.comfort.app.data.PlayerChoice.init(this@ComfortApp)
             com.comfort.app.ui.viewer.VideoSettings.init(this@ComfortApp)
             VideoSiteRouter.loadSiteRules(this@ComfortApp)
             com.comfort.app.theme.ThemePreferences.applyNightMode(this@ComfortApp)
         }
+        // Only settings read on Frame 1 stay synchronous; everything else loads off the main thread.
+        com.comfort.app.data.GestureSettings.init(this)
+        com.comfort.app.theme.AppSize.init(this)
+        com.comfort.app.data.LibrarySettings.init(this)
+        com.comfort.app.data.PrivateVault.init(this)
         appScope.launch {
             // Copies a move to or from private left behind when it was cut off (the app ended).
             runCatching { com.comfort.app.data.PrivateMoves.removeLeftovers(this@ComfortApp) }
