@@ -79,12 +79,6 @@ class BackRevealState internal constructor(
      * size of the screen looks unchanged), or 32 dp where the phone doesn't say. Set as a gesture
      * starts (rememberBackRevealState). */
     internal var cornerPx by androidx.compose.runtime.mutableFloatStateOf(0f)
-    /** Multiplier applied to [screenCornerPx] when a swipe starts (1f for every standard screen;
-     * callers that want rounder predictive-back corners can raise it on their own state). */
-    internal var cornerScale: Float = 1f
-    /** When true, [closeInstead] keeps the front page where the back swipe left it while [closeInto]
-     * fades it out in place (matching ComicReaderHost), instead of springing frontX/scale back first. */
-    internal var vanishInPlace: Boolean = false
     // The one transition in progress (open, back, a gesture's finish/cancel). Starting another
     // cancels it first, and every transition ends in a consistent state (fully open, fully back or
     // at rest) — so the newest action always wins. This replaced a "finishing" flag: a back
@@ -174,19 +168,6 @@ class BackRevealState internal constructor(
 
     private suspend fun closeInstead(): Boolean {
         val close = closeInto?.invoke() ?: return false
-        if (vanishInPlace) {
-            val spec = tween<Float>(200, easing = STANDARD)
-            coroutineScope {
-                launch { behindX.animateTo(0f, spec) }
-                launch { behindScale.animateTo(1f, spec) }
-                launch { behindDim.animateTo(0f, spec) }
-                launch { shadow.animateTo(0f, spec) }
-                close()
-            }
-            onBack.value()
-            toRest()
-            return true
-        }
         val spec = tween<Float>(CLOSE_INTO_MS, easing = STANDARD)
         coroutineScope {
             launch { frontX.animateTo(0f, spec) }
@@ -426,7 +407,7 @@ fun rememberBackRevealState(enabled: Boolean, onBack: () -> Unit): BackRevealSta
     }
     val view = androidx.compose.ui.platform.LocalView.current
     PredictiveBackHandler(enabled = enabled && !state.committing) { gestureProgress ->
-        state.cornerPx = screenCornerPx(view) * state.cornerScale
+        state.cornerPx = screenCornerPx(view)
         try {
             gestureProgress.collect { backEvent -> state.track(backEvent.progress) }
             // Gesture completed (finger lifted past the commit threshold).

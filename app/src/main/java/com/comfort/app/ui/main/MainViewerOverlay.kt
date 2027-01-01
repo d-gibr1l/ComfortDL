@@ -1,8 +1,12 @@
 package com.comfort.app.ui.main
 
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -27,7 +31,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -239,33 +242,52 @@ internal fun MainViewerOverlay(
         }
         val viewingId = ViewerOrigin.viewingId ?: request.startId
         val vanishOnHomeBack = latestSelectedTab == 0 && !latestShowQueueScreen && libraryCardFor(viewingId) == null
-        DisposableEffect(request, vanishOnHomeBack) {
-            viewerBack.cornerScale = if (vanishOnHomeBack) 1.4f else 1f
-            viewerBack.vanishInPlace = vanishOnHomeBack
-            onDispose {
-                viewerBack.cornerScale = 1f
-                viewerBack.vanishInPlace = false
+        var vanishClosing by remember(request) { mutableStateOf(false) }
+        val vanishBackProgress = remember(request) { Animatable(0f) }
+        var vanishBackFromRight by remember(request) { mutableStateOf(false) }
+        fun requestHomeVanish() {
+            if (vanishClosing) return
+            vanishClosing = true
+            viewerScope.launch {
+                viewerLook = null
+                viewerGrowing = true
+                dismissPose.hostFade = 0f
+                ViewerOrigin.cardHidden = false
+                viewerOpen.animateTo(0f, tween(200, easing = FastOutLinearInEasing)) {
+                    if (value < VIEWER_STOP_VIDEOS_AT) ViewerOrigin.stopVideos = true
+                }
+                ViewerOrigin.stopVideos = true
+                if (latestMediaViewer == request) {
+                    onClearMediaViewer()
+                    ViewerOrigin.closed()
+                    MusicPlayer.resumeAfterInterruption()
+                }
+            }
+        }
+        // Matches ComicReaderHost's inward predictive back + vanish when opened from Home's
+        // Recently downloaded and scrolled to an item not among its visible cards.
+        PredictiveBackHandler(enabled = vanishOnHomeBack || vanishClosing) { progressFlow ->
+            try {
+                progressFlow.collect { event ->
+                    if (!vanishClosing) {
+                        vanishBackFromRight = event.swipeEdge == BackEventCompat.EDGE_RIGHT
+                        vanishBackProgress.snapTo(event.progress.coerceIn(0f, 1f))
+                    }
+                }
+                requestHomeVanish()
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                if (!vanishClosing) {
+                    vanishBackProgress.animateTo(
+                        targetValue = 0f,
+                        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+                    )
+                }
             }
         }
         DisposableEffect(request) {
             viewerBack.closeInto = closeInto@{
                 val into = libraryCardFor(ViewerOrigin.viewingId ?: request.startId)
                 if (into == null) {
-                    if (latestSelectedTab == 0 && !latestShowQueueScreen) {
-                        // Opened from Home's Recently downloaded and scrolled to an item not shown
-                        // among its cards: keep controls visible and vanish in place like ComicReaderHost.
-                        val vanish: suspend () -> Unit = {
-                            viewerLook = null
-                            viewerGrowing = true
-                            dismissPose.hostFade = 0f
-                            ViewerOrigin.cardHidden = false
-                            viewerOpen.animateTo(0f, tween(200, easing = FastOutLinearInEasing)) {
-                                if (value < VIEWER_STOP_VIDEOS_AT) ViewerOrigin.stopVideos = true
-                            }
-                            ViewerOrigin.stopVideos = true
-                        }
-                        return@closeInto vanish
-                    }
                     // No card to shrink into: Back slides the viewer away as a page, and it's gone
                     // at the end. The videos stop now, as the slide starts: still playing when
                     // the viewer went, their release held the screen still (as the shrink's did).
@@ -298,20 +320,13 @@ internal fun MainViewerOverlay(
             with(LocalDensity.current) { navBarClearance().toPx() },
             MaterialTheme.colorScheme.background,
         )
-        if (origin != null) {
+        if (origin != null && !vanishClosing && vanishBackProgress.value <= 0.001f) {
             val scrimColor = MaterialTheme.colorScheme.surfaceContainerLowest
             Canvas(Modifier.fillMaxSize()) {
                 val p = viewerOpen.value
                 if (!viewerGrowing || p >= 1f) return@Canvas
                 val a = p * (1f - dismissPose.dragFade(density)) * viewerCut.value
                 if (a > 0f) drawRect(scrimColor, alpha = a)
-            }
-        } else {
-            Canvas(Modifier.fillMaxSize()) {
-                val p = viewerOpen.value
-                if (!viewerGrowing || p >= 1f) return@Canvas
-                val a = (0.55f * p * viewerCut.value).coerceIn(0f, 1f)
-                if (a > 0f) drawRect(Color.Black, alpha = a)
             }
         }
         val viewerNavPillHole = remember { Path() }
@@ -335,18 +350,23 @@ internal fun MainViewerOverlay(
                     // stood still for 60 ms and then jumped.
                     val waiting = !viewerGrowing
                     val p = viewerOpen.value
-                    if (p >= 1f) return@graphicsLayer
+                    val back = vanishBackProgress.value.coerceIn(0f, 1f)
+                    if (p >= 1f && back <= 0.001f) return@graphicsLayer
                     val w = size.width
                     val h = size.height
                     if (waiting) alpha = 0.004f
-                    if (origin == null || w <= 0f || h <= 0f) {
+                    if (origin == null || vanishClosing || back > 0.001f || w <= 0f || h <= 0f) {
                         alpha = if (waiting) 0.004f else p
-                        val s = 0.93f + 0.07f * p
+                        val enterScale = 0.93f + 0.07f * p
+                        val backScale = 1f - 0.12f * back
+                        val s = enterScale * backScale
                         scaleX = s
                         scaleY = s
                         translationY = (1f - p) * 28.dp.toPx()
-                        if (!waiting && p < 0.999f) {
-                            shape = RoundedCornerShape(((1f - p) * 44f).dp)
+                        val dir = if (vanishBackFromRight) -1f else 1f
+                        translationX = back * 24.dp.toPx() * dir
+                        if (!waiting && (p < 0.999f || back > 0.001f)) {
+                            shape = RoundedCornerShape(((1f - p) * 44f + back * 44f).coerceAtMost(48f).dp)
                             clip = true
                         }
                         return@graphicsLayer
@@ -430,7 +450,7 @@ internal fun MainViewerOverlay(
                 requestDeleteFromPhone = viewerDeleteFromPhone,
                 // Its back arrow: the viewer slides out, as a page does from its back button
                 // (viewerBack's onBack closes it, and the music a video paused plays on).
-                onClose = { viewerBack.animateBack() },
+                onClose = { if (vanishOnHomeBack) requestHomeVanish() else viewerBack.animateBack() },
                 // Pulled down and away: it's already off the screen.
                 onDismissed = {
                     onClearMediaViewer(); ViewerOrigin.closed()
