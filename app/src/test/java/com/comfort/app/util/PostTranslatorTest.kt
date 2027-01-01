@@ -18,6 +18,17 @@ class PostTranslatorTest {
     }
 
     @Test
+    fun splitAuthorPrefix_doesNotSplitHyphenatedForeignCaptions() {
+        val (prefix, body) = PostTranslator.splitAuthorPrefix("速報 - 東京で大雪が降りました")
+        assertEquals("", prefix)
+        assertEquals("速報 - 東京で大雪が降りました", body)
+
+        val (prefix2, body2) = PostTranslator.splitAuthorPrefix("@not a handle - テスト")
+        assertEquals("", prefix2)
+        assertEquals("@not a handle - テスト", body2)
+    }
+
+    @Test
     fun splitAuthorPrefix_returnsEmptyPrefixWhenNoSeparator() {
         val (prefix, body) = PostTranslator.splitAuthorPrefix("こんにちは世界")
         assertEquals("", prefix)

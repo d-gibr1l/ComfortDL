@@ -63,16 +63,17 @@ object PostTranslator {
     }
 
     /**
-     * Splits a leading author prefix such as `"@handle - caption"` or `"Author - caption"` so
-     * handles/usernames are not mangled by machine translation.
+     * Splits a leading `@handle - ` author prefix so usernames are not mangled by machine
+     * translation, while leaving ordinary hyphenated captions (e.g. `"速報 - 東京で大雪"`) intact.
      */
     internal fun splitAuthorPrefix(text: String): Pair<String, String> {
+        if (!text.startsWith("@")) return "" to text
         val sep = text.indexOf(" - ")
-        if (sep in 1..48) {
-            val prefix = text.substring(0, sep + 3)
+        if (sep in 2..48) {
+            val handle = text.substring(1, sep)
             val body = text.substring(sep + 3)
-            if (body.isNotBlank() && !prefix.contains('\n')) {
-                return prefix to body
+            if (body.isNotBlank() && !handle.any { it.isWhitespace() }) {
+                return text.substring(0, sep + 3) to body
             }
         }
         return "" to text
