@@ -157,6 +157,8 @@ fun MediaViewerScreen(
     dismissPose: ViewerDismissPose = remember { ViewerDismissPose() },
     /** Pulled down far enough: true if the host takes the close (shrinks it into its card). */
     onDismissInto: () -> Boolean = { false },
+    /** When true, yield system back to the host's predictive-back vanish instead of pinch-card back. */
+    usePageBack: Boolean = false,
     /**
      * Growing out of its card (or shrinking back): the picture's own top and bottom corner radii,
      * in this screen's space, for it to be rounded as the outline around it is; null otherwise.
@@ -585,7 +587,7 @@ fun MediaViewerScreen(
     // prevents a rapid second back swipe during sheet teardown from falling through to MainScreen's
     // viewerBack or racing with sheetOpen toggling back to false.
     androidx.activity.compose.PredictiveBackHandler(
-        enabled = currentItem != null && !subtitleTiming && trackPicker == null &&
+        enabled = !usePageBack && currentItem != null && !subtitleTiming && trackPicker == null &&
             currentScale <= 1.05f && !dismissPose.closing,
     ) { progress ->
         pinchJob?.cancel()

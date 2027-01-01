@@ -438,6 +438,7 @@ internal fun MainViewerOverlay(
                 },
                 dismissPose = dismissPose,
                 onDismissInto = dismissInto,
+                usePageBack = vanishOnHomeBack,
                 pictureCorners = { w, h ->
                     val o = origin
                     val lk = look

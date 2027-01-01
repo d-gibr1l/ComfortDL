@@ -167,6 +167,8 @@ fun MediaViewerHost(
     dismissPose: ViewerDismissPose = remember { ViewerDismissPose() },
     /** Pulled down far enough: true if the host takes the close (back into the card). */
     onDismissInto: () -> Boolean = { false },
+    /** When true, yield system back to the host's predictive-back vanish instead of pinch-card back. */
+    usePageBack: Boolean = false,
     pictureCorners: (w: Float, h: Float) -> FloatArray? = { _, _ -> null },
     /** The ⋮ sheet's Re-download: opens the link's configure sheet. */
     onRedownload: ((String) -> Unit)? = null,
@@ -373,6 +375,7 @@ fun MediaViewerHost(
                 onDismissed = onDismissed,
                 dismissPose = dismissPose,
                 onDismissInto = onDismissInto,
+                usePageBack = usePageBack,
                 pictureCorners = pictureCorners,
             )
         }
