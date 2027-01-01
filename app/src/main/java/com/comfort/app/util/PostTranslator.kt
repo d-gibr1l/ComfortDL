@@ -2,23 +2,27 @@ package com.comfort.app.util
 
 import android.content.Context
 import com.comfort.app.data.GalleryDlPreferences
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.URI
 import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /**
  * Lightweight on-demand and optional auto-translator for foreign-language post captions and titles
@@ -217,34 +221,27 @@ object PostTranslator {
         val proxyUrl = context?.let { GalleryDlPreferences.getEffectiveProxyUrl(it) }.orEmpty()
         val httpClient = clientForProxy(proxyUrl) ?: return null
 
-        val result = withContext(Dispatchers.IO) {
-            runCatching {
-                val url = HttpUrl.Builder()
-                    .scheme("https")
-                    .host("translate.googleapis.com")
-                    .addPathSegments("translate_a/single")
-                    .addQueryParameter("client", "gtx")
-                    .addQueryParameter("sl", "auto")
-                    .addQueryParameter("tl", targetLanguage)
-                    .addQueryParameter("dt", "t")
-                    .build()
-                // Send q in a POST form body so long non-Latin captions (which expand up to 9x
-                // when percent-encoded) never hit HTTP 414 URI Too Long.
-                val body = FormBody.Builder()
-                    .add("q", query)
-                    .build()
-                val req = Request.Builder()
-                    .url(url)
-                    .post(body)
-                    .header("User-Agent", "Mozilla/5.0")
-                    .build()
-                httpClient.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val raw = resp.body?.string().orEmpty()
-                    parseGtxResponse(raw, query, targetLanguage)
-                }
-            }.getOrNull()
-        } ?: return null
+        val url = HttpUrl.Builder()
+            .scheme("https")
+            .host("translate.googleapis.com")
+            .addPathSegments("translate_a/single")
+            .addQueryParameter("client", "gtx")
+            .addQueryParameter("sl", "auto")
+            .addQueryParameter("tl", targetLanguage)
+            .addQueryParameter("dt", "t")
+            .build()
+        // Send q in a POST form body so long non-Latin captions (which expand up to 9x
+        // when percent-encoded) never hit HTTP 414 URI Too Long.
+        val body = FormBody.Builder()
+            .add("q", query)
+            .build()
+        val req = Request.Builder()
+            .url(url)
+            .post(body)
+            .header("User-Agent", "Mozilla/5.0")
+            .build()
+        val raw = executeCancellable(httpClient.newCall(req)) ?: return null
+        val result = parseGtxResponse(raw, query, targetLanguage) ?: return null
 
         val translatedBody = if (truncated && !result.alreadyInTargetLanguage && !result.translatedText.endsWith("…")) {
             result.translatedText + "…"
@@ -254,6 +251,24 @@ object PostTranslator {
         val full = result.copy(translatedText = prefix + translatedBody)
         synchronized(cacheLock) { cache[cacheKey] = full }
         return full
+    }
+
+    private suspend fun executeCancellable(call: Call): String? = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resume(null)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                val text = runCatching {
+                    response.use { resp ->
+                        if (resp.isSuccessful) resp.body?.string().orEmpty() else null
+                    }
+                }.getOrNull()
+                if (cont.isActive) cont.resume(text)
+            }
+        })
     }
 
     /**
