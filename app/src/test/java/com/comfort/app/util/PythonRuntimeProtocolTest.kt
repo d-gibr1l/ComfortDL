@@ -30,4 +30,13 @@ class PythonRuntimeProtocolTest {
         assertNull(PythonRuntime.parseForkExitLine("\u0001exit nope"))
         assertNull(PythonRuntime.parseForkExitLine("prefix\u0001exit "))
     }
+
+    @Test
+    fun parsePidLine_acceptsPositivePidAndRejectsWarningsOrInvalid() {
+        assertEquals(4210, PythonRuntime.parsePidLine("\u0001pid 4210"))
+        assertNull(PythonRuntime.parsePidLine("WARNING: linker: unused DT entry"))
+        assertNull(PythonRuntime.parsePidLine("\u0001pid 0"))
+        assertNull(PythonRuntime.parsePidLine("\u0001pid -5"))
+        assertNull(PythonRuntime.parsePidLine("\u0001pid abc"))
+    }
 }

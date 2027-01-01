@@ -519,6 +519,13 @@ object PythonRuntime {
             }
     }
 
+    /** Parses a bootstrap/fork PID line (`\u0001pid <pid>`), returning the positive PID or `null`. */
+    internal fun parsePidLine(line: String): Int? =
+        line.takeIf { it.startsWith("${CONTROL}pid ") }
+            ?.substringAfter(' ')
+            ?.toIntOrNull()
+            ?.takeIf { it > 0 }
+
     /** Parses a fork-server exit marker (`\u0001exit <code>`), including when the script's last
      * output lacked a trailing newline so the marker arrived glued to the end of that line.
      * Returns `(leadingOutputOrNull, exitCode)`, or `null` for ordinary output lines. */
@@ -1169,12 +1176,17 @@ object PythonRuntime {
                 process.outputStream.close()
                 BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
                     var line = reader.readLine()
-                    // The bootstrap's first line: its pid (= its process group's id). Not output.
-                    if (line != null && line.startsWith("${CONTROL}pid ")) {
-                        line.substringAfter(' ').toIntOrNull()?.let { groupPid.set(it) }
-                        line = reader.readLine()
-                    }
                     while (line != null) {
+                        // Android's linker or Python can print startup warnings to stderr before
+                        // DIRECT_BOOTSTRAP writes its pid line, so don't assume it's line 1.
+                        if (groupPid.get() == 0) {
+                            val pid = parsePidLine(line)
+                            if (pid != null) {
+                                groupPid.set(pid)
+                                line = reader.readLine()
+                                continue
+                            }
+                        }
                         onLine(line)
                         line = reader.readLine()
                     }
