@@ -773,6 +773,18 @@ class DownloadWorker(
                         } else null
                         DownloadLog.line(applicationContext, downloadId, "finished: ${run.savedCount.get()} saved" + (incompleteMessage?.let { ", $it" } ?: ""))
                         val finishedEntity = dao.getById(downloadId)
+                        if (finishedEntity?.overrideTitle.isNullOrBlank() &&
+                            com.comfort.app.data.GalleryDlPreferences.isAutoTranslateTitles(applicationContext)
+                        ) {
+                            val currentTitle = liveTitle.get().ifBlank { finishedEntity?.title.orEmpty() }
+                            if (currentTitle.isNotBlank() && !currentTitle.startsWith("http://") && !currentTitle.startsWith("https://")) {
+                                runCatching {
+                                    com.comfort.app.util.PostTranslator.translateIfForeign(currentTitle, context = applicationContext)
+                                }.getOrNull()?.let { translated ->
+                                    updateTitle(translated)
+                                }
+                            }
+                        }
                         val finalThumbnail = finishedEntity?.thumbnailPath
                         val finalMediaUri = finishedEntity?.mediaUri ?: finalThumbnail
                         DownloadNotifications.notifyFinished(
@@ -878,20 +890,9 @@ class DownloadWorker(
             // A caught file's browser cookies: kept while it may run again, gone once it's done.
             // A headless-browser CDN extraction's cookies are per-run only (a retry re-extracts a
             // fresh signed URL), so always remove them when the run ends.
-            val finished = runCatching { dao.getById(downloadId) }.getOrNull()
-            val done = finished?.status == com.comfort.app.data.DownloadStatus.FINISHED
-            if (done && finished != null) {
+            val done = runCatching { dao.getById(downloadId)?.status == com.comfort.app.data.DownloadStatus.FINISHED }.getOrDefault(false)
+            if (done) {
                 com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
-                if (finished.overrideTitle.isNullOrBlank() && com.comfort.app.data.GalleryDlPreferences.isAutoTranslateTitles(applicationContext)) {
-                    val currentTitle = finished.title
-                    if (currentTitle.isNotBlank() && !currentTitle.startsWith("http://") && !currentTitle.startsWith("https://")) {
-                        runCatching {
-                            com.comfort.app.util.PostTranslator.translateIfForeign(currentTitle, context = applicationContext)
-                        }.getOrNull()?.let { translated ->
-                            runCatching { dao.updateTitle(downloadId, translated) }
-                        }
-                    }
-                }
             }
             browserCookieKey?.takeIf { it != url }?.let { com.comfort.app.data.BrowserCookies.forget(applicationContext, it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
