@@ -518,6 +518,23 @@ object PythonRuntime {
             }
     }
 
+    /** Parses a fork-server exit marker (`\u0001exit <code>`), including when the script's last
+     * output lacked a trailing newline so the marker arrived glued to the end of that line.
+     * Returns `(leadingOutputOrNull, exitCode)`, or `null` for ordinary output lines. */
+    internal fun parseForkExitLine(line: String): Pair<String?, Int>? {
+        val marker = "${CONTROL}exit "
+        if (line.startsWith(marker)) {
+            val code = line.substring(marker.length).toIntOrNull() ?: return null
+            return null to code
+        }
+        val idx = line.lastIndexOf(marker)
+        if (idx >= 0) {
+            val code = line.substring(idx + marker.length).toIntOrNull() ?: return null
+            return line.substring(0, idx).takeIf { it.isNotEmpty() } to code
+        }
+        return null
+    }
+
     /** Runs a job through the fork server. Null if the server couldn't take it (nothing ran), in
      * which case the caller runs it directly instead. */
     private suspend fun runViaServer(
@@ -571,8 +588,10 @@ object PythonRuntime {
                 try {
                     var line = reader.readLine()
                     while (line != null) {
-                        if (line.startsWith("${CONTROL}exit ")) {
-                            exitCode = line.substringAfter(' ').toIntOrNull()
+                        val parsedExit = parseForkExitLine(line)
+                        if (parsedExit != null) {
+                            parsedExit.first?.let { onLine(it) }
+                            exitCode = parsedExit.second
                         } else {
                             onLine(line)
                         }
