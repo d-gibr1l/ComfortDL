@@ -126,14 +126,24 @@ def _peer_uid(conn):
     return struct.unpack("3i", creds)[1]
 
 
+_MAX_REQUEST_BYTES = 1024 * 1024
+_REQUEST_TIMEOUT_SECONDS = 5.0
+
+
 def _read_request(conn):
-    conn.settimeout(5)
-    data = b""
+    deadline = time.monotonic() + _REQUEST_TIMEOUT_SECONDS
+    data = bytearray()
     while not data.endswith(b"\n"):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("request timed out")
+        conn.settimeout(remaining)
         chunk = conn.recv(65536)
         if not chunk:
             raise EOFError
-        data += chunk
+        data.extend(chunk)
+        if len(data) > _MAX_REQUEST_BYTES:
+            raise ValueError("request too large")
     conn.settimeout(None)
     return json.loads(data)
 
