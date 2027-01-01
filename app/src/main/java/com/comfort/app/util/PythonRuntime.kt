@@ -390,26 +390,44 @@ object PythonRuntime {
     private const val SERVER_SCRIPT = "py_server.py"
     private const val SERVER_SOCKET = "pyserver.sock"
     private const val SERVER_HANDSHAKE_TIMEOUT_MS = 10_000
+    private const val SERVER_RETRY_COOLDOWN_NS = 5L * 60 * 1_000_000_000L
     private const val CONTROL = '\u0001'
 
     @Volatile private var server: Process? = null
     private val serverStarting = java.util.concurrent.atomic.AtomicBoolean(false)
-    // So a server that can't start (a broken engine update, say) isn't retried alongside every job.
-    @Volatile private var serverFailedAt = 0L
+    private val serverRestartPending = java.util.concurrent.atomic.AtomicBoolean(false)
+    // Monotonic timestamp (System.nanoTime()) of the last real startup failure so a broken server
+    // isn't retried alongside every job. 0L means no active cooldown.
+    @Volatile private var serverFailedAtNanos = 0L
     // Incremented on restartServer() so a startServer() that launched before an engine swap won't
     // publish a stale pre-update server after restartServer() returns.
     private val serverGeneration = java.util.concurrent.atomic.AtomicInteger(0)
 
+    private fun monotonicNowNonZero(): Long = System.nanoTime().let { if (it == 0L) 1L else it }
+
+    internal fun isServerInCooldown(nowNanos: Long = System.nanoTime()): Boolean {
+        val failedAt = serverFailedAtNanos
+        return failedAt != 0L && (nowNanos - failedAt) < SERVER_RETRY_COOLDOWN_NS
+    }
+
     /** Starts the fork server unless it's already running or starting. Returns once it's ready (or
-     * has failed to start). */
-    private suspend fun startServer(context: Context) {
+     * has failed to start). When [retryIfBusy] is true (e.g. post-update warming) and another boot
+     * is currently in flight, schedules one follow-up start once that boot finishes. */
+    private suspend fun startServer(context: Context, retryIfBusy: Boolean = false) {
         if (!USE_FORK_SERVER) return
-        if (server?.isRunning() == true || System.currentTimeMillis() - serverFailedAt < 5 * 60_000) return
-        if (!serverStarting.compareAndSet(false, true)) return
+        if (server?.isRunning() == true || isServerInCooldown()) return
+        if (!serverStarting.compareAndSet(false, true)) {
+            if (retryIfBusy) serverRestartPending.set(true)
+            return
+        }
         val generation = serverGeneration.get()
-        serverFailedAt = System.currentTimeMillis() // cleared below once it's ready
         try {
-            if (!ensureProvisioned(context)) return
+            if (!ensureProvisioned(context)) {
+                if (serverGeneration.get() == generation) {
+                    serverFailedAtNanos = monotonicNowNonZero()
+                }
+                return
+            }
             val root = runtimeRoot(context)
             val socketFile = File(root, SERVER_SOCKET)
             runCatching { socketFile.delete() }
@@ -441,7 +459,8 @@ object PythonRuntime {
                 watchdog.interrupt()
             }
             if (!ready || serverGeneration.get() != generation) {
-                if (!ready) {
+                if (!ready && serverGeneration.get() == generation) {
+                    serverFailedAtNanos = monotonicNowNonZero()
                     android.util.Log.w("PythonRuntime", "fork server exited or timed out before becoming ready")
                 } else {
                     android.util.Log.i("PythonRuntime", "discarding stale fork server started before engine swap")
@@ -450,7 +469,7 @@ object PythonRuntime {
                 return
             }
             server = process
-            serverFailedAt = 0L
+            serverFailedAtNanos = 0L
             android.util.Log.i("PythonRuntime", "fork server ready in ${System.currentTimeMillis() - started}ms")
             // Drain anything else it prints (warnings) so its pipe never fills, and forget it once
             // it exits (idle timeout, killed).
@@ -458,10 +477,19 @@ object PythonRuntime {
                 runCatching { reader.use { while (it.readLine() != null) Unit } }
                 if (server === process) server = null
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
+            if (serverGeneration.get() == generation) {
+                serverFailedAtNanos = monotonicNowNonZero()
+            }
             android.util.Log.w("PythonRuntime", "fork server failed to start", e)
         } finally {
             serverStarting.set(false)
+            if (serverRestartPending.getAndSet(false) && server?.isRunning() != true) {
+                val appContext = context.applicationContext
+                backgroundScope.launch { startServer(appContext) }
+            }
         }
     }
 
@@ -472,7 +500,7 @@ object PythonRuntime {
         serverGeneration.incrementAndGet()
         server?.killNow()
         server = null
-        serverFailedAt = 0L
+        serverFailedAtNanos = 0L
     }
 
     /** The proxy setting as the environment variables every HTTP client in a job reads on its
@@ -638,7 +666,7 @@ object PythonRuntime {
      * modules are imported and cached to .pyc without compiling hundreds of unused extractors. */
     fun warmServerInBackground(context: Context) {
         val appContext = context.applicationContext
-        backgroundScope.launch { startServer(appContext) }
+        backgroundScope.launch { startServer(appContext, retryIfBusy = true) }
     }
 
     private const val SYNTAX_CHECK_SCRIPT =
