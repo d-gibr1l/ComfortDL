@@ -131,29 +131,16 @@ internal fun VideoPreviewCard(
             }
             Spacer(Modifier.height(12.dp))
             val cardContext = androidx.compose.ui.platform.LocalContext.current
-            val cardScope = rememberCoroutineScope()
             val autoTranslate = remember(cardContext) {
                 com.comfort.app.data.GalleryDlPreferences.isAutoTranslateTitles(cardContext)
             }
-            var translating by remember(title) { mutableStateOf(false) }
-            var translatedTitle by remember(title) { mutableStateOf<String?>(null) }
-            var showingTranslation by remember(title) { mutableStateOf(false) }
-            var translateNote by remember(title) { mutableStateOf<String?>(null) }
-            val alreadyMsg = stringResource(R.string.already_in_your_language)
-            val failedMsg = stringResource(R.string.translation_failed)
-            val translatableTitle = title?.takeIf { it.isNotBlank() && !com.comfort.app.util.PostTranslator.isUrlOnly(it) }
-            LaunchedEffect(translatableTitle, loading, autoTranslate) {
-                if (!autoTranslate || loading || translatableTitle == null) return@LaunchedEffect
-                translating = true
-                val res = com.comfort.app.util.PostTranslator.translate(translatableTitle, context = cardContext)
-                translating = false
-                if (res != null && !res.alreadyInTargetLanguage) {
-                    translatedTitle = res.translatedText
-                    showingTranslation = true
-                }
-            }
-            val displayedTitle = if (showingTranslation && translatedTitle != null) {
-                translatedTitle
+            val translatableTitle = title?.takeIf { !loading && it.isNotBlank() && !com.comfort.app.util.PostTranslator.isUrlOnly(it) }
+            val translationState = rememberCaptionTranslationState(
+                text = translatableTitle,
+                autoTranslate = autoTranslate,
+            )
+            val displayedTitle = if (translationState.showing && translationState.translated != null) {
+                translationState.translated
             } else {
                 title
             }
@@ -161,42 +148,22 @@ internal fun VideoPreviewCard(
                 displayedTitle ?: if (loading) stringResource(R.string.loading) else stringResource(R.string.untitled),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                maxLines = if (showingTranslation) 5 else 2,
+                maxLines = if (translationState.showing) 5 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (translatableTitle != null && !loading) {
+            if (translatableTitle != null) {
                 Spacer(Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     TextButton(
-                        onClick = {
-                            if (translating) return@TextButton
-                            if (translatedTitle != null) {
-                                showingTranslation = !showingTranslation
-                                return@TextButton
-                            }
-                            translating = true
-                            translateNote = null
-                            cardScope.launch {
-                                val res = com.comfort.app.util.PostTranslator.translate(title, context = cardContext)
-                                translating = false
-                                when {
-                                    res == null -> translateNote = failedMsg
-                                    res.alreadyInTargetLanguage -> translateNote = alreadyMsg
-                                    else -> {
-                                        translatedTitle = res.translatedText
-                                        showingTranslation = true
-                                    }
-                                }
-                            }
-                        },
+                        onClick = { translationState.toggleOrTranslate() },
                         shape = com.comfort.app.theme.ContinuousCapsuleShape,
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
                         modifier = Modifier.height(30.dp),
                     ) {
-                        if (translating) {
+                        if (translationState.loading) {
                             CircularProgressIndicator(modifier = Modifier.size(13.dp), strokeWidth = 2.dp)
                         } else {
                             Icon(
@@ -207,16 +174,11 @@ internal fun VideoPreviewCard(
                         }
                         Spacer(Modifier.width(5.dp))
                         Text(
-                            text = when {
-                                translating -> stringResource(R.string.translating_post)
-                                translatedTitle != null && showingTranslation -> stringResource(R.string.show_original)
-                                translatedTitle != null -> stringResource(R.string.show_translation)
-                                else -> stringResource(R.string.translate_post)
-                            },
+                            text = translationButtonLabel(translationState),
                             style = MaterialTheme.typography.labelMedium,
                         )
                     }
-                    translateNote?.let { note ->
+                    translationState.statusNote?.let { note ->
                         Text(
                             text = note,
                             style = MaterialTheme.typography.labelSmall,
