@@ -389,6 +389,7 @@ object PythonRuntime {
     private const val USE_FORK_SERVER = true
     private const val SERVER_SCRIPT = "py_server.py"
     private const val SERVER_SOCKET = "pyserver.sock"
+    private const val SERVER_HANDSHAKE_TIMEOUT_MS = 10_000
     private const val CONTROL = '\u0001'
 
     @Volatile private var server: Process? = null
@@ -545,67 +546,78 @@ object PythonRuntime {
     ): Int? = withContext(Dispatchers.IO) {
         val socket = android.net.LocalSocket()
         try {
-            try {
-                socket.connect(
-                    android.net.LocalSocketAddress(
-                        File(runtimeRoot(context), SERVER_SOCKET).absolutePath,
-                        android.net.LocalSocketAddress.Namespace.FILESYSTEM,
-                    )
-                )
-                val request = org.json.JSONObject()
-                    .put("script", script)
-                    .put("args", org.json.JSONArray(args))
-                    .put("env", org.json.JSONObject(proxyEnvironment(context) as Map<*, *>))
-                socket.outputStream.write("$request\n".toByteArray())
-                socket.outputStream.flush()
-            } catch (e: java.io.IOException) {
-                return@withContext null
-            }
-            val reader = BufferedReader(InputStreamReader(socket.inputStream))
-            val pid = runCatching { reader.readLine() }.getOrNull()
-                ?.takeIf { it.startsWith("${CONTROL}pid ") }
-                ?.substringAfter(' ')?.toIntOrNull()
-                ?: return@withContext null
-
-            // From here on the job is running: its result is final, never retried directly.
             var exitCode: Int? = null
+            var accepted = false
+            val jobPid = java.util.concurrent.atomic.AtomicInteger(0)
             val finished = java.util.concurrent.atomic.AtomicBoolean(false)
             coroutineScope {
-                // Same reason as run()'s killer below: the read loop blocks without suspending. The
-                // job runs in its own process group (py_server.py), so this also takes down any
-                // ffmpeg/aria2c it started.
+                // Covers both the handshake and the job loop: the blocking socket reads don't
+                // suspend on their own, so closing the socket immediately on cancellation unblocks
+                // a stalled handshake or running job, and once a pid is known its whole process
+                // group is killed (taking down any ffmpeg/aria2c it started).
                 val killer = launch {
                     try {
                         awaitCancellation()
                     } finally {
                         if (!finished.get()) {
-                            runCatching { Os.kill(-pid, android.system.OsConstants.SIGKILL) }
-                            runCatching { Os.kill(pid, android.system.OsConstants.SIGKILL) }
+                            jobPid.get().takeIf { it > 0 }?.let { pid ->
+                                runCatching { Os.kill(-pid, android.system.OsConstants.SIGKILL) }
+                                runCatching { Os.kill(pid, android.system.OsConstants.SIGKILL) }
+                            }
                         }
                         runCatching { socket.close() }
                     }
                 }
                 try {
-                    var line = reader.readLine()
-                    while (line != null) {
-                        val parsedExit = parseForkExitLine(line)
-                        if (parsedExit != null) {
-                            parsedExit.first?.let { onLine(it) }
-                            exitCode = parsedExit.second
-                        } else {
-                            onLine(line)
+                    socket.connect(
+                        android.net.LocalSocketAddress(
+                            File(runtimeRoot(context), SERVER_SOCKET).absolutePath,
+                            android.net.LocalSocketAddress.Namespace.FILESYSTEM,
+                        ),
+                    )
+                    // Bound the handshake read so a stalled fork server falls back to runDirect()
+                    // instead of hanging indefinitely. Cleared back to 0 once the job starts.
+                    socket.soTimeout = SERVER_HANDSHAKE_TIMEOUT_MS
+                    val request = org.json.JSONObject()
+                        .put("script", script)
+                        .put("args", org.json.JSONArray(args))
+                        .put("env", org.json.JSONObject(proxyEnvironment(context) as Map<*, *>))
+                    socket.outputStream.write("$request\n".toByteArray())
+                    socket.outputStream.flush()
+
+                    val reader = BufferedReader(InputStreamReader(socket.inputStream))
+                    val pid = reader.readLine()
+                        ?.takeIf { it.startsWith("${CONTROL}pid ") }
+                        ?.substringAfter(' ')?.toIntOrNull()
+                    if (pid != null) {
+                        // From here on the job is running: its result is final, never retried directly.
+                        jobPid.set(pid)
+                        accepted = true
+                        runCatching { socket.soTimeout = 0 }
+                        var line = reader.readLine()
+                        while (line != null) {
+                            val parsedExit = parseForkExitLine(line)
+                            if (parsedExit != null) {
+                                parsedExit.first?.let { onLine(it) }
+                                exitCode = parsedExit.second
+                            } else {
+                                onLine(line)
+                            }
+                            line = reader.readLine()
                         }
-                        line = reader.readLine()
+                        // Only a job that ran to its end counts as finished. Set in a finally, a
+                        // failure in onLine (a Room write on a full disk, a stop mid-write) also
+                        // counted, so the killer left the job and its ffmpeg/aria2c running.
+                        finished.set(true)
                     }
-                    // Only a job that ran to its end counts as finished. Set in a finally, a
-                    // failure in onLine (a Room write on a full disk, a stop mid-write) also
-                    // counted, so the killer left the job and its ffmpeg/aria2c running.
-                    finished.set(true)
-                } catch (e: java.io.IOException) {
-                    // The socket was closed under us by the killer (cancellation, rethrown below).
+                } catch (_: java.io.IOException) {
+                    // Either the server timed out/rejected before accepting, or the socket was
+                    // closed under us by the killer (cancellation, rethrown by coroutineScope).
+                } finally {
+                    killer.cancel()
                 }
-                killer.cancel()
             }
+            if (!accepted) return@withContext null
             android.util.Log.d("PythonRuntime", "$script ${args.firstOrNull()} via fork server: exit=$exitCode")
             // No exit line: the job was killed or crashed natively. Same as a direct run killed
             // by a signal — a nonzero code, which every caller already treats as a failure.
