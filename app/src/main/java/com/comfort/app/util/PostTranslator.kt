@@ -131,6 +131,14 @@ object PostTranslator {
         }
     }
 
+    /** True when [text] is just a single raw http(s) URL with no caption text around it. */
+    fun isUrlOnly(text: String): Boolean {
+        val trimmed = text.trim()
+        return (trimmed.startsWith("http://", ignoreCase = true) ||
+            trimmed.startsWith("https://", ignoreCase = true)) &&
+            !trimmed.any { it.isWhitespace() }
+    }
+
     /**
      * Splits a leading `@handle - ` author prefix so usernames are not mangled by machine
      * translation, while leaving ordinary hyphenated captions (e.g. `"速報 - 東京で大雪"`) intact.

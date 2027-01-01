@@ -141,10 +141,11 @@ internal fun VideoPreviewCard(
             var translateNote by remember(title) { mutableStateOf<String?>(null) }
             val alreadyMsg = stringResource(R.string.already_in_your_language)
             val failedMsg = stringResource(R.string.translation_failed)
-            LaunchedEffect(title, autoTranslate) {
-                if (!autoTranslate || title.isNullOrBlank()) return@LaunchedEffect
+            val translatableTitle = title?.takeIf { it.isNotBlank() && !com.comfort.app.util.PostTranslator.isUrlOnly(it) }
+            LaunchedEffect(translatableTitle, loading, autoTranslate) {
+                if (!autoTranslate || loading || translatableTitle == null) return@LaunchedEffect
                 translating = true
-                val res = com.comfort.app.util.PostTranslator.translate(title, context = cardContext)
+                val res = com.comfort.app.util.PostTranslator.translate(translatableTitle, context = cardContext)
                 translating = false
                 if (res != null && !res.alreadyInTargetLanguage) {
                     translatedTitle = res.translatedText
@@ -163,7 +164,7 @@ internal fun VideoPreviewCard(
                 maxLines = if (showingTranslation) 5 else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (!title.isNullOrBlank() && !loading) {
+            if (translatableTitle != null && !loading) {
                 Spacer(Modifier.height(6.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

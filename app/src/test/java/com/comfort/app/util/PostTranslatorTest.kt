@@ -97,4 +97,12 @@ class PostTranslatorTest {
         assertNull(PostTranslator.proxyConfigFor("socks5://user:pass@127.0.0.1:1080"))
         assertNull(PostTranslator.proxyConfigFor("http://127.0.0.1"))
     }
+
+    @Test
+    fun isUrlOnly_detectsRawLinksWithoutCaption() {
+        assertTrue(PostTranslator.isUrlOnly("https://x.com/user/status/12345"))
+        assertTrue(PostTranslator.isUrlOnly("  HTTP://example.com/a  "))
+        assertFalse(PostTranslator.isUrlOnly("Check this out https://x.com/user/status/12345"))
+        assertFalse(PostTranslator.isUrlOnly("こんにちは世界"))
+    }
 }
