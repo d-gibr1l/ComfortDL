@@ -392,7 +392,7 @@ def build_opener(*handlers, proxy_url=None):
     return opener
 
 
-def urlopen(req, timeout=None, context=None):
+def urlopen(req, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, context=None):
     """urllib.request.urlopen(req, timeout=..., context=...), through the job's proxy whatever kind
     it is."""
     import urllib.request
