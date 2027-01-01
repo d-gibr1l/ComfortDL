@@ -78,4 +78,23 @@ class PostTranslatorTest {
         assertEquals("first sentence here", capped)
         assertTrue(wasTrunc)
     }
+
+    @Test
+    fun proxyConfigFor_handlesDirectHttpAuthSocksAndRejectsUnsupported() {
+        assertEquals(java.net.Proxy.NO_PROXY, PostTranslator.proxyConfigFor("")?.proxy)
+
+        val http = PostTranslator.proxyConfigFor("http://user:pass%21@127.0.0.1:8080")
+        assertNotNull(http)
+        assertEquals(java.net.Proxy.Type.HTTP, http!!.proxy.type())
+        assertEquals("user", http.username)
+        assertEquals("pass!", http.password)
+
+        val socks = PostTranslator.proxyConfigFor("socks5h://127.0.0.1:1080")
+        assertNotNull(socks)
+        assertEquals(java.net.Proxy.Type.SOCKS, socks!!.proxy.type())
+
+        assertNull(PostTranslator.proxyConfigFor("https://127.0.0.1:8443"))
+        assertNull(PostTranslator.proxyConfigFor("socks5://user:pass@127.0.0.1:1080"))
+        assertNull(PostTranslator.proxyConfigFor("http://127.0.0.1"))
+    }
 }

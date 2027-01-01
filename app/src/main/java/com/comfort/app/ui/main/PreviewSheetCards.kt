@@ -144,7 +144,7 @@ internal fun VideoPreviewCard(
             LaunchedEffect(title, autoTranslate) {
                 if (!autoTranslate || title.isNullOrBlank()) return@LaunchedEffect
                 translating = true
-                val res = com.comfort.app.util.PostTranslator.translate(title)
+                val res = com.comfort.app.util.PostTranslator.translate(title, context = cardContext)
                 translating = false
                 if (res != null && !res.alreadyInTargetLanguage) {
                     translatedTitle = res.translatedText
@@ -179,7 +179,7 @@ internal fun VideoPreviewCard(
                             translating = true
                             translateNote = null
                             cardScope.launch {
-                                val res = com.comfort.app.util.PostTranslator.translate(title)
+                                val res = com.comfort.app.util.PostTranslator.translate(title, context = cardContext)
                                 translating = false
                                 when {
                                     res == null -> translateNote = failedMsg

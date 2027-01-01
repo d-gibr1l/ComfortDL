@@ -1,15 +1,22 @@
 package com.comfort.app.util
 
+import android.content.Context
+import com.comfort.app.data.GalleryDlPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.Credentials
 import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.URI
+import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 
@@ -30,7 +37,13 @@ object PostTranslator {
     private const val MAX_CACHE_ENTRIES = 128
     private const val MAX_QUERY_CHARS = 1500
 
-    private val client: OkHttpClient by lazy {
+    internal data class ProxyConfig(
+        val proxy: Proxy,
+        val username: String? = null,
+        val password: String? = null,
+    )
+
+    private val baseClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(6, TimeUnit.SECONDS)
             .readTimeout(6, TimeUnit.SECONDS)
@@ -38,6 +51,57 @@ object PostTranslator {
             .followRedirects(false)
             .followSslRedirects(false)
             .build()
+    }
+
+    @Volatile private var cachedProxyUrl: String = ""
+    @Volatile private var cachedProxyClient: OkHttpClient? = null
+
+    /** Parses the user's proxy URL for OkHttp: NO_PROXY when empty, or null when the configured
+     * proxy cannot be used by OkHttp (e.g. an https:// proxy, SOCKS with credentials, or malformed
+     * URI) so requests never silently bypass the user's proxy. */
+    internal fun proxyConfigFor(proxyUrl: String): ProxyConfig? {
+        val trimmed = proxyUrl.trim()
+        if (trimmed.isEmpty()) return ProxyConfig(Proxy.NO_PROXY)
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        val type = when (uri.scheme?.lowercase(Locale.ROOT)) {
+            "http" -> Proxy.Type.HTTP
+            "socks4", "socks4a", "socks5", "socks5h" -> Proxy.Type.SOCKS
+            else -> return null
+        }
+        val host = uri.host?.takeIf { it.isNotBlank() } ?: return null
+        val port = uri.port
+        if (port <= 0) return null
+        val rawUserInfo = uri.rawUserInfo
+        if (type == Proxy.Type.SOCKS && !rawUserInfo.isNullOrEmpty()) return null
+        val username = rawUserInfo?.substringBefore(':')?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+        val password = rawUserInfo?.takeIf { ':' in it }?.substringAfter(':')?.let { runCatching { URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+        return ProxyConfig(
+            proxy = Proxy(type, InetSocketAddress.createUnresolved(host, port)),
+            username = username,
+            password = password,
+        )
+    }
+
+    private fun clientForProxy(proxyUrl: String): OkHttpClient? {
+        val key = proxyUrl.trim()
+        if (key.isEmpty()) return baseClient
+        if (key == cachedProxyUrl) return cachedProxyClient
+        val cfg = proxyConfigFor(key) ?: return null
+        val built = baseClient.newBuilder()
+            .proxy(cfg.proxy)
+            .apply {
+                if (cfg.username != null) {
+                    proxyAuthenticator { _, response ->
+                        if (response.request.header("Proxy-Authorization") != null) return@proxyAuthenticator null
+                        val cred = Credentials.basic(cfg.username, cfg.password.orEmpty())
+                        response.request.newBuilder().header("Proxy-Authorization", cred).build()
+                    }
+                }
+            }
+            .build()
+        cachedProxyUrl = key
+        cachedProxyClient = built
+        return built
     }
 
     private val cacheLock = Any()
@@ -138,6 +202,7 @@ object PostTranslator {
     suspend fun translate(
         text: String,
         targetLanguage: String = deviceTargetLanguage(),
+        context: Context? = null,
     ): Translation? {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return null
@@ -148,6 +213,9 @@ object PostTranslator {
         val (prefix, bodyText) = splitAuthorPrefix(trimmed)
         val (query, truncated) = truncateForQuery(bodyText)
         if (query.isEmpty()) return null
+
+        val proxyUrl = context?.let { GalleryDlPreferences.getEffectiveProxyUrl(it) }.orEmpty()
+        val httpClient = clientForProxy(proxyUrl) ?: return null
 
         val result = withContext(Dispatchers.IO) {
             runCatching {
@@ -170,7 +238,7 @@ object PostTranslator {
                     .post(body)
                     .header("User-Agent", "Mozilla/5.0")
                     .build()
-                client.newCall(req).execute().use { resp ->
+                httpClient.newCall(req).execute().use { resp ->
                     if (!resp.isSuccessful) return@use null
                     val raw = resp.body?.string().orEmpty()
                     parseGtxResponse(raw, query, targetLanguage)
@@ -195,8 +263,9 @@ object PostTranslator {
     suspend fun translateIfForeign(
         text: String,
         targetLanguage: String = deviceTargetLanguage(),
+        context: Context? = null,
     ): String? {
-        val res = translate(text, targetLanguage) ?: return null
+        val res = translate(text, targetLanguage, context) ?: return null
         return if (res.alreadyInTargetLanguage) null else res.translatedText
     }
 }

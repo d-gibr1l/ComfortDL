@@ -886,7 +886,7 @@ class DownloadWorker(
                     val currentTitle = finished.title
                     if (currentTitle.isNotBlank() && !currentTitle.startsWith("http://") && !currentTitle.startsWith("https://")) {
                         runCatching {
-                            com.comfort.app.util.PostTranslator.translateIfForeign(currentTitle)
+                            com.comfort.app.util.PostTranslator.translateIfForeign(currentTitle, context = applicationContext)
                         }.getOrNull()?.let { translated ->
                             runCatching { dao.updateTitle(downloadId, translated) }
                         }

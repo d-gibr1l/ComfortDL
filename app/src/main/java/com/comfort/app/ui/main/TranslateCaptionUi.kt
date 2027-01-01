@@ -47,6 +47,7 @@ fun TranslateCaptionButton(
 ) {
     val clean = remember(text) { text.trim() }
     if (clean.isEmpty()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     var loading by remember(clean) { mutableStateOf(false) }
     var translated by remember(clean) { mutableStateOf<String?>(null) }
@@ -71,7 +72,7 @@ fun TranslateCaptionButton(
                     loading = true
                     statusNote = null
                     scope.launch {
-                        val res = PostTranslator.translate(clean)
+                        val res = PostTranslator.translate(clean, context = context)
                         loading = false
                         when {
                             res == null -> statusNote = failedMsg
