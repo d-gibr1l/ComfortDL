@@ -67,4 +67,15 @@ class PostTranslatorTest {
         assertEquals("he", PostTranslator.deviceTargetLanguage(Locale("iw", "IL")))
         assertEquals("id", PostTranslator.deviceTargetLanguage(Locale("in", "ID")))
     }
+
+    @Test
+    fun truncateForQuery_breaksAtWordOrSentenceBoundary() {
+        val (shortText, shortTrunc) = PostTranslator.truncateForQuery("hello world", maxChars = 20)
+        assertEquals("hello world", shortText)
+        assertFalse(shortTrunc)
+
+        val (capped, wasTrunc) = PostTranslator.truncateForQuery("first sentence here secondword", maxChars = 22)
+        assertEquals("first sentence here", capped)
+        assertTrue(wasTrunc)
+    }
 }

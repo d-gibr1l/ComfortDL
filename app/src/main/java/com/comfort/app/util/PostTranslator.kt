@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
+import okhttp3.FormBody
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -113,6 +114,23 @@ object PostTranslator {
         )
     }
 
+    internal fun truncateForQuery(text: String, maxChars: Int = MAX_QUERY_CHARS): Pair<String, Boolean> {
+        val clean = text.trim()
+        if (clean.length <= maxChars) return clean to false
+        val slice = clean.substring(0, maxChars)
+        val searchFloor = (maxChars - 150).coerceAtLeast(0)
+        var cut = -1
+        for (i in slice.lastIndex downTo searchFloor) {
+            val ch = slice[i]
+            if (ch.isWhitespace() || ch in "。、.!?！？") {
+                cut = if (ch.isWhitespace()) i else i + 1
+                break
+            }
+        }
+        val capped = (if (cut > 0) slice.substring(0, cut) else slice).trimEnd()
+        return capped to true
+    }
+
     /**
      * Translates [text] into [targetLanguage] (defaults to the active app/device language).
      * Returns `null` if [text] is blank or the network request fails.
@@ -128,7 +146,7 @@ object PostTranslator {
             cache[cacheKey]?.let { return it }
         }
         val (prefix, bodyText) = splitAuthorPrefix(trimmed)
-        val query = bodyText.trim().take(MAX_QUERY_CHARS)
+        val (query, truncated) = truncateForQuery(bodyText)
         if (query.isEmpty()) return null
 
         val result = withContext(Dispatchers.IO) {
@@ -141,10 +159,15 @@ object PostTranslator {
                     .addQueryParameter("sl", "auto")
                     .addQueryParameter("tl", targetLanguage)
                     .addQueryParameter("dt", "t")
-                    .addQueryParameter("q", query)
+                    .build()
+                // Send q in a POST form body so long non-Latin captions (which expand up to 9x
+                // when percent-encoded) never hit HTTP 414 URI Too Long.
+                val body = FormBody.Builder()
+                    .add("q", query)
                     .build()
                 val req = Request.Builder()
                     .url(url)
+                    .post(body)
                     .header("User-Agent", "Mozilla/5.0")
                     .build()
                 client.newCall(req).execute().use { resp ->
@@ -155,11 +178,12 @@ object PostTranslator {
             }.getOrNull()
         } ?: return null
 
-        val full = if (prefix.isNotEmpty()) {
-            result.copy(translatedText = prefix + result.translatedText)
+        val translatedBody = if (truncated && !result.alreadyInTargetLanguage && !result.translatedText.endsWith("…")) {
+            result.translatedText + "…"
         } else {
-            result
+            result.translatedText
         }
+        val full = result.copy(translatedText = prefix + translatedBody)
         synchronized(cacheLock) { cache[cacheKey] = full }
         return full
     }
