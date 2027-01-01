@@ -241,7 +241,11 @@ internal fun MainViewerOverlay(
         val vanishOnHomeBack = latestSelectedTab == 0 && !latestShowQueueScreen && libraryCardFor(viewingId) == null
         DisposableEffect(request, vanishOnHomeBack) {
             viewerBack.cornerScale = if (vanishOnHomeBack) 1.4f else 1f
-            onDispose { viewerBack.cornerScale = 1f }
+            viewerBack.vanishInPlace = vanishOnHomeBack
+            onDispose {
+                viewerBack.cornerScale = 1f
+                viewerBack.vanishInPlace = false
+            }
         }
         DisposableEffect(request) {
             viewerBack.closeInto = closeInto@{
@@ -249,14 +253,16 @@ internal fun MainViewerOverlay(
                 if (into == null) {
                     if (latestSelectedTab == 0 && !latestShowQueueScreen) {
                         // Opened from Home's Recently downloaded and scrolled to an item not shown
-                        // among its cards: close and vanish like ComicReaderHost.
+                        // among its cards: keep controls visible and vanish in place like ComicReaderHost.
                         val vanish: suspend () -> Unit = {
                             viewerLook = null
                             viewerGrowing = true
-                            dismissPose.viewerSettled = false
-                            ViewerOrigin.stopVideos = true
+                            dismissPose.hostFade = 0f
                             ViewerOrigin.cardHidden = false
-                            viewerOpen.animateTo(0f, tween(200, easing = FastOutLinearInEasing))
+                            viewerOpen.animateTo(0f, tween(200, easing = FastOutLinearInEasing)) {
+                                if (value < VIEWER_STOP_VIDEOS_AT) ViewerOrigin.stopVideos = true
+                            }
+                            ViewerOrigin.stopVideos = true
                         }
                         return@closeInto vanish
                     }
