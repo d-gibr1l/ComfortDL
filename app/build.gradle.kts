@@ -181,6 +181,10 @@ kotlin {
     jvmToolchain(17)
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose_compiler_config.conf"))
+}
+
 baselineProfile {
     // Generated profiles are committed under app/src/release/generated/baselineProfiles/
     // so CI and release builds bundle them directly without needing a connected device.

@@ -27,6 +27,7 @@ enum class DownloadStatus {
 // filtering into that branch, not the final sort. A real index-served sort would need a single
 // persisted sort-key column instead, which is more machinery than this table's realistic size
 // (a personal downloader's own queue, not a server-scale table) currently justifies.
+@androidx.compose.runtime.Immutable
 @Entity(
     tableName = "downloads",
     indices = [

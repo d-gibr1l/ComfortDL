@@ -6,6 +6,7 @@ import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
 
 /** One video from a YouTube search. */
+@androidx.compose.runtime.Immutable
 data class SearchResult(
     val id: String,
     val url: String,

@@ -220,6 +220,7 @@ private class MediaStoreThumbnailFetcher(
  * of the file (MediaStoreHelper.extractAudioArtworkUri) — kept in the app's cache, so Android can
  * clear it (Settings > Storage > Clear cache, or when space runs low) — and [audioUri] the song.
  */
+@androidx.compose.runtime.Immutable
 data class AudioCover(val audioUri: String?, val storedArt: String?)
 
 /** The memory-cache key a download's Library/Home thumbnail is kept under. The media viewer shows

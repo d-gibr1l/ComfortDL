@@ -94,6 +94,7 @@ import java.io.File
 import java.util.zip.ZipFile
 
 /** A comic to read: its .cbz ([uri]) and what to call it. */
+@androidx.compose.runtime.Immutable
 data class ComicRequest(val uri: Uri, val title: String)
 
 /** The comic open in the reader, over everything (MainActivity draws it): from the Library, or a
@@ -284,6 +285,7 @@ private object ComicZipPool {
 }
 
 /** One page of a comic, for Coil: [entry] inside the archive copied to [file]. */
+@androidx.compose.runtime.Immutable
 data class ComicPage(val file: File, val entry: String)
 
 /** Coil reads a [ComicPage] straight out of its pooled archive without buffering the whole file. */

@@ -9,6 +9,7 @@ import androidx.room.Index
  * re-announced as "fresh" by gallery-dl on a later resume, which would otherwise double-count it
  * and save a duplicate copy. This table is the actual source of truth for "have we already
  * handled this specific file for this download". */
+@androidx.compose.runtime.Immutable
 @Entity(
     tableName = "downloaded_files",
     primaryKeys = ["downloadId", "filename"],

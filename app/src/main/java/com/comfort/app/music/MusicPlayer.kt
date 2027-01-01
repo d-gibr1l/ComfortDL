@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /** A Library song, as the player and its screens need it. */
+@androidx.compose.runtime.Immutable
 data class Song(
     val id: String,
     val uri: Uri,
