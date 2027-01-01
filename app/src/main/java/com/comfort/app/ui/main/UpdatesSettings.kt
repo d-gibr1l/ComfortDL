@@ -824,11 +824,22 @@ private fun AppUpdateSection() {
                 Text(stringResource(R.string.checking_for_updates), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         } else {
-            AppUpdateRow(
-                status = current,
-                downloadProgress = downloadProgress,
-                onUpdate = { updates.startAppDownload(current) },
-            )
+            val rowModifier = if (current.updateAvailable) {
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MaterialTheme.shapes.medium)
+                    .clickable { updates.showAppPrompt(current) }
+                    .padding(vertical = 4.dp)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            Box(rowModifier) {
+                AppUpdateRow(
+                    status = current,
+                    downloadProgress = downloadProgress,
+                    onUpdate = { updates.startAppDownload(current) },
+                )
+            }
         }
         if (downloadError != null) {
             Spacer(Modifier.height(10.dp))
