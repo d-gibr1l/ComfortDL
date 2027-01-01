@@ -655,6 +655,8 @@ object PythonRuntime {
         "            with open(p, 'rb') as f:\n" +
         "                compile(f.read(), p, 'exec')\n"
 
+    private const val SYNTAX_CHECK_TIMEOUT_MS = 60_000L
+
     /** Syntax-checks every `.py` file under [dir] in memory with the bundled interpreter without
      * writing unused `__pycache__` files to disk. Returns `null` when valid, or a short error
      * detail on failure. Launches `libpython.so` directly via [pythonProcess] (lowering priority
@@ -663,25 +665,63 @@ object PythonRuntime {
     suspend fun syntaxCheckProblem(context: Context, dir: File): String? = withContext(Dispatchers.IO) {
         val started = System.currentTimeMillis()
         var output = ""
+        val timedOut = java.util.concurrent.atomic.AtomicBoolean(false)
         val result = runCatching {
             val process = pythonProcess(context, listOf("-B", "-c", SYNTAX_CHECK_SCRIPT, dir.absolutePath))
                 .start()
-            process.outputStream.close()
-            output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor()
+            val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+            try {
+                var exitCode = -1
+                coroutineScope {
+                    val killer = launch {
+                        try {
+                            awaitCancellation()
+                        } finally {
+                            if (!finished.get() && process.isRunning()) process.killNow()
+                        }
+                    }
+                    val timeoutJob = launch {
+                        kotlinx.coroutines.delay(SYNTAX_CHECK_TIMEOUT_MS)
+                        if (!finished.get() && process.isRunning()) {
+                            timedOut.set(true)
+                            process.killNow()
+                        }
+                    }
+                    try {
+                        process.outputStream.close()
+                        output = process.inputStream.bufferedReader().use { it.readText() }
+                        exitCode = process.waitFor()
+                        finished.set(true)
+                    } finally {
+                        timeoutJob.cancel()
+                        killer.cancel()
+                    }
+                }
+                exitCode
+            } finally {
+                if (process.isRunning()) {
+                    process.killNow()
+                    runCatching { process.waitFor() }
+                }
+            }
         }
+        val err = result.exceptionOrNull()
+        if (err is kotlinx.coroutines.CancellationException) throw err
         val code = result.getOrNull()
-        if (code == 0) {
+        if (code == 0 && !timedOut.get()) {
             android.util.Log.i("PythonRuntime", "syntaxCheck ${dir.name}: ok=true in ${System.currentTimeMillis() - started}ms")
             return@withContext null
         }
-        val err = result.exceptionOrNull()
-        val detail = output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }?.take(160)
-            ?: err?.message?.take(160)
-            ?: "exit code $code"
+        val detail = if (timedOut.get()) {
+            "timed out after ${SYNTAX_CHECK_TIMEOUT_MS / 1000}s"
+        } else {
+            output.lineSequence().map { it.trim() }.lastOrNull { it.isNotEmpty() }?.take(160)
+                ?: err?.message?.take(160)
+                ?: "exit code $code"
+        }
         android.util.Log.w(
             "PythonRuntime",
-            "syntaxCheck ${dir.name}: ok=false code=$code err=$err in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
+            "syntaxCheck ${dir.name}: ok=false code=$code timedOut=${timedOut.get()} err=$err in ${System.currentTimeMillis() - started}ms out=${output.take(400)}",
         )
         detail
     }
