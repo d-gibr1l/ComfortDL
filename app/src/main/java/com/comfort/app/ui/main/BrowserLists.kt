@@ -504,7 +504,7 @@ internal fun HistorySheet(
                 val groups = remember(shown) { shown.groupBy { dayStart(it.lastVisit) } }
                 LazyColumn(modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(bottom = 24.dp)) {
                     groups.forEach { (start, visits) ->
-                        item(key = "day-$start") {
+                        item(key = "day-$start", contentType = "day-header") {
                             Text(
                                 dayLabel(start),
                                 style = MaterialTheme.typography.titleSmall,
@@ -512,7 +512,7 @@ internal fun HistorySheet(
                                 modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 4.dp),
                             )
                         }
-                        items(visits, key = { it.url }) { v ->
+                        items(visits, key = { it.url }, contentType = { "visit" }) { v ->
                             PageRow(
                                 title = v.title,
                                 url = v.url,

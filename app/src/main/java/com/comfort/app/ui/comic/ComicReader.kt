@@ -887,10 +887,10 @@ fun ComicReader(
                                 onTap = { bars = !bars },
                             ),
                     ) {
-                        item(key = "comic-start-card") {
+                        item(key = "comic-start-card", contentType = "boundary") {
                             VerticalBoundaryCard(isStart = true)
                         }
-                        items(pages.size, key = { "page-$it-${pages[it]}" }) { i ->
+                        items(pages.size, key = { "page-$it-${pages[it]}" }, contentType = { "page" }) { i ->
                             val page = remember(file, pages[i]) { ComicPage(file, pages[i]) }
                             var loadFullRes by remember(file, pages[i]) { mutableStateOf(webtoonScale.floatValue > COMIC_FULL_RES_ZOOM_THRESHOLD) }
                             LaunchedEffect(file, pages[i]) {
@@ -922,7 +922,7 @@ fun ComicReader(
                                 },
                             )
                         }
-                        item(key = "comic-end-card") {
+                        item(key = "comic-end-card", contentType = "boundary") {
                             VerticalBoundaryCard(isStart = false)
                         }
                     }

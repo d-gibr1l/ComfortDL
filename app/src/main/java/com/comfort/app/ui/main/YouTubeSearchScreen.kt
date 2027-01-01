@@ -147,14 +147,14 @@ internal fun YouTubeSearchScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(results, key = { it.id }) { result ->
+                        items(results, key = { it.id }, contentType = { "result" }) { result ->
                             SearchResultRow(
                                 result = result,
                                 onClick = { onConfigure(result.url) },
                                 onDownload = { onDownload(result.url) },
                             )
                         }
-                        if (results.isNotEmpty() && (loading || error != null)) item(key = "footer") {
+                        if (results.isNotEmpty() && (loading || error != null)) item(key = "footer", contentType = "footer") {
                             Box(modifier = Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                                 if (loading) CircularProgressIndicator(modifier = Modifier.size(28.dp))
                                 else TextButton(onClick = { loadPage(page + 1) }, shape = com.comfort.app.theme.ContinuousCapsuleShape) { Text(stringResource(R.string.search_retry)) }
