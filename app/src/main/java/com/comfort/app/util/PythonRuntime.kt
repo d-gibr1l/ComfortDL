@@ -815,9 +815,16 @@ object PythonRuntime {
         else if (file.isFile) file.length()
         else file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
 
+    // Counts in-flight PythonRuntime.run() calls (downloads, previews, lyrics, metadata lookups)
+    // so offloading never deletes engine or curl_cffi files out from under an active job.
+    private val activePythonJobs = java.util.concurrent.atomic.AtomicInteger(0)
+
     private suspend fun hasRunningDownloads(context: Context): Boolean = runCatching {
         com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()
     }.getOrDefault(false)
+
+    private suspend fun hasActivePythonWork(context: Context): Boolean =
+        activePythonJobs.get() > 0 || hasRunningDownloads(context)
 
     /** Called when Settings › Advanced › Impersonate a browser is toggled. Immediately offloads
      * unpacked curl_cffi/cffi files when turned off (unless a download is running, in which case
@@ -839,7 +846,7 @@ object PythonRuntime {
                         if (restoreMissingCurlCffiLocked(appContext, root, zipSo)) {
                             restartServer()
                         }
-                    } else if (!hasRunningDownloads(appContext)) {
+                    } else if (!hasActivePythonWork(appContext)) {
                         val freed = deleteCurlCffiLocked(sitePackagesDir(appContext))
                         if (freed > 0L) {
                             android.util.Log.i("PythonRuntime", "offloaded curl_cffi (${freed / 1024} KB freed)")
@@ -952,7 +959,7 @@ object PythonRuntime {
                             restartServer()
                             restoredFromBundle = true
                         }
-                    } else if (!hasRunningDownloads(appContext)) {
+                    } else if (!hasActivePythonWork(appContext)) {
                         val freed = deleteEngineLocked(sitePackages, engine)
                         if (freed > 0L) {
                             android.util.Log.i("PythonRuntime", "offloaded $engine (${freed / 1024} KB freed)")
@@ -975,7 +982,7 @@ object PythonRuntime {
         provisionMutex.withLock {
             val root = runtimeRoot(appContext)
             if (!File(root, PROVISION_MARKER).exists()) return
-            if (hasRunningDownloads(appContext)) return
+            if (hasActivePythonWork(appContext)) return
             val sitePackages = sitePackagesDir(appContext)
             var changed = false
             if (!GalleryDlPreferences.isImpersonateEnabled(appContext)) {
@@ -1168,28 +1175,33 @@ object PythonRuntime {
         args: List<String>,
         onLine: suspend (String) -> Unit,
     ): Int = withContext(Dispatchers.IO) {
-        if (!ensureProvisioned(context)) {
-            error("Failed to provision the Python runtime")
-        }
-        // The server only takes the engine wrappers (py_server.py refuses any other script). The
-        // rest (music_tags.py, lyrics.py, engine_check.py, engine_sites.py) run as their own
-        // process: sent to the server they were refused, and that read as the server failing,
-        // so it was killed and rebuilt up to four times per song.
-        val serverTakes = '/' !in script && (
-            script.endsWith("_wrapper.py") || script == "lyrics.py" || script == "music_tags.py"
-        )
-        if (USE_FORK_SERVER && serverTakes && server?.isRunning() == true) {
-            runViaServer(context, script, args, onLine)?.let { return@withContext it }
-            restartServer() // it didn't take the job; start over below
-        }
-        // Not up: run this job directly first so it gets 100% CPU without fighting a concurrent
-        // py_server.py boot, then bring the fork server up in the background for the next job.
+        activePythonJobs.incrementAndGet()
         try {
-            runDirect(context, script, args, onLine)
-        } finally {
-            if (USE_FORK_SERVER && server?.isRunning() != true) {
-                backgroundScope.launch { startServer(context.applicationContext) }
+            if (!ensureProvisioned(context)) {
+                error("Failed to provision the Python runtime")
             }
+            // The server only takes the engine wrappers (py_server.py refuses any other script). The
+            // rest (music_tags.py, lyrics.py, engine_check.py, engine_sites.py) run as their own
+            // process: sent to the server they were refused, and that read as the server failing,
+            // so it was killed and rebuilt up to four times per song.
+            val serverTakes = '/' !in script && (
+                script.endsWith("_wrapper.py") || script == "lyrics.py" || script == "music_tags.py"
+            )
+            if (USE_FORK_SERVER && serverTakes && server?.isRunning() == true) {
+                runViaServer(context, script, args, onLine)?.let { return@withContext it }
+                restartServer() // it didn't take the job; start over below
+            }
+            // Not up: run this job directly first so it gets 100% CPU without fighting a concurrent
+            // py_server.py boot, then bring the fork server up in the background for the next job.
+            try {
+                runDirect(context, script, args, onLine)
+            } finally {
+                if (USE_FORK_SERVER && server?.isRunning() != true) {
+                    backgroundScope.launch { startServer(context.applicationContext) }
+                }
+            }
+        } finally {
+            activePythonJobs.decrementAndGet()
         }
     }
 
