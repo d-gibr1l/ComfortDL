@@ -105,4 +105,19 @@ class PostTranslatorTest {
         assertFalse(PostTranslator.isUrlOnly("Check this out https://x.com/user/status/12345"))
         assertFalse(PostTranslator.isUrlOnly("こんにちは世界"))
     }
+
+    @Test
+    fun captionFromFilename_filtersIdsAndPreservesRealCaptions() {
+        assertEquals("@user - こんにちは世界", PostTranslator.captionFromFilename("@user - こんにちは世界.mp4"))
+        assertEquals("v1.2 新しいアップデート", PostTranslator.captionFromFilename("v1.2 新しいアップデート"))
+        assertEquals("hola mundo bonito", PostTranslator.captionFromFilename("hola_mundo_bonito.jpg"))
+        assertEquals("Bonjour le monde", PostTranslator.captionFromFilename("Bonjour le monde.mp4"))
+
+        assertNull(PostTranslator.captionFromFilename("IMG_20270101_123456.jpg"))
+        assertNull(PostTranslator.captionFromFilename("VID_20270101_123456.mp4"))
+        assertNull(PostTranslator.captionFromFilename("Screenshot_20270101_221013_Comfort.png"))
+        assertNull(PostTranslator.captionFromFilename("1892347123456789_1.jpg"))
+        assertNull(PostTranslator.captionFromFilename("a1b2c3d4e5f67890.webp"))
+        assertNull(PostTranslator.captionFromFilename("elonmusk_1892347123456_1.jpg"))
+    }
 }

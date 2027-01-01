@@ -131,12 +131,43 @@ object PostTranslator {
         }
     }
 
+    private val FILE_EXT_REGEX = Regex("""\.[A-Za-z0-9]{2,5}$""")
+    private val CAMERA_OR_ID_REGEX = Regex(
+        """^(?:(?:IMG|VID|PXL|DSC|DCIM|MOV|MVI|AUD|REC|Screenshot|ScreenRecording|Screen_Recording|photo|video|image|media|download|file)[-_ ]?)?\d[\d_-]*(?:_[A-Za-z0-9]{1,16})?$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val HEX_HASH_REGEX = Regex("""^[0-9a-fA-F]{8,}$""")
+    private val HANDLE_AND_ID_REGEX = Regex("""^[A-Za-z0-9._-]{1,32}_\d{6,}(?:_\d+)?$""")
+
     /** True when [text] is just a single raw http(s) URL with no caption text around it. */
     fun isUrlOnly(text: String): Boolean {
         val trimmed = text.trim()
         return (trimmed.startsWith("http://", ignoreCase = true) ||
             trimmed.startsWith("https://", ignoreCase = true)) &&
             !trimmed.any { it.isWhitespace() }
+    }
+
+    /**
+     * Extracts translatable caption text from a media filename, or returns `null` for raw IDs,
+     * camera/screenshot timestamps, and hashes where a Translate button would just be noise.
+     * Only strips actual file extensions (2–5 ASCII alphanumerics) so dots in titles like
+     * `"v1.2 update"` are preserved.
+     */
+    fun captionFromFilename(filename: String): String? {
+        val stem = filename.trim().replace(FILE_EXT_REGEX, "").trim()
+        if (stem.isEmpty() || isUrlOnly(stem)) return null
+        val normalized = if (!stem.contains(' ') && stem.contains('_') && !stem.startsWith("@")) {
+            stem.replace('_', ' ').trim()
+        } else {
+            stem
+        }
+        if (normalized.any { it.isLetter() && it.code > 127 }) return normalized
+        if (CAMERA_OR_ID_REGEX.matches(stem) || HEX_HASH_REGEX.matches(stem) || HANDLE_AND_ID_REGEX.matches(stem)) {
+            return null
+        }
+        val letterCount = normalized.count { it.isLetter() }
+        if (letterCount < 3) return null
+        return normalized
     }
 
     /**

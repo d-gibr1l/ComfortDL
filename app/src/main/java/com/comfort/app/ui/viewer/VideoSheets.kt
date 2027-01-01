@@ -318,7 +318,9 @@ internal fun VideoDetailsSheet(uri: Uri, onDismiss: () -> Unit, modal: Boolean =
                             Text(value, style = MaterialTheme.typography.bodyLarge)
                         }
                         if (label == R.string.prop_file) {
-                            com.comfort.app.ui.main.TranslateCaptionButton(text = value.substringBeforeLast('.'))
+                            com.comfort.app.util.PostTranslator.captionFromFilename(value)?.let { caption ->
+                                com.comfort.app.ui.main.TranslateCaptionButton(text = caption)
+                            }
                         }
                     }
                 }
