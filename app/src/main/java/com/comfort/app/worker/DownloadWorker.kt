@@ -781,7 +781,8 @@ class DownloadWorker(
                                 runCatching {
                                     com.comfort.app.util.PostTranslator.translateIfForeign(currentTitle, context = applicationContext)
                                 }.getOrNull()?.let { translated ->
-                                    updateTitle(translated)
+                                    dao.setTranslatedTitle(downloadId, translated, currentTitle)
+                                    liveTitle.set(translated)
                                 }
                             }
                         }

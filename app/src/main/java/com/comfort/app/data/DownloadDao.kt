@@ -255,6 +255,9 @@ interface DownloadDao {
     @Query("UPDATE downloads SET title = :title WHERE id = :id")
     suspend fun updateTitle(id: String, title: String)
 
+    @Query("UPDATE downloads SET originalTitle = COALESCE(originalTitle, :originalTitle), title = :translatedTitle WHERE id = :id")
+    suspend fun setTranslatedTitle(id: String, translatedTitle: String, originalTitle: String)
+
     @Query("UPDATE downloads SET workRequestId = :workRequestId WHERE id = :id")
     suspend fun setWorkRequestId(id: String, workRequestId: String?)
 

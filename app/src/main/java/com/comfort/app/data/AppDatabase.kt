@@ -313,12 +313,19 @@ private val MIGRATION_35_36 = object : Migration(35, 36) {
     }
 }
 
+// Preserves the original untranslated caption/title when Auto-translate post titles updates title.
+private val MIGRATION_36_37 = object : Migration(36, 37) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE downloads ADD COLUMN originalTitle TEXT")
+    }
+}
+
 @Database(
     entities = [
         DownloadEntity::class, DownloadedFileRecord::class, DuplicateAttempt::class, SavedFile::class,
         Subscription::class, SubscriptionSeenEntry::class,
     ],
-    version = 36,
+    version = 37,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -340,7 +347,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                         MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
                         MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34,
-                        MIGRATION_34_35, MIGRATION_35_36,
+                        MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37,
                     )
                     // Only a safety net for a schema bump nobody wrote an explicit migration
                     // for — every version change from here on should get a real Migration

@@ -211,6 +211,9 @@ data class DownloadEntity(
      * lookups avoid full-table LIKE scans. Backfilled in MIGRATION_35_36. */
     @ColumnInfo(defaultValue = "")
     val urlKey: String = "",
+    /** Original untranslated caption/title preserved when Auto-translate post titles replaces
+     * [title]. Null when [title] was not auto-translated. */
+    val originalTitle: String? = null,
 ) {
     /** When this download actually happened, not when the link was submitted — those can differ
      * a lot with Wi-Fi-only or a schedule window in play, where a download can sit QUEUED for
