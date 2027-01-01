@@ -308,7 +308,12 @@ def _socks_connection_classes():
             self.socks_args = socks_args
 
         def connect(self):
-            self.sock = self._context.wrap_socket(connect(self), server_hostname=self.host)
+            raw = connect(self)
+            try:
+                self.sock = self._context.wrap_socket(raw, server_hostname=self.host)
+            except BaseException:
+                raw.close()
+                raise
 
     return SocksHTTPConnection, SocksHTTPSConnection
 
