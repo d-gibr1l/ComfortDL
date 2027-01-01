@@ -1993,4 +1993,12 @@
     <string name="moving_to_private_progress">Özele taşınıyor (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Gizlilik kaldırılıyor…</string>
     <string name="unhiding_from_private_progress">Gizlilik kaldırılıyor (%1$d/%2$d)…</string>
+    <string name="translate_post">Çevir</string>
+    <string name="translating_post">Çevriliyor…</string>
+    <string name="show_original">Orijinali göster</string>
+    <string name="show_translation">Çeviriyi göster</string>
+    <string name="already_in_your_language">Zaten sizin dilinizde</string>
+    <string name="translation_failed">Şu anda çevrilemedi</string>
+    <string name="auto_translate_titles">Gönderi başlıklarını otomatik çevir</string>
+    <string name="auto_translate_titles_subtitle">Yabancı dildeki gönderi açıklamalarını otomatik olarak dilinize çevirin</string>
 </resources>

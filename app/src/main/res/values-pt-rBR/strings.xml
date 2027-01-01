@@ -2044,4 +2044,12 @@
     <string name="moving_to_private_progress">Movendo para privado (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Reexibindo…</string>
     <string name="unhiding_from_private_progress">Reexibindo (%1$d/%2$d)…</string>
+    <string name="translate_post">Traduzir</string>
+    <string name="translating_post">Traduzindo…</string>
+    <string name="show_original">Mostrar original</string>
+    <string name="show_translation">Mostrar tradução</string>
+    <string name="already_in_your_language">Já está no seu idioma</string>
+    <string name="translation_failed">Não foi possível traduzir agora</string>
+    <string name="auto_translate_titles">Traduzir títulos automaticamente</string>
+    <string name="auto_translate_titles_subtitle">Traduzir automaticamente legendas de publicações em outro idioma para o seu idioma</string>
 </resources>

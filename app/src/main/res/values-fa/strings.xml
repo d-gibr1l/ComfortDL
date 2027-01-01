@@ -1993,4 +1993,12 @@
     <string name="moving_to_private_progress">در حال انتقال به خصوصی (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">در حال خروج از خصوصی…</string>
     <string name="unhiding_from_private_progress">در حال خروج از خصوصی (%1$d/%2$d)…</string>
+    <string name="translate_post">ترجمه</string>
+    <string name="translating_post">در حال ترجمه…</string>
+    <string name="show_original">نمایش متن اصلی</string>
+    <string name="show_translation">نمایش ترجمه</string>
+    <string name="already_in_your_language">از قبل به زبان شماست</string>
+    <string name="translation_failed">اکنون امکان ترجمه وجود ندارد</string>
+    <string name="auto_translate_titles">ترجمه خودکار عنوان پست‌ها</string>
+    <string name="auto_translate_titles_subtitle">ترجمه خودکار کپشن پست‌های زبان خارجی به زبان شما</string>
 </resources>

@@ -2205,4 +2205,12 @@
     <string name="moving_to_private_progress">جارٍ النقل إلى الخاص (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">جارٍ إلغاء الإخفاء…</string>
     <string name="unhiding_from_private_progress">جارٍ إلغاء الإخفاء (%1$d/%2$d)…</string>
+    <string name="translate_post">ترجمة</string>
+    <string name="translating_post">جارٍ الترجمة…</string>
+    <string name="show_original">عرض النص الأصلي</string>
+    <string name="show_translation">عرض الترجمة</string>
+    <string name="already_in_your_language">بالفعل بلغتك</string>
+    <string name="translation_failed">تعذرت الترجمة الآن</string>
+    <string name="auto_translate_titles">ترجمة عناوين المنشورات تلقائياً</string>
+    <string name="auto_translate_titles_subtitle">ترجمة تعليقات المنشورات باللغات الأجنبية إلى لغتك تلقائياً</string>
 </resources>

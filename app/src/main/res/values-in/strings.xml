@@ -1972,4 +1972,12 @@
     <string name="moving_to_private_progress">Memindahkan ke pribadi (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Mengembalikan dari pribadi…</string>
     <string name="unhiding_from_private_progress">Mengembalikan dari pribadi (%1$d/%2$d)…</string>
+    <string name="translate_post">Terjemahkan</string>
+    <string name="translating_post">Menerjemahkan…</string>
+    <string name="show_original">Tampilkan asli</string>
+    <string name="show_translation">Tampilkan terjemahan</string>
+    <string name="already_in_your_language">Sudah dalam bahasa Anda</string>
+    <string name="translation_failed">Tidak dapat menerjemahkan saat ini</string>
+    <string name="auto_translate_titles">Terjemahkan judul postingan otomatis</string>
+    <string name="auto_translate_titles_subtitle">Terjemahkan keterangan postingan berbahasa asing ke bahasa Anda secara otomatis</string>
 </resources>

@@ -1941,4 +1941,12 @@
     <string name="moving_to_private_progress">正在移至私密 (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">正在取消隐藏…</string>
     <string name="unhiding_from_private_progress">正在取消隐藏 (%1$d/%2$d)…</string>
+    <string name="translate_post">翻译</string>
+    <string name="translating_post">正在翻译…</string>
+    <string name="show_original">显示原文</string>
+    <string name="show_translation">显示译文</string>
+    <string name="already_in_your_language">已是当前语言</string>
+    <string name="translation_failed">暂时无法翻译</string>
+    <string name="auto_translate_titles">自动翻译帖子标题</string>
+    <string name="auto_translate_titles_subtitle">自动将外语帖子标题翻译为您的语言</string>
 </resources>

@@ -1,0 +1,59 @@
+package com.comfort.app.util
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.Locale
+
+class PostTranslatorTest {
+
+    @Test
+    fun splitAuthorPrefix_preservesHandlePrefix() {
+        val (prefix, body) = PostTranslator.splitAuthorPrefix("@elonmusk - こんにちは世界")
+        assertEquals("@elonmusk - ", prefix)
+        assertEquals("こんにちは世界", body)
+    }
+
+    @Test
+    fun splitAuthorPrefix_returnsEmptyPrefixWhenNoSeparator() {
+        val (prefix, body) = PostTranslator.splitAuthorPrefix("こんにちは世界")
+        assertEquals("", prefix)
+        assertEquals("こんにちは世界", body)
+    }
+
+    @Test
+    fun parseGtxResponse_joinsMultiSegmentTranslation() {
+        val raw = """[[["Hello world. ","こんにちは世界。",null,null,1],["How are you?","元気ですか？",null,null,1]],null,"ja"]"""
+        val parsed = PostTranslator.parseGtxResponse(raw, "こんにちは世界。元気ですか？", "en")
+        assertNotNull(parsed)
+        assertEquals("Hello world. How are you?", parsed!!.translatedText)
+        assertEquals("ja", parsed.sourceLanguage)
+        assertEquals("en", parsed.targetLanguage)
+        assertFalse(parsed.alreadyInTargetLanguage)
+    }
+
+    @Test
+    fun parseGtxResponse_marksSameLanguageAsAlreadyInTarget() {
+        val raw = """[[["Just a normal post","Just a normal post",null,null,1]],null,"en"]"""
+        val parsed = PostTranslator.parseGtxResponse(raw, "Just a normal post", "en")
+        assertNotNull(parsed)
+        assertTrue(parsed!!.alreadyInTargetLanguage)
+    }
+
+    @Test
+    fun parseGtxResponse_returnsNullOnMalformedJson() {
+        assertNull(PostTranslator.parseGtxResponse("not json", "hello", "en"))
+    }
+
+    @Test
+    fun deviceTargetLanguage_normalizesLegacyAndChineseCodes() {
+        assertEquals("en", PostTranslator.deviceTargetLanguage(Locale.US))
+        assertEquals("zh-CN", PostTranslator.deviceTargetLanguage(Locale.SIMPLIFIED_CHINESE))
+        assertEquals("zh-TW", PostTranslator.deviceTargetLanguage(Locale.TRADITIONAL_CHINESE))
+        assertEquals("he", PostTranslator.deviceTargetLanguage(Locale("iw", "IL")))
+        assertEquals("id", PostTranslator.deviceTargetLanguage(Locale("in", "ID")))
+    }
+}

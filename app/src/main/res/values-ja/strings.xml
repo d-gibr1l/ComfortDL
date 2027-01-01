@@ -1941,4 +1941,12 @@
     <string name="moving_to_private_progress">プライベートに移動中 (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">非表示を解除中…</string>
     <string name="unhiding_from_private_progress">非表示を解除中 (%1$d/%2$d)…</string>
+    <string name="translate_post">翻訳</string>
+    <string name="translating_post">翻訳中…</string>
+    <string name="show_original">原文を表示</string>
+    <string name="show_translation">翻訳を表示</string>
+    <string name="already_in_your_language">すでに現在の言語です</string>
+    <string name="translation_failed">現在翻訳できません</string>
+    <string name="auto_translate_titles">投稿タイトルを自動翻訳</string>
+    <string name="auto_translate_titles_subtitle">外国語の投稿キャプションを自動的にあなたの言語へ翻訳します</string>
 </resources>

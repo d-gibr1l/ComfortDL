@@ -878,8 +878,21 @@ class DownloadWorker(
             // A caught file's browser cookies: kept while it may run again, gone once it's done.
             // A headless-browser CDN extraction's cookies are per-run only (a retry re-extracts a
             // fresh signed URL), so always remove them when the run ends.
-            val done = runCatching { dao.getById(downloadId)?.status == com.comfort.app.data.DownloadStatus.FINISHED }.getOrDefault(false)
-            if (done) com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
+            val finished = runCatching { dao.getById(downloadId) }.getOrNull()
+            val done = finished?.status == com.comfort.app.data.DownloadStatus.FINISHED
+            if (done && finished != null) {
+                com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
+                if (finished.overrideTitle.isNullOrBlank() && com.comfort.app.data.GalleryDlPreferences.isAutoTranslateTitles(applicationContext)) {
+                    val currentTitle = finished.title
+                    if (currentTitle.isNotBlank() && !currentTitle.startsWith("http://") && !currentTitle.startsWith("https://")) {
+                        runCatching {
+                            com.comfort.app.util.PostTranslator.translateIfForeign(currentTitle)
+                        }.getOrNull()?.let { translated ->
+                            runCatching { dao.updateTitle(downloadId, translated) }
+                        }
+                    }
+                }
+            }
             browserCookieKey?.takeIf { it != url }?.let { com.comfort.app.data.BrowserCookies.forget(applicationContext, it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 DownloadDispatcher.syncScheduleAlarmsAndWatchdog(applicationContext)

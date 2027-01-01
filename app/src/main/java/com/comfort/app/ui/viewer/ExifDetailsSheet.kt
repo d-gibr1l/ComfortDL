@@ -531,7 +531,9 @@ fun ExifDetailsSheet(
                         action?.invoke()
                     }
                 }
-                Detail(stringResource(R.string.prop_file), galleryItem.name)
+                Detail(stringResource(R.string.prop_file), galleryItem.name) {
+                    com.comfort.app.ui.main.TranslateCaptionButton(text = galleryItem.name.substringBeforeLast('.'))
+                }
                 Detail(
                     stringResource(R.string.resolution),
                     listOf(e.resolutionString, e.megapixelsString).filter { it.isNotBlank() }.joinToString(" · "),

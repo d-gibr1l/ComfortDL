@@ -200,6 +200,7 @@ object GalleryDlPreferences {
     const val KEY_CLEANUP_LEFTOVER_INTERVAL = "cleanup_leftover_interval"
     const val KEY_PREVENT_DUPLICATE_DOWNLOADS = "prevent_duplicate_downloads"
     const val KEY_CLEAN_LINKS = "clean_links"
+    const val KEY_AUTO_TRANSLATE_TITLES = "auto_translate_titles"
     const val KEY_BROWSER_ADBLOCK = "browser_adblock"
     const val KEY_BROWSER_SEARCH_ENGINE = "browser_search_engine"
     const val KEY_BROWSER_START_MODE = "browser_start_mode"
@@ -1666,6 +1667,14 @@ object GalleryDlPreferences {
 
     fun setCleanLinks(context: Context, enabled: Boolean) {
         prefs(context).edit().putBoolean(KEY_CLEAN_LINKS, enabled).apply()
+    }
+
+    /** "Auto-translate post titles": translates foreign-language post captions into the active
+     * language automatically when previewing or finishing downloads. Off by default. */
+    fun isAutoTranslateTitles(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_TRANSLATE_TITLES, false)
+
+    fun setAutoTranslateTitles(context: Context, enabled: Boolean) {
+        prefs(context).edit().putBoolean(KEY_AUTO_TRANSLATE_TITLES, enabled).apply()
     }
 
     /** "Use upload date as file date": a download is saved dated when it was published, not when it

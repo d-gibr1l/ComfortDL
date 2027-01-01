@@ -317,6 +317,9 @@ internal fun VideoDetailsSheet(uri: Uri, onDismiss: () -> Unit, modal: Boolean =
                         androidx.compose.foundation.text.selection.SelectionContainer {
                             Text(value, style = MaterialTheme.typography.bodyLarge)
                         }
+                        if (label == R.string.prop_file) {
+                            com.comfort.app.ui.main.TranslateCaptionButton(text = value.substringBeforeLast('.'))
+                        }
                     }
                 }
             }

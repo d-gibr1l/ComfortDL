@@ -1941,4 +1941,12 @@
     <string name="moving_to_private_progress">Đang chuyển sang riêng tư (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Đang bỏ ẩn…</string>
     <string name="unhiding_from_private_progress">Đang bỏ ẩn (%1$d/%2$d)…</string>
+    <string name="translate_post">Dịch</string>
+    <string name="translating_post">Đang dịch…</string>
+    <string name="show_original">Hiện bản gốc</string>
+    <string name="show_translation">Hiện bản dịch</string>
+    <string name="already_in_your_language">Đã ở ngôn ngữ của bạn</string>
+    <string name="translation_failed">Không thể dịch lúc này</string>
+    <string name="auto_translate_titles">Tự động dịch tiêu đề bài đăng</string>
+    <string name="auto_translate_titles_subtitle">Tự động dịch chú thích bài đăng tiếng nước ngoài sang ngôn ngữ của bạn</string>
 </resources>

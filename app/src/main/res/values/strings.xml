@@ -2048,4 +2048,12 @@
     <string name="moving_to_private_progress">Moving to private (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Unhiding…</string>
     <string name="unhiding_from_private_progress">Unhiding (%1$d/%2$d)…</string>
+    <string name="translate_post">Translate</string>
+    <string name="translating_post">Translating…</string>
+    <string name="show_original">Show original</string>
+    <string name="show_translation">Show translation</string>
+    <string name="already_in_your_language">Already in your language</string>
+    <string name="translation_failed">Couldn\'t translate right now</string>
+    <string name="auto_translate_titles">Auto-translate post titles</string>
+    <string name="auto_translate_titles_subtitle">Translate foreign-language post captions into your language automatically</string>
 </resources>

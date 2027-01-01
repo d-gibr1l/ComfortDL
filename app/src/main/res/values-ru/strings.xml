@@ -2099,4 +2099,12 @@
     <string name="moving_to_private_progress">Перемещение в личное (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Возврат в библиотеку…</string>
     <string name="unhiding_from_private_progress">Возврат в библиотеку (%1$d/%2$d)…</string>
+    <string name="translate_post">Перевести</string>
+    <string name="translating_post">Перевод…</string>
+    <string name="show_original">Показать оригинал</string>
+    <string name="show_translation">Показать перевод</string>
+    <string name="already_in_your_language">Уже на вашем языке</string>
+    <string name="translation_failed">Не удалось перевести сейчас</string>
+    <string name="auto_translate_titles">Автоперевод заголовков постов</string>
+    <string name="auto_translate_titles_subtitle">Автоматически переводить подписи постов на иностранном языке на ваш язык</string>
 </resources>

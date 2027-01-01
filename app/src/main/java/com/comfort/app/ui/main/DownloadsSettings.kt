@@ -68,6 +68,7 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
     var cleanupLeftoverInterval by remember { mutableStateOf(GalleryDlPreferences.getCleanupLeftoverInterval(context)) }
     var preventDuplicateDownloads by remember { mutableStateOf(GalleryDlPreferences.isPreventDuplicateDownloads(context)) }
     var cleanLinks by remember { mutableStateOf(GalleryDlPreferences.isCleanLinks(context)) }
+    var autoTranslateTitles by remember { mutableStateOf(GalleryDlPreferences.isAutoTranslateTitles(context)) }
     var rememberDownloadType by remember { mutableStateOf(GalleryDlPreferences.isRememberDownloadType(context)) }
     var networkRetries by remember { mutableStateOf(GalleryDlPreferences.getNetworkRetries(context)) }
     var networkRetriesEnabled by remember { mutableStateOf(GalleryDlPreferences.isNetworkRetriesEnabled(context)) }
@@ -824,6 +825,21 @@ internal fun DownloadsSettingsScreen(onBack: () -> Unit, highlightKey: String? =
                     onCheckedChange = {
                         cleanLinks = it
                         GalleryDlPreferences.setCleanLinks(context, it)
+                    },
+                )
+
+                Spacer(Modifier.height(16.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(16.dp))
+
+                IconToggleRow(
+                    icon = Icons.Outlined.Language,
+                    title = stringResource(R.string.auto_translate_titles),
+                    subtitle = stringResource(R.string.auto_translate_titles_subtitle),
+                    checked = autoTranslateTitles,
+                    onCheckedChange = {
+                        autoTranslateTitles = it
+                        GalleryDlPreferences.setAutoTranslateTitles(context, it)
                     },
                 )
 

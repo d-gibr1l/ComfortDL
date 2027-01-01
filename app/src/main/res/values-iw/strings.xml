@@ -2046,4 +2046,12 @@
     <string name="moving_to_private_progress">מעביר לפרטי (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">מבטל הסתרה…</string>
     <string name="unhiding_from_private_progress">מבטל הסתרה (%1$d/%2$d)…</string>
+    <string name="translate_post">תרגם</string>
+    <string name="translating_post">מתרגם…</string>
+    <string name="show_original">הצג מקור</string>
+    <string name="show_translation">הצג תרגום</string>
+    <string name="already_in_your_language">כבר בשפה שלך</string>
+    <string name="translation_failed">לא ניתן לתרגם כרגע</string>
+    <string name="auto_translate_titles">תרגום אוטומטי של כותרות פוסטים</string>
+    <string name="auto_translate_titles_subtitle">תרגם אוטומטית כיתובי פוסטים בשפה זרה לשפה שלך</string>
 </resources>

@@ -2044,4 +2044,12 @@
     <string name="moving_to_private_progress">Déplacement vers Privé (%1$d/%2$d)…</string>
     <string name="unhiding_from_private">Affichage en cours…</string>
     <string name="unhiding_from_private_progress">Affichage en cours (%1$d/%2$d)…</string>
+    <string name="translate_post">Traduire</string>
+    <string name="translating_post">Traduction…</string>
+    <string name="show_original">Afficher l\'original</string>
+    <string name="show_translation">Afficher la traduction</string>
+    <string name="already_in_your_language">Déjà dans votre langue</string>
+    <string name="translation_failed">Impossible de traduire pour le moment</string>
+    <string name="auto_translate_titles">Traduire automatiquement les titres</string>
+    <string name="auto_translate_titles_subtitle">Traduire automatiquement les légendes en langue étrangère dans votre langue</string>
 </resources>
