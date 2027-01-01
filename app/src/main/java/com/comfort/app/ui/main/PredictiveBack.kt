@@ -366,14 +366,13 @@ class BackRevealState internal constructor(
     }
 
     private companion object {
-        const val FRONT_DRAG = 0.12f
+        const val FRONT_DRAG = 0.07f
         // The swipe's progress by which the corners are fully round.
         const val CORNER_RAMP = 0.06f
-        // How far a long swipe takes the page in front, and how much it shrinks (to 85%): raised
-        // from 25% and 90% (user, 2026-12-01) for a back that follows the finger further.
-        const val FRONT_REACH = 0.35f
-        const val FRONT_SHRINK = 0.15f
-        const val BEHIND_OFFSET = 0.2f
+        // Keep predictive back travel tight and controlled across the app.
+        const val FRONT_REACH = 0.18f
+        const val FRONT_SHRINK = 0.12f
+        const val BEHIND_OFFSET = 0.12f
         const val COMMIT_MS = 300
         const val CLOSE_INTO_MS = 300
         const val FADE_MS = 150
