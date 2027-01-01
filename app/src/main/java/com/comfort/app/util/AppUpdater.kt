@@ -108,7 +108,9 @@ object AppUpdater {
         return sigs.map { sig -> md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) } }.toSet()
     }
 
-    private fun verifyApkMatchesInstalled(context: Context, apkFile: File): Boolean = runCatching {
+    /** Returns null when [apkFile] matches this app's package name and signing certificates, or a
+     * short reason explaining why Android would refuse an in-place update. */
+    private fun verifyApkProblem(context: Context, apkFile: File): String? = runCatching {
         val pm = context.packageManager
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
@@ -117,12 +119,15 @@ object AppUpdater {
             android.content.pm.PackageManager.GET_SIGNATURES
         }
         val installed = pm.getPackageInfo(context.packageName, flags)
-        val archive = pm.getPackageArchiveInfo(apkFile.absolutePath, flags) ?: return@runCatching false
-        if (archive.packageName != context.packageName) return@runCatching false
+        val archive = pm.getPackageArchiveInfo(apkFile.absolutePath, flags)
+            ?: return@runCatching "invalid APK package"
+        if (archive.packageName != context.packageName) {
+            return@runCatching "package mismatch (${archive.packageName} vs ${context.packageName})"
+        }
         val installedCerts = certDigests(installed)
         val archiveCerts = certDigests(archive)
-        installedCerts.isNotEmpty() && installedCerts == archiveCerts
-    }.getOrDefault(false)
+        if (installedCerts.isNotEmpty() && installedCerts == archiveCerts) null else "update signature mismatch"
+    }.getOrElse { "update signature mismatch" }
 
     private fun fetchLatest(): Latest? = runCatching {
         val json = (URL("https://api.github.com/repos/$REPO/releases/latest").openConnection() as HttpURLConnection).run {
@@ -195,7 +200,7 @@ object AppUpdater {
 
         if (apkFile.exists() && apkFile.length() > 0L) {
             val digestOk = status.sha256 == null || sha256Of(apkFile).equals(status.sha256, ignoreCase = true)
-            if (digestOk && verifyApkMatchesInstalled(context, apkFile)) {
+            if (digestOk && verifyApkProblem(context, apkFile) == null) {
                 promptInstall(context, apkFile)
                 return
             }
@@ -250,9 +255,9 @@ object AppUpdater {
                     tempFile.delete()
                     error("update checksum mismatch")
                 }
-                if (!verifyApkMatchesInstalled(appContext, tempFile)) {
+                verifyApkProblem(appContext, tempFile)?.let { problem ->
                     tempFile.delete()
-                    error("update signature mismatch")
+                    error(problem)
                 }
                 if (!tempFile.renameTo(apkFile)) {
                     tempFile.delete()
