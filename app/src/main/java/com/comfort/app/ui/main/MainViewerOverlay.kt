@@ -31,6 +31,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -327,6 +328,14 @@ internal fun MainViewerOverlay(
                 if (!viewerGrowing || p >= 1f) return@Canvas
                 val a = p * (1f - dismissPose.dragFade(density)) * viewerCut.value
                 if (a > 0f) drawRect(scrimColor, alpha = a)
+            }
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = viewerOpen.value.coerceIn(0f, 1f)
+                val back = vanishBackProgress.value.coerceIn(0f, 1f)
+                if (!viewerGrowing || (p >= 0.999f && back <= 0.001f)) return@Canvas
+                val a = (0.55f * p * (1f - back * 0.5f) * viewerCut.value).coerceIn(0f, 1f)
+                if (a > 0f) drawRect(Color.Black, alpha = a)
             }
         }
         val viewerNavPillHole = remember { Path() }
