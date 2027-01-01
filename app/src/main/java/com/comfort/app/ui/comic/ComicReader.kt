@@ -131,7 +131,7 @@ fun ComicReaderHost() {
             closing = true
             enterProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing),
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
             )
             backProgress.snapTo(0f)
             shown = null
@@ -145,7 +145,7 @@ fun ComicReaderHost() {
         scope.launch {
             enterProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 200, easing = FastOutLinearInEasing),
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
             )
             backProgress.snapTo(0f)
             ComicReaderRequest.request = null
@@ -195,12 +195,12 @@ fun ComicReaderHost() {
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    val enterScale = 0.93f + 0.07f * enter
+                    val enterScale = 0.94f + 0.06f * enter
                     val backScale = 1f - 0.12f * back
                     val scale = enterScale * backScale
                     scaleX = scale
                     scaleY = scale
-                    translationY = with(density) { ((1f - enter) * 28.dp.toPx()) }
+                    translationY = with(density) { ((1f - enter) * 24.dp.toPx()) }
                     val dir = if (backFromRight) -1f else 1f
                     translationX = with(density) { (back * 24.dp.toPx() * dir) }
                     alpha = enter

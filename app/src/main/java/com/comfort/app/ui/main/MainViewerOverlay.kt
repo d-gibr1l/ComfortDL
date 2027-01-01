@@ -254,8 +254,8 @@ internal fun MainViewerOverlay(
                 viewerGrowing = true
                 dismissPose.hostFade = 0f
                 ViewerOrigin.cardHidden = false
-                viewerOpen.animateTo(0f, tween(200, easing = FastOutLinearInEasing)) {
-                    if (value < VIEWER_STOP_VIDEOS_AT) ViewerOrigin.stopVideos = true
+                viewerOpen.animateTo(0f, tween(280, easing = FastOutSlowInEasing)) {
+                    if (value < 0.08f) ViewerOrigin.stopVideos = true
                 }
                 ViewerOrigin.stopVideos = true
                 if (latestMediaViewer == request) {
@@ -366,12 +366,12 @@ internal fun MainViewerOverlay(
                     if (waiting) alpha = 0.004f
                     if (origin == null || vanishClosing || back > 0.001f || w <= 0f || h <= 0f) {
                         alpha = if (waiting) 0.004f else p
-                        val enterScale = 0.93f + 0.07f * p
+                        val enterScale = 0.94f + 0.06f * p
                         val backScale = 1f - 0.12f * back
                         val s = enterScale * backScale
                         scaleX = s
                         scaleY = s
-                        translationY = (1f - p) * 28.dp.toPx()
+                        translationY = (1f - p) * 24.dp.toPx()
                         val dir = if (vanishBackFromRight) -1f else 1f
                         translationX = back * 24.dp.toPx() * dir
                         if (!waiting && (p < 0.999f || back > 0.001f)) {
