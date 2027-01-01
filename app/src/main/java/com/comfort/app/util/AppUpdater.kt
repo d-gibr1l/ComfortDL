@@ -55,11 +55,12 @@ object AppUpdater {
             .getOrNull() ?: "0"
 
     /** Dotted-numeric version compare ("1.10.0" > "1.9.0"), not a lexicographic string compare
-     * (which would get that backwards). Falls back to treating a missing/non-numeric component as
-     * 0, so "1.2" vs "1.2.1" and other differing-length version strings still compare sanely. */
+     * (which would get that backwards). Strips any build/channel suffix ("1.7.1-release",
+     * "1.7.1-sxs") before comparing numeric components, and falls back to treating a
+     * missing/non-numeric component as 0 so differing-length versions still compare sanely. */
     internal fun isNewer(a: String, b: String): Boolean {
-        val partsA = a.removePrefix("v").split(".")
-        val partsB = b.removePrefix("v").split(".")
+        val partsA = a.removePrefix("v").substringBefore('-').substringBefore('+').split(".")
+        val partsB = b.removePrefix("v").substringBefore('-').substringBefore('+').split(".")
         for (i in 0 until maxOf(partsA.size, partsB.size)) {
             val n1 = partsA.getOrNull(i)?.toIntOrNull() ?: 0
             val n2 = partsB.getOrNull(i)?.toIntOrNull() ?: 0
