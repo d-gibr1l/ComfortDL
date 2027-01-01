@@ -147,8 +147,15 @@ def main():
             pass
     try:
         # gallery-dl imports its ~300 site modules lazily on the first URL match (~150ms per job).
-        import gallery_dl.extractor
-        gallery_dl.extractor.extractors()
+        # Suppress .pyc writes during this preload so we keep the warm-RAM speedup without
+        # rewriting the unused extractor __pycache__ files that pruneUnusedPycacheOnce() removes.
+        prev_dont_write = sys.dont_write_bytecode
+        sys.dont_write_bytecode = True
+        try:
+            import gallery_dl.extractor
+            gallery_dl.extractor.extractors()
+        finally:
+            sys.dont_write_bytecode = prev_dont_write
     except BaseException:
         pass
     for name in ("gallery_dl_wrapper.py", "yt_dlp_wrapper.py", "spotify_wrapper.py", "instaloader_wrapper.py", *_ALLOWED_SCRIPTS):
