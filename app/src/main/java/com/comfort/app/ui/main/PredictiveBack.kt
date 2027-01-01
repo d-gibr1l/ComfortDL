@@ -79,6 +79,9 @@ class BackRevealState internal constructor(
      * size of the screen looks unchanged), or 32 dp where the phone doesn't say. Set as a gesture
      * starts (rememberBackRevealState). */
     internal var cornerPx by androidx.compose.runtime.mutableFloatStateOf(0f)
+    /** Multiplier applied to [screenCornerPx] when a swipe starts (1f for every standard screen;
+     * callers that want rounder predictive-back corners can raise it on their own state). */
+    internal var cornerScale: Float = 1f
     // The one transition in progress (open, back, a gesture's finish/cancel). Starting another
     // cancels it first, and every transition ends in a consistent state (fully open, fully back or
     // at rest) — so the newest action always wins. This replaced a "finishing" flag: a back
@@ -408,7 +411,7 @@ fun rememberBackRevealState(enabled: Boolean, onBack: () -> Unit): BackRevealSta
     }
     val view = androidx.compose.ui.platform.LocalView.current
     PredictiveBackHandler(enabled = enabled && !state.committing) { gestureProgress ->
-        state.cornerPx = screenCornerPx(view)
+        state.cornerPx = screenCornerPx(view) * state.cornerScale
         try {
             gestureProgress.collect { backEvent -> state.track(backEvent.progress) }
             // Gesture completed (finger lifted past the commit threshold).

@@ -1,11 +1,13 @@
 package com.comfort.app.ui.main
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -25,6 +27,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
@@ -234,10 +237,29 @@ internal fun MainViewerOverlay(
                 true
             }
         }
+        val viewingId = ViewerOrigin.viewingId ?: request.startId
+        val vanishOnHomeBack = latestSelectedTab == 0 && !latestShowQueueScreen && libraryCardFor(viewingId) == null
+        DisposableEffect(request, vanishOnHomeBack) {
+            viewerBack.cornerScale = if (vanishOnHomeBack) 1.4f else 1f
+            onDispose { viewerBack.cornerScale = 1f }
+        }
         DisposableEffect(request) {
             viewerBack.closeInto = closeInto@{
                 val into = libraryCardFor(ViewerOrigin.viewingId ?: request.startId)
                 if (into == null) {
+                    if (latestSelectedTab == 0 && !latestShowQueueScreen) {
+                        // Opened from Home's Recently downloaded and scrolled to an item not shown
+                        // among its cards: close and vanish like ComicReaderHost.
+                        val vanish: suspend () -> Unit = {
+                            viewerLook = null
+                            viewerGrowing = true
+                            dismissPose.viewerSettled = false
+                            ViewerOrigin.stopVideos = true
+                            ViewerOrigin.cardHidden = false
+                            viewerOpen.animateTo(0f, tween(200, easing = FastOutLinearInEasing))
+                        }
+                        return@closeInto vanish
+                    }
                     // No card to shrink into: Back slides the viewer away as a page, and it's gone
                     // at the end. The videos stop now, as the slide starts: still playing when
                     // the viewer went, their release held the screen still (as the shrink's did).
@@ -278,6 +300,13 @@ internal fun MainViewerOverlay(
                 val a = p * (1f - dismissPose.dragFade(density)) * viewerCut.value
                 if (a > 0f) drawRect(scrimColor, alpha = a)
             }
+        } else {
+            Canvas(Modifier.fillMaxSize()) {
+                val p = viewerOpen.value
+                if (!viewerGrowing || p >= 1f) return@Canvas
+                val a = (0.55f * p * viewerCut.value).coerceIn(0f, 1f)
+                if (a > 0f) drawRect(Color.Black, alpha = a)
+            }
         }
         val viewerNavPillHole = remember { Path() }
         val pictureCornersBuf = remember { FloatArray(2) }
@@ -306,9 +335,14 @@ internal fun MainViewerOverlay(
                     if (waiting) alpha = 0.004f
                     if (origin == null || w <= 0f || h <= 0f) {
                         alpha = if (waiting) 0.004f else p
-                        val s = 0.92f + 0.08f * p
+                        val s = 0.93f + 0.07f * p
                         scaleX = s
                         scaleY = s
+                        translationY = (1f - p) * 28.dp.toPx()
+                        if (!waiting && p < 0.999f) {
+                            shape = RoundedCornerShape(((1f - p) * 44f).dp)
+                            clip = true
+                        }
                         return@graphicsLayer
                     }
                     // The whole viewer scaled to cover the thumbnail, centred on it, and clipped
