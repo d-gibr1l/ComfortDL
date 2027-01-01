@@ -198,7 +198,7 @@ object PythonRuntime {
     internal fun recoverStaleEngineBackups(context: Context) {
         val sitePackages = sitePackagesDir(context)
         val parent = sitePackages.parentFile ?: return
-        parent.listFiles { f -> f.isDirectory && f.name.startsWith(".backup-") }?.forEach { backupDir ->
+        parent.listFiles { f -> f.isDirectory && f.name.startsWith(".backup-") && f.name !in stagingInUse }?.forEach { backupDir ->
             val engineName = backupDir.name.removePrefix(".backup-").substringBeforeLast('-')
             val currentEngine = File(sitePackages, engineName)
             if (!File(currentEngine, "__init__.py").isFile) {
@@ -217,7 +217,7 @@ object PythonRuntime {
             ?.forEach { it.deleteRecursively() }
     }
 
-    /** The names of the ".update-" folders engine updates are working in now (EngineUpdater). */
+    /** The names of the ".update-" and ".backup-" folders engine updates are working in now (EngineUpdater). */
     internal val stagingInUse: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
 
     private fun keptEnginesDir(context: Context) = File(context.noBackupFilesDir, "python_engines_kept")

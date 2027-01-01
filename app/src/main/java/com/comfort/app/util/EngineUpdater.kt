@@ -795,9 +795,11 @@ object EngineUpdater {
                             }
 
                             val backupDir = File(sitePackages.parentFile, ".backup-${engine.packageDirName}-${System.nanoTime()}").apply {
+                                PythonRuntime.stagingInUse += name
                                 deleteRecursively()
                                 mkdirs()
                             }
+                            obsoleteBackupDir = backupDir
 
                             val currentFiles = sitePackages.listFiles { f ->
                                 f.name == engine.packageDirName || (f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info"))
@@ -847,7 +849,13 @@ object EngineUpdater {
                             }
                         }
                     } finally {
-                        obsoleteBackupDir?.deleteRecursively()
+                        obsoleteBackupDir?.let { dir ->
+                            try {
+                                dir.deleteRecursively()
+                            } finally {
+                                PythonRuntime.stagingInUse -= dir.name
+                            }
+                        }
                     }
                 } finally {
                     staging.deleteRecursively()
