@@ -85,7 +85,7 @@ class _BrowserTlsAdapter(object):
         for name in list(headers):
             if name.lower() == "accept-encoding":
                 encoding = headers.pop(name)
-        proxy = (proxies or {}).get("https" if request.url.startswith("https") else "http")
+        proxy = requests.utils.select_proxy(request.url, proxies)
         eff_timeout = timeout if timeout is not None else 30
         if isinstance(eff_timeout, (int, float)):
             eff_timeout = (float(eff_timeout), float(eff_timeout))
