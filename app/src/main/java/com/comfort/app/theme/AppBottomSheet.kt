@@ -89,17 +89,20 @@ fun rememberAppBottomSheetState(
                 else {
                     // Back and the scrim ask with the sheet where it sits (not dragged): those close.
                     val s = stateRef[0]
-                    val offset = s?.let { runCatching { it.requireOffset() }.getOrNull() }
-                    val open = expandedOffset.floatValue
-                    val dragged = if (offset == null || open.isNaN()) null else offset - open
-                    if (dragged == null || dragged < 1f) true
-                    else shouldDismissSheet(
-                        offsetPx = dragged,
-                        velocityPxPerSec = s?.let { SheetVelocityTracker.lastVelocity(it) } ?: 0f,
-                        sheetHeightPx = s?.let { SheetVelocityTracker.lastHeight(it) } ?: 0f,
-                        density = density.density,
-                        maxDragDp = minDismissDrag.value,
-                    )
+                    if (s == null || !SheetVelocityTracker.isDragActiveOrRecent(s)) true
+                    else {
+                        val offset = runCatching { s.requireOffset() }.getOrNull()
+                        val open = expandedOffset.floatValue
+                        val dragged = if (offset == null || open.isNaN()) null else offset - open
+                        if (dragged == null || dragged < 1f) true
+                        else shouldDismissSheet(
+                            offsetPx = dragged,
+                            velocityPxPerSec = SheetVelocityTracker.lastVelocity(s),
+                            sheetHeightPx = SheetVelocityTracker.lastHeight(s),
+                            density = density.density,
+                            maxDragDp = minDismissDrag.value,
+                        )
+                    }
                 }
             },
             skipHiddenState = false,
@@ -108,8 +111,7 @@ fun rememberAppBottomSheetState(
     stateRef[0] = state
     SheetVelocityTracker.recordMinDismissDrag(state, minDismissDrag.value)
     // Where the sheet sits open, read whenever it comes to rest there — and updated if the
-    // sheet grows taller while open (e.g. importing links into a previously short sheet shifts
-    // requireOffset() upward without leaving Expanded).
+    // sheet grows or shrinks while open without an active drag.
     LaunchedEffect(state) {
         snapshotFlow {
             Triple(
@@ -120,7 +122,7 @@ fun rememberAppBottomSheetState(
         }.collect { (value, animating, offset) ->
             if (value == SheetValue.Expanded && !animating && offset != null) {
                 val prev = expandedOffset.floatValue
-                if (prev.isNaN() || offset < prev) {
+                if (prev.isNaN() || offset < prev || !SheetVelocityTracker.isDragActiveOrRecent(state)) {
                     expandedOffset.floatValue = offset
                 }
             } else if (value == SheetValue.Hidden) {

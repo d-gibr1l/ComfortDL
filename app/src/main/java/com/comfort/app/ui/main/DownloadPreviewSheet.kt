@@ -428,15 +428,18 @@ fun DownloadPreviewSheet(
                     // Use the unified drag/flick dismiss rule shared across all popups; Back and
                     // the scrim ask with the sheet where it sits (not dragged at all) and close it.
                     val s = sheetStateRef[0]
-                    val offset = s?.let { runCatching { it.requireOffset() }.getOrNull() }
-                    val dragged = if (offset == null || expandedOffsetPx.isNaN()) null else offset - expandedOffsetPx
-                    if (dragged == null || dragged < 1f) true
-                    else com.comfort.app.theme.shouldDismissSheet(
-                        offsetPx = dragged,
-                        velocityPxPerSec = s?.let { com.comfort.app.theme.SheetVelocityTracker.lastVelocity(it) } ?: 0f,
-                        sheetHeightPx = s?.let { com.comfort.app.theme.SheetVelocityTracker.lastHeight(it) } ?: 0f,
-                        density = density.density,
-                    )
+                    if (s == null || !com.comfort.app.theme.SheetVelocityTracker.isDragActiveOrRecent(s)) true
+                    else {
+                        val offset = runCatching { s.requireOffset() }.getOrNull()
+                        val dragged = if (offset == null || expandedOffsetPx.isNaN()) null else offset - expandedOffsetPx
+                        if (dragged == null || dragged < 1f) true
+                        else com.comfort.app.theme.shouldDismissSheet(
+                            offsetPx = dragged,
+                            velocityPxPerSec = com.comfort.app.theme.SheetVelocityTracker.lastVelocity(s),
+                            sheetHeightPx = com.comfort.app.theme.SheetVelocityTracker.lastHeight(s),
+                            density = density.density,
+                        )
+                    }
                 } else {
                     true
                 }
@@ -445,11 +448,24 @@ fun DownloadPreviewSheet(
         )
     }
     sheetStateRef[0] = sheetState
-    // Where the sheet sits open (its content's height decides it), read whenever it comes to rest.
+    // Where the sheet sits open (its content's height decides it), read whenever it comes to rest
+    // or resizes while settled.
     LaunchedEffect(sheetState) {
-        snapshotFlow { sheetState.currentValue to sheetState.isAnimationRunning }.collect { (value, animating) ->
-            if (value == SheetValue.Expanded && !animating) {
-                runCatching { sheetState.requireOffset() }.getOrNull()?.let { expandedOffsetPx = it }
+        snapshotFlow {
+            Triple(
+                sheetState.currentValue,
+                sheetState.isAnimationRunning,
+                runCatching { sheetState.requireOffset() }.getOrNull(),
+            )
+        }.collect { (value, animating, offset) ->
+            if (value == SheetValue.Expanded && !animating && offset != null) {
+                if (expandedOffsetPx.isNaN() || offset < expandedOffsetPx ||
+                    !com.comfort.app.theme.SheetVelocityTracker.isDragActiveOrRecent(sheetState)
+                ) {
+                    expandedOffsetPx = offset
+                }
+            } else if (value == SheetValue.Hidden) {
+                expandedOffsetPx = Float.NaN
             }
         }
     }

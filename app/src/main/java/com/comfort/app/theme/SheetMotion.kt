@@ -538,6 +538,8 @@ object SheetVelocityTracker {
         var lastVelocityPx: Float = 0f,
         var lastHeightPx: Float = 0f,
         var minDismissDragDp: Float = SheetDismissDragThreshold.value,
+        var pointerDown: Boolean = false,
+        var lastPointerUpUptimeMs: Long = 0L,
     )
 
     private val entries = WeakHashMap<SheetState, Metrics>()
@@ -556,6 +558,25 @@ object SheetVelocityTracker {
 
     fun recordMinDismissDrag(state: SheetState, minDismissDragDp: Float) {
         entry(state).minDismissDragDp = minDismissDragDp
+    }
+
+    fun recordPointerDown(state: SheetState, down: Boolean) {
+        synchronized(entries) {
+            val m = entries.getOrPut(state) { Metrics() }
+            m.pointerDown = down
+            if (!down) m.lastPointerUpUptimeMs = android.os.SystemClock.uptimeMillis()
+        }
+    }
+
+    fun isPointerDown(state: SheetState): Boolean = synchronized(entries) {
+        entries[state]?.pointerDown == true
+    }
+
+    /** True while a finger is on the sheet or just lifted (so `confirmValueChange` fired by
+     * `AnchoredDraggable`'s release can distinguish a drag from Back/scrim dismissal). */
+    fun isDragActiveOrRecent(state: SheetState, windowMs: Long = 180L): Boolean = synchronized(entries) {
+        val m = entries[state] ?: return false
+        m.pointerDown || (android.os.SystemClock.uptimeMillis() - m.lastPointerUpUptimeMs) < windowMs
     }
 
     fun lastVelocity(state: SheetState): Float = synchronized(entries) {
@@ -583,26 +604,31 @@ fun Modifier.trackSheetDismissMetrics(sheetState: SheetState): Modifier = this
         val tracker = VelocityTracker()
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            SheetVelocityTracker.recordPointerDown(sheetState, true)
             tracker.resetTracking()
             SheetVelocityTracker.recordVelocity(sheetState, 0f)
-            runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
-                tracker.addPosition(down.uptimeMillis, Offset(0f, y))
-            }
-            while (true) {
-                val initial = awaitPointerEvent(PointerEventPass.Initial)
-                val initChange = initial.changes.firstOrNull { it.id == down.id } ?: break
-                if (!initChange.pressed) {
-                    runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
-                        tracker.addPosition(initChange.uptimeMillis, Offset(0f, y))
-                    }
-                    SheetVelocityTracker.recordVelocity(sheetState, tracker.calculateVelocity().y)
-                    break
-                }
-                val finalEvent = awaitPointerEvent(PointerEventPass.Final)
-                val finalChange = finalEvent.changes.firstOrNull { it.id == down.id } ?: break
+            try {
                 runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
-                    tracker.addPosition(finalChange.uptimeMillis, Offset(0f, y))
+                    tracker.addPosition(down.uptimeMillis, Offset(0f, y))
                 }
+                while (true) {
+                    val initial = awaitPointerEvent(PointerEventPass.Initial)
+                    val initChange = initial.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!initChange.pressed) {
+                        runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
+                            tracker.addPosition(initChange.uptimeMillis, Offset(0f, y))
+                        }
+                        SheetVelocityTracker.recordVelocity(sheetState, tracker.calculateVelocity().y)
+                        break
+                    }
+                    val finalEvent = awaitPointerEvent(PointerEventPass.Final)
+                    val finalChange = finalEvent.changes.firstOrNull { it.id == down.id } ?: break
+                    runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
+                        tracker.addPosition(finalChange.uptimeMillis, Offset(0f, y))
+                    }
+                }
+            } finally {
+                SheetVelocityTracker.recordPointerDown(sheetState, false)
             }
         }
     }
