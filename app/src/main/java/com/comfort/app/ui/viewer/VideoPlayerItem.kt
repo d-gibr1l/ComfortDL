@@ -703,6 +703,10 @@ private fun ActiveVideoPlayerItem(
                 update = { playerView ->
                     playerView.player = exoPlayer
                 },
+                onRelease = { playerView ->
+                    playerView.player = null
+                    if (playerViewRef === playerView) playerViewRef = null
+                },
                 modifier = playerModifier
             )
             if (shiftedCues != null) AndroidView(
