@@ -21,15 +21,18 @@ import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Passively resolves Instagram post/reel CDN media URLs using a standard offscreen Android WebView
- * and the user's real browser cookies — with no JavascriptInterface globals and no DOM/prototype
- * tampering. One read-only script runs at most once per page (readPageMetadata, after the page
- * finishes loading) to read the post's data from the page's JSON without changing anything.
+ * Passively resolves Instagram post/reel/story CDN media URLs using a standard offscreen Android
+ * WebView and the user's real browser cookies — with no JavascriptInterface globals and no
+ * DOM/prototype tampering. One read-only script runs at most once per page (readPageMetadata, after
+ * the page finishes loading) to read the post's or story's data from the page's embedded JSON
+ * without changing anything.
  *
- * All media URLs are observed strictly at the native [WebViewClient.shouldInterceptRequest] layer
- * (plus [ServiceWorkerController]) as Instagram's own web player fetches them. If Instagram
- * redirects to a login wall or challenge page, extraction stops immediately and returns null so
- * DownloadWorker can fall back cleanly to its normal engines.
+ * For posts/reels, media URLs are also observed at the native [WebViewClient.shouldInterceptRequest]
+ * layer (plus [ServiceWorkerController]) as Instagram's own web player fetches them. Stories and
+ * highlights are extracted strictly from preloaded `reels_media` JSON (requiring a signed-in
+ * browser session) without clicking the "View story" interstitial. If Instagram redirects to a
+ * login wall or challenge page, extraction stops immediately and returns null so DownloadWorker
+ * can fall back cleanly to its normal engines.
  */
 object BackgroundBrowserExtractor {
 
@@ -112,6 +115,9 @@ object BackgroundBrowserExtractor {
         NONE,
         /** A login, challenge or consent page: the engines' turn. */
         AUTH_WALL,
+        /** The page finished cleanly without embedded media (e.g. a story with no SSR payload or
+         * redirected away from /stories/): hand off to the engines without retrying. */
+        NO_RETRY,
         /** The post isn't there (deleted, or the link's wrong): no use trying again. */
         UNAVAILABLE,
     }
@@ -206,11 +212,13 @@ object BackgroundBrowserExtractor {
         quality: com.comfort.app.data.VideoQuality,
         capMs: Long?,
     ): ExtractedMedia? {
+        val pageUrl = postPage(link)
+        if (pageUrl.isBlank()) return null
+        // Stories/highlights are never served to logged-out visitors; skip before pacing or WebView init.
+        if (storyTarget(pageUrl) != null && !hasBrowserSessionCookie()) return null
         // In the background: a slow or unreachable host held the download up (see refreshInBackground).
         InstagramExtractorConfig.refreshInBackground(context)
         val cfg = InstagramExtractorConfig.current(context)
-        val pageUrl = postPage(link)
-        if (pageUrl.isBlank()) return null
         val deadlineMs = capMs?.let { System.currentTimeMillis() + it }
         for (attempt in 1..cfg.maxAttempts) {
             if (!paceBeforeLoad(context, cfg, deadlineMs)) return null
@@ -228,7 +236,21 @@ object BackgroundBrowserExtractor {
         return null
     }
 
+    internal data class StoryTarget(
+        val username: String?,
+        val itemPk: String?,
+        val highlightId: String?,
+    )
+
     private val REELS_FEED_PATH = Regex("""^/(?:(?!share/)[A-Za-z0-9_.]+/)?(reels?|tv)/(?!audio(?:/|$))([A-Za-z0-9_-]+)""", RegexOption.IGNORE_CASE)
+    private val STORY_HIGHLIGHT_PATH = Regex("""^/stories/highlights/(\d+)(?:/(\d+))?/?$""", RegexOption.IGNORE_CASE)
+    private val STORY_USER_PATH = Regex("""^/stories/([A-Za-z0-9_.]+)(?:/(\d+))?/?$""", RegexOption.IGNORE_CASE)
+    private val RESERVED_STORY_USERS = setOf(
+        "highlights", "p", "reel", "reels", "tv", "stories", "explore", "accounts", "direct",
+        "about", "legal", "developer", "developers", "challenge", "consent", "session", "api",
+        "graphql", "static", "web", "share", "privacy", "terms", "help", "nametag",
+    )
+    private val SESSION_ID_COOKIE_RE = Regex("""(?:^|;\s*)sessionid=[^;\s]""")
 
     /**
      * The post's own page for [link]. "/reels/CODE" opens the scrolling Reels feed on the desktop
@@ -246,6 +268,44 @@ object BackgroundBrowserExtractor {
     internal fun postCode(link: String): String? =
         POST_CODE_PATH.find(pathOf(link))
             ?.let { it.groupValues[1].ifEmpty { it.groupValues[2] } }
+
+    /** Story or highlight coordinates from [link], or null if [link] is not an Instagram story/highlight URL. */
+    internal fun storyTarget(link: String): StoryTarget? {
+        if (!com.comfort.app.data.VideoSiteRouter.isInstagramHost(link)) return null
+        val path = pathOf(link)
+        STORY_HIGHLIGHT_PATH.matchEntire(path)?.let { m ->
+            return StoryTarget(
+                username = null,
+                itemPk = m.groupValues[2].ifBlank { null },
+                highlightId = m.groupValues[1],
+            )
+        }
+        STORY_USER_PATH.matchEntire(path)?.let { m ->
+            val user = m.groupValues[1]
+            if (user.lowercase() in RESERVED_STORY_USERS) return null
+            return StoryTarget(
+                username = user,
+                itemPk = m.groupValues[2].ifBlank { null },
+                highlightId = null,
+            )
+        }
+        return null
+    }
+
+    internal fun hasSessionCookie(cookies: String?): Boolean =
+        !cookies.isNullOrBlank() && SESSION_ID_COOKIE_RE.containsMatchIn(cookies)
+
+    private fun hasBrowserSessionCookie(): Boolean =
+        hasSessionCookie(runCatching { CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull())
+
+    /** True when [url] can be attempted via the background browser extractor: posts/reels work
+     * signed-in or signed-out, while stories and highlights require an active Instagram browser
+     * session cookie so logged-out downloads skip directly to engines. */
+    fun canExtractUrl(context: Context, url: String): Boolean {
+        if (com.comfort.app.data.VideoSiteRouter.isInstagramPost(url)) return true
+        if (!com.comfort.app.data.VideoSiteRouter.isInstagramStory(url)) return false
+        return hasBrowserSessionCookie()
+    }
 
     internal fun isVideoOnlyUrl(link: String): Boolean =
         REELS_FEED_PATH.containsMatchIn(pathOf(link))
@@ -286,6 +346,8 @@ object BackgroundBrowserExtractor {
         quality: com.comfort.app.data.VideoQuality,
         cfg: InstagramExtractorConfig.Config,
     ): Pair<ExtractedMedia?, Stop> {
+        val story = storyTarget(pageUrl)
+        val isStory = story != null
         val mainHandler = Handler(Looper.getMainLooper())
         val done = CompletableDeferred<ExtractedMedia?>()
         val candidates = ConcurrentHashMap<String, Candidate>()
@@ -318,6 +380,9 @@ object BackgroundBrowserExtractor {
         val hasAudioRef = java.util.concurrent.atomic.AtomicBoolean(false)
 
         fun inspectRequest(rawUrl: String, headers: Map<String, String>) {
+            // Stories/highlights come strictly from verified reels_media JSON (never unattributed
+            // CDN traffic, which could belong to an adjacent user's preloaded story or a redirect).
+            if (isStory) return
             val host = runCatching { Uri.parse(rawUrl).host?.lowercase() }.getOrNull() ?: return
             if (cfg.mediaHostSuffixes.none { host == it || host.endsWith(".$it") }) return
             // Instagram's own interface (icons, its pictures for "Post isn't available"), never a
@@ -405,7 +470,7 @@ object BackgroundBrowserExtractor {
         }
         try {
             withContext(Dispatchers.Main) {
-                ServiceWorkerRequests.watch(swWatcher)
+                if (!isStory) ServiceWorkerRequests.watch(swWatcher)
 
                 webView = WebView(context.applicationContext).apply {
                     settings.javaScriptEnabled = true
@@ -444,7 +509,9 @@ object BackgroundBrowserExtractor {
                         override fun onReceivedTitle(view: WebView, title: String?) {
                             val trimmed = title?.trim().orEmpty()
                             if (UNAVAILABLE_TITLE.containsMatchIn(trimmed)) {
-                                stopWith(Stop.UNAVAILABLE)
+                                // For stories, fall back to engines rather than throwing PostUnavailable
+                                // (e.g. cookies.txt may belong to an account that follows a private user).
+                                stopWith(if (isStory) Stop.NO_RETRY else Stop.UNAVAILABLE)
                                 return
                             }
                             if (trimmed.isNotBlank() && !trimmed.equals("Instagram", ignoreCase = true)) {
@@ -470,6 +537,13 @@ object BackgroundBrowserExtractor {
                                 stopWith(Stop.AUTH_WALL)
                                 return true
                             }
+                            if (isStory && request.isForMainFrame &&
+                                com.comfort.app.data.VideoSiteRouter.isInstagramHost(u.toString()) &&
+                                u.path?.lowercase()?.startsWith("/stories/") != true
+                            ) {
+                                stopWith(Stop.NO_RETRY)
+                                return true
+                            }
                             return false
                         }
 
@@ -480,7 +554,9 @@ object BackgroundBrowserExtractor {
 
                         // The post itself answered 404/410: it's gone (or the link's wrong).
                         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
-                            if (request.isForMainFrame && errorResponse.statusCode in setOf(404, 410)) stopWith(Stop.UNAVAILABLE)
+                            if (request.isForMainFrame && errorResponse.statusCode in setOf(404, 410)) {
+                                stopWith(if (isStory) Stop.NO_RETRY else Stop.UNAVAILABLE)
+                            }
                         }
 
                         // The page is showing (well before it has finished loading: 3-5 s later on
@@ -495,9 +571,13 @@ object BackgroundBrowserExtractor {
                                 stopWith(Stop.AUTH_WALL)
                                 return
                             }
+                            if (isStory && path != null && !path.lowercase().startsWith("/stories/")) {
+                                stopWith(Stop.NO_RETRY)
+                                return
+                            }
                             pageLoaded.set(true)
                             pageFinished.complete(Unit)
-                            scheduleSettle(cfg.settleAfterLoadMs)
+                            if (!isStory) scheduleSettle(cfg.settleAfterLoadMs)
                         }
                     }
 
@@ -513,7 +593,7 @@ object BackgroundBrowserExtractor {
 
             // Wait passively (no JS polling) until either the page finishes loading, the player
             // settles, or a stop condition (auth wall / 404) fires. Then run readPageMetadata at
-            // most once to read the embedded JSON (carousels, DASH rungs, caption, date, cover).
+            // most once to read the embedded JSON (carousels, DASH rungs, stories, caption, cover).
             val deadline = System.currentTimeMillis() + cfg.maxWaitMs
             val firstEvent = CompletableDeferred<Unit>()
             done.invokeOnCompletion { firstEvent.complete(Unit) }
@@ -526,33 +606,39 @@ object BackgroundBrowserExtractor {
             if (pageFinished.isCompleted && !done.isCompleted) {
                 val nowUrl = currentUrl()
                 meta = withTimeoutOrNull(META_READ_TIMEOUT_MS) {
-                    readPageMetadata(activeView, pageTitle.get(), shortcodeNow(nowUrl), quality, cfg)
+                    readPageMetadata(activeView, pageTitle.get(), shortcodeNow(nowUrl), story, quality, cfg)
                 }
                 metaRead = true
                 val videoOnly = isVideoOnlyUrl(nowUrl) || isVideoOnlyUrl(pageUrl)
-                if (meta != null && meta.isDecisive(videoOnly)) {
+                if (meta != null && meta.isDecisive(videoOnly, isStory)) {
                     // Brief human-like dwell after initial page load finishes.
                     val dwellMs = kotlin.random.Random.nextLong(500L, 1_501L)
                     val remaining = deadline - System.currentTimeMillis()
                     if (remaining > dwellMs) kotlinx.coroutines.delay(dwellMs)
+                } else if (isStory) {
+                    // Story page loaded without matching SSR reels_media JSON; hand off cleanly.
+                    return null to Stop.NO_RETRY
                 } else {
                     val remaining = deadline - System.currentTimeMillis()
                     if (remaining > 0L) withTimeoutOrNull(remaining) { done.await() }
                 }
             }
             if (stop.get() != Stop.NONE) return null to stop.get()
-            val base = if (done.isCompleted) done.await()
-            else pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
+            val base = when {
+                isStory -> null
+                done.isCompleted -> done.await()
+                else -> pickBest(candidates.values.toList(), pageTitle.get(), pageUrl, currentUserAgent.get())
+            }
             val finalUrl = currentUrl()
             if (!metaRead && (done.isCompleted || pageLoaded.get())) {
                 meta = withTimeoutOrNull(META_READ_TIMEOUT_MS) {
-                    readPageMetadata(activeView, pageTitle.get(), shortcodeNow(finalUrl), quality, cfg)
+                    readPageMetadata(activeView, pageTitle.get(), shortcodeNow(finalUrl), story, quality, cfg)
                 }
             }
             return build(meta, base, finalUrl, pageUrl, currentUserAgent.get(), quality) to Stop.NONE
         } finally {
             withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
-                ServiceWorkerRequests.unwatch(swWatcher)
+                if (!isStory) ServiceWorkerRequests.unwatch(swWatcher)
                 runCatching {
                     webView?.apply {
                         stopLoading()
@@ -566,11 +652,13 @@ object BackgroundBrowserExtractor {
         }
     }
 
-    /** What the page's data alone settles: a carousel, the post's quality list, or a photo on a
-     * non-video-only URL. A reel/TV link never settles on a cover photo, and a single video
-     * without a quality list waits on what the player fetches. */
-    private fun PageMeta.isDecisive(videoOnly: Boolean): Boolean =
-        slides.size > 1 || dashManifest.isNotBlank() || (!videoOnly && slides.size == 1 && !slides[0].isVideo)
+    /** What the page's data alone settles: a carousel, the post's quality list, a story/highlight
+     * item from `reels_media`, or a photo on a non-video-only URL. A reel/TV link never settles on
+     * a cover photo, and a single non-story video without a quality list waits on what the player fetches. */
+    private fun PageMeta.isDecisive(videoOnly: Boolean, isStory: Boolean = false): Boolean =
+        slides.size > 1 || dashManifest.isNotBlank() ||
+            (isStory && slides.size == 1) ||
+            (!videoOnly && slides.size == 1 && !slides[0].isVideo)
 
     /** The result from the page's data ([meta]) and what the player fetched ([base]), with the
      * post's date and whole caption when the page had them. */
@@ -789,23 +877,47 @@ object BackgroundBrowserExtractor {
     }
 
     /**
-     * One-shot, read-only DOM metadata & embedded-JSON read executed right before the WebView is
-     * destroyed. Creates no window globals, touches no prototypes, makes no network requests, and
+     * One-shot, read-only DOM metadata & embedded-JSON read executed after the page finishes
+     * loading. Creates no window globals, touches no prototypes, makes no network requests, and
      * mutates nothing in the DOM.
      */
     private suspend fun readPageMetadata(
         view: WebView,
         fallbackTitle: String,
         shortcode: String,
+        story: StoryTarget?,
         quality: com.comfort.app.data.VideoQuality,
         cfg: InstagramExtractorConfig.Config,
     ): PageMeta? {
         val deferred = CompletableDeferred<String?>()
+        val js = buildMetadataReadScript(shortcode, story)
+        withContext(Dispatchers.Main) {
+            runCatching {
+                view.evaluateJavascript(js) { raw ->
+                    if (!deferred.isCompleted) deferred.complete(raw)
+                }
+            }.onFailure {
+                if (!deferred.isCompleted) deferred.complete(null)
+            }
+        }
+        val raw = deferred.await() ?: return null
+        return parseInstagramMetadata(raw, fallbackTitle, quality, story)
+    }
+
+    internal fun buildMetadataReadScript(shortcode: String, story: StoryTarget?): String {
         val safeCode = shortcode.replace("\\", "").replace("'", "")
-        val js = """
+        val safeStoryUser = (story?.username ?: "").lowercase().replace("\\", "").replace("'", "")
+        val safeStoryPk = (story?.itemPk ?: "").replace("\\", "").replace("'", "")
+        val safeHighlightId = (story?.highlightId ?: "").replace("\\", "").replace("'", "")
+        val isStoryFlag = if (story != null) "true" else "false"
+        return """
             (function(){
               try {
                 var targetCode = '$safeCode';
+                var isStory = $isStoryFlag;
+                var targetStoryUser = '$safeStoryUser';
+                var targetStoryPk = '$safeStoryPk';
+                var targetHighlightId = '$safeHighlightId';
                 var m = function(s){ var e = document.querySelector(s); return e ? (e.getAttribute('content') || '').trim() : ''; };
                 var h1El = document.querySelector('h1');
                 var h1 = (h1El && h1El.innerText) ? h1El.innerText.trim() : '';
@@ -938,13 +1050,107 @@ object BackgroundBrowserExtractor {
                 var isCarouselStub = function(n){
                   return !!(n && (n.media_type === 8 || /sidecar/i.test(n.__typename || '')));
                 };
+                var itemMatchesPk = function(it, want){
+                  if (!it || typeof it !== 'object' || !want) return false;
+                  if (it.id !== undefined && it.id !== null && String(it.id).split('_')[0] === want) return true;
+                  if (it.pk !== undefined && it.pk !== null && String(it.pk) === want) return true;
+                  return false;
+                };
+                var reelUserOf = function(r){
+                  return ((r && r.user && r.user.username) || (r && r.owner && r.owner.username) || '').toLowerCase();
+                };
+                var extractStoryReels = function(reelList){
+                  if (!Array.isArray(reelList) || !reelList.length) return;
+                  var pickedReel = null;
+                  for (var ri = 0; ri < reelList.length; ri++) {
+                    var r = reelList[ri];
+                    if (!r || !Array.isArray(r.items) || !r.items.length) continue;
+                    if (targetHighlightId) {
+                      var rid = String(r.id || '');
+                      if (rid === 'highlight:' + targetHighlightId || rid === targetHighlightId) { pickedReel = r; break; }
+                    } else if (targetStoryPk) {
+                      for (var ii = 0; ii < r.items.length; ii++) {
+                        if (itemMatchesPk(r.items[ii], targetStoryPk)) { pickedReel = r; break; }
+                      }
+                      if (pickedReel) break;
+                    } else if (targetStoryUser) {
+                      if (reelUserOf(r) === targetStoryUser) { pickedReel = r; break; }
+                    }
+                  }
+                  if (!pickedReel && targetHighlightId && reelList.length === 1 && Array.isArray(reelList[0].items) && reelList[0].items.length) {
+                    if (String(reelList[0].id || '').indexOf(targetHighlightId) !== -1) pickedReel = reelList[0];
+                  }
+                  if (!pickedReel) return;
+                  var items = pickedReel.items;
+                  if (targetStoryPk) {
+                    var matched = [];
+                    for (var mi = 0; mi < items.length; mi++) {
+                      if (itemMatchesPk(items[mi], targetStoryPk)) matched.push(items[mi]);
+                    }
+                    items = matched;
+                  }
+                  if (!items.length) return;
+                  var extracted = [];
+                  for (var si2 = 0; si2 < items.length; si2++) {
+                    var st = extractItem(items[si2]);
+                    if (st) extracted.push(st);
+                  }
+                  if (!extracted.length) return;
+                  slides = extracted;
+                  if (!cover) cover = smallOf(items[0]) || '';
+                  coverOf(items[0]);
+                  when(items[0]);
+                  if (items.length === 1) {
+                    var sdm = items[0].video_dash_manifest || (items[0].dash_info && items[0].dash_info.video_dash_manifest) || '';
+                    if (typeof sdm === 'string' && sdm.indexOf('<MPD') !== -1) dashManifest = sdm;
+                    var scap = captionOf(items[0]);
+                    if (scap) jsonCaption = scap;
+                  }
+                  if (targetHighlightId && pickedReel.title) jsonCaption = String(pickedReel.title);
+                  var rUser = (pickedReel.user && pickedReel.user.username) || (pickedReel.owner && pickedReel.owner.username) || (items[0].user && items[0].user.username) || '';
+                  if (rUser) jsonAuthor = rUser;
+                };
                 var hasDecisive = function(){
+                  if (isStory) return slides.length > 0;
                   return slides.length > 1 || !!dashManifest || (slides.length === 1 && slides[0].isVideo);
                 };
                 var visit = function(node, depth){
-                  if (!node || typeof node !== 'object' || depth > 18 || hasDecisive()) return;
+                  if (!node || typeof node !== 'object' || depth > 26 || hasDecisive()) return;
                   if (Array.isArray(node)) {
                     for (var i = 0; i < node.length; i++) { visit(node[i], depth + 1); if (hasDecisive()) return; }
+                    return;
+                  }
+                  if (isStory) {
+                    var reelList = null;
+                    if (Array.isArray(node.reels_media)) {
+                      reelList = node.reels_media;
+                    } else if (node.xdt_api__v1__feed__reels_media && Array.isArray(node.xdt_api__v1__feed__reels_media.reels_media)) {
+                      reelList = node.xdt_api__v1__feed__reels_media.reels_media;
+                    } else if (Array.isArray(node.edges) && node.edges.length) {
+                      var edgeReels = [];
+                      for (var ei = 0; ei < node.edges.length; ei++) {
+                        var en = node.edges[ei] && node.edges[ei].node;
+                        if (en && Array.isArray(en.items)) edgeReels.push(en);
+                      }
+                      if (edgeReels.length) reelList = edgeReels;
+                    } else if (node.reels && typeof node.reels === 'object' && !Array.isArray(node.reels)) {
+                      var rk = Object.keys(node.reels);
+                      var rVals = [];
+                      for (var rki = 0; rki < rk.length; rki++) {
+                        var rv = node.reels[rk[rki]];
+                        if (rv && Array.isArray(rv.items)) rVals.push(rv);
+                      }
+                      if (rVals.length) reelList = rVals;
+                    }
+                    if (reelList) {
+                      extractStoryReels(reelList);
+                      if (hasDecisive()) return;
+                    }
+                    var skeys = Object.keys(node);
+                    for (var sidx = 0; sidx < skeys.length; sidx++) {
+                      var sv = node[skeys[sidx]];
+                      if (sv && typeof sv === 'object') { visit(sv, depth + 1); if (hasDecisive()) return; }
+                    }
                     return;
                   }
                   var code = node.code || node.shortcode || '';
@@ -1005,7 +1211,11 @@ object BackgroundBrowserExtractor {
                 var scripts = document.querySelectorAll('script[type="application/json"]');
                 for (var si = 0; si < scripts.length && !hasDecisive(); si++) {
                   var txt = scripts[si].textContent || '';
-                  if (txt.indexOf('carousel_media') === -1 && txt.indexOf('edge_sidecar_to_children') === -1 && (!targetCode || txt.indexOf(targetCode) === -1)) continue;
+                  if (isStory) {
+                    if (txt.indexOf('reels_media') === -1 && txt.indexOf('PolarisStories') === -1) continue;
+                  } else {
+                    if (txt.indexOf('carousel_media') === -1 && txt.indexOf('edge_sidecar_to_children') === -1 && (!targetCode || txt.indexOf(targetCode) === -1)) continue;
+                  }
                   try { visit(JSON.parse(txt), 0); } catch (e) {}
                 }
                 return JSON.stringify({
@@ -1024,17 +1234,6 @@ object BackgroundBrowserExtractor {
               } catch (e) { return '{}'; }
             })()
         """.trimIndent()
-        withContext(Dispatchers.Main) {
-            runCatching {
-                view.evaluateJavascript(js) { raw ->
-                    if (!deferred.isCompleted) deferred.complete(raw)
-                }
-            }.onFailure {
-                if (!deferred.isCompleted) deferred.complete(null)
-            }
-        }
-        val raw = deferred.await() ?: return null
-        return parseInstagramMetadata(raw, fallbackTitle, quality)
     }
 
     private val ON_INSTAGRAM_RE = Regex("""^(.+?)\s+on\s+Instagram(?::\s*["“]?(.+?)["”]?)?$""", RegexOption.IGNORE_CASE)
@@ -1043,7 +1242,12 @@ object BackgroundBrowserExtractor {
     private val WHITESPACE_RE = Regex("""\s+""")
     private val BLANK_LINES_RE = Regex("""\n{3,}""")
 
-    private fun parseInstagramMetadata(rawJsResult: String, fallbackTitle: String, quality: com.comfort.app.data.VideoQuality): PageMeta? {
+    private fun parseInstagramMetadata(
+        rawJsResult: String,
+        fallbackTitle: String,
+        quality: com.comfort.app.data.VideoQuality,
+        story: StoryTarget? = null,
+    ): PageMeta? {
         val obj = runCatching {
             val unwrapped = org.json.JSONTokener(rawJsResult).nextValue() as? String ?: return null
             JSONObject(unwrapped)
@@ -1080,36 +1284,53 @@ object BackgroundBrowserExtractor {
             }
         }
 
-        var uploader = jsonAuthor.ifBlank {
-            domAuthor.takeIf { it.isNotBlank() && !it.equals("Instagram", ignoreCase = true) }.orEmpty()
-        }
-        var caption = jsonCaption
+        var uploader: String
+        var caption: String
+        val rawTitle: String
+        if (story != null) {
+            // Story/highlight pages show a "View as <you>" interstitial and generic "Stories • Instagram"
+            // title, so ignore DOM h1/ogTitle/author scraping and trust only the reels_media JSON + URL.
+            uploader = jsonAuthor.ifBlank { story.username.orEmpty() }
+            caption = jsonCaption
+            rawTitle = caption.ifBlank {
+                when {
+                    story.highlightId != null -> "Highlight ${story.highlightId}"
+                    story.itemPk != null -> "Story ${story.itemPk}"
+                    else -> "Stories"
+                }
+            }
+        } else {
+            uploader = jsonAuthor.ifBlank {
+                domAuthor.takeIf { it.isNotBlank() && !it.equals("Instagram", ignoreCase = true) }.orEmpty()
+            }
+            caption = jsonCaption
 
-        // 1. Parse "Author on Instagram: \"caption\"" from ogTitle or docTitle.
-        for (candidate in listOf(ogTitle, docTitle)) {
-            val m = ON_INSTAGRAM_RE.find(candidate) ?: continue
-            if (uploader.isBlank()) uploader = m.groupValues[1].trim().removePrefix("@")
-            val c = m.groupValues[2].trim()
-            if (c.isNotBlank() && caption.isBlank()) caption = c
-        }
+            // 1. Parse "Author on Instagram: \"caption\"" from ogTitle or docTitle.
+            for (candidate in listOf(ogTitle, docTitle)) {
+                val m = ON_INSTAGRAM_RE.find(candidate) ?: continue
+                if (uploader.isBlank()) uploader = m.groupValues[1].trim().removePrefix("@")
+                val c = m.groupValues[2].trim()
+                if (c.isNotBlank() && caption.isBlank()) caption = c
+            }
 
-        // 2. Parse "12K likes, 4 comments - username on May 1, 2026: \"caption\"" from ogDesc.
-        DESC_AUTHOR_RE.find(ogDesc)?.let { m ->
-            if (uploader.isBlank()) uploader = m.groupValues[1].trim()
-            val c = m.groupValues[2].trim()
-            if (c.isNotBlank() && caption.isBlank()) caption = c
-        }
+            // 2. Parse "12K likes, 4 comments - username on May 1, 2026: \"caption\"" from ogDesc.
+            DESC_AUTHOR_RE.find(ogDesc)?.let { m ->
+                if (uploader.isBlank()) uploader = m.groupValues[1].trim()
+                val c = m.groupValues[2].trim()
+                if (c.isNotBlank() && caption.isBlank()) caption = c
+            }
 
-        // 3. Rendered <h1> caption is often the most complete caption on logged-in desktop reels.
-        if (h1.isNotBlank() && !GENERIC_TITLE_RE.matches(h1)) {
-            if (caption.isBlank() || h1.length > caption.length) caption = h1
-        }
+            // 3. Rendered <h1> caption is often the most complete caption on logged-in desktop reels.
+            if (h1.isNotBlank() && !GENERIC_TITLE_RE.matches(h1)) {
+                if (caption.isBlank() || h1.length > caption.length) caption = h1
+            }
 
-        // 4. Non-generic ogTitle / docTitle / fallbackTitle.
-        val rawTitle = caption.ifBlank {
-            listOf(ogTitle, docTitle, fallbackTitle)
-                .firstOrNull { it.isNotBlank() && !GENERIC_TITLE_RE.matches(it) }
-                .orEmpty()
+            // 4. Non-generic ogTitle / docTitle / fallbackTitle.
+            rawTitle = caption.ifBlank {
+                listOf(ogTitle, docTitle, fallbackTitle)
+                    .firstOrNull { it.isNotBlank() && !GENERIC_TITLE_RE.matches(it) }
+                    .orEmpty()
+            }
         }
 
         val cleanTitle = rawTitle
