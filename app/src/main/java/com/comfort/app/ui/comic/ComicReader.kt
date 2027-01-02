@@ -119,7 +119,7 @@ fun ComicReaderHost() {
     var backFromRight by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(active, vaultUnlocked) {
+    LaunchedEffect(active) {
         if (active != null) {
             shown = active
             closing = false
@@ -131,11 +131,9 @@ fun ComicReaderHost() {
                 animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
             )
         } else if (shown != null) {
-            val lockedPrivate = !vaultUnlocked &&
+            val lockedPrivate = !com.comfort.app.data.PrivateVault.unlocked.value &&
                 com.comfort.app.data.PrivateVault.isPrivateUri(context, shown!!.uri)
             if (lockedPrivate) {
-                // Vault auto-locked (often while stopped): drop immediately without an exit
-                // animation so the locked comic cannot flash on resume after FLAG_SECURE clears.
                 enterProgress.snapTo(0f)
                 backProgress.snapTo(0f)
                 shown = null
@@ -150,6 +148,18 @@ fun ComicReaderHost() {
                 shown = null
                 closing = false
             }
+        }
+    }
+
+    // Separate from open/close animation so vault auto-lock drops locked private comics immediately
+    // without cancelling a non-private comic's close animation.
+    LaunchedEffect(vaultUnlocked, shown) {
+        val current = shown ?: return@LaunchedEffect
+        if (!vaultUnlocked && com.comfort.app.data.PrivateVault.isPrivateUri(context, current.uri)) {
+            enterProgress.snapTo(0f)
+            backProgress.snapTo(0f)
+            shown = null
+            closing = false
         }
     }
 
