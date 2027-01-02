@@ -109,7 +109,14 @@ internal object PrivateBrowsing {
         if (!available()) null
         else runCatching { androidx.webkit.ProfileStore.getInstance().getOrCreateProfile(PROFILE) }.getOrNull()
 
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var wipeGeneration = 0
+
     fun attach(view: WebView) {
+        // Cancel any delayed wipeSoon() retries from a previous private tab so they cannot wipe
+        // this newly attached private tab's cookies or storage mid-session.
+        wipeGeneration++
+        mainHandler.removeCallbacksAndMessages(null)
         if (profile() == null) return
         runCatching { androidx.webkit.WebViewCompat.setProfile(view, PROFILE) }
             .onSuccess { changes.value++ }
@@ -134,8 +141,10 @@ internal object PrivateBrowsing {
      * storage are cleared. */
     fun wipeSoon() {
         if (!available()) return
-        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        val gen = ++wipeGeneration
+        mainHandler.removeCallbacksAndMessages(null)
         fun attempt(left: Int) {
+            if (gen != wipeGeneration) return
             val store = runCatching { androidx.webkit.ProfileStore.getInstance() }.getOrNull() ?: return
             if (store.getProfile(PROFILE) == null) return
             val deleted = runCatching { store.deleteProfile(PROFILE) }.getOrDefault(false)
@@ -146,9 +155,9 @@ internal object PrivateBrowsing {
                     p.webStorage.deleteAllData()
                 }
             }
-            if (left > 0) main.postDelayed({ attempt(left - 1) }, 1_000)
+            if (left > 0 && gen == wipeGeneration) mainHandler.postDelayed({ attempt(left - 1) }, 1_000)
         }
-        main.postDelayed({ attempt(5) }, 300)
+        mainHandler.postDelayed({ attempt(5) }, 300)
     }
 }
 
