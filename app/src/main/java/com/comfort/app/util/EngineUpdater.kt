@@ -617,7 +617,7 @@ object EngineUpdater {
             fun installedEjs() = sitePackages.listFiles { f -> f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info") }
                 ?.map { it.name.removePrefix("yt_dlp_ejs-").removeSuffix(".dist-info") }.orEmpty()
             if (installedEjs() == listOf(wanted)) return@runCatching EjsSync.MATCHING
-            if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) return@runCatching EjsSync.FAILED
+            if (PythonRuntime.hasActivePythonWork(context)) return@runCatching EjsSync.FAILED
 
             val json = httpGetText("https://pypi.org/pypi/yt-dlp-ejs/$wanted/json") ?: return@runCatching EjsSync.FAILED
             val urls = JSONObject(json).getJSONArray("urls")
@@ -627,6 +627,7 @@ object EngineUpdater {
                 ?: return@runCatching EjsSync.FAILED
             val tempFile = File(context.cacheDir, "yt_dlp_ejs_update-${System.nanoTime()}.download")
             val staging = File(sitePackages.parentFile, ".update-yt_dlp_ejs-${System.nanoTime()}")
+            PythonRuntime.stagingInUse += staging.name
             try {
                 if (!downloadArtifactWithRetry(wheel.getString("url"), tempFile)) return@runCatching EjsSync.FAILED
                 if (!sha256Of(tempFile).equals(sha256, ignoreCase = true)) return@runCatching EjsSync.FAILED
@@ -643,7 +644,7 @@ object EngineUpdater {
                     !File(staging, "yt_dlp_ejs-$wanted.dist-info").isDirectory
                 ) return@runCatching EjsSync.FAILED
                 PythonRuntime.withProvisionLock {
-                    if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) return@withProvisionLock EjsSync.FAILED
+                    if (PythonRuntime.hasActivePythonWork(context)) return@withProvisionLock EjsSync.FAILED
                     sitePackages.listFiles { f -> f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info")) }
                         ?.forEach { it.deleteRecursively() }
                     staging.listFiles { f ->
@@ -657,6 +658,7 @@ object EngineUpdater {
                 }
             } finally {
                 staging.deleteRecursively()
+                PythonRuntime.stagingInUse -= staging.name
                 tempFile.delete()
             }
         }.getOrElse {
@@ -714,7 +716,7 @@ object EngineUpdater {
                 // Checked fresh right before acting (not cached), since "no downloads running" can
                 // stop being true between when the user opened this screen and when they tapped
                 // Update.
-                if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) {
+                if (PythonRuntime.hasActivePythonWork(context)) {
                     throw DownloadRunningException(context.getString(com.comfort.app.R.string.engine_update_download_running))
                 }
                 if (!PythonRuntime.ensureProvisioned(context)) error("Python runtime isn't provisioned yet")
@@ -797,7 +799,7 @@ object EngineUpdater {
                     var obsoleteBackupDir: File? = null
                     try {
                         PythonRuntime.withProvisionLock {
-                            if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) {
+                            if (PythonRuntime.hasActivePythonWork(context)) {
                                 throw DownloadRunningException(context.getString(com.comfort.app.R.string.engine_update_download_running))
                             }
 
@@ -856,6 +858,9 @@ object EngineUpdater {
                                     // Defer recursive deletion of the old package outside withProvisionLock.
                                     obsoleteBackupDir = backupDir
                                 }
+                            }
+                            if (!swapSuccess) {
+                                error(context.getString(com.comfort.app.R.string.engine_update_missing_package, engine.displayName))
                             }
                         }
                     } finally {
