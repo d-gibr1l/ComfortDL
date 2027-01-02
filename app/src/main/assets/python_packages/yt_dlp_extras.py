@@ -134,22 +134,24 @@ class _PlaylistPrefetch:
         self._tmp_cookies = None
         base = {k: v for k, v in opts.items() if k not in (
             "progress_hooks", "postprocessor_hooks", "postprocessors", "logger", "download_archive",
-            "match_filter", "playlist_items", "noplaylist", "outtmpl", "paths", "writethumbnail",
+            "match_filter", "noplaylist", "outtmpl", "paths", "writethumbnail",
             "writesubtitles", "writeautomaticsub", "writeinfojson")}
         base.update({"quiet": True, "no_warnings": True, "simulate": True, "skip_download": True,
                      "logger": _QuietLogger(), "ignoreerrors": True})
         cookies = opts.get("cookiefile")
         if cookies and os.path.isfile(cookies):
             # Its own copy: yt-dlp writes the cookie file back as it closes, and two instances
-            # writing the same file at once could leave it broken.
+            # writing the same file at once could leave it broken. Prefixed to match
+            # GalleryDlListing.sweepStaleCookieCopies() so killed jobs don't leak cookies on disk.
             import shutil
             import tempfile
-            fd, self._tmp_cookies = tempfile.mkstemp(suffix=".txt")
+            fd, self._tmp_cookies = tempfile.mkstemp(prefix="cookies-listing-filtered-", suffix=".txt")
             os.close(fd)
             shutil.copyfile(cookies, self._tmp_cookies)
             base["cookiefile"] = self._tmp_cookies
         self._opts = base
-        threading.Thread(target=self._run, name="playlist-prefetch", daemon=True).start()
+        self._thread = threading.Thread(target=self._run, name="playlist-prefetch", daemon=True)
+        self._thread.start()
 
     def _cancelled(self):
         return self._stopped or (self._should_cancel is not None and self._should_cancel())
@@ -246,6 +248,14 @@ class _PlaylistPrefetch:
         with self._cond:
             self._stopped = True
             self._cond.notify_all()
+        if getattr(self, "_thread", None) is not None:
+            self._thread.join(timeout=0.5)
+        if self._tmp_cookies:
+            try:
+                os.remove(self._tmp_cookies)
+            except OSError:
+                pass
+            self._tmp_cookies = None
 
 
 class _QuietLogger:
