@@ -278,8 +278,13 @@ class DownloadWorker(
             // batch kept saying "waiting for the scheduled time window" long after it opened, then
             // went to Running one by one (seen live with 8). Start now only moves this one, and so
             // does a start time of its own ("Start at…"): its job only runs once that time has come.
+            // Woken inside the schedule window: transition only this download to QUEUED and ask
+            // DownloadDispatcher to dispatch any other due SCHEDULED rows with fresh zero-delay
+            // WorkRequests (flipping peer rows directly to QUEUED left them sitting on stale
+            // Doze-deferred jobs while hiding them from dispatchDueScheduledDownloads).
             if (DownloadDispatcher.isWithinScheduleWindow(applicationContext)) {
-                dao.releaseScheduled(System.currentTimeMillis())
+                dao.updateStatusIfIn(downloadId, DownloadStatus.QUEUED, listOf(DownloadStatus.SCHEDULED))
+                DownloadDispatcher.requestDueScheduledDispatch(applicationContext)
             } else if (entity.forceStart || entity.scheduledAt != null) {
                 dao.updateStatusIfIn(downloadId, DownloadStatus.QUEUED, listOf(DownloadStatus.SCHEDULED))
             }

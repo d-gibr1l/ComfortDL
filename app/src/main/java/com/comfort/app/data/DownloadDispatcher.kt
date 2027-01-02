@@ -147,6 +147,24 @@ object DownloadDispatcher {
 
     private val repairScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
     private var pendingRepair: kotlinx.coroutines.Job? = null
+    private var pendingDueDispatch: kotlinx.coroutines.Job? = null
+
+    /** Triggers [dispatchDueScheduledDownloads] asynchronously (debounced) so a worker waking
+     * inside a newly opened schedule window releases peer due SCHEDULED rows with fresh zero-delay
+     * WorkRequests rather than flipping them to QUEUED under stale Doze-deferred jobs. */
+    @Synchronized
+    fun requestDueScheduledDispatch(context: Context) {
+        val appContext = context.applicationContext
+        if (pendingDueDispatch?.isActive == true) return
+        pendingDueDispatch = repairScope.launch {
+            try {
+                dispatchDueScheduledDownloads(appContext)
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.e("DownloadDispatcher", "Due scheduled dispatch failed", e)
+            }
+        }
+    }
 
     /** [repairOrphanedQueue] shortly after the last of a burst of calls. Also called by a
      * DownloadWorker that was cancelled or stopped, so a download left QUEUED/SCHEDULED without a
