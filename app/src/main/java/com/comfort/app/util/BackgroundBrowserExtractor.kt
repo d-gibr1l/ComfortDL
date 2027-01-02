@@ -295,8 +295,11 @@ object BackgroundBrowserExtractor {
     internal fun hasSessionCookie(cookies: String?): Boolean =
         !cookies.isNullOrBlank() && SESSION_ID_COOKIE_RE.containsMatchIn(cookies)
 
+    internal fun browserInstagramCookies(): String =
+        runCatching { CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull().orEmpty()
+
     private fun hasBrowserSessionCookie(): Boolean =
-        hasSessionCookie(runCatching { CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull())
+        hasSessionCookie(browserInstagramCookies())
 
     /** True when [url] can be attempted via the background browser extractor: posts/reels work
      * signed-in or signed-out, while stories and highlights require an active Instagram browser
@@ -319,7 +322,7 @@ object BackgroundBrowserExtractor {
         val trimmed = link.trim()
         val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return ""
         val host = uri.host?.lowercase().orEmpty()
-        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return ""
+        if (!com.comfort.app.data.VideoSiteRouter.isInstagramHostName(host)) return ""
         val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return ""
         val authority = uri.rawAuthority?.takeIf { it.isNotBlank() } ?: return ""
@@ -529,7 +532,7 @@ object BackgroundBrowserExtractor {
                                 return true
                             }
                             val host = u.host?.lowercase().orEmpty()
-                            val allowedHost = host == "instagram.com" || host.endsWith(".instagram.com") ||
+                            val allowedHost = com.comfort.app.data.VideoSiteRouter.isInstagramHostName(host) ||
                                 host == "facebook.com" || host.endsWith(".facebook.com") ||
                                 cfg.mediaHostSuffixes.any { host == it || host.endsWith(".$it") }
                             if (!allowedHost) return true
@@ -538,7 +541,7 @@ object BackgroundBrowserExtractor {
                                 return true
                             }
                             if (isStory && request.isForMainFrame &&
-                                com.comfort.app.data.VideoSiteRouter.isInstagramHost(u.toString()) &&
+                                com.comfort.app.data.VideoSiteRouter.isInstagramHostName(host) &&
                                 u.path?.lowercase()?.startsWith("/stories/") != true
                             ) {
                                 stopWith(Stop.NO_RETRY)
@@ -783,12 +786,13 @@ object BackgroundBrowserExtractor {
         val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
         if (!parsed.scheme.equals("https", ignoreCase = true)) return false
         val host = parsed.host?.lowercase().orEmpty()
+        if (com.comfort.app.data.VideoSiteRouter.isInstagramHostName(host)) return true
         val suffixes = cfg?.mediaHostSuffixes?.takeIf { it.isNotEmpty() }
-            ?: listOf("cdninstagram.com", "fbcdn.net", "instagram.com")
+            ?: return com.comfort.app.data.VideoSiteRouter.isInstagramCdnHostName(host)
         return suffixes.any { s ->
             val clean = s.lowercase().removePrefix(".")
             host == clean || host.endsWith(".$clean")
-        } || host == "instagram.com" || host.endsWith(".instagram.com")
+        }
     }
 
     /**

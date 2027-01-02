@@ -266,7 +266,7 @@ object VideoSiteRouter {
         // doesn't contain the literal substring "/reel/"), silently falling through to
         // gallery-dl's own unconfigured internal yt-dlp delegation for those reels instead.
         val path = runCatching { URI(url).path }.getOrNull()?.lowercase() ?: ""
-        if ((host == "instagram.com" || host.endsWith(".instagram.com")) &&
+        if (isInstagramHostName(host) &&
             (path.contains("/reel/") || path.contains("/reels/"))
         ) {
             return DownloadEngine.YT_DLP
@@ -293,10 +293,19 @@ object VideoSiteRouter {
         "graphql", "static", "web", "share", "privacy", "terms", "help", "nametag",
     )
 
-    fun isInstagramHost(url: String): Boolean {
-        val host = normalizedHost(url) ?: return false
-        return host == "instagram.com" || host.endsWith(".instagram.com")
+    fun isInstagramHostName(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "instagram.com" || h.endsWith(".instagram.com")
     }
+
+    fun isInstagramCdnHostName(host: String): Boolean {
+        val h = host.lowercase()
+        return h == "cdninstagram.com" || h.endsWith(".cdninstagram.com") ||
+            h == "fbcdn.net" || h.endsWith(".fbcdn.net")
+    }
+
+    fun isInstagramHost(url: String): Boolean =
+        normalizedHost(url)?.let(::isInstagramHostName) == true
 
     fun isInstagramPost(url: String): Boolean {
         if (!isInstagramHost(url)) return false
@@ -321,8 +330,7 @@ object VideoSiteRouter {
         isInstagramPost(url) || isInstagramStory(url)
 
     fun isInstagramReel(url: String): Boolean {
-        val host = normalizedHost(url) ?: return false
-        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
+        if (!isInstagramHost(url)) return false
         val path = runCatching { URI(url).path }.getOrNull() ?: return false
         return instagramReelPath.containsMatchIn(path)
     }
@@ -330,8 +338,7 @@ object VideoSiteRouter {
     /** True for any Instagram URL Instaloader handles: single posts/reels/TV, stories, highlights,
      * and user profiles (excluding reserved Instagram web routes). */
     fun isInstagramInstaloader(url: String): Boolean {
-        val host = normalizedHost(url) ?: return false
-        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return false
+        if (!isInstagramHost(url)) return false
         val path = runCatching { URI(url).path }.getOrNull() ?: return false
         if (instagramPostPath.containsMatchIn(path) || instagramSharePath.containsMatchIn(path) || instagramHighlightPath.containsMatchIn(path)) return true
         instagramStoryPath.matchEntire(path)?.let { return it.groupValues[1].lowercase() !in reservedInstagramPaths }

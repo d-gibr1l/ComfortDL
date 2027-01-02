@@ -132,4 +132,15 @@ class InstagramVersionPickTest {
         assertEquals("https://cdn.example/type101.mp4", BackgroundBrowserExtractor.pickVersion(storyVersions, VideoQuality.P720)?.url)
         assertEquals("https://cdn.example/type101.mp4", BackgroundBrowserExtractor.pickVersion(storyVersions, VideoQuality.LOWEST)?.url)
     }
+
+    @Test fun instagramHostAndCdnHelpers() {
+        assertTrue(VideoSiteRouter.isInstagramHostName("instagram.com"))
+        assertTrue(VideoSiteRouter.isInstagramHostName("www.INSTAGRAM.com"))
+        assertFalse(VideoSiteRouter.isInstagramHostName("notinstagram.com"))
+
+        assertTrue(VideoSiteRouter.isInstagramCdnHostName("scontent.cdninstagram.com"))
+        assertTrue(VideoSiteRouter.isInstagramCdnHostName("instagram.fsgn5-1.fna.fbcdn.net"))
+        assertFalse(VideoSiteRouter.isInstagramCdnHostName("evilcdninstagram.com"))
+        assertFalse(VideoSiteRouter.isInstagramCdnHostName("evilfbcdn.net"))
+    }
 }

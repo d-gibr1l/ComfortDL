@@ -179,14 +179,16 @@ internal fun instagramAccountLane(context: Context, url: String, engineOverride:
     if (!GalleryDlPreferences.hasDevFeatures(context)) return null
     if (engineOverride != null || !VideoSiteRouter.isInstagramBrowserExtractable(url)) return null
     if (!GalleryDlPreferences.isBrowserRouteInstagram(context)) return null
-    val browser = runCatching { android.webkit.CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull().orEmpty()
+    val browser = com.comfort.app.util.BackgroundBrowserExtractor.browserInstagramCookies()
     return if (isInstagramSignedIn(browser, runCatching { CookieStore.file(context).takeIf { it.isFile }?.readText() }.getOrNull())) {
         DownloadConcurrencyGate.INSTAGRAM_ACCOUNT_LANE
     } else null
 }
 
+private val SAVED_INSTAGRAM_SESSION_RE = Regex("""(?m)^[^\t\n]*instagram\.com\t(?:[^\t\n]*\t){4}sessionid\t[^\s]""")
+
 /** Whether an Instagram account is signed in: a sessionid in the browser's [browserCookies]
  * ("a=b; sessionid=..."), or for instagram.com in [savedCookies] (Netscape cookies.txt). */
 internal fun isInstagramSignedIn(browserCookies: String, savedCookies: String?): Boolean =
-    Regex("""(?:^|;\s*)sessionid=[^;\s]""").containsMatchIn(browserCookies) ||
-        (savedCookies != null && Regex("""(?m)^[^\t\n]*instagram\.com\t(?:[^\t\n]*\t){4}sessionid\t[^\s]""").containsMatchIn(savedCookies))
+    com.comfort.app.util.BackgroundBrowserExtractor.hasSessionCookie(browserCookies) ||
+        (savedCookies != null && SAVED_INSTAGRAM_SESSION_RE.containsMatchIn(savedCookies))

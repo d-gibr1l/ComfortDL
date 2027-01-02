@@ -589,8 +589,8 @@ internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
                 setRequestProperty("Sec-Fetch-Mode", "no-cors")
                 setRequestProperty("Sec-Fetch-Dest", if (isVideo) "video" else "image")
                 val host = current.host.lowercase()
-                val isSignedCdn = host.endsWith("cdninstagram.com") || host.endsWith("fbcdn.net")
-                val isInstagramHost = host == "instagram.com" || host.endsWith(".instagram.com")
+                val isSignedCdn = VideoSiteRouter.isInstagramCdnHostName(host)
+                val isInstagramHost = VideoSiteRouter.isInstagramHostName(host)
                 if (!isSignedCdn && isInstagramHost) {
                     cm.getCookie(current.toString())?.takeIf { it.isNotBlank() }?.let { setRequestProperty("Cookie", it) }
                 }
