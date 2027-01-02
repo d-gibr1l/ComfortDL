@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.coroutines.resume
@@ -64,11 +65,13 @@ object PrivateMoves {
     // move off midway. Android can still end the process in the background; then what was copied
     // and not yet recorded is left over, and removeLeftovers clears it.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val moveMutex = kotlinx.coroutines.sync.Mutex()
     private val moving = java.util.concurrent.atomic.AtomicInteger(0)
     // Download IDs currently being moved in/out of Private: prevents scanForDeletedMedia() from
     // misclassifying a download as DELETED right when Android's createDeleteRequest removes the
     // old gallery copy before finish() commits the new PrivateVault URIs.
     private val activeIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private const val LEFTOVER_MIN_AGE_MS = 60_000L
 
     fun isMoving(id: String): Boolean = id in activeIds
 
@@ -86,21 +89,24 @@ object PrivateMoves {
         val app = context.applicationContext
         moving.incrementAndGet()
         activeIds.addAll(ids)
-        if (ids.isNotEmpty()) {
-            _progress.value = Progress(toPrivate = private, completedItems = 0, totalItems = ids.size)
-        }
         scope.launch {
             try {
-                val outcome = try {
-                    if (private) makePrivateWithConsent(app, ids, onNeedConsent) else unhide(app, ids)
-                } catch (e: Exception) {
-                    // Storage full, the database refusing: what didn't move stays where it was
-                    // (finish records all or nothing). An exception here used to end the app, or
-                    // leave the cards hidden as leaving until it restarted.
-                    android.util.Log.e("PrivateMoves", "move failed", e)
-                    Outcome(0, ids.size)
+                val outcome = moveMutex.withLock {
+                    if (ids.isNotEmpty()) {
+                        _progress.value = Progress(toPrivate = private, completedItems = 0, totalItems = ids.size)
+                    }
+                    try {
+                        if (private) makePrivateWithConsent(app, ids, onNeedConsent) else unhide(app, ids)
+                    } catch (e: Exception) {
+                        // Storage full, the database refusing: what didn't move stays where it was
+                        // (finish records all or nothing). An exception here used to end the app, or
+                        // leave the cards hidden as leaving until it restarted.
+                        android.util.Log.e("PrivateMoves", "move failed", e)
+                        Outcome(0, ids.size)
+                    } finally {
+                        if (moving.get() <= 1) _progress.value = null
+                    }
                 }
-                _progress.value = null
                 withContext(Dispatchers.Main) { onDone(outcome) }
                 delay(1500)
             } finally {
@@ -120,17 +126,24 @@ object PrivateMoves {
      */
     suspend fun removeLeftovers(context: Context) = withContext(Dispatchers.IO) {
         val dao = AppDatabase.getDatabase(context).downloadDao()
-        if (moving.get() > 0 || dao.countRunningOrQueued() > 0) return@withContext
+        if (moving.get() > 0 || PrivateVault.hasActiveSaves() || dao.countRunningOrQueued() > 0) return@withContext
         val usedFiles = (dao.allSavedFileUris() + dao.allFileUris()).mapNotNull { uri -> PrivateVault.fileFor(context, Uri.parse(uri)) }
         val used = usedFiles.mapTo(HashSet()) { it.canonicalPath }
         // Nor a used file's lyrics, subtitles or info, which aren't recorded (PrivateVault.companionsOf):
         // a private song's .lrc and a private video's subtitles were deleted at the next start.
         val bases = usedFiles.mapTo(HashSet()) { it.nameWithoutExtension }
+        val cutoff = System.currentTimeMillis() - LEFTOVER_MIN_AGE_MS
         val left = PrivateVault.dir(context).listFiles()
-            ?.filter { it.isFile && it.canonicalPath !in used && !PrivateVault.isCompanionName(it.name, bases) }.orEmpty()
-        if (moving.get() > 0) return@withContext
+            ?.filter {
+                it.isFile &&
+                    it.lastModified() < cutoff &&
+                    it.canonicalPath !in used &&
+                    !PrivateVault.isCompanionName(it.name, bases)
+            }.orEmpty()
+        if (left.isEmpty()) return@withContext
+        if (moving.get() > 0 || PrivateVault.hasActiveSaves() || dao.countRunningOrQueued() > 0) return@withContext
         left.forEach { it.delete() }
-        if (left.isNotEmpty()) android.util.Log.i("PrivateMoves", "removed ${left.size} left over")
+        android.util.Log.i("PrivateMoves", "removed ${left.size} left over")
     }
 
     /** Into the private folder without prompting for Android delete consent (skips files owned
@@ -314,7 +327,8 @@ object PrivateMoves {
     suspend fun unhide(context: Context, ids: Collection<String>): Outcome = withContext(Dispatchers.IO) {
         val db = AppDatabase.getDatabase(context)
         val dao = db.downloadDao()
-        val staging = File(context.cacheDir, "unhide").apply { mkdirs() }
+        val staging = File(context.cacheDir, "unhide/${java.util.UUID.randomUUID()}").apply { mkdirs() }
+        try {
         // id -> its files' old Uri -> new
         val done = linkedMapOf<String, Map<String, String>>()
         // Each gallery copy's file time as saved, for publishing it (pending till then).
@@ -428,6 +442,9 @@ object PrivateMoves {
             for (old in done.values.flatMap { it.keys }) PrivateVault.delete(context, Uri.parse(old))
         }
         Outcome(done.size, skipped)
+        } finally {
+            staging.deleteRecursively()
+        }
     }
 
     /**

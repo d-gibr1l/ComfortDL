@@ -315,19 +315,30 @@ object PrivateVault {
         return file.takeIf { it.canonicalPath.startsWith(root.canonicalPath + File.separator) }
     }
 
+    /** Count of in-flight [save]/[saveStream] writes so cold-start cleanup never deletes a file
+     * before its URI has been recorded in Room. */
+    private val activeSaves = java.util.concurrent.atomic.AtomicInteger(0)
+
+    fun hasActiveSaves(): Boolean = activeSaves.get() > 0
+
     /** Moves [source] into the private folder (a copy when it can't be moved) under a name not
      * taken yet, and returns its Uri; null when it couldn't be saved (storage full). */
     fun save(context: Context, source: File): Uri? = runCatching {
-        val target = uniqueFile(dir(context), source.name)
+        activeSaves.incrementAndGet()
         try {
-            if (!source.renameTo(target)) {
-                source.copyTo(target, overwrite = true)
-                source.delete()
+            val target = uniqueFile(dir(context), source.name)
+            try {
+                if (!source.renameTo(target)) {
+                    source.copyTo(target, overwrite = true)
+                    source.delete()
+                }
+                FileProvider.getUriForFile(context, authority(context), target)
+            } catch (e: Exception) {
+                target.delete()
+                throw e
             }
-            FileProvider.getUriForFile(context, authority(context), target)
-        } catch (e: Exception) {
-            target.delete()
-            throw e
+        } finally {
+            activeSaves.decrementAndGet()
         }
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private file", it) }.getOrNull()
 
@@ -338,27 +349,32 @@ object PrivateVault {
         name: String,
         onBytesCopied: ((Long) -> Unit)? = null,
     ): Uri? = runCatching {
-        val target = uniqueFile(dir(context), name)
+        activeSaves.incrementAndGet()
         try {
-            input.use { src ->
-                target.outputStream().use { dst ->
-                    if (onBytesCopied == null) {
-                        src.copyTo(dst)
-                    } else {
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            val n = src.read(buf)
-                            if (n < 0) break
-                            dst.write(buf, 0, n)
-                            if (n > 0) onBytesCopied(n.toLong())
+            val target = uniqueFile(dir(context), name)
+            try {
+                input.use { src ->
+                    target.outputStream().use { dst ->
+                        if (onBytesCopied == null) {
+                            src.copyTo(dst)
+                        } else {
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                val n = src.read(buf)
+                                if (n < 0) break
+                                dst.write(buf, 0, n)
+                                if (n > 0) onBytesCopied(n.toLong())
+                            }
                         }
                     }
                 }
+                FileProvider.getUriForFile(context, authority(context), target)
+            } catch (e: Exception) {
+                target.delete()
+                throw e
             }
-            FileProvider.getUriForFile(context, authority(context), target)
-        } catch (e: Exception) {
-            target.delete()
-            throw e
+        } finally {
+            activeSaves.decrementAndGet()
         }
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private stream", it) }.getOrNull()
 
