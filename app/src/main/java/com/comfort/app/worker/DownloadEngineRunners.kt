@@ -40,7 +40,16 @@ internal suspend fun DownloadWorker.extractInstagramBrowserMedia(
     val effectiveQuality = entity?.videoQuality?.let { runCatching { com.comfort.app.data.VideoQuality.valueOf(it) }.getOrNull() }
         ?: GalleryDlPreferences.getVideoQuality(applicationContext)
     val rawExtracted = com.comfort.app.util.GalleryDlListing.recentBrowserExtraction(url, effectiveQuality)
-        ?: BackgroundBrowserExtractor.extractInstagram(applicationContext, url, effectiveQuality)
+        ?: try {
+            BackgroundBrowserExtractor.extractInstagram(applicationContext, url, effectiveQuality)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: BackgroundBrowserExtractor.PostUnavailable) {
+            throw e
+        } catch (e: Exception) {
+            DownloadLog.line(applicationContext, downloadId, "Instagram: background browser failed (${e.message ?: e.javaClass.simpleName}), falling back to engines")
+            null
+        }
     // Audio-only on a DASH video: download the separate audio stream directly instead of feeding
     // a silent video-only MP4 to yt-dlp's ExtractAudio postprocessor.
     val resolved = if (
@@ -522,13 +531,15 @@ internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
         .trim()
         .take(maxBaseChars)
     val cm = android.webkit.CookieManager.getInstance()
+    val proxy = EngineProbe.proxyFor(GalleryDlPreferences.getEffectiveProxyUrl(applicationContext))
+        ?: throw java.io.IOException("Proxy unsupported for direct HTTP carousel download")
     fun open(url: String, isVideo: Boolean = false, method: String = "GET", connectMs: Int = 15_000, readMs: Int = 30_000): java.net.HttpURLConnection {
         var current = java.net.URL(url)
         repeat(6) {
             if (!current.protocol.equals("https", ignoreCase = true) && !current.protocol.equals("http", ignoreCase = true)) {
                 throw java.io.IOException("Unsupported scheme")
             }
-            val conn = (current.openConnection() as java.net.HttpURLConnection).apply {
+            val conn = (current.openConnection(proxy) as java.net.HttpURLConnection).apply {
                 requestMethod = method
                 connectTimeout = connectMs
                 readTimeout = readMs
@@ -921,7 +932,8 @@ internal suspend fun DownloadWorker.runDownloadEngines(
         try {
             var executeCompleted = false
             try {
-                if (browserExtracted != null && browserExtracted.carouselSlides.size > 1) {
+                val carouselProxy = EngineProbe.proxyFor(GalleryDlPreferences.getEffectiveProxyUrl(applicationContext))
+                if (browserExtracted != null && browserExtracted.carouselSlides.size > 1 && carouselProxy != null) {
                     runInstagramBrowserCarousel(run, browserExtracted, callbackFor("browser"))
                 } else {
                     // Items with settings of their own each run alone, after the rest
