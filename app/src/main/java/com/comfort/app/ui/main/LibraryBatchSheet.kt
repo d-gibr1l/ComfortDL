@@ -345,7 +345,7 @@ internal fun LibraryBatchSheet(download: DownloadEntity, onDismiss: () -> Unit, 
                         }
                         IconButton(onClick = {
                             val uris = picked.map { it.uri }
-                            scope.launch { runCatching { com.comfort.app.ui.viewer.ShareUtils.shareMedia(context, uris, false) } }
+                            runCatching { com.comfort.app.ui.viewer.ShareUtils.shareMedia(context, uris) }
                         }) {
                             Icon(Icons.Outlined.Share, contentDescription = stringResource(R.string.share))
                         }

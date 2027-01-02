@@ -170,33 +170,6 @@ fun MediaViewerScreen(
     val window = activity?.window
     val insetsController = window?.let { androidx.core.view.WindowCompat.getInsetsController(it, it.decorView) }
 
-    val maxBrightnessEnabled = false
-    val viewerBlurEffect = false
-
-    // Overrides screen brightness to maximum in fullscreen and restores it when leaving
-    androidx.compose.runtime.DisposableEffect(maxBrightnessEnabled) {
-        if (maxBrightnessEnabled) {
-            val layoutParams = window?.attributes
-            if (layoutParams != null) {
-                val originalBrightness = layoutParams.screenBrightness
-                layoutParams.screenBrightness = android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_FULL
-                window.attributes = layoutParams
-
-                onDispose {
-                    val currentParams = window.attributes
-                    if (currentParams != null) {
-                        currentParams.screenBrightness = originalBrightness
-                        window.attributes = currentParams
-                    }
-                }
-            } else {
-                onDispose {}
-            }
-        } else {
-            onDispose {}
-        }
-    }
-
     // Ensure we don't crash if items is empty
     if (galleryItems.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest))
@@ -380,25 +353,6 @@ fun MediaViewerScreen(
     val currentItem = galleryItems.getOrNull(shownPage)
     // What closing shrinks back into (MainScreen): the item on the screen now, not the one tapped.
     LaunchedEffect(currentItem?.id) { ViewerOrigin.viewingId = currentItem?.id }
-
-    var isLocalFileMissing by remember(currentItem) { mutableStateOf(false) }
-    LaunchedEffect(currentItem) {
-        if (currentItem != null) {
-            isLocalFileMissing = withContext(Dispatchers.IO) {
-                currentItem.path.isNotBlank() && !java.io.File(currentItem.path).exists()
-            }
-        }
-    }
-
-    val resolvedCurrentUri by produceState<Uri?>(initialValue = currentItem?.uri, key1 = currentItem) {
-        val uri = currentItem?.uri
-        value = uri
-    }
-
-    var activeHighlight by remember { mutableStateOf<String?>(null) }
-    var highlightRects by remember { mutableStateOf<List<android.graphics.Rect>>(emptyList()) }
-    var highlightImageSize by remember { mutableStateOf<androidx.compose.ui.geometry.Size?>(null) }
-    var highlightOverlayVisible by remember { mutableStateOf(false) }
 
     val coroutineScope = rememberCoroutineScope()
     val screenWidth = context.resources.displayMetrics.widthPixels.toFloat()
@@ -790,33 +744,6 @@ fun MediaViewerScreen(
             .drawBehind { drawRect(backdrop, alpha = backdrop.alpha * (1f - dismissPose.fade(density))) },
         contentAlignment = Alignment.Center
     ) {
-        if (viewerBlurEffect && currentItem != null) {
-            val blurRequest = remember(currentItem.uri) {
-                ImageRequest.Builder(context)
-                    .data(currentItem.uri)
-                    .size(300, 300)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .diskCachePolicy(CachePolicy.ENABLED)
-                    .build()
-            }
-            Box(modifier = Modifier.fillMaxSize()) {
-                AsyncImage(
-                    model = blurRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .blur(20.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
-                        .alpha(0.4f * bgAlpha)
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f * bgAlpha))
-                )
-            }
-        }
-
         // Build adjacent pages only after the opening animation settles (and drop them once
         // closing starts) so opening a photo next to a video doesn't spin up a neighbor ExoPlayer
         // on the main thread during open, and closing doesn't tear down 3 pages on the landing frame.
@@ -1012,9 +939,7 @@ fun MediaViewerScreen(
             key = { page -> galleryItems.getOrNull(page)?.id ?: page.toString() }
         ) { page ->
             val item = galleryItems.getOrNull(page) ?: return@HorizontalPager
-            val resolvedUri by produceState(initialValue = item.uri, key1 = item) {
-                value = item.uri
-            }
+            val resolvedUri = item.uri
 
             var imageAspectRatio by remember(item) { mutableStateOf(1f) }
             val scale = remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
@@ -1188,8 +1113,6 @@ fun MediaViewerScreen(
                                     onScaleChange = { currentScale = it },
                                     onZoomIn = { showUi = false },
                                     onTap = {
-                                        activeHighlight = null
-                                        highlightOverlayVisible = false
                                         if (showInfoCard) {
                                             infoCardClosing = true
                                             showUi = false
@@ -1208,74 +1131,6 @@ fun MediaViewerScreen(
                                     translationY = offsetY.floatValue
                                 }
                         )
-                        
-                        if (activeHighlight != null) {
-                            val highlightColor = MaterialTheme.colorScheme.primary
-                            Canvas(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        val ps = pagerScale()
-                                        scaleX = scale.floatValue * ps
-                                        scaleY = scale.floatValue * ps
-                                        translationX = offsetX.floatValue
-                                        translationY = offsetY.floatValue
-                                    }
-                            ) {
-                                val iSize = highlightImageSize
-                                val hasRects = iSize != null && highlightRects.isNotEmpty()
-                                
-                                val fitScale = if (hasRects) kotlin.math.min(size.width / iSize!!.width, size.height / iSize.height) else 1f
-                                val dx = if (hasRects) (size.width - iSize!!.width * fitScale) / 2f else 0f
-                                val dy = if (hasRects) (size.height - iSize!!.height * fitScale) / 2f else 0f
-                                val padding = 6.dp.toPx()
-
-                                if (highlightOverlayVisible) {
-                                    if (hasRects) {
-                                        val clipPath = androidx.compose.ui.graphics.Path().apply {
-                                            for (rect in highlightRects) {
-                                                val rLeft = dx + rect.left * fitScale - padding
-                                                val rTop = dy + rect.top * fitScale - padding
-                                                val rWidth = (rect.right - rect.left) * fitScale + (padding * 2)
-                                                val rHeight = (rect.bottom - rect.top) * fitScale + (padding * 2)
-                                                addRoundRect(androidx.compose.ui.geometry.RoundRect(
-                                                    rLeft, rTop, rLeft + rWidth, rTop + rHeight,
-                                                    androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
-                                                ))
-                                            }
-                                        }
-                                        clipPath(path = clipPath, clipOp = androidx.compose.ui.graphics.ClipOp.Difference) {
-                                            drawRect(Color.Black.copy(alpha = 0.6f))
-                                        }
-                                    } else {
-                                        drawRect(Color.Black.copy(alpha = 0.6f))
-                                    }
-                                }
-                                
-                                if (hasRects) {
-                                    for (rect in highlightRects) {
-                                        val rLeft = dx + rect.left * fitScale - padding
-                                        val rTop = dy + rect.top * fitScale - padding
-                                        val rWidth = (rect.right - rect.left) * fitScale + (padding * 2)
-                                        val rHeight = (rect.bottom - rect.top) * fitScale + (padding * 2)
-                                        
-                                        drawRoundRect(
-                                            color = highlightColor.copy(alpha = 0.4f),
-                                            topLeft = Offset(rLeft, rTop),
-                                            size = androidx.compose.ui.geometry.Size(rWidth, rHeight),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx())
-                                        )
-                                        drawRoundRect(
-                                            color = highlightColor,
-                                            topLeft = Offset(rLeft, rTop),
-                                            size = androidx.compose.ui.geometry.Size(rWidth, rHeight),
-                                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(8.dp.toPx()),
-                                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 3.dp.toPx())
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 }
 
@@ -1609,9 +1464,7 @@ fun MediaViewerScreen(
                             onClick = {
                                 val item = tappedItem()
                                 if (item != null) {
-                                    coroutineScope.launch {
-                                        ShareUtils.shareMedia(context, listOf(item.uri), false)
-                                    }
+                                    ShareUtils.shareMedia(context, listOf(item.uri))
                                 }
                             },
                             enabled = currentItem?.localExists == true
@@ -1645,7 +1498,7 @@ fun MediaViewerScreen(
                                 }
                             ) {
                                 Icon(
-                                    imageVector = if (isFavorite) ImageVector.vectorResource(R.drawable.ic_ms_favorite) else ImageVector.vectorResource(R.drawable.ic_ms_favorite),
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite),
                                     contentDescription = stringResource(R.string.favorite),
                                     tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
                                     modifier = Modifier.graphicsLayer {
