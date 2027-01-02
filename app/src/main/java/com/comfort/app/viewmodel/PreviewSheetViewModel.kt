@@ -216,15 +216,23 @@ class PreviewSheetViewModel(
      * first; for a file it returns nothing for (X's GIFs), the MP4 header read directly. */
     private suspend fun streamDurationMs(url: String): Long? = kotlinx.coroutines.withTimeoutOrNull(8_000L) {
         kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
-            val retriever = android.media.MediaMetadataRetriever()
-            try {
-                retriever.setDataSource(url, emptyMap())
-                retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0L }
-            } catch (e: Exception) {
+            val app = getApplication<Application>()
+            val hasProxy = com.comfort.app.data.GalleryDlPreferences.getEffectiveProxyUrl(app).isNotBlank()
+            val fromRetriever = if (hasProxy) {
+                // MediaMetadataRetriever bypasses app-configured proxies, so skip it when a proxy is active.
                 null
-            } finally {
-                runCatching { retriever.release() }
-            } ?: com.comfort.app.util.Mp4Duration.fromUrl(url)
+            } else {
+                val retriever = android.media.MediaMetadataRetriever()
+                try {
+                    retriever.setDataSource(url, emptyMap())
+                    retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()?.takeIf { it > 0L }
+                } catch (e: Exception) {
+                    null
+                } finally {
+                    runCatching { retriever.release() }
+                }
+            }
+            fromRetriever ?: com.comfort.app.util.Mp4Duration.fromUrl(app, url)
         }
     }
 }
