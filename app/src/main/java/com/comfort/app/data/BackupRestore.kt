@@ -40,7 +40,11 @@ object BackupRestore {
      * updates, and the one-time migration markers would skip migrations this phone still needs. */
     private val STATE_KEYS = setOf(
         "global_pause", "engine_update_last_check_ms", "engine_update_available",
-        "app_update_last_check_ms", "app_update_available", "update_prompted_app_version", "update_prompted_engine_versions", "saved_files_organized",
+        "app_update_last_check_ms", "app_update_available",
+        "update_prompted_app_version", "update_prompted_app_at_ms", "update_prompted_app_count",
+        "update_notified_app_version", "update_notified_app_at_ms", "update_notified_app_count",
+        "update_prompted_engine_versions", "engine_updates_put_off",
+        "saved_files_organized", "saved_files_unhidden",
         "old_names_tidied_2", "cookies", "aria2_off_since_ms",
     )
 
@@ -755,37 +759,39 @@ object BackupRestore {
         } else {
             val found = HashMap<String, String?>()
             val duplicateSentinel = ""
-            runCatching {
-                resolver.query(
-                    android.provider.MediaStore.Files.getContentUri("external"),
-                    arrayOf(
-                        android.provider.MediaStore.MediaColumns._ID,
-                        android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE,
-                        android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
-                    ),
-                    null,
-                    null,
-                    null,
-                )?.use { c ->
-                    while (c.moveToNext()) {
-                        val name = c.getString(2) ?: continue
-                        if (name !in neededNames) continue
-                        if (found.containsKey(name)) {
-                            found[name] = duplicateSentinel
-                            continue
-                        }
-                        val rowId = c.getLong(0)
-                        val collection = when (c.getInt(1)) {
-                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
-                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
-                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
-                            else -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                                android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
-                            } else {
-                                android.provider.MediaStore.Files.getContentUri("external")
+            neededNames.chunked(200).forEach { batch ->
+                val placeholders = batch.joinToString(",") { "?" }
+                runCatching {
+                    resolver.query(
+                        android.provider.MediaStore.Files.getContentUri("external"),
+                        arrayOf(
+                            android.provider.MediaStore.MediaColumns._ID,
+                            android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE,
+                            android.provider.MediaStore.MediaColumns.DISPLAY_NAME,
+                        ),
+                        "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} IN ($placeholders)",
+                        batch.toTypedArray(),
+                        null,
+                    )?.use { c ->
+                        while (c.moveToNext()) {
+                            val name = c.getString(2) ?: continue
+                            if (found.containsKey(name)) {
+                                found[name] = duplicateSentinel
+                                continue
                             }
+                            val rowId = c.getLong(0)
+                            val collection = when (c.getInt(1)) {
+                                android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+                                android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_VIDEO -> android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI
+                                android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO -> android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                                else -> if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                                    android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI
+                                } else {
+                                    android.provider.MediaStore.Files.getContentUri("external")
+                                }
+                            }
+                            found[name] = android.content.ContentUris.withAppendedId(collection, rowId).toString()
                         }
-                        found[name] = android.content.ContentUris.withAppendedId(collection, rowId).toString()
                     }
                 }
             }
