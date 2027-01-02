@@ -657,7 +657,9 @@ class DownloadWorker(
                             withContext(NonCancellable) { packComic(run) }
                         }
 
-                        sweepSidecarFiles(run, commands)
+                        if (!isStopped) {
+                            sweepSidecarFiles(run, commands)
+                        }
 
                         // Superseded, not just stopped: some other reschedule already moved this row onto a
                         // *new* WorkManager job before this one's own cancellation was actually observed —
