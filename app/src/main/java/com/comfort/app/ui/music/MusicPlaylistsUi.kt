@@ -238,19 +238,24 @@ private fun AddToPlaylistContent(
     LaunchedEffect(Unit) { MusicPlaylists.ensureLoaded(context) }
     val playlists by MusicPlaylists.playlists.collectAsState()
     val singleId = songIds.singleOrNull()?.substringBefore('#')
-    var checkedIds by remember(songIds, playlists.size) {
-        val initial = if (singleId != null) {
-            playlists.filterTo(HashSet()) { p ->
-                p.songIds.any { it == singleId || it.substringBefore('#') == singleId }
-            }.mapTo(HashSet()) { it.id }
-        } else {
-            val baseIds = songIds.mapTo(HashSet()) { it.substringBefore('#') }
-            playlists.filterTo(HashSet()) { p ->
-                val pBase = p.songIds.mapTo(HashSet()) { it.substringBefore('#') }
-                baseIds.all { it in pBase }
-            }.mapTo(HashSet()) { it.id }
+    fun computeInitialChecked(list: List<MusicPlaylist>): Set<String> = if (singleId != null) {
+        list.filterTo(HashSet()) { p ->
+            p.songIds.any { it == singleId || it.substringBefore('#') == singleId }
+        }.mapTo(HashSet()) { it.id }
+    } else {
+        val baseIds = songIds.mapTo(HashSet()) { it.substringBefore('#') }
+        list.filterTo(HashSet()) { p ->
+            val pBase = p.songIds.mapTo(HashSet()) { it.substringBefore('#') }
+            baseIds.all { it in pBase }
+        }.mapTo(HashSet()) { it.id }
+    }
+    var checkedIds by remember(songIds) { mutableStateOf(computeInitialChecked(playlists)) }
+    var seededFromLoaded by remember(songIds) { mutableStateOf(playlists.isNotEmpty()) }
+    LaunchedEffect(songIds, playlists) {
+        if (!seededFromLoaded && playlists.isNotEmpty()) {
+            checkedIds = computeInitialChecked(playlists)
+            seededFromLoaded = true
         }
-        mutableStateOf<Set<String>>(initial)
     }
     var newName by remember { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
@@ -740,7 +745,12 @@ private fun MusicPlaylistDetailContent(
                             }
                             if (idx > 0) {
                                 IconButton(
-                                    onClick = { MusicPlaylists.moveSong(context, playlist.id, idx, idx - 1) },
+                                    onClick = {
+                                        val from = playlist.songIds.indexOfFirst { it == track.id || it.substringBefore('#') == track.id }
+                                        val targetId = resolved[idx - 1].id
+                                        val to = playlist.songIds.indexOfFirst { it == targetId || it.substringBefore('#') == targetId }
+                                        if (from >= 0 && to >= 0) MusicPlaylists.moveSong(context, playlist.id, from, to)
+                                    },
                                     modifier = Modifier.size(36.dp),
                                 ) {
                                     Icon(
@@ -753,7 +763,12 @@ private fun MusicPlaylistDetailContent(
                             }
                             if (idx < resolved.lastIndex) {
                                 IconButton(
-                                    onClick = { MusicPlaylists.moveSong(context, playlist.id, idx, idx + 1) },
+                                    onClick = {
+                                        val from = playlist.songIds.indexOfFirst { it == track.id || it.substringBefore('#') == track.id }
+                                        val targetId = resolved[idx + 1].id
+                                        val to = playlist.songIds.indexOfFirst { it == targetId || it.substringBefore('#') == targetId }
+                                        if (from >= 0 && to >= 0) MusicPlaylists.moveSong(context, playlist.id, from, to)
+                                    },
                                     modifier = Modifier.size(36.dp),
                                 ) {
                                     Icon(
