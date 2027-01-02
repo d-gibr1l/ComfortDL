@@ -40,6 +40,7 @@ object PostTranslator {
 
     private const val MAX_CACHE_ENTRIES = 128
     private const val MAX_QUERY_CHARS = 1500
+    private const val MAX_RESPONSE_BYTES = 64 * 1024
 
     internal data class ProxyConfig(
         val proxy: Proxy,
@@ -57,8 +58,7 @@ object PostTranslator {
             .build()
     }
 
-    @Volatile private var cachedProxyUrl: String = ""
-    @Volatile private var cachedProxyClient: OkHttpClient? = null
+    @Volatile private var cachedProxy: Pair<String, OkHttpClient>? = null
 
     /** Parses the user's proxy URL for OkHttp: NO_PROXY when empty, or null when the configured
      * proxy cannot be used by OkHttp (e.g. an https:// proxy, SOCKS with credentials, or malformed
@@ -89,7 +89,7 @@ object PostTranslator {
     private fun clientForProxy(proxyUrl: String): OkHttpClient? {
         val key = proxyUrl.trim()
         if (key.isEmpty()) return baseClient
-        if (key == cachedProxyUrl) return cachedProxyClient
+        cachedProxy?.let { (url, client) -> if (url == key) return client }
         val cfg = proxyConfigFor(key) ?: return null
         val built = baseClient.newBuilder()
             .proxy(cfg.proxy)
@@ -103,8 +103,7 @@ object PostTranslator {
                 }
             }
             .build()
-        cachedProxyUrl = key
-        cachedProxyClient = built
+        cachedProxy = key to built
         return built
     }
 
@@ -192,12 +191,23 @@ object PostTranslator {
         return "" to text
     }
 
-    internal fun primaryLanguageCode(tag: String): String =
-        when (val base = tag.lowercase(Locale.ROOT).substringBefore('-').substringBefore('_')) {
+    internal fun primaryLanguageCode(tag: String): String {
+        val lower = tag.lowercase(Locale.ROOT).replace('_', '-')
+        val base = lower.substringBefore('-')
+        if (base == "zh") {
+            val sub = lower.substringAfter('-', "")
+            return if (sub.startsWith("tw") || sub.startsWith("hk") || sub.startsWith("mo") || sub.startsWith("hant")) {
+                "zh-tw"
+            } else {
+                "zh-cn"
+            }
+        }
+        return when (base) {
             "iw" -> "he"
             "in" -> "id"
             else -> base
         }
+    }
 
     internal fun parseGtxResponse(
         body: String,
@@ -307,7 +317,20 @@ object PostTranslator {
             override fun onResponse(call: Call, response: Response) {
                 val text = runCatching {
                     response.use { resp ->
-                        if (resp.isSuccessful) resp.body?.string().orEmpty() else null
+                        if (!resp.isSuccessful) return@use null
+                        val body = resp.body ?: return@use ""
+                        if (body.contentLength() > MAX_RESPONSE_BYTES) return@use null
+                        val buf = java.io.ByteArrayOutputStream()
+                        val chunk = ByteArray(4096)
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val n = input.read(chunk)
+                                if (n < 0) break
+                                if (buf.size() + n > MAX_RESPONSE_BYTES) return@use null
+                                buf.write(chunk, 0, n)
+                            }
+                        }
+                        buf.toString(Charsets.UTF_8.name())
                     }
                 }.getOrNull()
                 if (cont.isActive) cont.resume(text)

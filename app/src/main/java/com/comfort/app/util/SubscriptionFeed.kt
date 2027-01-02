@@ -38,24 +38,27 @@ object SubscriptionFeed {
     private val json = Json { ignoreUnknownKeys = true }
 
     /** The newest [limit] uploads of [url]; fails with the wrapper's message. */
-    suspend fun fetch(context: Context, url: String, limit: Int): Result<Feed> {
-        val lines = mutableListOf<String>()
-        // The same cookies a download would send: a members-only or age-gated upload is listed
-        // only when signed in.
-        val (cookiesArg, tempCookieFile) = GalleryDlListing.effectiveCookiesPath(context)
-        val run = try {
-            runCatching {
-                PythonRuntime.run(
-                    context, "yt_dlp_wrapper.py",
-                    listOf("latest", url, limit.toString(), GalleryDlPreferences.getEffectiveProxyUrl(context), cookiesArg),
-                ) { line -> lines.add(line) }
+    suspend fun fetch(context: Context, url: String, limit: Int): Result<Feed> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            val lines = mutableListOf<String>()
+            // The same cookies a download would send: a members-only or age-gated upload is listed
+            // only when signed in.
+            var tempCookieFile: java.io.File? = null
+            val run = try {
+                runCatching {
+                    val (cookiesArg, temp) = GalleryDlListing.effectiveCookiesPath(context)
+                    tempCookieFile = temp
+                    PythonRuntime.run(
+                        context, "yt_dlp_wrapper.py",
+                        listOf("latest", url, limit.toString(), GalleryDlPreferences.getEffectiveProxyUrl(context), cookiesArg),
+                    ) { line -> lines.add(line) }
+                }
+            } finally {
+                tempCookieFile?.delete()
             }
-        } finally {
-            tempCookieFile?.delete()
+            run.exceptionOrNull()?.let { if (it is CancellationException) throw it; return@withContext Result.failure(it) }
+            parse(lines)
         }
-        run.exceptionOrNull()?.let { if (it is CancellationException) throw it; return Result.failure(it) }
-        return parse(lines)
-    }
 
     /** The wrapper's output: its last non-blank line is the JSON (anything on stderr comes first).
      * Entries without an id fall back to their url, and ones with neither are dropped — the id is
