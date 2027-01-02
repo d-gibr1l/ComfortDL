@@ -220,7 +220,9 @@ internal fun BrowserTabsHost(
     }
 
     fun captureActive() {
-        tabs.firstOrNull { it.id == activeId }?.let { t -> t.capture?.invoke()?.let { t.thumbnail = it } }
+        tabs.firstOrNull { it.id == activeId }?.takeIf { !it.private }?.let { t ->
+            t.capture?.invoke()?.let { t.thumbnail = it }
+        }
     }
 
     fun newTab(url: String, private: Boolean) {
@@ -391,11 +393,21 @@ private fun TabSwitcher(
 private fun TabCard(tab: BrowserTabState, current: Boolean, onClick: () -> Unit, onClose: () -> Unit, modifier: Modifier = Modifier) {
     // × shrinks and fades the card away, then it's closed.
     var closing by remember { mutableStateOf(false) }
+    var closed by remember { mutableStateOf(false) }
+    val finishClose = {
+        if (!closed) {
+            closed = true
+            onClose()
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose { if (closing && !closed) finishClose() }
+    }
     val shown by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (closing) 0f else 1f,
         animationSpec = androidx.compose.animation.core.tween(200),
         label = "tabClose",
-        finishedListener = { if (closing) onClose() },
+        finishedListener = { if (closing) finishClose() },
     )
     val headerColor = if (tab.private) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh
     val onHeader = if (tab.private) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurface

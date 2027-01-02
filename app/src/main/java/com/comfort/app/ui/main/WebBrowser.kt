@@ -446,19 +446,20 @@ internal fun BrowserTabPage(
             onDispose { com.comfort.app.util.ServiceWorkerRequests.clearHandler(handle) }
         }
     }
-    // A tab behind another stops its videos and timers, and picks up again when it's back.
-    LaunchedEffect(active, webView, popupStack.size) {
-        webView?.let { if (active) it.onResume() else it.onPause() }
-        popupStack.forEach { popup -> if (active) popup.webView.onResume() else popup.webView.onPause() }
-        if (!active) menuOpen = false
+    // A tab behind another (or when the app is backgrounded) stops its videos and timers, and picks up again when it's back.
+    LaunchedEffect(activeInFront, webView, popupStack.size) {
+        webView?.let { if (activeInFront) it.onResume() else it.onPause() }
+        popupStack.forEach { popup -> if (activeInFront) popup.webView.onResume() else popup.webView.onPause() }
+        if (!activeInFront) menuOpen = false
     }
     LaunchedEffect(currentUrl, pageTitle, isHome) {
         tab?.url = if (isHome) "" else currentUrl
         tab?.title = if (isHome) "" else pageTitle
     }
-    // What the tab switcher shows for this tab: the page as it was last on screen.
-    DisposableEffect(tab, webView) {
-        tab?.capture = { webView?.let { captureThumbnail(it) } }
+    // What the tab switcher shows for this tab: the page as it was last on screen (never for private tabs).
+    DisposableEffect(tab, webView, private) {
+        if (private) tab?.thumbnail = null
+        tab?.capture = if (private) null else ({ webView?.let { captureThumbnail(it) } })
         onDispose { tab?.capture = null }
     }
     DisposableEffect(Unit) {
@@ -467,8 +468,14 @@ internal fun BrowserTabPage(
             sniffer.close()
             exitFullScreen()
             closeAllPopups()
+            val clearOnExit = com.comfort.app.data.GalleryDlPreferences.isBrowserClearOnExit(context)
             webView?.apply {
                 stopLoading()
+                if (clearOnExit) {
+                    clearHistory()
+                    clearCache(true)
+                    clearFormData()
+                }
                 (parent as? ViewGroup)?.removeView(this)
                 destroy()
             }
@@ -516,6 +523,31 @@ internal fun BrowserTabPage(
             }
         }
 
+        fun attachDownloadListener(view: WebView, pageUrlProvider: () -> String, pageTitleProvider: () -> String) {
+            view.setDownloadListener { downloadUrl, userAgent, contentDisposition, mimetype, _ ->
+                val parsed = runCatching { Uri.parse(downloadUrl) }.getOrNull()
+                val scheme = parsed?.scheme?.lowercase()
+                if (scheme != "http" && scheme != "https") return@setDownloadListener
+                val guessed = runCatching { android.webkit.URLUtil.guessFileName(downloadUrl, contentDisposition, mimetype) }
+                    .getOrNull()?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+                val title = guessed ?: pageTitleProvider().ifBlank { parsed.lastPathSegment ?: downloadUrl }
+                val kind = when {
+                    mimetype?.startsWith("video/", ignoreCase = true) == true -> com.comfort.app.util.MediaSniffer.Kind.VIDEO
+                    mimetype?.startsWith("audio/", ignoreCase = true) == true -> com.comfort.app.util.MediaSniffer.Kind.AUDIO
+                    mimetype?.startsWith("image/", ignoreCase = true) == true -> com.comfort.app.util.MediaSniffer.Kind.IMAGE
+                    else -> com.comfort.app.util.MediaSniffer.Kind.VIDEO
+                }
+                val caught = com.comfort.app.util.MediaSniffer.Caught(url = downloadUrl, kind = kind)
+                val isPrivateTab = private
+                val cm = PrivateBrowsing.cookies(isPrivateTab)
+                val refPage = pageUrlProvider()
+                scope.launch {
+                    queueCaught(context, caught, refPage, title, userAgent.orEmpty(), cm, privateSession = isPrivateTab)
+                    Toast.makeText(context, context.getString(R.string.added_to_queue), Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
         fun openPopup(originView: WebView, isUserGesture: Boolean, resultMsg: android.os.Message?): Boolean {
             val transport = resultMsg?.obj as? WebView.WebViewTransport
             if (!shouldAllowPopupWindow(currentActive, blockPopups, isUserGesture, popupStack.size, transport != null)) {
@@ -547,6 +579,7 @@ internal fun BrowserTabPage(
                 settings.displayZoomControls = false
                 applyDesktopMode(this, desktopMode)
                 applyLiveWebSettings(this)
+                attachDownloadListener(this, { popupState.url.ifBlank { currentUrl } }, { popupState.title.ifBlank { pageTitle } })
                 if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                     runCatching {
                         androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, desktopViewportScript(desktopSize), setOf("*"))
@@ -987,6 +1020,7 @@ internal fun BrowserTabPage(
                                     settings.displayZoomControls = false
                                     applyDesktopMode(this, desktopMode)
                                     applyLiveWebSettings(this)
+                                    attachDownloadListener(this, { currentUrl }, { pageTitle })
                                     syncMediaSniffer(this, mediaSnifferOn)
                                     addJavascriptInterface(hitBridge, "ComfortHit")
                                     // In every frame (embedded players are iframes) and before the page's

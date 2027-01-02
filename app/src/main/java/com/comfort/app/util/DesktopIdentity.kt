@@ -45,7 +45,7 @@ object DesktopIdentity {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.USER_AGENT_METADATA)) return
         runCatching {
             val current = WebSettingsCompat.getUserAgentMetadata(settings)
-            val own = phone ?: current.takeIf { it.isMobile }?.also { phone = it } ?: current
+            val own = phone ?: current.takeIf { !it.platform.equals("Windows", ignoreCase = true) }?.also { phone = it } ?: current
             WebSettingsCompat.setUserAgentMetadata(settings, if (desktop) windowsChrome(own) else own)
         }
     }
