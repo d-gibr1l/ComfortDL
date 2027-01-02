@@ -165,6 +165,7 @@ class DownloadWorker(
         // only real ids) would delete the app's own data. Refused here, for every path at once.
         if (!com.comfort.app.data.DownloadDispatcher.isPathSafeId(downloadId)) return Result.success()
         val url = inputData.getString("url") ?: return Result.success()
+        com.comfort.app.data.VideoSiteRouter.ensureLoaded(applicationContext)
 
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
         val entity = dao.getById(downloadId)

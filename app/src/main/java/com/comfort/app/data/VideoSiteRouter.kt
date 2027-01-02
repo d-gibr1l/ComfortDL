@@ -63,6 +63,14 @@ object VideoSiteRouter {
     // Sites the user blocked (a site's ⋮ › Block): nothing is downloaded from them. Kept apart
     // from the lists above — a blocked site stays on its list, so it can be unblocked there.
     @Volatile private var blocked: Set<String> = emptySet()
+    @Volatile private var loaded = false
+
+    /** Ensures user site rules are loaded from SharedPreferences before routing decisions run
+     * (e.g. when WorkManager or ShareActivity starts the process before ComfortApp's async IO
+     * warmup completes). */
+    fun ensureLoaded(context: Context) {
+        if (!loaded) loadSiteRules(context)
+    }
 
     /** Where a site's links go, as the Sites lists name it: one engine only, or both (gallery-dl
      * first, yt-dlp for its videos — the route a site takes unless something says otherwise). */
@@ -84,32 +92,41 @@ object VideoSiteRouter {
         GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_YT_DLP_REMOVED),
         GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_BOTH),
         GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_DELETED),
-    ).also { blocked = GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_BLOCKED) }
+    ).also {
+        blocked = GalleryDlPreferences.getSiteHosts(context, GalleryDlPreferences.KEY_SITES_BLOCKED)
+        loaded = true
+    }
 
     /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: any
      * Instagram link still goes to Instaloader while its switch is on ([isInstaloaderOnly]), and
      * Instagram posts/reels still go to the debug background browser extractor while its switch is on. */
-    fun blockedSite(context: Context, url: String): String? =
-        blockedSite(url)?.takeUnless {
+    fun blockedSite(context: Context, url: String): String? {
+        ensureLoaded(context)
+        return blockedSite(url)?.takeUnless {
             (isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) ||
                 (isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context))
         }
+    }
 
     /** The blocked site [url] is on when only Instaloader may download it (no fallback to yt-dlp
      * or gallery-dl if it saves nothing), or null. */
-    fun instaloaderOnlySite(context: Context, url: String): String? =
-        blockedSite(url)?.takeIf {
+    fun instaloaderOnlySite(context: Context, url: String): String? {
+        ensureLoaded(context)
+        return blockedSite(url)?.takeIf {
             isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)
         }
+    }
 
     fun isInstaloaderOnly(context: Context, url: String): Boolean = instaloaderOnlySite(context, url) != null
 
     /** True when [url]'s site is blocked for yt-dlp/gallery-dl AND Instaloader is off, so only the
      * debug background browser extractor may handle it (no fallback to engines). */
-    fun isBrowserOnly(context: Context, url: String): Boolean =
-        blockedSite(url) != null &&
+    fun isBrowserOnly(context: Context, url: String): Boolean {
+        ensureLoaded(context)
+        return blockedSite(url) != null &&
             !(isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) &&
             isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)
+    }
 
     /** The blocked site [url] is on (its host, or a parent domain of it, blocked), or null. */
     private fun blockedSite(url: String): String? {
@@ -124,6 +141,7 @@ object VideoSiteRouter {
     /** Blocks (or, with [block] false, unblocks) [hosts]: links from a blocked site are refused
      * before any preview or download. */
     fun setBlocked(context: Context, hosts: Set<String>, block: Boolean) {
+        ensureLoaded(context)
         val now = if (block) blocked + hosts else blocked - hosts
         GalleryDlPreferences.setSiteHosts(context, GalleryDlPreferences.KEY_SITES_BLOCKED, now)
         blocked = now
@@ -170,6 +188,7 @@ object VideoSiteRouter {
     /** Sends every one of [hosts]' links on [routeTo] from now on, saved once (a batch can be
      * thousands of sites). */
     fun setSitesRoute(context: Context, hosts: Set<String>, routeTo: SiteRoute) {
+        ensureLoaded(context)
         val builtIn = hosts intersect videoOnlyHosts
         val yt = addedYtDlp - hosts
         val gdl = addedGalleryDl - hosts
@@ -189,6 +208,7 @@ object VideoSiteRouter {
 
     /** [deleteSite] for many at once, saved once. */
     fun deleteSites(context: Context, hosts: Set<String>) {
+        ensureLoaded(context)
         // Off every list, there'd be nowhere left to unblock it: it isn't kept blocked.
         if (hosts.any { it in blocked }) setBlocked(context, hosts, block = false)
         val builtIn = hosts intersect videoOnlyHosts
@@ -203,8 +223,10 @@ object VideoSiteRouter {
     fun resetSite(context: Context, host: String) = resetSites(context, setOf(host))
 
     /** [resetSite] for many at once, saved once. */
-    fun resetSites(context: Context, hosts: Set<String>) =
+    fun resetSites(context: Context, hosts: Set<String>) {
+        ensureLoaded(context)
         saveSiteRules(context, addedYtDlp - hosts, addedGalleryDl - hosts, removedYtDlp - hosts, addedBoth - hosts, deleted - hosts)
+    }
 
     /** How many sites the user changed. */
     fun siteChangeCount() = (addedYtDlp + addedGalleryDl + addedBoth + removedYtDlp + deleted).size
@@ -308,12 +330,14 @@ object VideoSiteRouter {
      * public ones anonymously (all carousel images, reels, captions). DownloadWorker still falls back
      * to [classify]'s engine whenever Instaloader saves nothing, so turning it on never loses a
      * download the classic path could have made. */
-    fun resolveEngine(context: Context, url: String): DownloadEngine =
-        if (isInstagramInstaloader(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) {
+    fun resolveEngine(context: Context, url: String): DownloadEngine {
+        ensureLoaded(context)
+        return if (isInstagramInstaloader(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) {
             DownloadEngine.INSTALOADER
         } else {
             classify(url)
         }
+    }
 
     // Presentation-only signal for the download preview sheet ("does this URL deserve the
     // song-styled card/track-list instead of the video-styled one?") — deliberately NOT consulted
