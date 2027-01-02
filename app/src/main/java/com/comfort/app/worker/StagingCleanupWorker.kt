@@ -20,15 +20,23 @@ class StagingCleanupWorker(context: Context, params: WorkerParameters) : Corouti
     override suspend fun doWork(): Result {
         val dao = AppDatabase.getDatabase(applicationContext).downloadDao()
         val leftoverIds = dao.getCancelledOrErroredIdsOnce().toSet()
+        val activeStatuses = setOf(
+            com.comfort.app.data.DownloadStatus.RUNNING,
+            com.comfort.app.data.DownloadStatus.QUEUED,
+            com.comfort.app.data.DownloadStatus.SCHEDULED,
+            com.comfort.app.data.DownloadStatus.PAUSED,
+        )
         val stagingRoot = File(applicationContext.cacheDir, "gallery-dl-staging")
-        val dirs = stagingRoot.listFiles() ?: return Result.success()
+        val dirs = stagingRoot.listFiles().orEmpty()
         val canonicalStagingRoot = stagingRoot.canonicalFile
         for (dir in dirs) {
-            // Only ever touch a subdirectory whose name is a known cancelled/errored download's
-            // id — never a bare age-based sweep, so an id that's still QUEUED/RUNNING/PAUSED (or
-            // simply not in the DB, e.g. staging's own transient state) is never at risk.
+            // Re-verify row status right before deleting so a download retried after the
+            // initial snapshot is never wiped mid-run.
             if (dir.isDirectory && dir.name in leftoverIds && dir.canonicalFile.parentFile == canonicalStagingRoot) {
-                dir.deleteRecursively()
+                val liveStatus = dao.getById(dir.name)?.status
+                if (liveStatus == null || liveStatus !in activeStatuses) {
+                    dir.deleteRecursively()
+                }
             }
         }
         val cacheFiles = applicationContext.cacheDir.listFiles().orEmpty()
@@ -37,7 +45,10 @@ class StagingCleanupWorker(context: Context, params: WorkerParameters) : Corouti
             if (file.isFile && file.canonicalFile.parentFile == canonicalCacheDir && file.name.startsWith("cookies-normalized-") && file.name.endsWith(".txt")) {
                 val fileDownloadId = file.name.removePrefix("cookies-normalized-").removeSuffix(".txt")
                 if (fileDownloadId in leftoverIds || System.currentTimeMillis() - file.lastModified() > 86_400_000L) {
-                    file.delete()
+                    val liveStatus = dao.getById(fileDownloadId)?.status
+                    if (liveStatus == null || liveStatus !in activeStatuses) {
+                        file.delete()
+                    }
                 }
             }
         }
