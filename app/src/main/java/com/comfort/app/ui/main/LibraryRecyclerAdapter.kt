@@ -241,8 +241,14 @@ internal class LibraryRecyclerAdapter(
     override fun getItemViewType(position: Int): Int =
         if (position == 0) VIEW_TYPE_HEADER else VIEW_TYPE_CARD
 
-    override fun getItemId(position: Int): Long =
-        if (position == 0) 0L else models[position - 1].item.id.hashCode().toLong()
+    private val stableIds = HashMap<String, Long>()
+    private var nextStableId = 1L
+
+    override fun getItemId(position: Int): Long {
+        if (position == 0) return 0L
+        val id = models[position - 1].item.id
+        return stableIds.getOrPut(id) { nextStableId++ }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         if (viewType == VIEW_TYPE_HEADER) {
