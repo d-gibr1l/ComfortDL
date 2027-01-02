@@ -112,6 +112,16 @@ interface SubscriptionDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertSeen(entries: List<SubscriptionSeenEntry>)
 
+    @Query("INSERT OR IGNORE INTO subscription_seen (subscriptionId, entryId) SELECT :subscriptionId, :entryId WHERE EXISTS (SELECT 1 FROM subscriptions WHERE id = :subscriptionId)")
+    suspend fun insertSeenIfExists(subscriptionId: String, entryId: String)
+
+    @Transaction
+    suspend fun insertSeenIfExists(entries: List<SubscriptionSeenEntry>) {
+        for (entry in entries) {
+            insertSeenIfExists(entry.subscriptionId, entry.entryId)
+        }
+    }
+
     @Query("DELETE FROM subscriptions WHERE id = :id")
     suspend fun deleteSubscriptionRow(id: String)
 

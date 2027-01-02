@@ -41,8 +41,16 @@ object SubscriptionChecks {
     const val MAX_NEW_PER_CHECK = 10
 
     /** A failed check is retried after this rather than after the source's full interval, so a
-     * dropped connection costs an hour, not a day. */
+     * dropped connection costs an hour, not a day. Repeated consecutive failures back off
+     * (1h → 3h → 12h → 24h) so a deleted/private channel doesn't burn battery every hour forever. */
     const val RETRY_AFTER_ERROR_MS = 60 * 60 * 1000L
+
+    fun errorBackoffMs(consecutiveFailures: Int): Long = when {
+        consecutiveFailures <= 1 -> RETRY_AFTER_ERROR_MS
+        consecutiveFailures == 2 -> 3 * 60 * 60 * 1000L
+        consecutiveFailures == 3 -> 12 * 60 * 60 * 1000L
+        else -> 24 * 60 * 60 * 1000L
+    }
 
     /** The worker runs about hourly and WorkManager runs periodic work a little early or late, so
      * a source due in five minutes is checked now rather than an hour from now. */
@@ -99,23 +107,33 @@ object SubscriptionChecks {
     /** Whether the background worker should check this source at [now]: its interval has passed,
      * on one of its days, and, with a time of day (daily or longer), at or after that time. The
      * worker runs about hourly, so a check lands within the hour after its time. */
-    fun isDue(subscription: Subscription, now: Long, zone: java.time.ZoneId = java.time.ZoneId.systemDefault()): Boolean {
+    fun isDue(
+        subscription: Subscription,
+        now: Long,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+        consecutiveFailures: Int = 1,
+    ): Boolean {
         if (subscription.paused) return false
         val last = subscription.lastCheckedAt ?: return true
         // A check "in the future" means the clock was set back; waiting for it to catch up could
         // take days.
         if (last > now) return true
         val intervalMs = subscription.intervalHours.coerceAtLeast(1) * 60 * 60 * 1000L
-        // A failed check is tried again an hour later, on an allowed day, whatever its time of day.
-        if (subscription.lastError != null && now - last >= minOf(intervalMs, RETRY_AFTER_ERROR_MS) - DUE_TOLERANCE_MS) {
+        // A failed check is tried again after error backoff, on an allowed day, whatever its time of day.
+        val retryWaitMs = minOf(intervalMs, errorBackoffMs(consecutiveFailures))
+        if (subscription.lastError != null && now - last >= retryWaitMs - DUE_TOLERANCE_MS) {
             return onAllowedDay(subscription.weekdays, now, zone)
         }
         val at = subscription.checkAtMinute
         if (at != null && subscription.intervalHours >= 24) {
             val slot = lastSlot(subscription.weekdays, at, now + DUE_TOLERANCE_MS, zone) ?: return false
-            // The last check could have run up to an hour after its own time (the worker is
-            // hourly), so "a day since" is measured with that much slack.
-            return last < slot - DUE_TOLERANCE_MS && slot - last >= intervalMs - SLOT_SLACK_MS
+            if (last >= slot - DUE_TOLERANCE_MS) return false
+            // Compare local calendar dates so a check delayed past SLOT_SLACK_MS (offline phone)
+            // or a 23-hour DST spring-forward day never skips the next scheduled day's slot.
+            val intervalDays = (subscription.intervalHours / 24L).coerceAtLeast(1L)
+            val lastDate = java.time.Instant.ofEpochMilli(last + DUE_TOLERANCE_MS).atZone(zone).toLocalDate()
+            val slotDate = java.time.Instant.ofEpochMilli(slot).atZone(zone).toLocalDate()
+            return java.time.temporal.ChronoUnit.DAYS.between(lastDate, slotDate) >= intervalDays
         }
         if (!onAllowedDay(subscription.weekdays, now, zone)) return false
         return now - last >= intervalMs - DUE_TOLERANCE_MS

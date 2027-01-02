@@ -53,6 +53,8 @@ object Subscriptions {
     // One check per source at a time: the hourly worker and a "Check now" landing together would
     // otherwise both see the same uploads as new and queue each twice.
     private val locks = ConcurrentHashMap<String, Mutex>()
+    // Consecutive fetch failures per subscription ID, used for exponential error backoff.
+    private val failureStreaks = ConcurrentHashMap<String, Int>()
 
     private val _checking = MutableStateFlow<Set<String>>(emptySet())
     /** Ids of the sources being checked right now, for the page's progress indicator. */
@@ -67,11 +69,15 @@ object Subscriptions {
      * of it, none by default: subscribing never downloads the whole listing. */
     suspend fun subscribe(context: Context, url: String, title: String, thumbnail: String?, options: SubscriptionOptions): SubscribeResult {
         val trimmed = url.trim()
-        dao(context).findByUrl(trimmed)?.let { return SubscribeResult.AlreadySubscribed(it) }
+        val canonical = youTubeSourceUrl(trimmed) ?: trimmed
+        dao(context).findByUrl(canonical)?.let { return SubscribeResult.AlreadySubscribed(it) }
+        if (canonical != trimmed) {
+            dao(context).findByUrl(trimmed)?.let { return SubscribeResult.AlreadySubscribed(it) }
+        }
         val subscription = Subscription(
             id = UUID.randomUUID().toString(),
-            url = trimmed,
-            title = title.trim().ifBlank { trimmed },
+            url = canonical,
+            title = title.trim().ifBlank { canonical },
             thumbnail = thumbnail,
             intervalHours = SubscriptionChecks.DEFAULT_INTERVAL_HOURS,
             videoQuality = options.videoQuality?.name,
@@ -91,17 +97,22 @@ object Subscriptions {
 
     /** A YouTube channel or playlist address from what was typed or pasted on the Subscriptions
      * page — "youtube.com/@name", a bare "@name", /channel/, /c/, /user/, or a playlist (list=) —
-     * as a full https link; null for anything else (a single video, another site). */
+     * as a canonical https link; null for anything else (a single video, another site). */
     fun youTubeSourceUrl(input: String): String? {
         val text = input.trim().takeIf { it.isNotEmpty() } ?: return null
         if (Regex("""^@[\w.\-]+$""").matches(text)) return "https://www.youtube.com/$text"
-        val withScheme = if (text.startsWith("http://") || text.startsWith("https://")) text else "https://$text"
+        val withScheme = if (text.startsWith("http://", ignoreCase = true) || text.startsWith("https://", ignoreCase = true)) text else "https://$text"
         val uri = runCatching { java.net.URI(withScheme) }.getOrNull() ?: return null
         val host = uri.host?.lowercase()?.removePrefix("www.")?.removePrefix("m.")?.removePrefix("music.") ?: return null
         if (host != "youtube.com") return null
-        val path = uri.path.orEmpty()
-        val isChannel = Regex("""^/(@[^/]+|channel/[\w\-]+|c/[^/]+|user/[^/]+)(/.*)?$""").matches(path)
-        if (isChannel) return withScheme
+        val path = uri.path.orEmpty().trimEnd('/')
+        val channelMatch = Regex("""^/(@[^/]+|channel/[\w\-]+|c/[^/]+|user/[^/]+)(/[^/]+)?$""").matchEntire(path)
+        if (channelMatch != null) {
+            val base = channelMatch.groupValues[1]
+            val tab = channelMatch.groupValues[2].lowercase()
+            val normalizedTab = if (tab.isEmpty() || tab == "/videos" || tab == "/featured" || tab == "/home") "" else tab
+            return "https://www.youtube.com/$base$normalizedTab"
+        }
         // A playlist, or a video opened from one (watch?v=…&list=…): the playlist itself.
         val list = uri.query.orEmpty().split('&').firstOrNull { it.startsWith("list=") }?.removePrefix("list=")
         return list?.takeIf { it.isNotBlank() }?.let { "https://www.youtube.com/playlist?list=$it" }
@@ -119,7 +130,9 @@ object Subscriptions {
     /** Removes the source and its seen uploads. Downloads it already queued are left alone. */
     suspend fun remove(context: Context, id: String) {
         WorkManager.getInstance(context).cancelUniqueWork(checkWorkName(id))
+        failureStreaks.remove(id)
         dao(context).delete(id)
+        locks.remove(id)
         reschedule(context)
     }
 
@@ -154,10 +167,11 @@ object Subscriptions {
     suspend fun checkDue(context: Context) {
         val now = System.currentTimeMillis()
         for (subscription in dao(context).getAllOnce()) {
-            if (!SubscriptionChecks.isDue(subscription, now)) continue
+            val failures = failureStreaks[subscription.id] ?: 1
+            if (!SubscriptionChecks.isDue(subscription, now, consecutiveFailures = failures)) continue
             // One source failing unexpectedly shouldn't stop the rest being checked.
             try {
-                check(context, subscription.id)
+                check(context, subscription.id, onlyIfDue = true)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 android.util.Log.e("Subscriptions", "Checking ${subscription.url} failed", e)
@@ -167,18 +181,27 @@ object Subscriptions {
 
     /** Checks one source now: lists its newest uploads, queues the new ones and remembers them.
      * Returns how many downloads it queued, or null if the check failed (the error is saved on
-     * the source). */
-    suspend fun check(context: Context, id: String): Int? = locks.computeIfAbsent(id) { Mutex() }.withLock {
+     * the source). When [onlyIfDue] is true, re-verifies [SubscriptionChecks.isDue] under the
+     * per-source lock so a concurrent manual check prevents a duplicate periodic fetch. */
+    suspend fun check(context: Context, id: String, onlyIfDue: Boolean = false): Int? = locks.computeIfAbsent(id) { Mutex() }.withLock {
         val dao = dao(context)
         // Re-read under the lock: a check that just finished changed what's seen and initialized.
         val subscription = dao.getById(id) ?: return@withLock null
+        if (onlyIfDue) {
+            val failures = failureStreaks[id] ?: 1
+            if (!SubscriptionChecks.isDue(subscription, System.currentTimeMillis(), consecutiveFailures = failures)) {
+                return@withLock 0
+            }
+        }
         _checking.update { it + id }
         try {
             val feed = SubscriptionFeed.fetch(context, subscription.url, SubscriptionChecks.fetchLimit(subscription.url)).getOrElse { error ->
                 if (error is CancellationException) throw error
+                failureStreaks.compute(id) { _, prev -> (prev ?: 0) + 1 }
                 dao.setCheckResult(id, System.currentTimeMillis(), error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName)
                 return@withLock null
             }
+            failureStreaks.remove(id)
             val seen = dao.getSeenIds(id).toSet()
             val plan = SubscriptionChecks.plan(
                 feed.entries, seen, subscription.initialized,
@@ -201,6 +224,7 @@ object Subscriptions {
                     .reversed()
             }
             var queued = 0
+            val failedIds = mutableSetOf<String>()
             for (entry in plan.toDownload + retries) {
                 // Removed while this check was fetching (remove() doesn't wait for it): nothing more
                 // is queued, remembered or announced for a source that's gone.
@@ -216,13 +240,18 @@ object Subscriptions {
                     saveThumbnail = subscription.saveThumbnail,
                     audioFormat = subscription.audioFormat?.let { runCatching { AudioFormat.valueOf(it) }.getOrNull() },
                 )
-                if (result is EnqueueResult.Started) queued++
-                // Seen as soon as it's queued, not after the loop: if the process dies part-way,
-                // the next check doesn't queue these again.
-                dao.insertSeen(listOf(SubscriptionSeenEntry(id, entry.id)))
+                if (result is EnqueueResult.Failed) {
+                    failedIds += entry.id
+                } else {
+                    if (result is EnqueueResult.Started) queued++
+                    // Seen as soon as it's queued, not after the loop: if the process dies part-way,
+                    // the next check doesn't queue these again. Atomic existence check avoids orphan rows.
+                    dao.insertSeenIfExists(id, entry.id)
+                }
             }
             if (dao.getById(id) == null) return@withLock queued
-            dao.insertSeen(plan.toMarkSeen.map { SubscriptionSeenEntry(id, it) })
+            val remainingToMark = plan.toMarkSeen.filterNot { it in failedIds }.map { SubscriptionSeenEntry(id, it) }
+            if (remainingToMark.isNotEmpty()) dao.insertSeenIfExists(remainingToMark)
             dao.setCheckSucceeded(id, System.currentTimeMillis(), feed.title.ifBlank { subscription.title }, feed.thumbnail)
             if (queued > 0) DownloadNotifications.notifySubscriptionDownloads(context, id, feed.title.ifBlank { subscription.title }, queued)
             queued
