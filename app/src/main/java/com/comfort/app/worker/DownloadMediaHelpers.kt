@@ -157,6 +157,13 @@ internal val CAROUSEL_SLOTS = kotlinx.coroutines.sync.Semaphore(4)
  * busy network and showed late (recorded). Null if it couldn't be had in time: the card fetches
  * it then. Covers over a day old are cleared out. */
 internal suspend fun DownloadWorker.fetchCover(id: String, url: String): String? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    val parsedUrl = runCatching { java.net.URL(url) }.getOrNull() ?: return@withContext null
+    if (!parsedUrl.protocol.equals("https", ignoreCase = true) && !parsedUrl.protocol.equals("http", ignoreCase = true)) {
+        return@withContext null
+    }
+    val proxy = com.comfort.app.util.EngineProbe.proxyFor(
+        com.comfort.app.data.GalleryDlPreferences.getEffectiveProxyUrl(applicationContext),
+    ) ?: return@withContext null
     val started = android.os.SystemClock.elapsedRealtime()
     val dir = File(applicationContext.cacheDir, "covers").apply { mkdirs() }
     runCatching {
@@ -164,38 +171,44 @@ internal suspend fun DownloadWorker.fetchCover(id: String, url: String): String?
         dir.listFiles()?.forEach { if (it.lastModified() < old) it.delete() }
     }
     val out = File(dir, "$id.jpg")
+    val maxCoverBytes = 10L * 1024L * 1024L
     // Twenty seconds in all (nothing waits for it now: coverAlongside), kept by cutting the
-    // connection: a timeout around it waited for the blocking read, and a connection trickling a
-    // byte at a time ran over three minutes (recorded); the read timeout is per read, so it never came.
+    // connection via coroutine timeout so cancellation aborts promptly without spawning raw threads.
     val conn = runCatching {
-        (java.net.URL(url).openConnection() as java.net.HttpURLConnection).apply {
+        (parsedUrl.openConnection(proxy) as java.net.HttpURLConnection).apply {
             connectTimeout = 4_000; readTimeout = 4_000
             setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36")
         }
     }.getOrNull() ?: return@withContext null
     val cutAt = System.currentTimeMillis() + 20_000L
-    val cutter = Thread {
-        try { Thread.sleep(20_000L); conn.disconnect() } catch (_: InterruptedException) {}
-    }.apply { isDaemon = true; start() }
-    val got = try {
-        runCatching {
-            if (conn.responseCode !in 200..299) return@runCatching false
-            conn.inputStream.use { input ->
-                out.outputStream().use { output ->
-                    val buf = ByteArray(16 * 1024)
-                    while (true) {
-                        if (System.currentTimeMillis() > cutAt) return@runCatching false
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        output.write(buf, 0, n)
+    val got = kotlinx.coroutines.coroutineScope {
+        val timeoutJob = kotlinx.coroutines.launch {
+            kotlinx.coroutines.delay(20_000L)
+            runCatching { conn.disconnect() }
+        }
+        try {
+            runCatching {
+                if (conn.responseCode !in 200..299) return@runCatching false
+                var written = 0L
+                conn.inputStream.use { input ->
+                    out.outputStream().use { output ->
+                        val buf = ByteArray(16 * 1024)
+                        while (true) {
+                            if (System.currentTimeMillis() > cutAt) return@runCatching false
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            written += n
+                            if (written > maxCoverBytes) return@runCatching false
+                            output.write(buf, 0, n)
+                        }
                     }
                 }
-            }
-            out.length() > 0L
-        }.getOrDefault(false)
-    } finally {
-        cutter.interrupt()
-        conn.disconnect()
+                out.length() > 0L
+            }.getOrDefault(false)
+        } finally {
+            timeoutJob.cancel()
+            runCatching { conn.disconnect() }
+        }
     }
     DownloadLog.line(applicationContext, id, "Cover ${if (got) "fetched (${out.length() / 1024} KB)" else "not fetched"} in ${android.os.SystemClock.elapsedRealtime() - started} ms")
     if (got) android.net.Uri.fromFile(out).toString() else { out.delete(); null }
