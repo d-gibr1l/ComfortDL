@@ -120,4 +120,17 @@ class PostTranslatorTest {
         assertNull(PostTranslator.captionFromFilename("a1b2c3d4e5f67890.webp"))
         assertNull(PostTranslator.captionFromFilename("elonmusk_1892347123456_1.jpg"))
     }
+
+    @Test
+    fun primaryLanguageCode_distinguishesSimplifiedAndTraditionalChinese() {
+        assertEquals("zh-cn", PostTranslator.primaryLanguageCode("zh-CN"))
+        assertEquals("zh-cn", PostTranslator.primaryLanguageCode("zh-Hans"))
+        assertEquals("zh-tw", PostTranslator.primaryLanguageCode("zh-TW"))
+        assertEquals("zh-tw", PostTranslator.primaryLanguageCode("zh-HK"))
+        assertEquals("zh-tw", PostTranslator.primaryLanguageCode("zh-Hant"))
+        val raw = """[[["简体翻译","繁體原文",null,null,1]],null,"zh-TW"]"""
+        val parsed = PostTranslator.parseGtxResponse(raw, "繁體原文", "zh-CN")
+        assertNotNull(parsed)
+        assertFalse(parsed!!.alreadyInTargetLanguage)
+    }
 }

@@ -26,4 +26,13 @@ class Mp4DurationTest {
         assertNull(Mp4Duration.parse(ByteArray(200)))
         assertNull(Mp4Duration.parse(box(0, 100, 387).copyOf(34)))
     }
+
+    @Test
+    fun `rejects unknown sentinel duration and invalid box flags`() {
+        assertNull(Mp4Duration.parse(box(0, 100, 0xFFFFFFFFL)))
+        assertNull(Mp4Duration.parse(box(1, 1000, -1L)))
+        // Non-zero flags in mvhd (corrupt or false-positive "mvhd" inside mdat) must be ignored.
+        val bogus = box(0, 100, 500).also { it[29] = 1 }
+        assertNull(Mp4Duration.parse(bogus))
+    }
 }

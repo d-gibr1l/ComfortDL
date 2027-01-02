@@ -153,4 +153,26 @@ class DownloadConcurrencyGateTest {
         runCurrent()
         assertEquals(listOf("a", "b"), started)
     }
+
+    @Test fun staleWorkerCannotReleaseReplacementWorkersLane() = runTest {
+        limit = 2
+        val owner1 = Any()
+        val owner2 = Any()
+        backgroundScope.launch { gate.acquire("ig1", 1, 0L, lane, owner = owner1) { limit }; started += "ig1" }
+        runCurrent()
+        assertEquals(listOf("ig1"), started)
+        // Release ig1 with its own owner, then ig2 acquires with owner2.
+        gate.release("ig1", lane, owner = owner1)
+        backgroundScope.launch { gate.acquire("ig2", 2, 0L, lane, owner = owner2) { limit }; started += "ig2" }
+        backgroundScope.launch { gate.acquire("ig3", 3, 0L, lane, owner = Any()) { limit }; started += "ig3" }
+        runCurrent()
+        assertEquals(listOf("ig1", "ig2"), started)
+        // A late/duplicate release from owner1 must not steal owner2's lane lock.
+        gate.release("ig1", lane, owner = owner1)
+        runCurrent()
+        assertEquals(listOf("ig1", "ig2"), started)
+        gate.release("ig2", lane, owner = owner2)
+        runCurrent()
+        assertEquals(listOf("ig1", "ig2", "ig3"), started)
+    }
 }

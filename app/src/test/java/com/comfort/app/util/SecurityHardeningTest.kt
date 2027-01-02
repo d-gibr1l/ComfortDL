@@ -95,4 +95,30 @@ class SecurityHardeningTest {
         assertTrue(merged.contains("accounts.example.com\tFALSE\t/\tTRUE\t"))
         assertTrue(merged.contains(".example.com\tTRUE\t/\tTRUE\t"))
     }
+
+    @Test
+    fun browserCookies_mergeHostCookiesPreservesSiblingSubdomains() {
+        val merged = com.comfort.app.data.BrowserCookies.mergeHostCookies(
+            cookiesTxt = "",
+            cookiesByHost = listOf(
+                "www.patreon.com" to "session_id=abc123; __Host-csrf=tok1",
+                "cdn.patreon.com" to "cf_clearance=xyz789",
+            ),
+        )
+        assertTrue(merged.contains("session_id\tabc123"))
+        assertTrue(merged.contains("cf_clearance\txyz789"))
+        assertTrue(merged.contains("patreon.com\tFALSE\t/\tTRUE\t"))
+        assertTrue(merged.contains("__Host-csrf\ttok1"))
+    }
+
+    @Test
+    fun externalLinks_allowsOnlySafeSchemes() {
+        assertTrue("https" in ExternalLinks.ALLOWED_SCHEMES)
+        assertTrue("mailto" in ExternalLinks.ALLOWED_SCHEMES)
+        assertTrue("tel" in ExternalLinks.ALLOWED_SCHEMES)
+        assertFalse("file" in ExternalLinks.ALLOWED_SCHEMES)
+        assertFalse("content" in ExternalLinks.ALLOWED_SCHEMES)
+        assertFalse("javascript" in ExternalLinks.ALLOWED_SCHEMES)
+        assertFalse("whatsapp" in ExternalLinks.ALLOWED_SCHEMES)
+    }
 }

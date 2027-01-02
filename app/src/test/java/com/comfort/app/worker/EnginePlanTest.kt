@@ -223,4 +223,26 @@ class EnginePlanTest {
             ranWith(INSTALOADER, choice(INSTALOADER, GALLERY_DL, YT_DLP, off = setOf(GALLERY_DL, YT_DLP)), classic = GALLERY_DL),
         )
     }
+
+    @Test
+    fun galleryDlFirst_onlyVideosFallsBackToGalleryDlWhenYtDlpSavesNothing() = runTest {
+        val executor = FakeExecutor(mapOf(GALLERY_DL to 1))
+        EnginePlan.planFor(
+            GALLERY_DL,
+            GALLERY_DL,
+            supplementVideo = true,
+            onlyVideos = true,
+            choice = choice(INSTALOADER, GALLERY_DL, YT_DLP),
+        ).execute(executor)
+        assertEquals(listOf("YT_DLP", "GALLERY_DL(excludeVideo=false)"), executor.ran)
+    }
+
+    @Test
+    fun galleryDlFirst_probedGalleryDlOnlySiteIncludesVideos() = runTest {
+        val executor = FakeExecutor(
+            mapOf(GALLERY_DL to 2),
+            probeResult = EngineProbe.Result(galleryDlHasExtractor = true, ytDlpHasExtractor = false),
+        )
+        assertEquals(listOf("GALLERY_DL(excludeVideo=false)"), ranFor(GALLERY_DL, video = true, executor = executor))
+    }
 }
