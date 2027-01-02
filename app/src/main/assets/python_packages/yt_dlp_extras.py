@@ -341,7 +341,8 @@ _EXTRA_NOT_ALLOWED_DESTS = {
     "list_impersonate_targets", "ap_list_mso", "rm_cachedir",
     "external_downloader", "external_downloader_args", "ffmpeg_location", "js_runtimes",
     "postprocessor_args", "cookiefile", "download_archive", "cachedir", "netrc_location",
-    "enable_file_urls",
+    "enable_file_urls", "client_certificate", "client_certificate_key", "client_certificate_password",
+    "remote_components", "usenetrc", "load_pages", "listformats_table",
 }
 # The same, for options with no dest (they print and exit, or define aliases bypassing checks).
 _EXTRA_NOT_ALLOWED_OPTS = {"--version", "--dump-user-agent", "--alias", "--preset-alias"}
@@ -372,6 +373,8 @@ _EXTRA_NOT_ALLOWED_KEYS = {
     "external_downloader", "external_downloader_args", "ffmpeg_location", "js_runtimes",
     "postprocessor_args", "cookiefile", "download_archive", "cachedir", "netrc_location",
     "enable_file_urls", "exec_cmd", "exec_before_dl_cmd", "config_locations", "batchfile",
+    "client_certificate", "client_certificate_key", "client_certificate_password",
+    "remote_components", "usenetrc", "load_pages", "listformats_table",
 }
 _SAFE_EXTRA_POSTPROCESSORS = frozenset((
     "MetadataParser", "MetadataFromField", "FFmpegSubtitlesConvertor", "FFmpegThumbnailsConvertor",
