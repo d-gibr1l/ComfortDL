@@ -301,8 +301,15 @@ object PrivateVault {
 
     private fun authority(context: Context) = "${context.packageName}.fileprovider"
 
+    internal fun isPrivateUriForAuthority(expectedAuthority: String, uri: Uri): Boolean {
+        val rawAuthority = uri.authority ?: return false
+        val stripped = rawAuthority.substringAfterLast('@')
+        return stripped.equals(expectedAuthority, ignoreCase = true) &&
+            uri.pathSegments.firstOrNull() == DIR
+    }
+
     fun isPrivateUri(context: Context, uri: Uri): Boolean =
-        uri.authority == authority(context) && uri.pathSegments.firstOrNull() == DIR
+        isPrivateUriForAuthority(authority(context), uri)
 
     fun isPrivateUri(context: Context, uri: String): Boolean =
         runCatching { isPrivateUri(context, Uri.parse(uri)) }.getOrDefault(false)

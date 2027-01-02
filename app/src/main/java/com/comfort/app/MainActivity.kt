@@ -118,7 +118,16 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun isInternalAppUri(uri: android.net.Uri): Boolean {
-    if (uri.authority.equals("$packageName.fileprovider", ignoreCase = true)) return true
+    val rawAuthority = uri.authority
+    if (rawAuthority != null) {
+      // Android ContentResolver strips `<userId>@` prefixes, so reject any `@` authority
+      // as well as any authority matching our FileProvider or owned by our own package.
+      if ('@' in rawAuthority) return true
+      val stripped = rawAuthority.substringAfterLast('@')
+      if (stripped.equals("$packageName.fileprovider", ignoreCase = true)) return true
+      val provider = runCatching { packageManager.resolveContentProvider(stripped, 0) }.getOrNull()
+      if (provider?.packageName.equals(packageName, ignoreCase = true)) return true
+    }
     if (uri.scheme.equals("file", ignoreCase = true)) {
       val path = uri.path ?: return true
       val canonical = runCatching { java.io.File(path).canonicalPath }.getOrNull() ?: return true
