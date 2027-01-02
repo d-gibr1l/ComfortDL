@@ -20,6 +20,8 @@ import java.net.URL
 object AdBlockList {
     const val SOURCE_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts"
     private const val MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MAX_DOWNLOAD_BYTES = 32L * 1024 * 1024
+    private const val MAX_DOMAINS = 500_000
 
     sealed class State {
         data object NotDownloaded : State()
@@ -65,6 +67,7 @@ object AdBlockList {
                 val d = domain.lowercase().trimEnd('.')
                 if (d.isEmpty() || d == "0.0.0.0" || d.startsWith("localhost") || d.endsWith(".localdomain") ||
                     d == "local" || d == "broadcasthost" || d.startsWith("ip6-") || !d.contains('.')) continue
+                if (out.size >= MAX_DOMAINS) return out
                 out += d
             }
         }
@@ -113,25 +116,27 @@ object AdBlockList {
             _state.value = State.Ready(cachedCount, cachedMtime)
         }
         metaScope.launch {
-            if (_state.value is State.Downloading) return@launch
-            val f = file(app)
-            if (!f.isFile) {
-                if (domains.isEmpty()) _state.value = State.NotDownloaded
-                return@launch
-            }
-            val mtime = f.lastModified()
-            if (domains.isNotEmpty()) {
-                _state.value = State.Ready(domains.size, mtime)
-                return@launch
-            }
-            if (cachedCount > 0 && cachedMtime == mtime) {
-                _state.value = State.Ready(cachedCount, mtime)
-                return@launch
-            }
-            val count = runCatching { f.useLines { s -> s.count { it.isNotBlank() } } }.getOrDefault(0)
-            if (count > 0) saveMeta(app, count, mtime)
-            if (_state.value !is State.Downloading) {
-                _state.value = State.Ready(count, mtime)
+            mutex.withLock {
+                if (_state.value is State.Downloading) return@withLock
+                val f = file(app)
+                if (!f.isFile) {
+                    if (domains.isEmpty()) _state.value = State.NotDownloaded
+                    return@withLock
+                }
+                val mtime = f.lastModified()
+                if (domains.isNotEmpty()) {
+                    _state.value = State.Ready(domains.size, mtime)
+                    return@withLock
+                }
+                if (cachedCount > 0 && cachedMtime == mtime) {
+                    _state.value = State.Ready(cachedCount, mtime)
+                    return@withLock
+                }
+                val count = runCatching { f.useLines { s -> s.count { it.isNotBlank() } } }.getOrDefault(0)
+                if (count > 0) saveMeta(app, count, mtime)
+                if (_state.value !is State.Downloading) {
+                    _state.value = State.Ready(count, mtime)
+                }
             }
         }
     }
@@ -145,7 +150,7 @@ object AdBlockList {
         _state.value = State.Ready(set.size, mtime)
     }
 
-    private fun download(context: Context) {
+    private suspend fun download(context: Context) {
         val previous = _state.value as? State.Ready
         _state.value = State.Downloading
         val f = file(context)
@@ -156,17 +161,23 @@ object AdBlockList {
             _state.value = State.Failed(previous ?: (if (domains.isNotEmpty()) State.Ready(domains.size, f.lastModified()) else null))
             return
         }
-        val part = File(f.parentFile, "domains.txt.part")
-        part.bufferedWriter().use { w -> parsed.forEach { w.write(it); w.write("\n") } }
-        f.delete()
-        part.renameTo(f)
+        val part = File(f.parentFile, "domains.txt.${System.nanoTime()}.part")
+        try {
+            part.bufferedWriter().use { w -> parsed.forEach { w.write(it); w.write("\n") } }
+            if (!part.renameTo(f)) {
+                part.copyTo(f, overwrite = true)
+                part.delete()
+            }
+        } finally {
+            part.delete()
+        }
         domains = parsed
         val mtime = f.lastModified()
         saveMeta(context, parsed.size, mtime)
         _state.value = State.Ready(parsed.size, mtime)
     }
 
-    private fun fetchDomains(retries: Int = 3): Set<String>? {
+    private suspend fun fetchDomains(retries: Int = 3): Set<String>? {
         for (attempt in 1..retries) {
             val result = runCatching {
                 val conn = (URL(SOURCE_URL).openConnection() as HttpURLConnection).apply {
@@ -177,14 +188,33 @@ object AdBlockList {
                 }
                 try {
                     if (conn.responseCode !in 200..299) null
-                    else conn.inputStream.bufferedReader().useLines { parseHosts(it) }
+                    else if (conn.contentLengthLong > MAX_DOWNLOAD_BYTES) null
+                    else boundedInputStream(conn.inputStream, MAX_DOWNLOAD_BYTES).bufferedReader().useLines { parseHosts(it) }
                 } finally {
                     conn.disconnect()
                 }
             }.getOrNull()
             if (result != null) return result
-            if (attempt < retries) runCatching { Thread.sleep(attempt * 1500L) }
+            if (attempt < retries) kotlinx.coroutines.delay(attempt * 1500L)
         }
         return null
     }
+
+    private fun boundedInputStream(input: java.io.InputStream, maxBytes: Long): java.io.InputStream =
+        object : java.io.FilterInputStream(input) {
+            private var remaining = maxBytes
+            override fun read(): Int {
+                if (remaining <= 0) throw java.io.IOException("hosts file exceeds $maxBytes bytes")
+                val b = super.read()
+                if (b >= 0) remaining--
+                return b
+            }
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining <= 0) throw java.io.IOException("hosts file exceeds $maxBytes bytes")
+                val toRead = minOf(len.toLong(), remaining).toInt()
+                val n = super.read(b, off, toRead)
+                if (n > 0) remaining -= n
+                return n
+            }
+        }
 }
