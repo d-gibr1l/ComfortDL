@@ -356,7 +356,8 @@ internal suspend fun DownloadWorker.postProcessMediaFile(run: DownloadRunContext
 }
 
 // [firstOfDownload]: the download's first file, whose thumbnail is the Library's.
-private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0) {
+// Returns true when the file was saved to the gallery / PrivateVault.
+private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: File, isAudioFile: Boolean, firstOfDownload: Boolean = false, position: Int = 0): Boolean {
     val originalSize = original.length()
     val postConfig = com.comfort.app.data.PostDownloadRules.load(applicationContext)
     val effectiveImageFormat = com.comfort.app.data.PostDownloadRules.resolveImageFormat(
@@ -470,15 +471,20 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
     }
     if (savedUri == null) {
         if (candidate !== shortNamed) candidate.renameTo(shortNamed)
+        val failureKey = shortNamed.name
+        val recordedName = run.recordedNames[original.name] ?: original.name
+        if (failureKey != original.name) run.recordedNames[failureKey] = recordedName
         // Counted when it arrived; it didn't make it to the gallery (storage full,
         // the chosen folder's permission gone). Counted as missing, not dropped
         // without a word, and forgotten so a retry saves it (see saveFailures).
         run.savedCount.decrementAndGet()
-        run.saveFailures[original.name] = position
+        run.saveFailures[failureKey] = position
         run.lastErrorLine.compareAndSet(null, "Couldn't save ${original.name} to the gallery")
-        run.dao.forgetDownloadedFile(run.downloadId, original.name)
+        run.dao.forgetDownloadedFile(run.downloadId, recordedName)
+        if (failureKey != recordedName) run.dao.forgetDownloadedFile(run.downloadId, failureKey)
         if (run.heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(run.downloadId, run.heldBytes.updateAndGet { (it - originalSize).coerceAtLeast(0L) })
         run.dao.setDownloadedItems(run.downloadId, run.savedCount.get() + run.countAhead.get())
+        return false
     } else {
         // A song's cover read from the downloaded file itself, before it's
         // deleted: the gallery copy can be read back as another row's on older
@@ -493,7 +499,11 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
         val totalBytes = run.bytesSoFar.addAndGet(fileSize + if (extraSavedUri != null) extraSavedBytes else 0L)
         candidate.delete()
         // Saved on a second try (the sweep): no longer missing.
-        if (run.saveFailures.remove(original.name) != null && run.saveFailures.isEmpty() &&
+        val clearedFailure = run.saveFailures.remove(original.name) != null ||
+            (shortNamed.name != original.name && run.saveFailures.remove(shortNamed.name) != null)
+        run.recordedNames.remove(original.name)
+        run.recordedNames.remove(shortNamed.name)
+        if (clearedFailure && run.saveFailures.isEmpty() &&
             run.lastErrorLine.get()?.startsWith("Couldn't save ") == true
         ) {
             run.lastErrorLine.set(null)
@@ -567,6 +577,7 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
             applicationContext, run.downloadId, run.liveTitle.get(), count + run.countAhead.get(), run.computeProgressPercent(),
             speedMbs = speedMbs, currentBytes = totalBytes, expectedBytes = run.expectedBytesRef.get(),
         )
+        return true
     }
 }
 
@@ -637,13 +648,14 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 throw CancellationException("stopped while saving")
             }
             val (file, isAudio, position) = held
+            val recordedName = run.recordedNames[file.name] ?: file.name
             if (held in webPages) {
                 DownloadLog.line(applicationContext, run.downloadId, "a web page, not the file, skipped: ${file.name}")
                 val skippedSize = file.length()
                 run.savedCount.decrementAndGet()
                 countDecremented = true
                 if (run.heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(run.downloadId, run.heldBytes.updateAndGet { (it - skippedSize).coerceAtLeast(0L) })
-                runCatching { run.dao.forgetDownloadedFile(run.downloadId, file.name) }
+                runCatching { run.dao.forgetDownloadedFile(run.downloadId, recordedName) }
                 run.lastErrorLine.compareAndSet(null, "No video formats found: the site sent a web page instead of the file")
                 file.delete()
                 continue
@@ -654,7 +666,7 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 run.savedCount.decrementAndGet()
                 countDecremented = true
                 if (run.heldBytes.get() > 0L) com.comfort.app.data.DownloadNotes.setHeld(run.downloadId, run.heldBytes.updateAndGet { (it - skippedSize).coerceAtLeast(0L) })
-                runCatching { run.dao.forgetDownloadedFile(run.downloadId, file.name) }
+                runCatching { run.dao.forgetDownloadedFile(run.downloadId, recordedName) }
                 file.delete()
                 continue
             }
@@ -663,8 +675,8 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 // stop part-way left a file in the gallery with no record of it.
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                     if (file.isFile) {
-                        saveFile(run, file, isAudio, firstOfDownload = firstBatch && index == 0, position = position)
-                        if (!run.saveFailures.containsKey(file.name)) {
+                        val savedOk = saveFile(run, file, isAudio, firstOfDownload = firstBatch && index == 0, position = position)
+                        if (savedOk) {
                             fileHashes[held]?.let { run.savedMediaHashes.add(it) }
                         }
                     } else {
@@ -678,7 +690,7 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 countDecremented = true
                 run.saveFailures[file.name] = position
                 run.lastErrorLine.compareAndSet(null, "Couldn't save ${file.name} to the gallery")
-                runCatching { run.dao.forgetDownloadedFile(run.downloadId, file.name) }
+                runCatching { run.dao.forgetDownloadedFile(run.downloadId, recordedName) }
                 if (run.incognito || run.isPrivate) {
                     android.util.Log.e("DownloadEngine", "Failed to save private/incognito file", e)
                 } else {

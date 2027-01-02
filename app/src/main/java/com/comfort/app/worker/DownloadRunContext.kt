@@ -80,6 +80,9 @@ internal class DownloadRunContext(
     // again, and one saved then isn't missing any more (it was still counted, "1 of 10"
     // for a post of 9) and keeps its place.
     val saveFailures = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    // Post-conversion staging filename (e.g. clip.gif or img.jpg) -> original filename recorded
+    // in downloaded_files (e.g. clip.mp4 or img.webp), so save failures forget the exact DB row.
+    val recordedNames = java.util.concurrent.ConcurrentHashMap<String, String>()
     // A download that finished before (this run fetches its missing items): files are
     // saved with its time, so they sit with the rest in the gallery, not as today's.
     val originalSavedAt = entity?.finishedAt

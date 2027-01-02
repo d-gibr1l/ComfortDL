@@ -310,12 +310,16 @@ internal suspend fun DownloadWorker.handleEngineOutputLine(run: DownloadRunConte
                     // whether we've handled this exact file for this download before
                     // — a duplicate announcement is dropped here instead of being
                     // recounted and saved as a second copy.
-                    val isNewFile = run.dao.recordDownloadedFile(DownloadedFileRecord(run.downloadId, candidate.name)) != -1L
+                    val recordedName = candidate.name
+                    val isNewFile = run.dao.recordDownloadedFile(DownloadedFileRecord(run.downloadId, recordedName)) != -1L
                     if (!isNewFile) {
                         candidate.delete()
                         return
                     }
                     candidate = postProcessMediaFile(run, candidate)
+                    if (candidate.name != recordedName) {
+                        run.recordedNames[candidate.name] = recordedName
+                    }
                     event.uploadedAt?.let { run.uploadDates[candidate.absolutePath] = it * 1000 }
                     event.fullName?.let { full ->
                         val dotExt = if (candidate.extension.isEmpty()) "" else ".${candidate.extension}"
