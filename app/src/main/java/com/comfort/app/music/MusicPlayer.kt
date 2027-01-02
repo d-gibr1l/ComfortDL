@@ -172,6 +172,9 @@ object MusicPlayer {
             // Nor one while a move settles (see move): it comes back to the same song.
             if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED && movingSongId != null &&
                 android.os.SystemClock.uptimeMillis() <= movingUntil) return
+            if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED) {
+                movingSongId = null
+            }
             playId++
             // Which way: a command of ours says; a song ending goes forward; anything else (the
             // notification, a headset) from where the two sit in play order, wraps included.
@@ -249,6 +252,7 @@ object MusicPlayer {
 
     /** Plays [downloads]' songs as the queue, from [startId] (the first one if null), shuffled if asked. */
     fun play(context: Context, downloads: List<DownloadEntity>, startId: String? = null, shuffle: Boolean = false) {
+        movingSongId = null
         val app = context.applicationContext
         appContext = app
         val audioDownloads = downloads.filter { it.isAudio }
@@ -673,18 +677,21 @@ object MusicPlayer {
     }
 
     fun next() {
+        movingSongId = null
         pendingForward = true
         controller?.seekToNextMediaItem()
     }
 
     /** To the previous song, or back to the start of this one once it's a few seconds in. */
     fun previous() {
+        movingSongId = null
         pendingForward = false
         controller?.seekToPrevious()
     }
 
     /** Straight to the previous song (a swipe), never back to the start of this one. */
     fun previousSong() {
+        movingSongId = null
         pendingForward = false
         controller?.seekToPreviousMediaItem()
     }
@@ -705,6 +712,7 @@ object MusicPlayer {
 
     /** Stops and clears the queue (the mini player goes away). */
     fun stop() {
+        movingSongId = null
         playGeneration.invalidate()
         playJob?.cancel()
         playJob = null
@@ -776,6 +784,7 @@ object MusicPlayer {
 
     /** Plays the queue's song at [index] (a tap in the queue). */
     fun playAt(index: Int) {
+        movingSongId = null
         val c = controller ?: return
         val order = _state.value.queue.map { it.first }
         pendingForward = order.indexOf(index) >= order.indexOf(c.currentMediaItemIndex)
