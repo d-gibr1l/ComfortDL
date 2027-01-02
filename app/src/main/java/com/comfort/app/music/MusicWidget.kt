@@ -34,16 +34,36 @@ class MusicWidget : AppWidgetProvider() {
         val future = androidx.media3.session.MediaController.Builder(app, token).buildAsync()
         val main = android.os.Handler(android.os.Looper.getMainLooper())
         var done = false
-        fun finish(controller: androidx.media3.session.MediaController?) {
+        var failsafe: Runnable? = null
+        fun finish(controller: androidx.media3.session.MediaController?, immediate: Boolean = false) {
             if (done) return
             done = true
+            failsafe?.let { main.removeCallbacks(it) }
+            if (controller == null || immediate) {
+                controller?.release()
+                pending.finish()
+                return
+            }
             // Kept a moment, so a play has started (and put the service in the foreground)
             // before the controller lets go of it.
-            main.postDelayed({ controller?.release(); pending.finish() }, 1_500)
+            main.postDelayed({ controller.release(); pending.finish() }, 1_500)
         }
+        failsafe = Runnable {
+            future.cancel(true)
+            finish(null, immediate = true)
+        }
+        main.postDelayed(failsafe, 6_000)
         future.addListener({
-            val controller = runCatching { future.get() }.getOrNull() ?: run { finish(null); return@addListener }
+            if (done) {
+                runCatching { future.get() }.getOrNull()?.release()
+                return@addListener
+            }
+            val controller = runCatching { future.get() }.getOrNull() ?: run { finish(null, immediate = true); return@addListener }
             fun act() {
+                if (done) {
+                    controller.release()
+                    return
+                }
                 when (action) {
                     ACTION_PREVIOUS -> controller.seekToPrevious()
                     ACTION_NEXT -> controller.seekToNextMediaItem()
@@ -62,6 +82,7 @@ class MusicWidget : AppWidgetProvider() {
             var waited = 0
             val poll = object : Runnable {
                 override fun run() {
+                    if (done) { controller.release(); return }
                     if (controller.mediaItemCount > 0 || waited >= 3_000) act()
                     else { waited += 100; main.postDelayed(this, 100) }
                 }
@@ -71,9 +92,12 @@ class MusicWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-        // Placed or the launcher asked: what was last shown (the service redraws it when it runs).
+        // Placed or the launcher asked: show the last known track, but never display a stale
+        // "playing" state when nothing is actively playing in this process.
         val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        render(context, last.getString(KEY_TITLE, null), last.getString(KEY_ARTIST, null), last.getBoolean(KEY_PLAYING, false), null)
+        val live = MusicPlayer.state.value
+        val playing = live.song != null && live.isPlaying
+        render(context, last.getString(KEY_TITLE, null), last.getString(KEY_ARTIST, null), playing, lastCover)
     }
 
     companion object {
@@ -81,6 +105,7 @@ class MusicWidget : AppWidgetProvider() {
         private const val KEY_TITLE = "title"
         private const val KEY_ARTIST = "artist"
         private const val KEY_PLAYING = "playing"
+        @Volatile private var lastCover: Bitmap? = null
 
         /** True if at least one [MusicWidget] is currently placed on the home screen. */
         fun hasWidgets(context: Context): Boolean = runCatching {
@@ -97,6 +122,7 @@ class MusicWidget : AppWidgetProvider() {
 
         /** Redraws every placed widget with this song (null: nothing playing). */
         fun update(context: Context, title: String?, artist: String?, playing: Boolean, cover: Bitmap?) {
+            lastCover = cover
             updateStateOnly(context, title, artist, playing)
             render(context, title, artist, playing, cover)
         }
