@@ -33,16 +33,18 @@ object MediaShapes {
         val uncached = uris.filter { it.startsWith("content://") && !cache.containsKey(it) }
         if (uncached.isEmpty()) return
 
-        val byId = mutableMapOf<Long, MutableList<String>>()
+        val byVolume = mutableMapOf<String, MutableMap<Long, MutableList<String>>>()
         for (uriStr in uncached) {
             val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
             if (uri?.authority == MediaStore.AUTHORITY) {
-                uri.lastPathSegment?.toLongOrNull()?.let { id ->
-                    byId.getOrPut(id) { mutableListOf() }.add(uriStr)
-                }
+                val id = uri.lastPathSegment?.toLongOrNull() ?: continue
+                val volume = uri.pathSegments.firstOrNull() ?: "external"
+                byVolume.getOrPut(volume) { mutableMapOf() }
+                    .getOrPut(id) { mutableListOf() }
+                    .add(uriStr)
             }
         }
-        if (byId.isEmpty()) return
+        if (byVolume.isEmpty()) return
 
         val projections = listOf(
             arrayOf(MediaStore.MediaColumns._ID, "width", "height", "orientation", "duration"),
@@ -50,43 +52,45 @@ object MediaShapes {
             arrayOf(MediaStore.MediaColumns._ID, "width", "height"),
         )
 
-        byId.keys.chunked(500).forEach { ids ->
-            for (projection in projections) {
-                val success = runCatching {
-                    context.contentResolver.query(
-                        MediaStore.Files.getContentUri("external"),
-                        projection,
-                        "${MediaStore.MediaColumns._ID} IN (${ids.joinToString(",")})",
-                        null,
-                        null,
-                    )?.use { c ->
-                        val idIdx = c.getColumnIndex(MediaStore.MediaColumns._ID)
-                        val wIdx = c.getColumnIndex("width")
-                        val hIdx = c.getColumnIndex("height")
-                        val oIdx = c.getColumnIndex("orientation")
-                        val dIdx = c.getColumnIndex("duration")
+        for ((volume, byId) in byVolume) {
+            byId.keys.chunked(500).forEach { ids ->
+                for (projection in projections) {
+                    val success = runCatching {
+                        context.contentResolver.query(
+                            MediaStore.Files.getContentUri(volume),
+                            projection,
+                            "${MediaStore.MediaColumns._ID} IN (${ids.joinToString(",")})",
+                            null,
+                            null,
+                        )?.use { c ->
+                            val idIdx = c.getColumnIndex(MediaStore.MediaColumns._ID)
+                            val wIdx = c.getColumnIndex("width")
+                            val hIdx = c.getColumnIndex("height")
+                            val oIdx = c.getColumnIndex("orientation")
+                            val dIdx = c.getColumnIndex("duration")
 
-                        while (c.moveToNext()) {
-                            val id = if (idIdx >= 0) c.getLong(idIdx) else continue
-                            var w = if (wIdx >= 0 && !c.isNull(wIdx)) c.getLong(wIdx) else 0L
-                            var h = if (hIdx >= 0 && !c.isNull(hIdx)) c.getLong(hIdx) else 0L
-                            val orient = if (oIdx >= 0 && !c.isNull(oIdx)) c.getLong(oIdx) else 0L
-                            if (orient % 180L == 90L) w = h.also { h = w }
-                            val dur = if (dIdx >= 0 && !c.isNull(dIdx)) c.getLong(dIdx).takeIf { it > 0 } else null
+                            while (c.moveToNext()) {
+                                val id = if (idIdx >= 0) c.getLong(idIdx) else continue
+                                var w = if (wIdx >= 0 && !c.isNull(wIdx)) c.getLong(wIdx) else 0L
+                                var h = if (hIdx >= 0 && !c.isNull(hIdx)) c.getLong(hIdx) else 0L
+                                val orient = if (oIdx >= 0 && !c.isNull(oIdx)) c.getLong(oIdx) else 0L
+                                if (orient % 180L == 90L) w = h.also { h = w }
+                                val dur = if (dIdx >= 0 && !c.isNull(dIdx)) c.getLong(dIdx).takeIf { it > 0 } else null
 
-                            val shape = MediaShape(
-                                aspect = if (w > 0 && h > 0) w.toFloat() / h else 1f,
-                                durationMs = dur,
-                                shortSide = minOf(w, h).takeIf { it > 0 }?.toInt(),
-                            )
-                            byId[id]?.forEach { uriStr ->
-                                cache[uriStr] = shape
+                                val shape = MediaShape(
+                                    aspect = if (w > 0 && h > 0) w.toFloat() / h else 1f,
+                                    durationMs = dur,
+                                    shortSide = minOf(w, h).takeIf { it > 0 }?.toInt(),
+                                )
+                                byId[id]?.forEach { uriStr ->
+                                    cache[uriStr] = shape
+                                }
                             }
                         }
-                    }
-                    true
-                }.getOrDefault(false)
-                if (success) break
+                        true
+                    }.getOrDefault(false)
+                    if (success) break
+                }
             }
         }
     }
