@@ -393,6 +393,7 @@ object PythonRuntime {
     private const val SERVER_RETRY_COOLDOWN_NS = 5L * 60 * 1_000_000_000L
     private const val CONTROL = '\u0001'
 
+    private val serverLock = Any()
     @Volatile private var server: Process? = null
     private val serverStarting = java.util.concurrent.atomic.AtomicBoolean(false)
     private val serverRestartPending = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -435,47 +436,68 @@ object PythonRuntime {
                 context,
                 listOf(File(root, SERVER_SCRIPT).absolutePath, socketFile.absolutePath),
             ).start()
-            // stdin is deliberately left open: the server exits when it closes, i.e. when this app
-            // process dies, so it can never outlive the app (or serve a newer version of it).
+            // stdin is deliberately left open while running: the server exits when it closes, i.e.
+            // when this app process dies, so it can never outlive the app.
             val started = System.currentTimeMillis()
             val reader = BufferedReader(InputStreamReader(process.inputStream))
-            // A coroutine timeout can't interrupt the blocking readLine() below, so a server that hangs
-            // before "ready" is killed instead, which ends the read (null). It's normally ready in
-            // under a second (714 ms on a Galaxy S24).
-            val watchdog = Thread {
-                try {
-                    Thread.sleep(15_000)
-                    if (process.isRunning()) process.killNow()
-                } catch (_: InterruptedException) {
+            var published = false
+            try {
+                // A coroutine timeout can't interrupt the blocking readLine() below, so a server
+                // that hangs before "ready" is killed instead, which ends the read (null). It's
+                // normally ready in under a second (714 ms on a Galaxy S24).
+                val watchdog = Thread {
+                    try {
+                        Thread.sleep(15_000)
+                        if (process.isRunning()) process.killNow()
+                    } catch (_: InterruptedException) {
+                    }
+                }.apply { isDaemon = true; start() }
+                val ready = try {
+                    withContext(Dispatchers.IO) {
+                        var line = reader.readLine()
+                        while (line != null && line != "${CONTROL}ready") line = reader.readLine()
+                        line != null
+                    }
+                } finally {
+                    watchdog.interrupt()
                 }
-            }.apply { isDaemon = true; start() }
-            val ready = try {
-                withContext(Dispatchers.IO) {
-                    var line = reader.readLine()
-                    while (line != null && line != "${CONTROL}ready") line = reader.readLine()
-                    line != null
+                val accepted = synchronized(serverLock) {
+                    if (!ready || serverGeneration.get() != generation) {
+                        if (!ready && serverGeneration.get() == generation) {
+                            serverFailedAtNanos = monotonicNowNonZero()
+                        }
+                        false
+                    } else {
+                        server = process
+                        serverFailedAtNanos = 0L
+                        published = true
+                        true
+                    }
+                }
+                if (!accepted) {
+                    if (!ready && serverGeneration.get() == generation) {
+                        android.util.Log.w("PythonRuntime", "fork server exited or timed out before becoming ready")
+                    } else {
+                        android.util.Log.i("PythonRuntime", "discarding stale fork server started before engine swap")
+                    }
+                    return
+                }
+                android.util.Log.i("PythonRuntime", "fork server ready in ${System.currentTimeMillis() - started}ms")
+                // Drain anything else it prints (warnings) so its pipe never fills, and forget it once
+                // it exits (idle timeout, killed).
+                backgroundScope.launch {
+                    runCatching { reader.use { while (it.readLine() != null) Unit } }
+                    runCatching { process.outputStream.close() }
+                    synchronized(serverLock) {
+                        if (server === process) server = null
+                    }
                 }
             } finally {
-                watchdog.interrupt()
-            }
-            if (!ready || serverGeneration.get() != generation) {
-                if (!ready && serverGeneration.get() == generation) {
-                    serverFailedAtNanos = monotonicNowNonZero()
-                    android.util.Log.w("PythonRuntime", "fork server exited or timed out before becoming ready")
-                } else {
-                    android.util.Log.i("PythonRuntime", "discarding stale fork server started before engine swap")
+                if (!published) {
+                    runCatching { reader.close() }
+                    runCatching { process.outputStream.close() }
+                    if (process.isRunning()) process.killNow()
                 }
-                if (process.isRunning()) process.killNow()
-                return
-            }
-            server = process
-            serverFailedAtNanos = 0L
-            android.util.Log.i("PythonRuntime", "fork server ready in ${System.currentTimeMillis() - started}ms")
-            // Drain anything else it prints (warnings) so its pipe never fills, and forget it once
-            // it exits (idle timeout, killed).
-            backgroundScope.launch {
-                runCatching { reader.use { while (it.readLine() != null) Unit } }
-                if (server === process) server = null
             }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
@@ -497,10 +519,15 @@ object PythonRuntime {
      * replacing an engine, whose old version the server still has in memory. Running jobs are
      * separate processes and are unaffected. */
     fun restartServer() {
-        serverGeneration.incrementAndGet()
-        server?.killNow()
-        server = null
-        serverFailedAtNanos = 0L
+        val old = synchronized(serverLock) {
+            serverGeneration.incrementAndGet()
+            serverFailedAtNanos = 0L
+            server.also { server = null }
+        }
+        old?.let {
+            runCatching { it.outputStream.close() }
+            it.killNow()
+        }
     }
 
     /** The proxy setting as the environment variables every HTTP client in a job reads on its
@@ -823,7 +850,7 @@ object PythonRuntime {
         com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()
     }.getOrDefault(false)
 
-    private suspend fun hasActivePythonWork(context: Context): Boolean =
+    internal suspend fun hasActivePythonWork(context: Context): Boolean =
         activePythonJobs.get() > 0 || hasRunningDownloads(context)
 
     /** Called when Settings › Advanced › Impersonate a browser is toggled. Immediately offloads
@@ -891,18 +918,37 @@ object PythonRuntime {
     }
 
     private fun unpackBundledEngineLocked(context: Context, sitePackages: File, engine: com.comfort.app.data.DownloadEngine) {
-        when (engine) {
-            com.comfort.app.data.DownloadEngine.GALLERY_DL ->
-                context.assets.open("python_packages/gallery_dl.tar.zst").use { unpackZstTar(it, sitePackages) }
-            com.comfort.app.data.DownloadEngine.YT_DLP -> {
-                context.assets.open("python_packages/yt_dlp.tar.zst").use { unpackZstTar(it, sitePackages) }
-                sitePackages.listFiles { f -> f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info")) }
-                    ?.forEach { it.deleteRecursively() }
-                context.assets.open("python_packages/yt_dlp_ejs.tar.zst").use { unpackZstTar(it, sitePackages) }
+        val pkg = enginePackageDirName(engine) ?: return
+        val parent = sitePackages.parentFile ?: sitePackages
+        val staging = File(parent, ".update-bundled-$pkg-${System.nanoTime()}").apply {
+            deleteRecursively()
+            mkdirs()
+        }
+        stagingInUse += staging.name
+        try {
+            when (engine) {
+                com.comfort.app.data.DownloadEngine.GALLERY_DL ->
+                    context.assets.open("python_packages/gallery_dl.tar.zst").use { unpackZstTar(it, staging) }
+                com.comfort.app.data.DownloadEngine.YT_DLP -> {
+                    context.assets.open("python_packages/yt_dlp.tar.zst").use { unpackZstTar(it, staging) }
+                    context.assets.open("python_packages/yt_dlp_ejs.tar.zst").use { unpackZstTar(it, staging) }
+                }
+                com.comfort.app.data.DownloadEngine.INSTALOADER ->
+                    context.assets.open("python_packages/instaloader.tar.zst").use { unpackZstTar(it, staging) }
+                com.comfort.app.data.DownloadEngine.SPOTIFY -> return
             }
-            com.comfort.app.data.DownloadEngine.INSTALOADER ->
-                context.assets.open("python_packages/instaloader.tar.zst").use { unpackZstTar(it, sitePackages) }
-            com.comfort.app.data.DownloadEngine.SPOTIFY -> Unit
+            if (!File(staging, "$pkg/__init__.py").isFile) {
+                error("Bundled $engine unpack missing $pkg/__init__.py")
+            }
+            sitePackages.mkdirs()
+            sitePackages.listFiles { f -> isEngineSiteEntry(engine, f.name) }?.forEach { it.deleteRecursively() }
+            staging.listFiles { f -> isEngineSiteEntry(engine, f.name) }?.forEach { entry ->
+                val target = File(sitePackages, entry.name)
+                if (!entry.renameTo(target)) entry.copyRecursively(target, overwrite = true)
+            }
+        } finally {
+            staging.deleteRecursively()
+            stagingInUse -= staging.name
         }
     }
 
