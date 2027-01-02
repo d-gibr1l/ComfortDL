@@ -106,14 +106,6 @@ object RandomGaps {
     fun allRandomStarts(context: Context): Set<String> =
         state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
 
-    /** Every download with a random start time; the marks are cleared. */
-    @Synchronized
-    fun takeRandomStarts(context: Context): Set<String> {
-        val ids = state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
-        state(context).edit().remove(KEY_RANDOM_STARTS).commit()
-        return ids
-    }
-
     @Synchronized
     private fun editRandomStarts(context: Context, change: (Set<String>) -> Set<String>) {
         val now = state(context).getStringSet(KEY_RANDOM_STARTS, emptySet()).orEmpty().toSet()
