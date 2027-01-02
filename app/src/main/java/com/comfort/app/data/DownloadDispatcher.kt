@@ -597,6 +597,7 @@ object DownloadDispatcher {
             val requests = mutableListOf<Pair<Dispatch, androidx.work.OneTimeWorkRequest>>()
             val pausedIds = mutableSetOf<String>()
             val oldWorkIdsToCancel = mutableListOf<String?>()
+            val replacedRunningIds = mutableListOf<String>()
             db.withTransaction {
                 for (dispatch in activeDispatches) {
                     // Re-read inside the transaction: a worker can still write a terminal status
@@ -609,6 +610,10 @@ object DownloadDispatcher {
                     // changed ID and cannot mutate status underneath this dispatch.
                     if (row.status == DownloadStatus.RUNNING || row.status == DownloadStatus.QUEUED || row.status == DownloadStatus.SCHEDULED) {
                         oldWorkIdsToCancel += row.workRequestId
+                    }
+                    if (row.status == DownloadStatus.RUNNING) {
+                        dao.resetSpeed(dispatch.id)
+                        replacedRunningIds += dispatch.id
                     }
                     dispatch.moveToQueueEndAt?.let { dao.moveToQueueEnd(dispatch.id, it) }
                     if (globallyPaused && !userInitiated && row.status !in ACTIVE_STATUSES) {
@@ -683,6 +688,7 @@ object DownloadDispatcher {
             if (oldWorkIdsToCancel.isNotEmpty()) {
                 cancelledJobs = cancelWorkManagerJobs(context, oldWorkIdsToCancel)
             }
+            replacedRunningIds.forEach { DownloadNotifications.cancel(context, it) }
             if (requests.isEmpty()) {
                 if (pausedIds.isNotEmpty()) syncScheduleAlarmsAndWatchdog(context)
                 return@withDownloadLocks pausedIds
@@ -749,15 +755,15 @@ object DownloadDispatcher {
      * off (its staging folder stays). Start now's override is kept. NonCancellable for the same
      * reason as [suspendForSchedule]: replacing the job cancels the caller. */
     suspend fun waitForNetwork(context: Context, id: String) {
-        // Paused by Pause All in the meantime (see suspendForSchedule).
-        if (AppDatabase.getDatabase(context).downloadDao().getById(id)?.status == DownloadStatus.PAUSED) return
         kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
             val dao = AppDatabase.getDatabase(context).downloadDao()
             val entity = dao.getById(id) ?: return@withContext
-            dao.resetSpeed(id)
-            DownloadNotifications.cancel(context, id)
-            enqueueWork(context, id, entity.url, forceImmediate = entity.forceStart, expectedStatus = setOf(DownloadStatus.RUNNING))
-            repairOrphanedQueue(context)
+            if (entity.status != DownloadStatus.RUNNING) return@withContext
+            val accepted = enqueueWorkMany(
+                context,
+                listOf(Dispatch(id, entity.url, forceImmediate = entity.forceStart, expectedStatus = setOf(DownloadStatus.RUNNING))),
+            )
+            if (id in accepted) repairOrphanedQueue(context)
         }
     }
 
@@ -1306,9 +1312,13 @@ object DownloadDispatcher {
         val running = dao.getRunningOnce().filter { it.id != id }
         if (running.size < limit) return
         val bumped = running.maxByOrNull { it.downloadStartTime } ?: return
-        withDownloadLock(bumped.id) { dao.setQueueOrder(bumped.id, order + 1) }
-        dao.resetSpeed(bumped.id)
-        DownloadNotifications.cancel(context, bumped.id)
+        val stillRunning = withDownloadLock(bumped.id) {
+            val current = dao.getById(bumped.id) ?: return@withDownloadLock false
+            if (current.status != DownloadStatus.RUNNING) return@withDownloadLock false
+            dao.setQueueOrder(bumped.id, order + 1)
+            true
+        }
+        if (!stillRunning) return
         // Its job is cancelled and a new one queued (still RUNNING, so only that row): the same
         // way the schedule window closing sends a running download back to wait.
         enqueueWorkMany(context, listOf(Dispatch(bumped.id, bumped.url, bumped.forceStart, setOf(DownloadStatus.RUNNING))))
