@@ -112,15 +112,16 @@ internal object PrivateBrowsing {
     private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private var wipeGeneration = 0
 
-    fun attach(view: WebView) {
+    fun attach(view: WebView): Boolean {
         // Cancel any delayed wipeSoon() retries from a previous private tab so they cannot wipe
         // this newly attached private tab's cookies or storage mid-session.
         wipeGeneration++
         mainHandler.removeCallbacksAndMessages(null)
-        if (profile() == null) return
-        runCatching { androidx.webkit.WebViewCompat.setProfile(view, PROFILE) }
+        if (profile() == null) return false
+        return runCatching { androidx.webkit.WebViewCompat.setProfile(view, PROFILE) }
             .onSuccess { changes.value++ }
             .onFailure { android.util.Log.w("PrivateBrowsing", "couldn't give the tab its own profile", it) }
+            .isSuccess
     }
 
     /** The cookies of a tab that's [private] or not: the private tabs' own, or the normal tabs'.

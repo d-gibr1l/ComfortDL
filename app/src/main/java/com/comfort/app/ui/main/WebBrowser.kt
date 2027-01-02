@@ -516,9 +516,12 @@ internal fun BrowserTabPage(
                 return false
             }
             val popupView = WebView(originView.context)
+            if (private && !PrivateBrowsing.attach(popupView)) {
+                popupView.destroy()
+                return false
+            }
             val popupState = BrowserPopupState(nextPopupId++, popupView)
             popupView.apply {
-                if (private) PrivateBrowsing.attach(this)
                 com.comfort.app.util.DesktopIdentity.hideAppName(settings)
                 layoutParams = ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
@@ -952,8 +955,9 @@ internal fun BrowserTabPage(
                             factory = { ctx ->
                                 WebView(ctx).apply {
                                     // Its own cookies, storage and cache, first: a WebView can only be
-                                    // moved to another profile before it's used for anything.
-                                    if (private) PrivateBrowsing.attach(this)
+                                    // moved to another profile before it's used for anything. Fail closed
+                                    // so a private tab never silently loads on the normal profile.
+                                    val isolated = !private || PrivateBrowsing.attach(this)
                                     // Not naming the app to every site (X-Requested-With).
                                     com.comfort.app.util.DesktopIdentity.hideAppName(settings)
                                     // MATCH_PARENT, not AndroidView's WRAP_CONTENT: with wrap-content the
@@ -1083,7 +1087,12 @@ internal fun BrowserTabPage(
                                             if (request.isForMainFrame) loadError = error.description?.toString()?.ifBlank { null } ?: context.getString(R.string.the_page_didn_t_load)
                                         }
                                     }
-                                    loadUrl(normalizeBrowserAddress(currentUrl, searchEngine))
+                                    if (isolated) {
+                                        loadUrl(normalizeBrowserAddress(currentUrl, searchEngine))
+                                    } else {
+                                        isLoading = false
+                                        loadError = context.getString(R.string.the_page_didn_t_load)
+                                    }
                                     webView = this
                                 }
                             },
