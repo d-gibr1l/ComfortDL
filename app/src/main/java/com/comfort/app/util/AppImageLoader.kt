@@ -77,9 +77,13 @@ object AppImageLoader {
         )
         .build()
 
+    private val installed = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun install(context: Context) {
+        if (!installed.compareAndSet(false, true)) return
+        val appContext = context.applicationContext
         Coil.setImageLoader(
-            ImageLoader.Builder(context)
+            ImageLoader.Builder(appContext)
                 // Built on Coil's first network request (off the main thread), not here: install
                 // runs in MainActivity.onCreate before the first frame, and building an OkHttpClient
                 // loads the platform's TLS setup and trust store — a cost every cold start paid,
@@ -115,7 +119,7 @@ object AppImageLoader {
                 // only means an old preview's picture is fetched again.
                 .diskCache {
                     coil.disk.DiskCache.Builder()
-                        .directory(context.cacheDir.resolve("image_cache"))
+                        .directory(appContext.cacheDir.resolve("image_cache"))
                         .maxSizeBytes(50L * 1024 * 1024)
                         .build()
                 }
@@ -126,7 +130,7 @@ object AppImageLoader {
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(5_000)
             runCatching {
-                val cache = Coil.imageLoader(context).diskCache ?: return@runCatching
+                val cache = Coil.imageLoader(appContext).diskCache ?: return@runCatching
                 if (cache.size > cache.maxSize) cache.clear()
             }
         }
