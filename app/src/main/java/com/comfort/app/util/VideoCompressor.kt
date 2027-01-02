@@ -135,14 +135,17 @@ object VideoCompressor {
             coroutineContext.ensureActive()
             onProgress(1f)
 
-            val saved = MediaStoreHelper.saveMediaToGallery(context, output) ?: return@withContext null
+            val saved = MediaStoreHelper.saveMediaToGallery(context, output, private = item.isPrivate) ?: return@withContext null
             val now = System.currentTimeMillis()
-            AppDatabase.getDatabase(context).downloadDao().insert(
+            val newId = UUID.randomUUID().toString()
+            val dao = AppDatabase.getDatabase(context).downloadDao()
+            dao.insert(
                 DownloadEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = newId,
                     url = item.url,
                     title = "${item.title.replace(Regex("""\s*\(\d{3,4}p\)$"""), "")} (${target}p)",
                     thumbnailPath = saved.toString(),
+                    mediaUri = saved.toString(),
                     status = DownloadStatus.FINISHED,
                     finishedAt = System.currentTimeMillis(),
                     progress = 1f,
@@ -153,9 +156,18 @@ object VideoCompressor {
                     errorMessage = null,
                     dateAdded = now,
                     downloadStartTime = now,
+                    isPrivate = item.isPrivate,
                     totalBytes = output.length(),
                     artist = item.artist,
                     urlKey = com.comfort.app.data.UrlKey.of(item.url),
+                ),
+            )
+            dao.recordSavedFile(
+                com.comfort.app.data.SavedFile(
+                    downloadId = newId,
+                    uri = saved.toString(),
+                    position = 1,
+                    path = output.name,
                 ),
             )
             saved
