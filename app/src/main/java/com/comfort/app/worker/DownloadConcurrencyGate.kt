@@ -177,7 +177,7 @@ internal object DownloadConcurrencyGate {
 internal fun instagramAccountLane(context: Context, url: String, engineOverride: String?): String? {
     // Intentional: dev/side-by-side builds only (for the developer's own use).
     if (!GalleryDlPreferences.hasDevFeatures(context)) return null
-    if (engineOverride != null || !VideoSiteRouter.isInstagramPost(url)) return null
+    if (engineOverride != null || !VideoSiteRouter.isInstagramBrowserExtractable(url)) return null
     if (!GalleryDlPreferences.isBrowserRouteInstagram(context)) return null
     val browser = runCatching { android.webkit.CookieManager.getInstance().getCookie("https://www.instagram.com/") }.getOrNull().orEmpty()
     return if (isInstagramSignedIn(browser, runCatching { CookieStore.file(context).takeIf { it.isFile }?.readText() }.getOrNull())) {
