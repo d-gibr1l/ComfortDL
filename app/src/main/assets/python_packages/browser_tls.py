@@ -113,9 +113,17 @@ class _BrowserTlsAdapter(object):
         out.request = request
         out.connection = self
         items = resp.headers.multi_items()
-        # curl already undid the compression: requests mustn't try again.
+        # curl already undid non-identity compression: requests mustn't try again, and the
+        # server's compressed Content-Length no longer matches the decoded body length.
+        decompressed = any(
+            k.lower() == "content-encoding" and (v or "").strip().lower() not in ("", "identity")
+            for k, v in items
+        )
+        skipped_headers = {"content-encoding", "set-cookie"}
+        if decompressed:
+            skipped_headers.add("content-length")
         out.headers = CaseInsensitiveDict(
-            (k, v) for k, v in items if k.lower() not in ("content-encoding", "set-cookie"))
+            (k, v) for k, v in items if k.lower() not in skipped_headers)
         out.encoding = requests.utils.get_encoding_from_headers(out.headers)
         # Set-Cookie, every one, where requests looks for them (extract_cookies_to_jar).
         msg = email.message.Message()
