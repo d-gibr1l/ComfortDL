@@ -556,14 +556,13 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
     }
 }
 
-/** Whether [file] is one this download already saved (same size, same contents);
- * else it's remembered. Always checks images; checks videos too when multiple
- * engines ran on the same post. */
-private fun sameMediaSaved(run: DownloadRunContext, file: File): Boolean {
+/** Computes `(size, sha256)` for duplicate detection without mutating [run.savedMediaHashes].
+ * Always checks images; checks videos too when multiple engines ran on the same post. */
+private fun mediaHashKey(run: DownloadRunContext, file: File): Pair<Long, String>? {
     val ext = file.extension.lowercase()
     val checkable = ext in SWEEP_IMAGE_EXTENSIONS ||
         (run.attemptedEngines.size > 1 && ext in SWEEP_MEDIA_EXTENSIONS && ext !in AUDIO_EXTENSIONS)
-    if (!checkable) return false
+    if (!checkable) return null
     val hash = runCatching {
         val digest = java.security.MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -575,8 +574,8 @@ private fun sameMediaSaved(run: DownloadRunContext, file: File): Boolean {
             }
         }
         digest.digest().joinToString("") { "%02x".format(it) }
-    }.getOrNull() ?: return false
-    return !run.savedMediaHashes.add(file.length() to hash)
+    }.getOrNull() ?: return null
+    return file.length() to hash
 }
 
 internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
@@ -590,8 +589,22 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
         // own order, so the later copy is the one dropped. Saved last-first, the check
         // dropped the first file, and with it the download's link to its file
         // (mediaUri): the finished notification shared its cover's path instead, which
-        // Android refuses (FileUriExposedException).
-        val repeats = batch.filter { (f, isAudio, _) -> f.isFile && !isAudio && sameMediaSaved(run, f) }.toSet()
+        // Android refuses (FileUriExposedException). Read-only here: hashes are only
+        // committed to run.savedMediaHashes after saveFile() actually succeeds, so a
+        // mid-batch pause/cancel or retry pass never deletes unsaved files as duplicates.
+        val seenInBatch = HashSet<Pair<Long, String>>()
+        val fileHashes = java.util.IdentityHashMap<Triple<File, Boolean, Int>, Pair<Long, String>>()
+        val repeats = HashSet<Triple<File, Boolean, Int>>()
+        for (entry in batch) {
+            val (f, isAudio, _) = entry
+            if (!f.isFile || isAudio) continue
+            val key = mediaHashKey(run, f) ?: continue
+            if (key in run.savedMediaHashes || !seenInBatch.add(key)) {
+                repeats += entry
+            } else {
+                fileHashes[entry] = key
+            }
+        }
         // A web page saved under a media file's name: not saved. Giphy's page came out
         // as an .mp4 that wouldn't play (yt-dlp's generic extractor followed a link in
         // it back to the page; found testing new sites).
@@ -637,6 +650,9 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                     if (file.isFile) {
                         saveFile(run, file, isAudio, firstOfDownload = firstBatch && index == 0, position = position)
+                        if (file.name !in run.saveFailures) {
+                            fileHashes[held]?.let { run.savedMediaHashes.add(it) }
+                        }
                     } else {
                         run.savedCount.decrementAndGet()
                         countDecremented = true
