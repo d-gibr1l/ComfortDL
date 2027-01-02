@@ -31,7 +31,7 @@ internal suspend fun DownloadWorker.extractInstagramBrowserMedia(
     if (
         engineOverride != null ||
         (entity?.itemFilter != null && pickedSlides(entity.itemFilter) == null) ||
-        !VideoSiteRouter.isInstagramPost(url) ||
+        !BackgroundBrowserExtractor.canExtractUrl(applicationContext, url) ||
         !GalleryDlPreferences.isBrowserRouteInstagram(applicationContext)
     ) {
         return null
@@ -107,12 +107,22 @@ internal suspend fun applyBrowserExtractedEntity(
         append(" --parse-metadata ").append(shellQ("#Instagram:#(?P<extractor_key>.+)"))
         val shortcode = BackgroundBrowserExtractor.postCode(browserExtracted.referer)
             ?: BackgroundBrowserExtractor.postCode(url)
+        val story = BackgroundBrowserExtractor.storyTarget(url)
+            ?: BackgroundBrowserExtractor.storyTarget(browserExtracted.referer)
         val cleanTitle = browserExtracted.description.replace(Regex("""\s+"""), " ").trim()
             .ifBlank {
                 browserExtracted.pageTitle.replace(Regex("""\s+"""), " ").trim()
                     .removeSuffix("• Instagram").removeSuffix("| Instagram").trim()
             }
-            .ifBlank { if (shortcode != null) "Instagram $shortcode" else "Instagram" }
+            .ifBlank {
+                when {
+                    shortcode != null -> "Instagram $shortcode"
+                    story?.itemPk != null -> "Instagram story ${story.itemPk}"
+                    story?.highlightId != null -> "Instagram highlight ${story.highlightId}"
+                    story?.username != null -> "Instagram story ${story.username}"
+                    else -> "Instagram"
+                }
+            }
         append(" --parse-metadata ").append(shellQ(metaLit(cleanTitle) + ":#(?P<title>.+)"))
         // The post's date (for "Use upload date", and the file's own tags) and its
         // whole caption, from the page's data: a direct file has neither.
