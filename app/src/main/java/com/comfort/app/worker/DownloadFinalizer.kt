@@ -650,7 +650,7 @@ internal suspend fun DownloadWorker.saveHeldFiles(run: DownloadRunContext) {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                     if (file.isFile) {
                         saveFile(run, file, isAudio, firstOfDownload = firstBatch && index == 0, position = position)
-                        if (file.name !in run.saveFailures) {
+                        if (!run.saveFailures.containsKey(file.name)) {
                             fileHashes[held]?.let { run.savedMediaHashes.add(it) }
                         }
                     } else {
