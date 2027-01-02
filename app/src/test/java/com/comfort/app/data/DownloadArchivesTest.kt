@@ -76,6 +76,18 @@ class DownloadArchivesTest {
     }
 
     @Test
+    fun importTextInto_normalizesTabsAndMultipleSpacesInYtDlpLines() {
+        val ytFile = File(tmp.root, "shared.ytdlp.txt")
+        val text = "Youtube\t\tabc123\nYOUTUBE   abc123\nyoutube   xyz789\n"
+
+        val result = DownloadArchives.importTextInto(ytFile, text)
+
+        assertEquals(2, result.addedYtDlp)
+        assertEquals(1, result.skippedDuplicates)
+        assertEquals(listOf("youtube abc123", "youtube xyz789"), ytFile.readLines())
+    }
+
+    @Test
     fun isSqliteHeader_detectsSqliteMagicBytes() {
         assertTrue(DownloadArchives.isSqliteHeader("SQLite format 3\u0000extra".toByteArray(Charsets.US_ASCII)))
         assertFalse(DownloadArchives.isSqliteHeader("youtube dQw4w9WgXcQ\n".toByteArray(Charsets.UTF_8)))
