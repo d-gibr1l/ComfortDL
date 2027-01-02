@@ -1,23 +1,14 @@
 package com.comfort.app.data
 
-import android.app.AlarmManager
-import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
-import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.comfort.app.worker.DownloadNotifications
 import com.comfort.app.worker.DownloadWorker
-import com.comfort.app.worker.QueueWatchdogWorker
-import com.comfort.app.worker.ScheduleAlarmReceiver
-import com.comfort.app.worker.StagingCleanupWorker
 import java.io.File
-import java.util.Calendar
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
@@ -924,95 +915,11 @@ object DownloadDispatcher {
      * all (confirmed directly — zero matching WorkSpec rows), and every one of this function's
      * other call sites is a reaction to some *other* action (a pause/cancel/schedule change) that
      * simply never happened in between, so nothing ever re-checked them. */
-    suspend fun repairOrphanedQueue(context: Context) {
-        // Not skipped during Pause All: pauseAll() makes every waiting download PAUSED (and one added
-        // while paused starts PAUSED), which getQueuedOnce() doesn't return, so what's left waiting
-        // is one the user resumed on its own (see enqueueWorkMany). Skipping everything left that
-        // one stuck "In Queue" for good once its job died (GitHub issue #1).
-        repairIfJobDead(context, AppDatabase.getDatabase(context).downloadDao().getQueuedOnce())
-    }
-
-    /** Startup-only counterpart to [repairOrphanedQueue] — catches a download stuck showing
-     * "Downloading..." forever because the process that owned it died (force-stopped, OS-killed
-     * while backgrounded, crashed) before its worker ever got to write a terminal status.
-     * Reproduced live: WorkManager's own persisted work record for a killed process's job can end
-     * up CANCELLED or simply gone by the next cold start, but nothing was re-checking the DB row
-     * that pointed at it, so it just sat at RUNNING indefinitely — with no live WorkManager job
-     * behind it — until someone noticed and cancelled it by hand.
-     *
-     * Safe to re-submit rather than just mark ERRORED: gallery-dl's/yt-dlp's own download-archive
-     * (keyed by this same download id, see DownloadWorker's galleryArchivePath/ytDlpArchivePath)
-     * means a re-run only fetches whatever's still missing — if the original run had actually
-     * finished before dying, this resubmission finds nothing new, saves nothing, and immediately
-     * reaches DownloadWorker's own `savedCount > 0` check to write FINISHED, exactly as if the
-     * original run's own final status write had simply landed a little late.
-     *
-     * Call once per cold start (MainActivity), not reactively — unlike a QUEUED/SCHEDULED row
-     * going stale, a RUNNING row's job dying isn't a predictable side effect of some other action
-     * in this file, so there's no "this just happened, check now" trigger to hang it off of. */
-    suspend fun repairOrphanedRunning(context: Context) {
-        // During Pause All too, for the same reason as [repairOrphanedQueue].
-        repairIfJobDead(context, AppDatabase.getDatabase(context).downloadDao().getRunningOnce())
-    }
-
-    /** Shared by [repairOrphanedQueue] and [repairOrphanedRunning]: re-submits any of [entities]
-     * whose recorded WorkManager job is no longer actually alive, leaving everything else (a job
-     * still genuinely ENQUEUED/RUNNING/BLOCKED) untouched. */
-    private suspend fun repairIfJobDead(context: Context, entities: List<DownloadEntity>) {
-        val workManager = WorkManager.getInstance(context)
-        // Off the main thread: getWorkInfoById(..).get() blocks, once per row, and this runs from
-        // MainActivity's start-up and from Start now / Start at… taps (viewModelScope, Main) — a
-        // long queue froze the app there.
-        val dead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { entities.filter { entity ->
-            val uuid = entity.workRequestId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-            // No job ever recorded, or WorkManager reports it in a terminal state (CANCELLED from
-            // the chain cascade, or FAILED/SUCCEEDED with the DB row never updated to match) — any
-            // of those mean this entry's own job is dead and it'll never start on its own. Still
-            // ENQUEUED/RUNNING/BLOCKED means it's healthy and must not be touched.
-            val info = uuid?.let { runCatching { workManager.getWorkInfoById(it).get() }.getOrNull() }
-            info == null || info.state.isFinished
-        } }
-        // forceStart is startNow()'s own marker for "the user explicitly jumped this past the
-        // schedule window" (see its doc comment) — re-submitting through the normal delayed path
-        // here would silently drop that override the moment a forced download's process dies
-        // mid-transfer and gets picked back up by this repair on the next cold start, sending it
-        // back to waiting on a window that's since closed instead of resuming immediately like the
-        // user asked.
-        enqueueWorkMany(context, dead.map { Dispatch(it.id, it.url, it.forceStart, setOf(it.status)) })
-    }
-
-    /** Cancels any in-flight job, drops the row, and cleans up its download-archive file. */
-    /** The files download [id] saved to the phone, for "Delete from phone": each one it recorded
-     * (SavedFile, every file of a post) and its main file. A song's thumbnailPath is a copy of its
-     * cover art in the app's cache, not one of them; its mediaUri is the song. */
-    suspend fun savedFileUris(context: Context, id: String): Set<android.net.Uri> {
-        val dao = AppDatabase.getDatabase(context).downloadDao()
-        val entity = dao.getById(id) ?: return emptySet()
-        val main = if (entity.isAudio) entity.mediaUri else (entity.mediaUri ?: entity.thumbnailPath)
-        return (dao.savedFiles(id).map { it.uri } + listOfNotNull(main))
-            .filter { it.startsWith("content://") }
-            .mapTo(LinkedHashSet()) { android.net.Uri.parse(it) }
-    }
-
-    /** Batched variant of [savedFileUris] for bulk deletes (2 SQL queries per 500 ids instead of 2N). */
-    suspend fun savedFileUris(context: Context, ids: Collection<String>): Set<android.net.Uri> {
-        if (ids.isEmpty()) return emptySet()
-        val dao = AppDatabase.getDatabase(context).downloadDao()
-        val distinct = ids.distinct()
-        val out = LinkedHashSet<android.net.Uri>()
-        for (chunk in distinct.chunked(500)) {
-            val entities = dao.getByIds(chunk)
-            val saved = dao.savedFiles(chunk)
-            for (s in saved) {
-                if (s.uri.startsWith("content://")) out += android.net.Uri.parse(s.uri)
-            }
-            for (entity in entities) {
-                val main = if (entity.isAudio) entity.mediaUri else (entity.mediaUri ?: entity.thumbnailPath)
-                if (main != null && main.startsWith("content://")) out += android.net.Uri.parse(main)
-            }
-        }
-        return out
-    }
+    // Orphaned WorkManager job repair and saved-file URI lookups — delegated to DownloadQueueMaintenance.
+    suspend fun repairOrphanedQueue(context: Context) = DownloadQueueMaintenance.repairOrphanedQueue(context)
+    suspend fun repairOrphanedRunning(context: Context) = DownloadQueueMaintenance.repairOrphanedRunning(context)
+    suspend fun savedFileUris(context: Context, id: String): Set<android.net.Uri> = DownloadQueueMaintenance.savedFileUris(context, id)
+    suspend fun savedFileUris(context: Context, ids: Collection<String>): Set<android.net.Uri> = DownloadQueueMaintenance.savedFileUris(context, ids)
 
     suspend fun deleteDownload(context: Context, id: String) {
         if (id.isBlank()) return
@@ -1143,63 +1050,10 @@ object DownloadDispatcher {
         enqueueWorkMany(context, dao.getRunningOnce().map { Dispatch(it.id, it.url, it.forceStart, running) })
     }
 
-    private const val STAGING_CLEANUP_WORK_NAME = "staging-cleanup-sweep"
-    private const val QUEUE_WATCHDOG_WORK_NAME = "queue-schedule-watchdog"
-
-    /** Cancels the background queue safety-net watchdog (called when no active downloads remain). */
-    fun cancelQueueWatchdog(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(QUEUE_WATCHDOG_WORK_NAME)
-    }
-
-    /** Keeps the 15-minute [QueueWatchdogWorker] armed while any download is RUNNING, QUEUED, or
-     * SCHEDULED, and cancels it as soon as the queue is idle so it costs zero battery otherwise. */
-    suspend fun syncQueueWatchdog(context: Context) {
-        val dao = AppDatabase.getDatabase(context).downloadDao()
-        val hasActive = dao.getRunningOnce().isNotEmpty() || dao.getQueuedOnce().isNotEmpty()
-        if (!hasActive) {
-            cancelQueueWatchdog(context)
-            return
-        }
-        val request = PeriodicWorkRequestBuilder<QueueWatchdogWorker>(15, TimeUnit.MINUTES)
-            .setInitialDelay(15, TimeUnit.MINUTES)
-            .build()
-        WorkManager.getInstance(context).enqueueUniquePeriodicWork(
-            QUEUE_WATCHDOG_WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request,
-        )
-    }
-
-    /** (Re)applies the "Clean up leftover downloads" interval (Settings > Downloads) to
-     * StagingCleanupWorker's periodic schedule — called once at app startup (so a change made in
-     * a previous session takes effect again) and immediately whenever the setting itself changes,
-     * since a PeriodicWorkRequest's own interval is fixed at the moment it's enqueued and won't
-     * otherwise notice a later change. Gated on the same master toggle as on-failure cleanup
-     * ([GalleryDlPreferences.isDeleteLeftoverOnFailure]) — the stored interval itself is left
-     * untouched while off, so turning the toggle back on restores whichever interval was picked
-     * before, the same "off preserves the value for re-enabling" shape every other toggle+value
-     * setting on this page already uses (Proxy's URL, Speed limit's number, ...). */
-    fun rescheduleStagingCleanup(context: Context) {
-        val workManager = WorkManager.getInstance(context)
-        val intervalDays = if (!GalleryDlPreferences.isDeleteLeftoverOnFailure(context)) null else when (
-            GalleryDlPreferences.getCleanupLeftoverInterval(context)
-        ) {
-            "daily" -> 1L
-            "weekly" -> 7L
-            "monthly" -> 30L
-            else -> null
-        }
-        if (intervalDays == null) {
-            workManager.cancelUniqueWork(STAGING_CLEANUP_WORK_NAME)
-            return
-        }
-        val request = PeriodicWorkRequestBuilder<StagingCleanupWorker>(intervalDays, TimeUnit.DAYS).build()
-        workManager.enqueueUniquePeriodicWork(
-            STAGING_CLEANUP_WORK_NAME,
-            ExistingPeriodicWorkPolicy.UPDATE,
-            request,
-        )
-    }
+    // Periodic queue watchdog and staging cleanup — delegated to DownloadScheduler.
+    fun cancelQueueWatchdog(context: Context) = DownloadScheduler.cancelQueueWatchdog(context)
+    suspend fun syncQueueWatchdog(context: Context) = DownloadScheduler.syncQueueWatchdog(context)
+    fun rescheduleStagingCleanup(context: Context) = DownloadScheduler.rescheduleStagingCleanup(context)
 
     /** Plain resume for a single PAUSED download — the "Resume" action on its own static paused
      * notification (see DownloadNotifications.notifyPaused), so tapping it doesn't require opening
@@ -1324,127 +1178,12 @@ object DownloadDispatcher {
         enqueueWorkMany(context, listOf(Dispatch(bumped.id, bumped.url, bumped.forceStart, setOf(DownloadStatus.RUNNING))))
     }
 
-    /** Whether the configured schedule window (if any) currently allows downloading — the
-     * complement of [scheduleDelayMillis] returning 0, pulled out under its own name for
-     * DownloadWorker's own mid-download bleed-over check (see its actualCallback), which reads
-     * much more clearly as "are we still inside the window" than "is the delay zero." */
-    fun isWithinScheduleWindow(context: Context): Boolean = scheduleDelayMillis(context) == 0L
-
-    /** Exact epoch millis when the configured download window next opens, or null if open right now. */
-    fun nextWindowOpenMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long? {
-        if (!GalleryDlPreferences.isScheduleEnabled(context)) return null
-        val startMin = GalleryDlPreferences.getScheduleStartMinutes(context).coerceIn(0, 1439)
-        val endMin = GalleryDlPreferences.getScheduleEndMinutes(context).coerceIn(0, 1439)
-        val cal = Calendar.getInstance().apply { timeInMillis = nowMs }
-        return DispatchTiming.nextWindowOpenMillis(startMin, endMin, cal)
-    }
-
-    /** Millis until the configured download window next opens, or 0 if downloads are allowed right now. */
-    fun scheduleDelayMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long {
-        val openAt = nextWindowOpenMillis(context, nowMs) ?: return 0L
-        return (openAt - nowMs).coerceAtLeast(1L)
-    }
-
-    private const val SCHEDULE_ALARM_REQUEST_CODE = 1001
-    private const val START_AT_ALARM_REQUEST_CODE = 1002
-
-    /** Whether the app can schedule exact Doze-exempt alarms on this device. Always true below
-     * Android 12 (API 31); on API 31+, reflects the user's "Alarms & reminders" grant. */
-    fun canScheduleExactAlarms(context: Context): Boolean {
-        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.S) return true
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return false
-        return alarmManager.canScheduleExactAlarms()
-    }
-
-    /** Arms a Doze-exempt wake alarm: uses [AlarmManager.setExactAndAllowWhileIdle] when exact
-     * alarms are permitted (wakes right on time instead of being batched by Doze/One UI), and
-     * falls back gracefully to [AlarmManager.setAndAllowWhileIdle] otherwise. */
-    private fun scheduleWakeAlarm(
-        context: Context,
-        alarmManager: AlarmManager,
-        triggerAtMillis: Long,
-        pendingIntent: PendingIntent,
-    ) {
-        if (canScheduleExactAlarms(context)) {
-            try {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-                return
-            } catch (_: SecurityException) {
-                // Permission was revoked right before scheduling — fall back to inexact alarm.
-            }
-        }
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMillis, pendingIntent)
-    }
-
-    /** [scheduleWindowAlarm]'s backstop for the downloads' own start times ("Start at…"): an alarm
-     * at the earliest one still ahead, so Doze can't hold it back past its time. Its own alarm
-     * (request code), not the window's: Settings re-arms that one without knowing about these. The
-     * same receiver re-submits everything waiting, which starts what's due and re-arms this for the
-     * next. Under the same "Use alarm for scheduling" switch; not tied to the window being on. */
-    suspend fun scheduleStartAtAlarm(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = PendingIntent.getBroadcast(
-            context, START_AT_ALARM_REQUEST_CODE,
-            Intent(context, ScheduleAlarmReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        val at = if (GalleryDlPreferences.isAlarmSchedulingEnabled(context)) {
-            AppDatabase.getDatabase(context).downloadDao().earliestScheduledAt(System.currentTimeMillis())
-        } else null
-        if (at == null) {
-            runCatching { alarmManager.cancel(pendingIntent) }
-            return
-        }
-        runCatching {
-            scheduleWakeAlarm(context, alarmManager, at, pendingIntent)
-        }.onFailure { e ->
-            android.util.Log.w("DownloadDispatcher", "Failed to schedule start-time alarm", e)
-        }
-    }
-
-    /** Syncs both schedule wake alarms and the periodic queue watchdog with current DB state,
-     * cancelling them when no waiting/active downloads remain so the phone isn't woken needlessly. */
-    suspend fun syncScheduleAlarmsAndWatchdog(context: Context) {
-        runCatching { scheduleWindowAlarm(context) }
-        runCatching { scheduleStartAtAlarm(context) }
-        runCatching { syncQueueWatchdog(context) }
-    }
-
-    /** (Re)arms — or cancels — the exact-alarm backstop for the Schedule window, ported from
-     * YTDLnis's own "Use alarm for scheduling" toggle. WorkManager's setInitialDelay() is a plain
-     * countdown with no concept of an absolute wake time; Doze/App Standby can defer a
-     * long-delayed job well past its intended fire time, silently pushing a "start at 1am"
-     * schedule to whenever the OS next lets the app wake for maintenance. Uses
-     * setExactAndAllowWhileIdle() when Alarms & reminders is granted (falling back to
-     * setAndAllowWhileIdle() otherwise) so ScheduleAlarmReceiver wakes the device on time. */
-    suspend fun scheduleWindowAlarm(context: Context) {
-        val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-        val pendingIntent = PendingIntent.getBroadcast(
-            context, SCHEDULE_ALARM_REQUEST_CODE,
-            Intent(context, ScheduleAlarmReceiver::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-        if (!GalleryDlPreferences.isScheduleEnabled(context) || !GalleryDlPreferences.isAlarmSchedulingEnabled(context)) {
-            runCatching { alarmManager.cancel(pendingIntent) }
-            return
-        }
-        val hasWaiting = runCatching { AppDatabase.getDatabase(context).downloadDao().hasWindowScheduled() }.getOrDefault(false)
-        if (!hasWaiting) {
-            runCatching { alarmManager.cancel(pendingIntent) }
-            return
-        }
-        val now = System.currentTimeMillis()
-        val openAt = nextWindowOpenMillis(context, now)
-        if (openAt == null || openAt - now <= DispatchTiming.EARLY_WAKE_GRACE_MS) {
-            // Already inside the window (or within the early-wake grace window where due items
-            // were already dispatched) — don't arm a duplicate alarm seconds from now.
-            runCatching { alarmManager.cancel(pendingIntent) }
-            return
-        }
-        runCatching {
-            scheduleWakeAlarm(context, alarmManager, openAt, pendingIntent)
-        }.onFailure { e ->
-            android.util.Log.w("DownloadDispatcher", "Failed to schedule window alarm", e)
-        }
-    }
+    // Schedule-window math and wake alarms — delegated to DownloadScheduler.
+    fun isWithinScheduleWindow(context: Context): Boolean = DownloadScheduler.isWithinScheduleWindow(context)
+    fun nextWindowOpenMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long? = DownloadScheduler.nextWindowOpenMillis(context, nowMs)
+    fun scheduleDelayMillis(context: Context, nowMs: Long = System.currentTimeMillis()): Long = DownloadScheduler.scheduleDelayMillis(context, nowMs)
+    fun canScheduleExactAlarms(context: Context): Boolean = DownloadScheduler.canScheduleExactAlarms(context)
+    suspend fun scheduleStartAtAlarm(context: Context) = DownloadScheduler.scheduleStartAtAlarm(context)
+    suspend fun syncScheduleAlarmsAndWatchdog(context: Context) = DownloadScheduler.syncScheduleAlarmsAndWatchdog(context)
+    suspend fun scheduleWindowAlarm(context: Context) = DownloadScheduler.scheduleWindowAlarm(context)
 }
