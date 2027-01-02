@@ -237,19 +237,22 @@ private suspend fun DownloadWorker.addMusicTags(song: File, title: String, artis
     val tagsCache = prep?.tagsCache ?: musicTagsCache
     val tApply = System.currentTimeMillis()
     com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.music_tags))
-    runCatching {
-        kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
-            PythonRuntime.run(
-                applicationContext, "music_tags.py",
-                listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0", tagsCache?.absolutePath.orEmpty()),
-            ) { line ->
-                runCatching { org.json.JSONObject(line.trim()) }.getOrNull()
-                    ?.takeIf { it.optString("source") != "none" }
-                    ?.let { album = it.optString("album").takeIf { a -> a.isNotBlank() } }
+    try {
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(MUSIC_TAGS_CAP_MS) {
+                PythonRuntime.run(
+                    applicationContext, "music_tags.py",
+                    listOf(song.absolutePath, title, artist, knownTitle, knownArtist, "", if (keepNames) "1" else "0", tagsCache?.absolutePath.orEmpty()),
+                ) { line ->
+                    runCatching { org.json.JSONObject(line.trim()) }.getOrNull()
+                        ?.takeIf { it.optString("source") != "none" }
+                        ?.let { album = it.optString("album").takeIf { a -> a.isNotBlank() } }
+                }
             }
         }
+    } finally {
+        com.comfort.app.data.DownloadNotes.clear(downloadId)
     }
-    com.comfort.app.data.DownloadNotes.clear(downloadId)
     DownloadLog.line(applicationContext, downloadId, "timing: tags waited ${tApply - tWait} ms for the lookup (${if (prep != null) "song" else if (musicTagsPrefetch != null) "early" else "none"}), applied in ${System.currentTimeMillis() - tApply} ms")
     album?.let { runCatching { dao.setAlbum(downloadId, it) } }
 }
@@ -283,36 +286,40 @@ private suspend fun DownloadWorker.addLyrics(song: File, title: String, artist: 
     // On the card while it looks (up to LYRICS_CAP_MS a song): the download is otherwise done
     // and would sit there with nothing moving.
     com.comfort.app.data.DownloadNotes.set(downloadId, applicationContext.getString(R.string.finding_lyrics))
-    // The player's sources first (word-timed where one has them), in the Default lyrics
-    // provider's order: their answer, as LRC, is what lyrics.py embeds. None of them having the
-    // song, lyrics.py looks it up on LRCLIB as before.
-    val lookTitle = title.ifBlank { knownTitle }
-    val lookArtist = artist.ifBlank { knownArtist }
-    if (prep == null && !playerLyricsEarly && lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
-        val cache = lyricsCache ?: File(applicationContext.cacheDir, "lyrics/$downloadId.json").also { it.parentFile?.mkdirs(); lyricsCache = it }
-        runCatching {
-            kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
-                lookUpLyricsInto(cache, lookTitle, lookArtist, seconds, entity?.url.orEmpty(), entity?.album)
+    val tEmbed: Long
+    try {
+        // The player's sources first (word-timed where one has them), in the Default lyrics
+        // provider's order: their answer, as LRC, is what lyrics.py embeds. None of them having the
+        // song, lyrics.py looks it up on LRCLIB as before.
+        val lookTitle = title.ifBlank { knownTitle }
+        val lookArtist = artist.ifBlank { knownArtist }
+        if (prep == null && !playerLyricsEarly && lookTitle.isNotBlank() && lookArtist.isNotBlank() && seconds != null) {
+            val cache = lyricsCache ?: File(applicationContext.cacheDir, "lyrics/$downloadId.json").also { it.parentFile?.mkdirs(); lyricsCache = it }
+            runCatching {
+                kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
+                    lookUpLyricsInto(cache, lookTitle, lookArtist, seconds, entity?.url.orEmpty(), entity?.album)
+                }
             }
         }
-    }
-    val tEmbed = System.currentTimeMillis()
-    runCatching {
-        kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
-            PythonRuntime.run(
-                applicationContext, "lyrics.py",
-                listOf(
-                    // Asked for the way every lyrics source is (forLyricsSearch): "[youtube]",
-                    // the video id, "(Official Video)" and the like taken off.
-                    song.absolutePath, mode, if (writeLrc) "1" else "0",
-                    title.takeIf { it.isNotBlank() }?.forLyricsSearch(artist).orEmpty(), artist.artistForLyricsSearch(),
-                    knownTitle.takeIf { it.isNotBlank() }?.forLyricsSearch(knownArtist).orEmpty(), knownArtist.artistForLyricsSearch(), seconds?.toString().orEmpty(), if (prep != null) cachePath else lyricsCache?.absolutePath.orEmpty(),
-                    if (GalleryDlPreferences.isLyricsPlainLrc(applicationContext)) "1" else "0",
-                ),
-            ) { }
+        tEmbed = System.currentTimeMillis()
+        runCatching {
+            kotlinx.coroutines.withTimeoutOrNull(LYRICS_CAP_MS) {
+                PythonRuntime.run(
+                    applicationContext, "lyrics.py",
+                    listOf(
+                        // Asked for the way every lyrics source is (forLyricsSearch): "[youtube]",
+                        // the video id, "(Official Video)" and the like taken off.
+                        song.absolutePath, mode, if (writeLrc) "1" else "0",
+                        title.takeIf { it.isNotBlank() }?.forLyricsSearch(artist).orEmpty(), artist.artistForLyricsSearch(),
+                        knownTitle.takeIf { it.isNotBlank() }?.forLyricsSearch(knownArtist).orEmpty(), knownArtist.artistForLyricsSearch(), seconds?.toString().orEmpty(), if (prep != null) cachePath else lyricsCache?.absolutePath.orEmpty(),
+                        if (GalleryDlPreferences.isLyricsPlainLrc(applicationContext)) "1" else "0",
+                    ),
+                ) { }
+            }
         }
+    } finally {
+        com.comfort.app.data.DownloadNotes.clear(downloadId)
     }
-    com.comfort.app.data.DownloadNotes.clear(downloadId)
     DownloadLog.line(applicationContext, downloadId, "timing: lyrics waited ${tLook - tWait} ms for the lookup (${if (prep != null) "song" else if (lyricsPrefetch != null) "early" else "none"}), player sources ${tEmbed - tLook} ms, lyrics.py ${System.currentTimeMillis() - tEmbed} ms")
     return File(song.parentFile, song.nameWithoutExtension + ".lrc").takeIf { writeLrc && it.isFile }
 }
@@ -329,10 +336,13 @@ internal suspend fun DownloadWorker.postProcessMediaFile(run: DownloadRunContext
     val redactLogs = run.isPrivate || run.entity?.incognito == true
     slideClipRange?.takeIf { candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS }?.let { range ->
         DownloadNotes.set(run.downloadId, applicationContext.getString(R.string.trimming_video))
-        val cut = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-            com.comfort.app.util.VideoClipper.cut(applicationContext, candidate, range, redactLogs = redactLogs)
+        val cut = try {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                com.comfort.app.util.VideoClipper.cut(applicationContext, candidate, range, redactLogs = redactLogs)
+            }
+        } finally {
+            DownloadNotes.clear(run.downloadId)
         }
-        DownloadNotes.clear(run.downloadId)
         if (cut != null) {
             candidate.delete()
             candidate = cut
@@ -342,10 +352,13 @@ internal suspend fun DownloadWorker.postProcessMediaFile(run: DownloadRunContext
     if (fileGif && candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS && !isAudioOnlyContainer(candidate)) {
         DownloadNotes.set(run.downloadId, applicationContext.getString(R.string.making_gif))
         val gif = File(candidate.parentFile, "${candidate.nameWithoutExtension}.gif")
-        val made = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-            com.comfort.app.util.GifMaker.convert(applicationContext, candidate, gif, redactLogs = redactLogs)
+        val made = try {
+            kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
+                com.comfort.app.util.GifMaker.convert(applicationContext, candidate, gif, redactLogs = redactLogs)
+            }
+        } finally {
+            DownloadNotes.clear(run.downloadId)
         }
-        DownloadNotes.clear(run.downloadId)
         // Couldn't: the video is kept, rather than nothing.
         if (made) {
             candidate.delete()

@@ -825,8 +825,16 @@ class DownloadWorker(
                         // already set instead of overwriting it with an error. Stopped by the system instead
                         // (battery saver, a constraint change), it's still RUNNING — put it back to waiting.
                         DownloadLog.line(applicationContext, downloadId, "stopped (paused, cancelled or by the system)")
-                        requeueIfStillRunning(dao, downloadId)
-                        DownloadNotifications.cancel(applicationContext, downloadId)
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                            requeueIfStillRunning(dao, downloadId)
+                            if (dao.getById(downloadId)?.status == DownloadStatus.CANCELLED) {
+                                DownloadDispatcher.promoteCancelledIfPartial(applicationContext, dao, downloadId)
+                                DownloadDispatcher.withStagingLock(downloadId) {
+                                    runCatching { File(applicationContext.cacheDir, "gallery-dl-staging/$downloadId").deleteRecursively() }
+                                }
+                            }
+                            DownloadNotifications.cancel(applicationContext, downloadId)
+                        }
                         // Whatever stopped it, have the queue checked for a download left waiting without a
                         // live job (debounced, so a burst of these is one check).
                         DownloadDispatcher.requestQueueRepair(applicationContext)
@@ -878,13 +886,8 @@ class DownloadWorker(
             }
         } finally {
             if (pacing != null && pacingClaimed.compareAndSet(true, false)) PacingGate.release(applicationContext, pacing, this@DownloadWorker)
-            // A random start time is used up once its download is over (finished, failed,
-            // cancelled); one sent back to wait keeps the mark until suspendForSchedule clears it.
-            if (pacing != null) {
-                val over = runCatching { dao.getById(downloadId)?.status in com.comfort.app.data.DispatchTiming.FINISHED_STATUSES }.getOrDefault(false)
-                if (over) com.comfort.app.data.RandomGaps.unmarkRandomStart(applicationContext, downloadId)
-            }
             com.comfort.app.data.LiveProgress.end(liveRun)
+            com.comfort.app.data.DownloadNotes.clear(downloadId)
             com.comfort.app.data.DownloadNotes.clearItem(downloadId)
             if (foregroundStarted.compareAndSet(true, false)) {
                 DownloadNotifications.markForegroundStopped(applicationContext)
@@ -905,15 +908,18 @@ class DownloadWorker(
             }
             songPreps.clear()
             File(applicationContext.cacheDir, "cookies-normalized-$downloadId.txt").delete()
-            // A caught file's browser cookies: kept while it may run again, gone once it's done.
-            // A headless-browser CDN extraction's cookies are per-run only (a retry re-extracts a
-            // fresh signed URL), so always remove them when the run ends.
-            val done = runCatching { dao.getById(downloadId)?.status == com.comfort.app.data.DownloadStatus.FINISHED }.getOrDefault(false)
-            if (done) {
-                com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
-            }
             browserCookieKey?.takeIf { it != url }?.let { com.comfort.app.data.BrowserCookies.forget(applicationContext, it) }
             kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+                val finalStatus = runCatching { dao.getById(downloadId)?.status }.getOrNull()
+                // A random start time is used up once its download is over (finished, failed,
+                // cancelled); one sent back to wait keeps the mark until suspendForSchedule clears it.
+                if (pacing != null && finalStatus in com.comfort.app.data.DispatchTiming.FINISHED_STATUSES) {
+                    com.comfort.app.data.RandomGaps.unmarkRandomStart(applicationContext, downloadId)
+                }
+                // A caught file's browser cookies: kept while it may run again, gone once it's done.
+                if (finalStatus == com.comfort.app.data.DownloadStatus.FINISHED) {
+                    com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
+                }
                 DownloadDispatcher.syncScheduleAlarmsAndWatchdog(applicationContext)
             }
         }

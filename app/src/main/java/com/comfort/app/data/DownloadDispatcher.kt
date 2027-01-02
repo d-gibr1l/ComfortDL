@@ -826,7 +826,12 @@ object DownloadDispatcher {
             // or failed (and don't wipe its staging dir either).
             val stopped = db.withTransaction {
                 rows.filter { dao.updateStatusIfIn(it.id, DownloadStatus.CANCELLED, CANCELLABLE_STATUSES) > 0 }
-                    .onEach { dao.resetSpeed(it.id); dao.setStoppedAt(it.id) }
+                    .onEach {
+                        dao.resetSpeed(it.id)
+                        dao.setStoppedAt(it.id)
+                        dao.clearForceStart(it.id)
+                        RandomGaps.unmarkRandomStart(context, it.id)
+                    }
             }
             // A playlist or gallery cancelled part-way, some of its items already saved: those go to
             // the Library (a finished download, saying it was cancelled) instead of the whole lot
@@ -839,10 +844,7 @@ object DownloadDispatcher {
                 val now = dao.getById(entity.id) ?: continue
                 val saved = dao.savedFiles(entity.id).size
                 if (now.downloadedItems > saved) hasBufferedHeld += entity.id
-                if (saved <= 0 || (now.totalItems <= 1 && saved <= 1)) continue
-                val note = if (now.totalItems > saved) context.getString(com.comfort.app.R.string.cancelled_x_of_y_saved, saved, now.totalItems)
-                    else context.getString(com.comfort.app.R.string.cancelled_x_saved, saved)
-                dao.markFinished(entity.id, note)
+                promoteCancelledIfPartial(context, dao, entity.id, now, saved)
             }
             stopped.forEach { entity ->
                 DownloadNotifications.cancel(context, entity.id)
@@ -858,6 +860,26 @@ object DownloadDispatcher {
         if (cancelled > 0) requestQueueRepair(context)
         if (stoppedIds.isNotEmpty()) syncScheduleAlarmsAndWatchdog(context)
         return stoppedIds
+    }
+
+    /** If a multi-item download was cancelled after saving some items (including items flushed by
+     * `DownloadWorker`'s `saveHeldFiles()` after cancellation), promote it to FINISHED with the
+     * partial-save note so its saved files stay visible in the Library. */
+    internal suspend fun promoteCancelledIfPartial(
+        context: Context,
+        dao: DownloadDao,
+        id: String,
+        entity: DownloadEntity? = null,
+        savedCount: Int? = null,
+    ): Boolean {
+        val now = entity ?: dao.getById(id) ?: return false
+        if (now.status != DownloadStatus.CANCELLED) return false
+        val saved = savedCount ?: dao.savedFiles(id).size
+        if (saved <= 0 || (now.totalItems <= 1 && saved <= 1)) return false
+        val note = if (now.totalItems > saved) context.getString(com.comfort.app.R.string.cancelled_x_of_y_saved, saved, now.totalItems)
+            else context.getString(com.comfort.app.R.string.cancelled_x_saved, saved)
+        dao.markFinished(id, note)
+        return true
     }
 
     /** Re-submits only the QUEUED/SCHEDULED entries whose WorkManager job is actually dead —
