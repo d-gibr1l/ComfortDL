@@ -99,12 +99,12 @@ object VideoSiteRouter {
 
     /** The blocked site [url] is refused for, or null. Block is for yt-dlp and gallery-dl: any
      * Instagram link still goes to Instaloader while its switch is on ([isInstaloaderOnly]), and
-     * Instagram posts/reels still go to the debug background browser extractor while its switch is on. */
+     * Instagram posts/reels/stories still go to the background browser extractor while its switch is on. */
     fun blockedSite(context: Context, url: String): String? {
         ensureLoaded(context)
         return blockedSite(url)?.takeUnless {
             (isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) ||
-                (isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context))
+                (isInstagramBrowserExtractable(url) && GalleryDlPreferences.isBrowserRouteInstagram(context))
         }
     }
 
@@ -120,12 +120,12 @@ object VideoSiteRouter {
     fun isInstaloaderOnly(context: Context, url: String): Boolean = instaloaderOnlySite(context, url) != null
 
     /** True when [url]'s site is blocked for yt-dlp/gallery-dl AND Instaloader is off, so only the
-     * debug background browser extractor may handle it (no fallback to engines). */
+     * background browser extractor may handle it (no fallback to engines). */
     fun isBrowserOnly(context: Context, url: String): Boolean {
         ensureLoaded(context)
         return blockedSite(url) != null &&
             !(isInstagramHost(url) && GalleryDlPreferences.isInstaloaderForInstagram(context)) &&
-            isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)
+            isInstagramBrowserExtractable(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)
     }
 
     /** The blocked site [url] is on (its host, or a parent domain of it, blocked), or null. */
@@ -303,6 +303,22 @@ object VideoSiteRouter {
         val path = runCatching { URI(url).path }.getOrNull() ?: return false
         return instagramPostPath.containsMatchIn(path) || instagramSharePath.containsMatchIn(path)
     }
+
+    /** True for an Instagram story ("/stories/<user>/" or "/stories/<user>/<pk>/") or highlight
+     * ("/stories/highlights/<id>/") URL, excluding reserved web routes. */
+    fun isInstagramStory(url: String): Boolean {
+        if (!isInstagramHost(url)) return false
+        val path = runCatching { URI(url).path }.getOrNull() ?: return false
+        if (instagramHighlightPath.containsMatchIn(path)) return true
+        val user = instagramStoryPath.matchEntire(path)?.groupValues?.get(1)?.lowercase() ?: return false
+        return user != "highlights" && user !in reservedInstagramPaths
+    }
+
+    /** True for any Instagram URL the background browser extractor handles: single posts, reels,
+     * TV, share links, stories, and highlights (stories/highlights require a signed-in browser
+     * session; see [com.comfort.app.util.BackgroundBrowserExtractor.canExtractUrl]). */
+    fun isInstagramBrowserExtractable(url: String): Boolean =
+        isInstagramPost(url) || isInstagramStory(url)
 
     fun isInstagramReel(url: String): Boolean {
         val host = normalizedHost(url) ?: return false
