@@ -606,14 +606,7 @@ internal fun BrowserTabPage(
 
         fun syncMediaSniffer(view: WebView, enabled: Boolean) {
             if (enabled && !snifferAttached) {
-                view.addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
-                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                    snifferScript = runCatching {
-                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
-                            view, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
-                        )
-                    }.getOrNull()
-                }
+                snifferScript = attachMediaSniffer(view, sniffer)
                 snifferAttached = true
             } else if (!enabled && snifferAttached) {
                 view.removeJavascriptInterface(com.comfort.app.util.MediaSniffer.JS_NAME)
@@ -1437,6 +1430,24 @@ private fun normalizeBrowserAddress(
         !trimmed.contains(' ') && trimmed.contains('.') && !trimmed.contains("://") -> "https://$trimmed"
         else -> searchEngine.searchUrl(trimmed)
     }
+}
+
+/** Attaches [MediaSniffer]'s JS bridge and document-start hook to [view]. Top-level helper with
+ * a concrete parameter type so Android Lint's `[JavascriptInterface]` check resolves `MediaSniffer`
+ * rather than Compose `remember<T>()`'s erased type variable. */
+private fun attachMediaSniffer(
+    view: WebView,
+    sniffer: com.comfort.app.util.MediaSniffer,
+): androidx.webkit.ScriptHandler? {
+    view.addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
+    if (!androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        return null
+    }
+    return runCatching {
+        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+            view, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
+        )
+    }.getOrNull()
 }
 
 /** The in-app browser's own data: its back and forward history, cache, sites' stored data, form
