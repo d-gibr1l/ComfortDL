@@ -1162,9 +1162,15 @@ object DownloadDispatcher {
     suspend fun resumeDownload(context: Context, id: String) {
         val dao = AppDatabase.getDatabase(context).downloadDao()
         val entity = dao.getById(id) ?: return
+        if (entity.status != DownloadStatus.PAUSED) return
         // forceStart is false after a pause (see pauseDownloads); still read, for a paused row
         // whose mark predates that.
-        enqueueWork(context, id, entity.url, forceImmediate = entity.forceStart, userInitiated = true)
+        enqueueWork(
+            context, id, entity.url,
+            forceImmediate = entity.forceStart,
+            userInitiated = true,
+            expectedStatus = setOf(DownloadStatus.PAUSED),
+        )
     }
 
     /** The Queue card's "Start now": this download starts right away, past the schedule window's
@@ -1176,12 +1182,22 @@ object DownloadDispatcher {
      * (more negative = sorts first in getQueueFlow's `queueOrder ASC`), within Int range for
      * decades. */
     suspend fun startNow(context: Context, id: String) {
-        val dao = AppDatabase.getDatabase(context).downloadDao()
-        val entity = dao.getById(id) ?: return
+        val allowed = setOf(DownloadStatus.QUEUED, DownloadStatus.SCHEDULED, DownloadStatus.PAUSED)
         val order = -(System.currentTimeMillis() / 1000L).toInt()
-        dao.setForceStart(id, order)
-        RandomGaps.unmarkRandomStart(context, id)
-        enqueueWork(context, id, entity.url, forceImmediate = true, userInitiated = true)
+        val urlToEnqueue = withDownloadLocks(listOf(id)) {
+            val dao = AppDatabase.getDatabase(context).downloadDao()
+            val entity = dao.getById(id) ?: return@withDownloadLocks null
+            if (entity.status !in allowed) return@withDownloadLocks null
+            dao.setForceStart(id, order)
+            RandomGaps.unmarkRandomStart(context, id)
+            entity.url
+        } ?: return
+        enqueueWork(
+            context, id, urlToEnqueue,
+            forceImmediate = true,
+            userInitiated = true,
+            expectedStatus = allowed,
+        )
         makeRoomFor(context, id, order)
         repairOrphanedQueue(context)
     }
