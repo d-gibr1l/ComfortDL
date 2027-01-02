@@ -206,6 +206,8 @@ internal fun BrowserTabPage(
     var desktopSize by remember { mutableIntStateOf(com.comfort.app.data.GalleryDlPreferences.getBrowserDesktopSize(context)) }
     // The desktop-width script as added to the WebView: swapped for a new one when the size changes.
     var desktopScript by remember { mutableStateOf<androidx.webkit.ScriptHandler?>(null) }
+    var snifferScript by remember { mutableStateOf<androidx.webkit.ScriptHandler?>(null) }
+    var snifferAttached by remember { mutableStateOf(false) }
     var adBlockOn by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)) }
     var settingsOpen by remember { mutableStateOf(false) }
     var bookmarksOpen by remember { mutableStateOf(false) }
@@ -602,11 +604,38 @@ internal fun BrowserTabPage(
             return true
         }
 
+        fun syncMediaSniffer(view: WebView, enabled: Boolean) {
+            if (enabled && !snifferAttached) {
+                view.addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
+                if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                    snifferScript = runCatching {
+                        androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
+                            view, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
+                        )
+                    }.getOrNull()
+                }
+                snifferAttached = true
+            } else if (!enabled && snifferAttached) {
+                view.removeJavascriptInterface(com.comfort.app.util.MediaSniffer.JS_NAME)
+                snifferScript?.remove()
+                snifferScript = null
+                sniffer.reset(currentUrl)
+                snifferAttached = false
+            }
+        }
+
         fun reloadBrowserSettings() {
             searchEngine = com.comfort.app.data.GalleryDlPreferences.getBrowserSearchEngine(context)
             startMode = com.comfort.app.data.GalleryDlPreferences.getBrowserStartMode(context)
             fabMode = com.comfort.app.data.GalleryDlPreferences.getBrowserFabMode(context)
-            mediaSnifferOn = com.comfort.app.data.GalleryDlPreferences.isBrowserMediaSniffer(context)
+            val newMediaSnifferOn = com.comfort.app.data.GalleryDlPreferences.isBrowserMediaSniffer(context)
+            if (newMediaSnifferOn != mediaSnifferOn) {
+                mediaSnifferOn = newMediaSnifferOn
+                webView?.let { view ->
+                    syncMediaSniffer(view, mediaSnifferOn)
+                    if (!isHome) view.reload()
+                }
+            }
             blockPopups = com.comfort.app.data.GalleryDlPreferences.isBrowserBlockPopups(context)
             blockThirdPartyCookies = com.comfort.app.data.GalleryDlPreferences.isBrowserBlockThirdPartyCookies(context)
             forceDark = com.comfort.app.data.GalleryDlPreferences.isBrowserForceDark(context)
@@ -950,19 +979,12 @@ internal fun BrowserTabPage(
                                     settings.displayZoomControls = false
                                     applyDesktopMode(this, desktopMode)
                                     applyLiveWebSettings(this)
-                                    if (mediaSnifferOn) addJavascriptInterface(sniffer, com.comfort.app.util.MediaSniffer.JS_NAME)
+                                    syncMediaSniffer(this, mediaSnifferOn)
                                     addJavascriptInterface(hitBridge, "ComfortHit")
                                     // In every frame (embedded players are iframes) and before the page's
                                     // own code, so its fetch/XHR and MediaSource are wrapped first.
                                     // Otherwise it's run after each load (onPageFinished), main frame only.
                                     if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
-                                        if (mediaSnifferOn) {
-                                            runCatching {
-                                                androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
-                                                    this, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
-                                                )
-                                            }
-                                        }
                                         runCatching {
                                             androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, hitScript, setOf("*"))
                                         }
