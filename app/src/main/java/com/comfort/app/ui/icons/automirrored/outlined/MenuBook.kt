@@ -16,25 +16,19 @@
 
 // Copied from androidx.compose.material:material-icons-extended 1.7.8 (Apache 2.0), so the
 // app carries only the icons it uses instead of the whole library (~2,000 classes).
-package com.comfort.app.ui.icons.outlined
+package com.comfort.app.ui.icons.automirrored.outlined
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.materialIcon
 import androidx.compose.material.icons.materialPath
 import androidx.compose.ui.graphics.vector.ImageVector
-import kotlin.Deprecated
 
-@Deprecated(
-    "Use the AutoMirrored version at Icons.AutoMirrored.Outlined.MenuBook",
-    ReplaceWith( "Icons.AutoMirrored.Outlined.MenuBook",
-            "androidx.compose.material.icons.automirrored.outlined.MenuBook"),
-)
-public val Icons.Outlined.MenuBook: ImageVector
+public val Icons.AutoMirrored.Outlined.MenuBook: ImageVector
     get() {
         if (_menuBook != null) {
             return _menuBook!!
         }
-        _menuBook = materialIcon(name = "Outlined.MenuBook") {
+        _menuBook = materialIcon(name = "AutoMirrored.Outlined.MenuBook", autoMirror = true) {
             materialPath {
                 moveTo(21.0f, 5.0f)
                 curveToRelative(-1.11f, -0.35f, -2.33f, -0.5f, -3.5f, -0.5f)

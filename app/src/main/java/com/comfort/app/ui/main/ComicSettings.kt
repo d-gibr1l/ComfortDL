@@ -12,6 +12,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
+import com.comfort.app.ui.icons.automirrored.outlined.MenuBook
 import com.comfort.app.ui.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,7 +35,7 @@ internal fun ComicsSection() {
     var enabled by remember { mutableStateOf(ComicSites.isEnabled(context)) }
     var sitesOpen by remember { mutableStateOf(false) }
     var count by remember { mutableIntStateOf(ComicSites.sites(context).size) }
-    SettingsSection(title = stringResource(R.string.comics), icon = Icons.Outlined.MenuBook) {
+    SettingsSection(title = stringResource(R.string.comics), icon = Icons.AutoMirrored.Outlined.MenuBook) {
         IconToggleRow(
             icon = Icons.Outlined.FolderZip,
             title = stringResource(R.string.save_chapters_as_cbz),
@@ -85,7 +86,7 @@ private fun ComicSitesSheet(onDismiss: () -> Unit) {
     ) {
         Column(Modifier.fillMaxHeight(0.85f).padding(horizontal = 20.dp).imePadding()) {
             SheetHeader(
-                icon = Icons.Outlined.MenuBook,
+                icon = Icons.AutoMirrored.Outlined.MenuBook,
                 title = stringResource(R.string.comic_sites),
                 subtitle = stringResource(R.string.comic_sites_subtitle),
                 modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),

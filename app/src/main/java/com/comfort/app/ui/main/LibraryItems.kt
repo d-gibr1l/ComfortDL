@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.material.icons.filled.PlayArrow
 import com.comfort.app.ui.icons.rounded.Shuffle
 import androidx.compose.material.icons.filled.Favorite
+import com.comfort.app.ui.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -374,7 +375,7 @@ internal fun HistoryGridItem(
         val typeIcon = when {
             item.isAudio -> Icons.Outlined.MusicNote
             isVideo -> Icons.Filled.PlayArrow
-            isCbz -> Icons.Outlined.MenuBook
+            isCbz -> Icons.AutoMirrored.Outlined.MenuBook
             else -> null
         }
         val typeText = if (!item.isAudio && !isVideo && isCbz) "CBZ" else null

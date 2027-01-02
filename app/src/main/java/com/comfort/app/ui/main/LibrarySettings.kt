@@ -86,7 +86,7 @@ private fun LibraryPage(onBack: () -> Unit, highlightKey: String?, onOpenPrivate
                 if (deleteFromPhone) {
                     Spacer(Modifier.height(12.dp))
                     IconToggleRow(
-                        icon = Icons.Outlined.HelpOutline,
+                        icon = Icons.AutoMirrored.Outlined.HelpOutline,
                         title = stringResource(R.string.ask_before_deleting_from_phone),
                         subtitle = stringResource(R.string.ask_before_deleting_from_phone_subtitle),
                         checked = askBeforePhoneDelete,
