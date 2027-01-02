@@ -85,6 +85,7 @@ import coil.size.Size
 import com.comfort.app.R
 import com.comfort.app.theme.HeaderFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -248,35 +249,55 @@ private object ComicZipPool {
 
     class Lease internal constructor(private val entry: Entry) {
         val zip: ZipFile get() = entry.zip
-        private var released = false
+        private val released = java.util.concurrent.atomic.AtomicBoolean(false)
         fun release() {
-            if (released) return
-            released = true
+            if (!released.compareAndSet(false, true)) return
             releaseEntry(entry)
         }
     }
 
     private val lock = Any()
-    private val cache = object : LinkedHashMap<String, Entry>(8, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Entry>): Boolean {
-            if (size <= MAX_OPEN) return false
-            val e = eldest.value
-            e.evicted = true
-            if (e.refs == 0) runCatching { e.zip.close() }
-            return true
-        }
-    }
+    private val cache = LinkedHashMap<String, Entry>(8, 0.75f, true)
 
-    fun acquire(file: File): Lease = synchronized(lock) {
+    fun acquire(file: File): Lease {
         val key = file.absolutePath
-        val existing = cache[key]
-        val entry = if (existing != null && !existing.evicted) {
-            existing
-        } else {
-            Entry(key, ZipFile(file)).also { cache[key] = it }
+        synchronized(lock) {
+            val existing = cache[key]
+            if (existing != null && !existing.evicted) {
+                existing.refs++
+                return Lease(existing)
+            }
         }
-        entry.refs++
-        Lease(entry)
+        val opened = ZipFile(file)
+        var duplicateToClose: ZipFile? = null
+        var evictedToClose: ZipFile? = null
+        val lease = synchronized(lock) {
+            val existing = cache[key]
+            val entry = if (existing != null && !existing.evicted) {
+                duplicateToClose = opened
+                existing
+            } else {
+                val created = Entry(key, opened)
+                cache[key] = created
+                if (cache.size > MAX_OPEN) {
+                    val it = cache.entries.iterator()
+                    if (it.hasNext()) {
+                        val eldest = it.next().value
+                        if (eldest !== created) {
+                            it.remove()
+                            eldest.evicted = true
+                            if (eldest.refs == 0) evictedToClose = eldest.zip
+                        }
+                    }
+                }
+                created
+            }
+            entry.refs++
+            Lease(entry)
+        }
+        duplicateToClose?.let { runCatching { it.close() } }
+        evictedToClose?.let { runCatching { it.close() } }
+        return lease
     }
 
     private fun releaseEntry(entry: Entry) {
@@ -318,14 +339,30 @@ internal fun evictPrivateComicArchives(context: Context) {
 @androidx.compose.runtime.Immutable
 data class ComicPage(val file: File, val entry: String)
 
+private const val MAX_COMIC_ARCHIVE_BYTES = 512L * 1024L * 1024L
+private const val MAX_COMIC_PAGE_BYTES = 80L * 1024L * 1024L
+private const val MAX_COMIC_ENTRIES = 4_000
+
 /** Coil reads a [ComicPage] straight out of its pooled archive without buffering the whole file. */
 class ComicPageFetcher(private val page: ComicPage, private val options: Options) : Fetcher {
     override suspend fun fetch(): FetchResult = withContext(Dispatchers.IO) {
         val lease = ComicZipPool.acquire(page.file)
         try {
             val zipEntry = lease.zip.getEntry(page.entry) ?: error("No page ${page.entry}")
+            if (zipEntry.size > MAX_COMIC_PAGE_BYTES) error("Comic page exceeds size limit")
             val stream = lease.zip.getInputStream(zipEntry)
             val source = object : okio.ForwardingSource(stream.source()) {
+                private var readSoFar = 0L
+                override fun read(sink: okio.Buffer, byteCount: Long): Long {
+                    val n = super.read(sink, byteCount)
+                    if (n > 0L) {
+                        readSoFar += n
+                        if (readSoFar > MAX_COMIC_PAGE_BYTES) {
+                            throw java.io.IOException("Comic page exceeds decompressed size limit")
+                        }
+                    }
+                    return n
+                }
                 override fun close() {
                     try {
                         super.close()
@@ -350,7 +387,8 @@ class ComicPageFetcher(private val page: ComicPage, private val options: Options
     }
 
     class PageKeyer : Keyer<ComicPage> {
-        override fun key(data: ComicPage, options: Options): String = "comic:${data.file.name}:${data.entry}"
+        override fun key(data: ComicPage, options: Options): String =
+            "comic:${data.file.name}:${data.file.length()}:${data.file.lastModified()}:${data.entry}"
     }
 }
 
@@ -529,7 +567,7 @@ internal fun buildComicPageRequest(
     isVertical: Boolean,
     loadFullRes: Boolean,
 ): ImageRequest {
-    val baseKey = "comic:${page.file.name}:${page.entry}"
+    val baseKey = "comic:${page.file.name}:${page.file.length()}:${page.file.lastModified()}:${page.entry}"
     val fitKey = if (isVertical) "comic-vfit:$fitWidthPx:$baseKey" else "comic-pfit:$displayMaxPx:$baseKey"
     val origKey = "comic-orig:$baseKey"
     return ImageRequest.Builder(context)
@@ -539,7 +577,12 @@ internal fun buildComicPageRequest(
         .crossfade(false)
         .apply {
             if (loadFullRes) {
-                size(Size.ORIGINAL)
+                // Cap full-res zoom edge to stay within GPU texture & RAM limits on tall strips / large scans.
+                if (isVertical) {
+                    size(Size(Dimension.Pixels(minOf((fitWidthPx * 2).coerceAtLeast(2160), 4096)), Dimension.Undefined))
+                } else {
+                    size(4096)
+                }
                 memoryCacheKey(origKey)
                 placeholderMemoryCacheKey(fitKey)
             } else {
@@ -572,12 +615,53 @@ private suspend fun openComic(context: Context, uri: Uri): ComicArchive = withCo
         privateFile
     } else {
         val dir = File(context.cacheDir, "comics").apply { mkdirs() }
-        val cached = File(dir, "${uri.toString().hashCode().toUInt()}.cbz")
+        // Clean up any leftover .tmp files from an interrupted earlier copy.
+        dir.listFiles { f -> f.isFile && f.name.endsWith(".tmp") }?.forEach { it.delete() }
+        val meta = runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.SIZE, android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val s = if (!c.isNull(0)) c.getLong(0) else -1L
+                    val m = if (c.columnCount > 1 && !c.isNull(1)) c.getLong(1) else -1L
+                    "$s:$m"
+                } else ""
+            }
+        }.getOrNull().orEmpty()
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest("${uri}|$meta".toByteArray())
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
+        val cached = File(dir, "$digest.cbz")
         if (!cached.isFile || cached.length() == 0L) {
-            val tmp = File(dir, cached.name + ".tmp")
-            context.contentResolver.openInputStream(uri)!!.use { input -> tmp.outputStream().use { input.copyTo(it) } }
-            ComicZipPool.evict(cached)
-            tmp.renameTo(cached)
+            val tmp = File(dir, "${cached.name}.${System.nanoTime()}.tmp")
+            try {
+                context.contentResolver.openInputStream(uri)!!.use { input ->
+                    tmp.outputStream().use { out ->
+                        val buf = ByteArray(64 * 1024)
+                        var copied = 0L
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n < 0) break
+                            copied += n
+                            if (copied > MAX_COMIC_ARCHIVE_BYTES) {
+                                throw java.io.IOException("Comic archive exceeds 512 MB limit")
+                            }
+                            out.write(buf, 0, n)
+                        }
+                    }
+                }
+                ComicZipPool.evict(cached)
+                if (!tmp.renameTo(cached)) {
+                    tmp.copyTo(cached, overwrite = true)
+                    tmp.delete()
+                }
+            } catch (t: Throwable) {
+                tmp.delete()
+                throw t
+            }
         }
         // A few comics kept, not every one ever read.
         dir.listFiles()?.filter { it.name.endsWith(".cbz") && it != cached }?.sortedByDescending { it.lastModified() }?.drop(4)?.forEach {
@@ -590,6 +674,7 @@ private suspend fun openComic(context: Context, uri: Uri): ComicArchive = withCo
     val lease = ComicZipPool.acquire(file)
     val names = try {
         lease.zip.entries().asSequence()
+            .take(MAX_COMIC_ENTRIES)
             .filter { !it.isDirectory && IMAGE.containsMatchIn(it.name) && !it.name.startsWith("__MACOSX") }
             .map { it.name }
             .toList()
@@ -789,11 +874,15 @@ fun ComicReader(
                     volumeStep = { step -> scope.launch { listState.animateScrollBy(step * listState.layoutInfo.viewportSize.height * 0.85f) } }
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                     val margin = maxWidth * (settings.sidePadding / 100f)
-                    val horizontalPadding = verticalZoomOutHorizontalPadding(
-                        viewportWidth = maxWidth.value,
-                        baseMargin = margin.value,
-                        scale = webtoonScale.floatValue,
-                    ).dp
+                    val horizontalPadding by remember(maxWidth, margin) {
+                        derivedStateOf {
+                            verticalZoomOutHorizontalPadding(
+                                viewportWidth = maxWidth.value,
+                                baseMargin = margin.value,
+                                scale = webtoonScale.floatValue,
+                            ).dp
+                        }
+                    }
                     val density = LocalDensity.current
                     val maxBouncePx = remember(density) { with(density) { 96.dp.toPx() } }
                     val fitWidthPx = remember(maxWidth, margin, density) {
@@ -924,9 +1013,13 @@ fun ComicReader(
                             val page = remember(file, pages[i]) { ComicPage(file, pages[i]) }
                             var loadFullRes by remember(file, pages[i]) { mutableStateOf(webtoonScale.floatValue > COMIC_FULL_RES_ZOOM_THRESHOLD) }
                             LaunchedEffect(file, pages[i]) {
-                                if (!loadFullRes) {
-                                    snapshotFlow { webtoonScale.floatValue > COMIC_FULL_RES_ZOOM_THRESHOLD }.first { it }
-                                    loadFullRes = true
+                                snapshotFlow { webtoonScale.floatValue }.collectLatest { s ->
+                                    if (!loadFullRes && s > COMIC_FULL_RES_ZOOM_THRESHOLD) {
+                                        loadFullRes = true
+                                    } else if (loadFullRes && s <= 1.05f) {
+                                        kotlinx.coroutines.delay(600)
+                                        loadFullRes = false
+                                    }
                                 }
                             }
                             val pageRequest = remember(page, fitWidthPx, displayMaxPx, loadFullRes) {
@@ -1303,9 +1396,17 @@ private fun ZoomablePage(
         mutableStateOf(contentScale == ContentScale.None)
     }
     LaunchedEffect(page, contentScale) {
-        if (!loadFullRes) {
-            snapshotFlow { scale > COMIC_FULL_RES_ZOOM_THRESHOLD }.first { it }
+        if (contentScale == ContentScale.None) {
             loadFullRes = true
+            return@LaunchedEffect
+        }
+        snapshotFlow { scale }.collectLatest { s ->
+            if (!loadFullRes && s > COMIC_FULL_RES_ZOOM_THRESHOLD) {
+                loadFullRes = true
+            } else if (loadFullRes && s <= 1.05f) {
+                kotlinx.coroutines.delay(600)
+                loadFullRes = false
+            }
         }
     }
     val pageRequest = remember(page, displayMaxPx, loadFullRes) {
