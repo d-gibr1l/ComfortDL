@@ -333,12 +333,14 @@ class _LocalTrimPP(FFmpegPostProcessor):
                 temp_paths.append(concat_list_path)
                 with open(concat_list_path, "w", encoding="utf-8") as f:
                     for seg_path, (start, end) in zip(segment_paths, ranges):
-                        f.write("file '{}'\n".format(seg_path.replace("'", "'\\''")))
+                        safe_seg = seg_path.replace("\r", "").replace("\n", "").replace("'", "'\\''")
+                        f.write(f"file '{safe_seg}'\n")
                         # Each part's own length, not its file's: a subtitle shown past the cut's
                         # end makes the file longer, and the next part would start that much late.
                         if end != float("inf"):
                             f.write(f"duration {end - (start or 0):.3f}\n")
                 result = f"{base}.trimmed.{ext}"
+                temp_paths.append(result)
                 self.real_run_ffmpeg(
                     [(concat_list_path, ["-f", "concat", "-safe", "0"])],
                     # stream_copy_opts maps every stream itself: another "-map 0" had the result
@@ -348,6 +350,7 @@ class _LocalTrimPP(FFmpegPostProcessor):
                 os.remove(concat_list_path)
                 for seg_path in segment_paths:
                     os.remove(seg_path)
+                temp_paths.remove(result)
             # A start past the real end makes ffmpeg write a valid but empty file and exit 0 —
             # replacing the complete original with it would look like a plain success.
             if os.path.getsize(result) == 0:
