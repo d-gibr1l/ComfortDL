@@ -314,11 +314,11 @@ object PrivateVault {
                 source.copyTo(target, overwrite = true)
                 source.delete()
             }
+            FileProvider.getUriForFile(context, authority(context), target)
         } catch (e: Exception) {
             target.delete()
             throw e
         }
-        FileProvider.getUriForFile(context, authority(context), target)
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private file", it) }.getOrNull()
 
     /** Copies [input] (a gallery file being made private) into the private folder as [name]. */
@@ -345,11 +345,11 @@ object PrivateVault {
                     }
                 }
             }
+            FileProvider.getUriForFile(context, authority(context), target)
         } catch (e: Exception) {
             target.delete()
             throw e
         }
-        FileProvider.getUriForFile(context, authority(context), target)
     }.onFailure { android.util.Log.w("PrivateVault", "couldn't save private stream", it) }.getOrNull()
 
     /** The private Uri of [file], one in the private folder. */
@@ -389,13 +389,20 @@ object PrivateVault {
      * chosen: two downloads saving files of the same name at once ("1.jpg") each get their own.
      * Checking that a name was free and moving a file to it later let both pick it, and the second
      * move replaced the first's file. The caller writes over it (renameTo or a copy). */
+    internal fun safeFileName(name: String): String {
+        val leaf = name.replace('\\', '/').substringAfterLast('/').replace("\u0000", "").trim()
+        val cleaned = leaf.trimStart('.')
+        return if (cleaned.isEmpty() || cleaned == "." || cleaned == "..") "file" else cleaned
+    }
+
     internal fun uniqueFile(dir: File, name: String): File {
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
+        val safeName = safeFileName(name)
+        val dot = safeName.lastIndexOf('.')
+        val base = if (dot > 0) safeName.substring(0, dot) else safeName
+        val ext = if (dot > 0) safeName.substring(dot) else ""
         var n = 0
         while (true) {
-            val candidate = File(dir, if (n == 0) name else "$base ($n)$ext")
+            val candidate = File(dir, if (n == 0) safeName else "$base ($n)$ext")
             if (candidate.createNewFile()) return candidate
             n++
         }

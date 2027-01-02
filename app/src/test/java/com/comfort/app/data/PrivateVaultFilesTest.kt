@@ -58,4 +58,14 @@ class PrivateVaultFilesTest {
         assertEquals("clip", PrivateVault.ownerBase("clip.en.vtt", setOf("clip", "clip.v2")))
         assertEquals(null, PrivateVault.ownerBase("clipper.lrc", setOf("clip")))
     }
+
+    @Test fun uniqueFileSanitizesTraversalNames() {
+        val dir = tmp.newFolder()
+        val f1 = PrivateVault.uniqueFile(dir, "../../escape.jpg")
+        assertEquals("escape.jpg", f1.name)
+        assertEquals(dir.canonicalFile, f1.parentFile?.canonicalFile)
+        val f2 = PrivateVault.uniqueFile(dir, "..")
+        assertEquals("file", f2.name)
+        assertEquals(dir.canonicalFile, f2.parentFile?.canonicalFile)
+    }
 }
