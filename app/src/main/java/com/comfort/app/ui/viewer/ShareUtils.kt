@@ -158,6 +158,12 @@ object ShareUtils {
         val chooser = Intent.createChooser(intent, context.getString(R.string.share_via)).apply {
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(chooser)
+        runCatching { context.startActivity(chooser) }.onFailure {
+            android.widget.Toast.makeText(
+                context,
+                context.getString(R.string.no_app_available_to_open_this),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
     }
 }
