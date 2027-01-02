@@ -1022,8 +1022,14 @@ object MediaStoreHelper {
             restampScope.launch {
                 for (waitMs in RESTAMP_DELAYS_MS) {
                     delay(waitMs)
-                    val current = appContext.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)
-                        ?.use { c -> if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null }
+                    val (exists, current) = runCatching {
+                        appContext.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.DATE_TAKEN), null, null, null)
+                            ?.use { c ->
+                                if (!c.moveToFirst()) false to null
+                                else true to if (c.isNull(0)) null else c.getLong(0)
+                            } ?: (false to null)
+                    }.getOrNull() ?: return@launch
+                    if (!exists) return@launch
                     if (current != takenAt) stampDateTaken(appContext.contentResolver, uri, takenAt)
                 }
             }
