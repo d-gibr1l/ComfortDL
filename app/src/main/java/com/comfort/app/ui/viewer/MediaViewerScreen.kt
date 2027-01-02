@@ -574,7 +574,7 @@ fun MediaViewerScreen(
     // Only this page's: read straight from the map, any picture's shape coming in rebuilt the viewer.
     val currentAspect by remember {
         androidx.compose.runtime.derivedStateOf {
-            galleryItems.getOrNull(pagerState.settledPage)?.id?.let { pageAspects[it] } ?: 0f
+            itemsNow.getOrNull(pagerState.settledPage)?.id?.let { pageAspects[it] } ?: 0f
         }
     }
     // (Not cleared while unknown: the host starts it from the card's own picture's shape.)
