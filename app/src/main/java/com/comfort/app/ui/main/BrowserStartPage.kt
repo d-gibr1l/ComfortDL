@@ -369,19 +369,3 @@ internal fun BrowserStartPage(
         )
     }
 }
-
-@Composable
-internal fun FallbackBrandCircle(accent: Color, label: String) {
-    Box(
-        modifier = Modifier.size(34.dp).clip(CircleShape).background(accent),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            fontFamily = com.comfort.app.theme.HeaderFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 13.sp,
-            color = Color.White,
-        )
-    }
-}
