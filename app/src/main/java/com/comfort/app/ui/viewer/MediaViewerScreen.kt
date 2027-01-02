@@ -472,31 +472,12 @@ fun MediaViewerScreen(
         }
     }
     if (showRenameDialog && currentItem != null) {
-        var renameValue by remember(currentItem) { mutableStateOf(renameText(currentItem)) }
-        com.comfort.app.theme.SoftActionDialog(
-            onDismissRequest = { showRenameDialog = false },
-            title = stringResource(R.string.rename),
-            icon = androidx.compose.material.icons.Icons.Outlined.Edit,
-            dismissLabel = stringResource(R.string.action_cancel),
-            confirmLabel = stringResource(R.string.action_save),
-            confirmEnabled = renameValue.isNotBlank(),
-            onConfirm = {
-                val trimmed = renameValue.trim()
-                if (trimmed.isNotEmpty() && trimmed != renameText(currentItem)) {
-                    onRename(currentItem, trimmed)
-                }
-                showRenameDialog = false
-            },
-        ) {
-            androidx.compose.material3.OutlinedTextField(
-                value = renameValue,
-                onValueChange = { renameValue = it },
-                label = { androidx.compose.material3.Text(stringResource(R.string.command_template_name)) },
-                singleLine = true,
-                shape = androidx.compose.material3.MaterialTheme.shapes.medium,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
+        ViewerRenameDialog(
+            currentItem = currentItem,
+            initialName = renameText(currentItem),
+            onDismiss = { showRenameDialog = false },
+            onConfirm = { trimmed -> onRename(currentItem, trimmed) },
+        )
     }
 
     var showInfoCard by remember { mutableStateOf(false) }
@@ -1134,78 +1115,15 @@ fun MediaViewerScreen(
                     }
                 }
 
-            // Minimap Overlay — top-right corner
-            val showMinimap by remember { androidx.compose.runtime.derivedStateOf { scale.floatValue >= 5f } }
-            val minimapRequest = remember(resolvedUri) {
-                ImageRequest.Builder(context)
-                    .data(resolvedUri)
-                    .size(240, 360)
-                    .memoryCachePolicy(CachePolicy.ENABLED)
-                    .build()
-            }
-            AnimatedVisibility(
-                visible = showMinimap,
-                enter = fadeIn(MotionTokens.gentleSpring()),
-                exit = fadeOut(MotionTokens.gentleSpring()),
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(top = 8.dp, end = 16.dp)
-            ) {
-                val maxThumbnailWidth = 80.dp
-                val maxThumbnailHeight = 120.dp
-
-                val thumbnailWidth = remember(imageAspectRatio) {
-                    if (imageAspectRatio > (80f / 120f)) {
-                        maxThumbnailWidth
-                    } else {
-                        maxThumbnailHeight * imageAspectRatio
-                    }
-                }
-                val thumbnailHeight = remember(imageAspectRatio) {
-                    if (imageAspectRatio > (80f / 120f)) {
-                        maxThumbnailWidth / imageAspectRatio
-                    } else {
-                        maxThumbnailHeight
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(thumbnailWidth, thumbnailHeight)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .border(0.5.dp, Color.White.copy(alpha = 0.5f))
-                ) {
-                    AsyncImage(
-                        model = minimapRequest,
-                        contentDescription = stringResource(R.string.minimap_map),
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    // Draw the Viewport Indicator Map
-                    Canvas(modifier = Modifier.matchParentSize()) {
-                        val viewportWidth = size.width / scale.floatValue
-                        val viewportHeight = size.height / scale.floatValue
-                        
-                        val maxOffsetX = (parentWidth * (scale.floatValue - 1)) / 2
-                        val maxOffsetY = (parentHeight * (scale.floatValue - 1)) / 2
-                        
-                        val pctX = if (maxOffsetX > 0) -offsetX.floatValue / maxOffsetX else 0f
-                        val pctY = if (maxOffsetY > 0) -offsetY.floatValue / maxOffsetY else 0f
-                        
-                        val maxViewportW = maxOf(0f, size.width - viewportWidth)
-                        val maxViewportH = maxOf(0f, size.height - viewportHeight)
-                        val rectX = ((size.width - viewportWidth) / 2 * (1 + pctX)).coerceIn(0f, maxViewportW)
-                        val rectY = ((size.height - viewportHeight) / 2 * (1 + pctY)).coerceIn(0f, maxViewportH)
-                        drawRect(
-                            color = androidx.compose.ui.graphics.Color.White,
-                            topLeft = Offset(rectX, rectY),
-                            size = androidx.compose.ui.geometry.Size(viewportWidth, viewportHeight),
-                            style = androidx.compose.ui.graphics.drawscope.Stroke(width = 1.5.dp.toPx())
-                        )
-                    }
-                }
-            }
+            ViewerMinimapOverlay(
+                resolvedUri = resolvedUri,
+                scale = scale,
+                offsetX = offsetX,
+                offsetY = offsetY,
+                imageAspectRatio = imageAspectRatio,
+                parentWidth = parentWidth,
+                parentHeight = parentHeight,
+            )
             // The ⓘ sheet, on every page while it's open: it moves with its page as the viewer is
             // swiped (the next item's is already open), and a swipe across the sheet turns the page
             // too. The toolbar is hidden while it's open (it would sit over the sheet).
@@ -1240,118 +1158,29 @@ fun MediaViewerScreen(
         }
         }
 
-        // ── Photo counter pill (e.g. "23 / 487") ──────────────────────────────
-        // Appears on page change, auto-hides after 2 seconds.
-        // Its own state, not read by the viewer: shown again as the page changes mid-swipe, it
-        // rebuilt the whole viewer there.
-        val counterShown = remember { androidx.compose.animation.core.MutableTransitionState(true) }
-        LaunchedEffect(Unit) {
-            androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collectLatest {
-                counterShown.targetState = true
-                kotlinx.coroutines.delay(2000)
-                counterShown.targetState = false
-            }
-        }
-        if (chromeMounted && galleryItems.size > 1) AnimatedVisibility(
-            visibleState = counterShown,
-            enter = fadeIn(MotionTokens.gentleSpring()) +
-                    scaleIn(MotionTokens.bouncySpring(), initialScale = 0.8f),
-            exit  = fadeOut(MotionTokens.gentleSpring()) +
-                    scaleOut(MotionTokens.gentleSpring(), targetScale = 0.8f),
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
-                // Below the camera cutout, and where the status bar would be even while it's
-                // hidden: with the bars hidden (the viewer's full screen), statusBarsPadding was 0
-                // and the pill sat under the punch-hole camera.
-                .windowInsetsPadding(
-                    androidx.compose.foundation.layout.WindowInsets.displayCutout
-                        .union(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
-                        .only(androidx.compose.foundation.layout.WindowInsetsSides.Top)
-                )
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().height(48.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Surface(
-                    // The continuous (squircle-cornered) capsule the app's other pills use.
-                    shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                ) {
-                    Text(
-                        text = "${pagerState.currentPage + 1} / ${galleryItems.size}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
+        ViewerCounterPill(
+            chromeMounted = chromeMounted,
+            pagerState = pagerState,
+            itemCount = galleryItems.size,
+            dismissPose = dismissPose,
+        )
 
-        // UI Overlay — Top bar: back button (left) + info button (right)
-        if (chromeMounted) AnimatedVisibility(
-            visible = showUi,
-            enter = fadeIn(MotionTokens.gentleSpring()) +
-                    slideInVertically(MotionTokens.gentleSpring()) { -it },
-            exit  = fadeOut(MotionTokens.gentleSpring()) +
-                    slideOutVertically(MotionTokens.gentleSpring()) { -it },
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .graphicsLayer { alpha = 1f - dismissPose.fade(density) }
-                // The bars' heights whether they show or not (also below): they hide and show
-                // with these, and padded by what showed, these jumped and re-laid out every step
-                // of the bars' animation as they slid (2026-12-09).
-                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.statusBarsIgnoringVisibility)
-                .padding(horizontal = 8.dp, vertical = 8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ExpressiveFilledIconButton(
-                    onClick = onBack,
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_ms_arrow_back),
-                        contentDescription = stringResource(R.string.go_back)
-                    )
+        ViewerTopBar(
+            chromeMounted = chromeMounted,
+            showUi = showUi,
+            showInfoCard = showInfoCard,
+            infoCardClosing = infoCardClosing,
+            dismissPose = dismissPose,
+            onBack = onBack,
+            onToggleInfo = {
+                if (showInfoCard && !infoCardClosing) {
+                    infoCardClosing = true
+                } else {
+                    infoCardClosing = false
+                    showInfoCard = true
                 }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    ExpressiveFilledIconButton(
-                        onClick = {
-                            if (showInfoCard && !infoCardClosing) {
-                                infoCardClosing = true
-                            } else {
-                                infoCardClosing = false
-                                showInfoCard = true
-                            }
-                        },
-                        colors = IconButtonDefaults.filledIconButtonColors(
-                            containerColor = if (showInfoCard && !infoCardClosing) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurface
-                        )
-                    ) {
-                        Icon(
-                            imageVector = ImageVector.vectorResource(R.drawable.ic_ms_info),
-                            contentDescription = stringResource(R.string.info)
-                        )
-                    }
-
-                }
-            }
-        }
+            },
+        )
 
         // A video's ⓘ (a page's own sheet: see the pager) and the ⋮ menu's video details.
         val infoItem = galleryItems.getOrNull(shownPage)
@@ -1443,193 +1272,33 @@ fun MediaViewerScreen(
                             com.comfort.app.ui.music.TimingSplitButton(onCancel = cancelSubtitleTiming, onDone = { subtitleTiming = false })
                         }
                     }
-                } else HorizontalFloatingToolbar(
-                    expanded = true,
-                    colors = androidx.compose.material3.FloatingToolbarDefaults.standardFloatingToolbarColors(
-                        toolbarContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        toolbarContentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    ),
-                    modifier = Modifier.align(Alignment.BottomCenter).height(48.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        // Comfort: Photon's recycle-bin branch is gone (no bin here), sharing has no
-                        // metadata-stripping setting, Edit hands the file to an editor app for
-                        // pictures too (Photon's own editor isn't ported), Delete goes through the
-                        // caller (with Undo), and the ⋮ menu lives here instead of the top bar.
-                        IconButton(
-                            onClick = {
-                                val item = tappedItem()
-                                if (item != null) {
-                                    ShareUtils.shareMedia(context, listOf(item.uri))
-                                }
-                            },
-                            enabled = currentItem?.localExists == true
-                        ) {
-                            Icon(ImageVector.vectorResource(R.drawable.ic_ms_share), contentDescription = stringResource(R.string.share))
-                        }
-                            val isFavorite = currentItem?.id?.let { favoriteIds.contains(it) } ?: false
-                            // Heart pop: triggers a scale bounce when toggling to favorite
-                            var heartBounce by remember { mutableStateOf(false) }
-                            val heartScale by animateFloatAsState(
-                                targetValue = if (heartBounce) 1.45f else 1f,
-                                animationSpec = spring(
-                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                    stiffness = Spring.StiffnessMedium
-                                ),
-                                label = "heartScale",
-                                finishedListener = { if (heartBounce) heartBounce = false }
-                            )
-                            val heartHaptics = androidx.compose.ui.platform.LocalHapticFeedback.current
-                            IconButton(
-                                onClick = {
-                                    val item = tappedItem()
-                                    if (item != null) {
-                                        heartBounce = true
-                                        heartHaptics.performHapticFeedback(
-                                            if (isFavorite) androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOff
-                                            else androidx.compose.ui.hapticfeedback.HapticFeedbackType.ToggleOn,
-                                        )
-                                        onToggleFavorite(item)
-                                    }
-                                }
-                            ) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_ms_favorite),
-                                    contentDescription = stringResource(R.string.favorite),
-                                    tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.graphicsLayer {
-                                        scaleX = heartScale
-                                        scaleY = heartScale
-                                    }
-                                )
-                            }
-                            val currentIsPrivate = currentItem?.uri?.let { com.comfort.app.data.PrivateVault.isPrivateUri(context, it) } == true
-                            IconButton(
-                                enabled = currentItem?.localExists == true && !currentIsPrivate,
-                                onClick = {
-                                    val item = tappedItem()
-                                    if (item != null && !com.comfort.app.data.PrivateVault.isPrivateUri(context, item.uri)) {
-                                        val uri = item.uri
-                                        val editIntent = Intent(Intent.ACTION_EDIT).apply {
-                                            setDataAndType(uri, context.contentResolver.getType(uri) ?: if (item.isVideo) "video/*" else "image/*")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-                                        }
-                                        try {
-                                            context.startActivity(Intent.createChooser(editIntent, context.getString(R.string.edit_with)))
-                                        } catch (e: Exception) {
-                                            android.widget.Toast.makeText(context, context.getString(R.string.no_editor_available_on_device), android.widget.Toast.LENGTH_SHORT).show()
-                                        }
-                                    }
-                                }
-                            ) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_ms_edit), contentDescription = stringResource(R.string.edit))
-                            }
-                            IconButton(
-                                onClick = { tappedItem()?.let(onDelete) }
-                            ) {
-                                Icon(ImageVector.vectorResource(R.drawable.ic_ms_delete), contentDescription = stringResource(R.string.delete))
-                            }
-                            Box {
-                                // On the toolbar's secondaryContainer: the primary colour.
-                                IconButton(onClick = { menuFor = tappedItem(); showMoreMenu = true }, colors = com.comfort.app.ui.main.menuButtonColors(showMoreMenu, MaterialTheme.colorScheme.primary)) {
-                                    Icon(ImageVector.vectorResource(R.drawable.ic_ms_more_vert), contentDescription = stringResource(R.string.more_options))
-                                }
-                                // A sheet, as the music player's song menu (it was a dropdown).
-                                val menuItem = menuFor ?: currentItem
-                                if (showMoreMenu && menuItem != null) {
-                                    fun close() { showMoreMenu = false }
-                                    ViewerMenuSheet(item = menuItem, title = renameText(menuItem).ifBlank { menuItem.name }, onDismiss = { close() }) {
-                                        if (menuItem.isVideo) {
-                                            // These open over the menu, so closing them comes back to it (as in the music player).
-                                            ViewerMenuOption(androidx.compose.material.icons.Icons.Outlined.Tune, stringResource(R.string.video_settings), onClick = { videoSettingsOpen = true })
-                                            ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_info), stringResource(R.string.video_details), enabled = menuItem.localExists, onClick = { videoDetailsOpen = true })
-                                        }
-                                        // The download again, from the configure sheet.
-                                        if (onRedownload != null) {
-                                            ViewerMenuOption(androidx.compose.material.icons.Icons.Outlined.Refresh, stringResource(R.string.redownload), onClick = { close(); onRedownload(menuItem) })
-                                        }
-                                        // Comfort: a downloaded video's subtitles, and its audio tracks when it has dubs.
-                                        val tracks = pageTracks?.takeIf { it.first == menuItem.id }?.second
-                                        if (menuItem.isVideo && tracks != null) {
-                                            if (tracks.subtitles.isNotEmpty()) {
-                                                ViewerMenuOption(
-                                                    androidx.compose.material.icons.Icons.Outlined.Subtitles,
-                                                    stringResource(R.string.subtitles),
-                                                    value = tracks.subtitles.firstOrNull { it.selected }?.label ?: stringResource(R.string.subtitles_off_short),
-                                                    // One language: a tap turns it on or off (a picker with a
-                                                    // single choice in it was a step for nothing).
-                                                    onClick = {
-                                                        if (tracks.subtitles.size == 1) {
-                                                            tracks.selectSubtitles(if (tracks.subtitlesOff) tracks.subtitles.first() else null)
-                                                        } else {
-                                                            trackPicker = androidx.media3.common.C.TRACK_TYPE_TEXT
-                                                        }
-                                                    },
-                                                )
-                                            }
-                                            // Subtitles on: their timing, for ones out of sync.
-                                            if (!tracks.subtitlesOff) {
-                                                ViewerMenuOption(
-                                                    androidx.compose.material.icons.Icons.Outlined.AvTimer,
-                                                    stringResource(R.string.subtitle_timing),
-                                                    value = subtitleOffsetLabel(subtitleOffsetMs),
-                                                    onClick = {
-                                                        close()
-                                                        timingStart = subtitleOffsetMs
-                                                        subtitleTiming = true
-                                                        showUi = true
-                                                        autoHide = false
-                                                    },
-                                                )
-                                            }
-                                            if (tracks.audio.size > 1) {
-                                                ViewerMenuOption(
-                                                    androidx.compose.material.icons.Icons.Outlined.Language,
-                                                    stringResource(R.string.audio_track),
-                                                    value = tracks.audio.firstOrNull { it.selected }?.label.orEmpty(),
-                                                    onClick = { trackPicker = androidx.media3.common.C.TRACK_TYPE_AUDIO },
-                                                )
-                                            }
-                                        }
-                                        ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), stringResource(R.string.open_with), enabled = menuItem.localExists, onClick = {
-                                            close()
-                                            val uri = menuItem.uri
-                                            val mimeType = context.contentResolver.getType(uri) ?: if (menuItem.isVideo) "video/*" else "image/*"
-                                            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                                                setDataAndType(uri, mimeType)
-                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                            }
-                                            try {
-                                                context.startActivity(Intent.createChooser(viewIntent, context.getString(R.string.open_with)))
-                                            } catch (e: Exception) {
-                                                Toast.makeText(context, context.getString(R.string.no_app_available_to_open_this), Toast.LENGTH_SHORT).show()
-                                            }
-                                        })
-                                        if (!menuItem.isVideo) {
-                                            ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_image), stringResource(R.string.set_as_wallpaper), enabled = menuItem.localExists, onClick = {
-                                                close()
-                                                val intent = Intent(Intent.ACTION_ATTACH_DATA).apply {
-                                                    setDataAndType(menuItem.uri, "image/*")
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    putExtra("mimeType", "image/*")
-                                                }
-                                                try {
-                                                    context.startActivity(Intent.createChooser(intent, context.getString(R.string.set_as)))
-                                                } catch (e: Exception) {
-                                                    Toast.makeText(context, context.getString(R.string.no_app_available_to_set_wallpaper), Toast.LENGTH_SHORT).show()
-                                                }
-                                            })
-                                        }
-                                        ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_edit), stringResource(R.string.rename), onClick = { close(); showRenameDialog = true })
-                                        extraMenuItems(menuItem) { close() }
-                                    }
-                                }
-                            }
-                    }
+                } else {
+                    ViewerActionToolbar(
+                        currentItem = currentItem,
+                        tappedItem = ::tappedItem,
+                        favoriteIds = favoriteIds,
+                        onToggleFavorite = onToggleFavorite,
+                        onDelete = onDelete,
+                        showMoreMenu = showMoreMenu,
+                        menuFor = menuFor,
+                        onOpenMoreMenu = { menuFor = it; showMoreMenu = true },
+                        onDismissMoreMenu = { showMoreMenu = false },
+                        renameText = renameText,
+                        onOpenVideoSettings = { videoSettingsOpen = true },
+                        onOpenVideoDetails = { videoDetailsOpen = true },
+                        onRedownload = onRedownload,
+                        pageTracks = pageTracks,
+                        subtitleOffsetMs = subtitleOffsetMs,
+                        onOpenTrackPicker = { trackPicker = it },
+                        onStartSubtitleTiming = {
+                            timingStart = subtitleOffsetMs
+                            subtitleTiming = true
+                            showUi = true
+                            autoHide = false
+                        },
+                        onOpenRenameDialog = { showRenameDialog = true },
+                        extraMenuItems = extraMenuItems,
+                    )
                 }
         }
         }
@@ -1642,104 +1311,3 @@ private const val INFO_SWIPE_PX = 60f
 
 /** How much smaller the card gets over a whole back swipe (in place, in the middle). */
 private const val BACK_CARD_SHRINK = 0.35f
-
-/**
- * Hosts the photo viewer's carousel [Filmstrip] in its own narrow recomposition scope so reading
- * `pagerState.currentPage` at the 50% swipe cross never recomposes the floating toolbar or outer
- * viewer chrome.
- *
- * - Entering (swipe into a carousel or opening a carousel from Library): waits until viewer
- *   growth reveals chrome (`dismissPose.hostFade <= 0.1f`) and one layout frame settles, then
- *   plays a clean fade + 24 dp upward lift with a crisp bounce (`dampingRatio = 0.56f`).
- * - Leaving: tracks the finger live off the first/last picture of the carousel (`filmstripEdgeExit`)
- *   and glides back cleanly if the swipe is cancelled.
- */
-@Composable
-private fun ViewerFilmstripHost(
-    galleryItems: List<GalleryItem>,
-    filmstripGroups: Map<String, Triple<String, Int, List<GalleryItem>>>,
-    groupKey: (GalleryItem) -> String,
-    pagerState: androidx.compose.foundation.pager.PagerState,
-    dismissPose: ViewerDismissPose,
-    reducedMotion: Boolean,
-    fileLeavingFor: String?,
-    fileLeavingProgress: () -> Float,
-    onPick: (GalleryItem) -> Unit,
-    onScrub: (GalleryItem) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val liveFilmstrip by remember(galleryItems, filmstripGroups) {
-        androidx.compose.runtime.derivedStateOf {
-            galleryItems.getOrNull(pagerState.currentPage)?.let { filmstripGroups[groupKey(it)] }
-        }
-    }
-    val settledFilmstrip by remember(galleryItems, filmstripGroups) {
-        androidx.compose.runtime.derivedStateOf {
-            galleryItems.getOrNull(pagerState.settledPage)?.let { filmstripGroups[groupKey(it)] }
-        }
-    }
-    val stripsToShow = listOfNotNull(
-        settledFilmstrip?.takeIf { it.first != liveFilmstrip?.first },
-        liveFilmstrip,
-    )
-    if (stripsToShow.isEmpty()) return
-
-    val liftPx = with(androidx.compose.ui.platform.LocalDensity.current) { 24.dp.toPx() }
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
-        for ((stripKey, groupStart, stripItems) in stripsToShow) {
-            androidx.compose.runtime.key(stripKey) {
-                val enterLift = remember { Animatable(if (reducedMotion) 0f else 1f) }
-                val enterAlpha = remember { Animatable(0f) }
-                val lastIdx = (stripItems.size - 1).coerceAtLeast(0)
-                // Only apply horizontal edge-exit once the pager has actually settled inside this
-                // carousel (settledFilmstrip?.first == stripKey). Checking rel in graphicsLayer
-                // armed prematurely on HorizontalPager's transient 0f offset at the 50% currentPage
-                // flip, kicking the incoming strip sideways to the right/left mid-bounce.
-                val canEdgeExit = settledFilmstrip?.first == stripKey
-                LaunchedEffect(Unit) {
-                    // On Library open, wait until the viewer finishes growing out of the card
-                    // (toolbar unclipped and stationary) before launching the upward bounce.
-                    androidx.compose.runtime.snapshotFlow { dismissPose.hostFade <= 0.1f }.first { it }
-                    // Let the newly composed Filmstrip finish its first measure/draw frame at
-                    // alpha = 0 so composition cost never eats the opening frames of the spring.
-                    androidx.compose.runtime.withFrameNanos { it }
-                    if (reducedMotion) {
-                        enterLift.snapTo(0f)
-                        enterAlpha.animateTo(1f, tween(150))
-                    } else {
-                        launch {
-                            enterLift.animateTo(
-                                0f,
-                                spring(
-                                    dampingRatio = 0.56f,
-                                    stiffness = 320f,
-                                    visibilityThreshold = 0.002f,
-                                ),
-                            )
-                        }
-                        enterAlpha.animateTo(1f, tween(220))
-                    }
-                }
-                Filmstrip(
-                    items = stripItems,
-                    position = { pagerState.currentPage + pagerState.currentPageOffsetFraction - groupStart },
-                    onPick = onPick,
-                    onScrub = onScrub,
-                    leavingId = fileLeavingFor,
-                    leavingProgress = fileLeavingProgress,
-                    modifier = Modifier.graphicsLayer {
-                        val rel = pagerState.currentPage + pagerState.currentPageOffsetFraction - groupStart
-                        val edge = if (canEdgeExit) {
-                            filmstripEdgeExit(rel, lastIdx, size.width, reducedMotion)
-                        } else {
-                            FilmstripEdgeExit(0f, 1f)
-                        }
-                        translationX = edge.translationX
-                        translationY = enterLift.value * liftPx
-                        alpha = enterAlpha.value * edge.alpha
-                    },
-                )
-            }
-        }
-    }
-}
