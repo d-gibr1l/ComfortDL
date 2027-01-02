@@ -237,6 +237,7 @@ private fun SheetLayer(host: PlayerSheetHost) {
             // Keep the closing sheet's drag controller while AnimatedVisibility slides it out so it
             // leaves from where the finger let go instead of jumping back up to 0 first.
             drags.keys.retainAll { it in host.entries || it === leaving || it === shown }
+            heights.keys.retainAll { it in host.entries || it === leaving || it === shown }
         }
         val dragDismissedTop = !visible && dragDismissedEntry[0] === shown
         AnimatedVisibility(
