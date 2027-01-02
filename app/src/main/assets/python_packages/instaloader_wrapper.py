@@ -783,7 +783,7 @@ def _fetch_collection(kind, value, cookies_path, proxy_url, timeout_seconds, max
             thumb = profile.profile_pic_url or items[0][4]
             return loader, items, f"{username}", thumb, username
     except instaloader.exceptions.LoginRequiredException as exc:
-        raise _LoginWalled() if cookies is None else exc
+        raise _LoginWalled() if not cookies else exc
     raise ValueError(f"Unsupported Instagram target: {kind}")
 
 
@@ -868,6 +868,22 @@ def _download_collection(loader, items, title, thumb_url, owner_fallback, downlo
             continue
         _append_archive(archive_path, key)
         emit(event("file", path=os.path.abspath(os.path.join(download_dir, produced[0])), **uploaded_field(date_utc)))
+        if write_info_files:
+            try:
+                if caption:
+                    with open(base + ".description", "w", encoding="utf-8") as f:
+                        f.write(caption)
+                with open(base + ".json", "w", encoding="utf-8") as f:
+                    json.dump({
+                        "id": key,
+                        "username": owner or owner_fallback or "instagram",
+                        "caption": caption or "",
+                        "date": date_utc.isoformat() if date_utc else None,
+                        "subcategory": subcategory,
+                        "is_video": bool(is_video),
+                    }, f, ensure_ascii=False, default=str)
+            except Exception:  # noqa: BLE001 — sidecars are best-effort
+                pass
         saved += 1
 
     return "ok" if saved or not any(it[1] not in done for it in items) else "error"
