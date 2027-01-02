@@ -332,35 +332,43 @@ fun MediaViewerScreen(
     val latestOnFileLeft by androidx.compose.runtime.rememberUpdatedState(onFileLeft)
     LaunchedEffect(leavingFileId) {
         val id = leavingFileId ?: return@LaunchedEffect
-        fileLeaving.snapTo(0f)
-        fileLeavingFor = id
-        val items = itemsNow
-        val at = items.indexOfFirst { it.id == id }
-        if (at >= 0 && !deleteReducedMotion) {
-            val post = groupKey(items[at])
-            // The way the pages were last gone through first, the other way if that's the post's end.
-            val ahead = at + lastStep
-            val behind = at - lastStep
-            val to = when {
-                items.getOrNull(ahead)?.let(groupKey) == post -> ahead
-                items.getOrNull(behind)?.let(groupKey) == post -> behind
-                else -> -1
+        var reportedLeft = false
+        try {
+            fileLeaving.snapTo(0f)
+            fileLeavingFor = id
+            val items = itemsNow
+            val at = items.indexOfFirst { it.id == id }
+            if (at >= 0 && !deleteReducedMotion) {
+                val post = groupKey(items[at])
+                // The way the pages were last gone through first, the other way if that's the post's end.
+                val ahead = at + lastStep
+                val behind = at - lastStep
+                val to = when {
+                    items.getOrNull(ahead)?.let(groupKey) == post -> ahead
+                    items.getOrNull(behind)?.let(groupKey) == post -> behind
+                    else -> -1
+                }
+                if (to >= 0 && pagerState.currentPage == at) {
+                    deleteMoving = true
+                    try {
+                        pagerState.animateScrollToPage(to, animationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    } finally { deleteMoving = false }
+                }
+                fileLeaving.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
             }
-            if (to >= 0 && pagerState.currentPage == at) {
-                deleteMoving = true
-                try {
-                    pagerState.animateScrollToPage(to, animationSpec = androidx.compose.animation.core.tween(340, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                } finally { deleteMoving = false }
-            }
-            fileLeaving.animateTo(1f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+            val page = pagerState.currentPage
+            reportedLeft = true
+            latestOnFileLeft(id)
+            // The pages after it move back one: the pager too, in the same frame the list changes.
+            // Left to follow by its key, for a frame it was a page on (drawn as the next one,
+            // smaller and darker: recorded).
+            val gone = itemsNow.indexOfFirst { it.id == id }
+            if (gone in 0 until page) pagerState.requestScrollToPage(page - 1, pagerState.currentPageOffsetFraction)
+        } finally {
+            // If a rapid second delete cancels this animation, still remove [id] so it never
+            // stays behind as a ghost page that could be deleted a second time.
+            if (!reportedLeft) latestOnFileLeft(id)
         }
-        val page = pagerState.currentPage
-        latestOnFileLeft(id)
-        // The pages after it move back one: the pager too, in the same frame the list changes.
-        // Left to follow by its key, for a frame it was a page on (drawn as the next one,
-        // smaller and darker: recorded).
-        val gone = itemsNow.indexOfFirst { it.id == id }
-        if (gone in 0 until page) pagerState.requestScrollToPage(page - 1, pagerState.currentPageOffsetFraction)
     }
 
     // Swiping, the viewer is rebuilt only where it must be: each rebuild of it rebuilt the pages

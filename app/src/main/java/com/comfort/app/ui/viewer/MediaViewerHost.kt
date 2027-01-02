@@ -1,6 +1,7 @@
 package com.comfort.app.ui.viewer
 
 import androidx.compose.material.icons.outlined.Lock
+import androidx.room.withTransaction
 import com.comfort.app.ui.icons.outlined.LockOpen
 import androidx.compose.ui.res.stringResource
 import android.content.ClipData
@@ -212,17 +213,21 @@ fun MediaViewerHost(
     // The one deleted just now, on its way out (the pages slide on from it first).
     var leavingFile by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     // The file is gone: its record, and the download's count and size follow; its card's
-    // picture, if it was this file, becomes [next]'s.
-    suspend fun forgetFile(item: GalleryItem, next: GalleryItem) = withContext(Dispatchers.IO) {
+    // picture, if it was this file, becomes [next]'s. NonCancellable + transaction so closing
+    // the viewer right after deleting from disk can't leave partial DB state.
+    suspend fun forgetFile(item: GalleryItem, next: GalleryItem) = withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) {
         ViewerItemsCache.invalidate()
         val id = downloadIdOf(item)
-        val dao = com.comfort.app.data.AppDatabase.getDatabase(context).downloadDao()
+        val db = com.comfort.app.data.AppDatabase.getDatabase(context)
+        val dao = db.downloadDao()
         val uri = item.uri.toString()
-        dao.deleteSavedFile(id, uri)
-        dao.decrementDownloadedItems(id, 1)
-        if (item.size > 0) dao.addBytes(id, -item.size)
-        val download = dao.getById(id)
-        if (download?.thumbnailPath == uri || download?.mediaUri == uri) dao.setThumbnail(id, next.uri.toString())
+        db.withTransaction {
+            dao.deleteSavedFile(id, uri)
+            dao.decrementDownloadedItems(id, 1)
+            if (item.size > 0) dao.addBytes(id, -item.size)
+            val download = dao.getById(id)
+            if (download?.thumbnailPath == uri || download?.mediaUri == uri) dao.setThumbnail(id, next.uri.toString())
+        }
     }
     // Files Android only deletes with the user's OK (its own dialog).
     var awaitingOk by remember { androidx.compose.runtime.mutableStateOf<Pair<GalleryItem, GalleryItem>?>(null) }
@@ -235,6 +240,7 @@ fun MediaViewerHost(
         }
     }
     fun deleteFile(item: GalleryItem, next: GalleryItem, fromPhone: Boolean) {
+        if (item.id in goneFiles || item.id == leavingFile) return
         scope.launch {
             if (!fromPhone) {
                 leavingFile = item.id
