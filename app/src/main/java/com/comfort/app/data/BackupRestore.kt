@@ -775,10 +775,6 @@ object BackupRestore {
                     )?.use { c ->
                         while (c.moveToNext()) {
                             val name = c.getString(2) ?: continue
-                            if (found.containsKey(name)) {
-                                found[name] = duplicateSentinel
-                                continue
-                            }
                             val rowId = c.getLong(0)
                             val collection = when (c.getInt(1)) {
                                 android.provider.MediaStore.Files.FileColumns.MEDIA_TYPE_IMAGE -> android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI
@@ -790,7 +786,13 @@ object BackupRestore {
                                     android.provider.MediaStore.Files.getContentUri("external")
                                 }
                             }
-                            found[name] = android.content.ContentUris.withAppendedId(collection, rowId).toString()
+                            val uri = android.content.ContentUris.withAppendedId(collection, rowId).toString()
+                            val prev = found[name]
+                            if (prev == null) {
+                                found[name] = uri
+                            } else if (prev != uri) {
+                                found[name] = duplicateSentinel
+                            }
                         }
                     }
                 }
