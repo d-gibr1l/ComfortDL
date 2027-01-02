@@ -3,6 +3,7 @@ package com.comfort.app.util
 import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
+import androidx.room.withTransaction
 import com.comfort.app.data.AppDatabase
 import com.comfort.app.data.DownloadEntity
 import com.comfort.app.data.DownloadStatus
@@ -135,41 +136,49 @@ object VideoCompressor {
             coroutineContext.ensureActive()
             onProgress(1f)
 
-            val saved = MediaStoreHelper.saveMediaToGallery(context, output, private = item.isPrivate) ?: return@withContext null
-            val now = System.currentTimeMillis()
-            val newId = UUID.randomUUID().toString()
-            val dao = AppDatabase.getDatabase(context).downloadDao()
-            dao.insert(
-                DownloadEntity(
-                    id = newId,
-                    url = item.url,
-                    title = "${item.title.replace(Regex("""\s*\(\d{3,4}p\)$"""), "")} (${target}p)",
-                    thumbnailPath = saved.toString(),
-                    mediaUri = saved.toString(),
-                    status = DownloadStatus.FINISHED,
-                    finishedAt = System.currentTimeMillis(),
-                    progress = 1f,
-                    downloadedItems = 1,
-                    totalItems = 1,
-                    speedMbs = 0f,
-                    etaSeconds = 0,
-                    errorMessage = null,
-                    dateAdded = now,
-                    downloadStartTime = now,
-                    isPrivate = item.isPrivate,
-                    totalBytes = output.length(),
-                    artist = item.artist,
-                    urlKey = com.comfort.app.data.UrlKey.of(item.url),
-                ),
-            )
-            dao.recordSavedFile(
-                com.comfort.app.data.SavedFile(
-                    downloadId = newId,
-                    uri = saved.toString(),
-                    position = 1,
-                    path = output.name,
-                ),
-            )
+            val outputBytes = output.length()
+            val saved = withContext(kotlinx.coroutines.NonCancellable) {
+                val uri = MediaStoreHelper.saveMediaToGallery(context, output, private = item.isPrivate)
+                    ?: return@withContext null
+                val now = System.currentTimeMillis()
+                val newId = UUID.randomUUID().toString()
+                val db = AppDatabase.getDatabase(context)
+                val dao = db.downloadDao()
+                db.withTransaction {
+                    dao.insert(
+                        DownloadEntity(
+                            id = newId,
+                            url = item.url,
+                            title = "${item.title.replace(Regex("""\s*\(\d{3,4}p\)$"""), "")} (${target}p)",
+                            thumbnailPath = uri.toString(),
+                            mediaUri = uri.toString(),
+                            status = DownloadStatus.FINISHED,
+                            finishedAt = System.currentTimeMillis(),
+                            progress = 1f,
+                            downloadedItems = 1,
+                            totalItems = 1,
+                            speedMbs = 0f,
+                            etaSeconds = 0,
+                            errorMessage = null,
+                            dateAdded = now,
+                            downloadStartTime = now,
+                            isPrivate = item.isPrivate,
+                            totalBytes = outputBytes,
+                            artist = item.artist,
+                            urlKey = com.comfort.app.data.UrlKey.of(item.url),
+                        ),
+                    )
+                    dao.recordSavedFile(
+                        com.comfort.app.data.SavedFile(
+                            downloadId = newId,
+                            uri = uri.toString(),
+                            position = 1,
+                            path = output.name,
+                        ),
+                    )
+                }
+                uri
+            } ?: return@withContext null
             saved
         } finally {
             work.deleteRecursively()
