@@ -53,9 +53,10 @@ internal class EngineCommands(
     // the same way (yt-dlp's -N or -f mean something else to gallery-dl) and says what it left out.
     private val galleryDlExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.GALLERY_DL, url)
     private val ytDlpExtraArgs = GalleryDlPreferences.getOwnExtraArgs(context, DownloadEngine.YT_DLP, url)
-    private val sharedExtraArgs = listOfNotNull(
-        entity?.extraCommands?.takeIf { it.isNotBlank() },
-    ).joinToString(" ")
+    private val parsedPerDownloadExtras = extractInternalBrowserFlags(entity?.extraCommands.orEmpty())
+    private val sharedExtraArgs = parsedPerDownloadExtras.cleanedArgs
+    private val browserDirectFallback = parsedPerDownloadExtras.directFallback
+    private val browserMergeAudio = parsedPerDownloadExtras.mergeAudioUrl
 
     // Extra commands asking for files next to the media (descriptions, info JSON, subtitles,
     // thumbnails): kept like the Settings' own, not deleted with the staging folder.
@@ -239,6 +240,8 @@ internal class EngineCommands(
         sharedExtraArgs = sharedExtraArgs,
         subtitleAuto = subtitleAuto,
         playlistLookAhead = playlistLookAhead,
+        directFallback = browserDirectFallback,
+        mergeAudio = browserMergeAudio,
     )
 
     // Always audio-only — spotify_wrapper.py hands each matched track to yt_dlp_wrapper's own
@@ -297,6 +300,79 @@ internal class EngineCommands(
         // yt-dlp's --write-description/-info-json/-subs/-auto-subs/-thumbnail/-all-thumbnails,
         // gallery-dl's --write-metadata/-info-json/-tags.
         val SIDECAR_FLAG_RE = Regex("""(?<!\S)--write-(description|info-json|subs|auto-subs|thumbnail|all-thumbnails|metadata|tags)(?!\S)""")
+        private const val DIRECT_FALLBACK_FLAG = "--comfort-direct-fallback"
+        private const val MERGE_AUDIO_FLAG = "--comfort-merge-audio"
+
+        internal data class ParsedBrowserFlags(
+            val cleanedArgs: String,
+            val directFallback: Boolean,
+            val mergeAudioUrl: String,
+        )
+
+        /** Extracts internal browser markers (`--comfort-direct-fallback`, `--comfort-merge-audio`)
+         * from per-download `entity.extraCommands`, returning the remaining user/browser args. */
+        internal fun extractInternalBrowserFlags(raw: String): ParsedBrowserFlags {
+            if (raw.isBlank() || (DIRECT_FALLBACK_FLAG !in raw && MERGE_AUDIO_FLAG !in raw)) {
+                return ParsedBrowserFlags(raw.trim(), false, "")
+            }
+            var directFallback = false
+            var mergeAudio = ""
+            val kept = StringBuilder()
+            var i = 0
+            val n = raw.length
+            fun skipSpaces() { while (i < n && raw[i].isWhitespace()) i++ }
+            fun readToken(): Pair<String, String> {
+                val start = i
+                val unquoted = StringBuilder()
+                while (i < n && !raw[i].isWhitespace()) {
+                    when (raw[i]) {
+                        '\'' -> {
+                            i++
+                            while (i < n && raw[i] != '\'') unquoted.append(raw[i++])
+                            if (i < n) i++
+                        }
+                        '"' -> {
+                            i++
+                            while (i < n && raw[i] != '"') {
+                                if (raw[i] == '\\' && i + 1 < n) i++
+                                unquoted.append(raw[i++])
+                            }
+                            if (i < n) i++
+                        }
+                        '\\' -> {
+                            if (i + 1 < n) i++
+                            unquoted.append(raw[i++])
+                        }
+                        else -> unquoted.append(raw[i++])
+                    }
+                }
+                return raw.substring(start, i) to unquoted.toString()
+            }
+            while (i < n) {
+                skipSpaces()
+                if (i >= n) break
+                val (rawTok, tok) = readToken()
+                when (tok) {
+                    DIRECT_FALLBACK_FLAG -> directFallback = true
+                    MERGE_AUDIO_FLAG -> {
+                        skipSpaces()
+                        if (i < n) {
+                            val (_, urlTok) = readToken()
+                            if (urlTok.startsWith("http://", ignoreCase = true) ||
+                                urlTok.startsWith("https://", ignoreCase = true)
+                            ) {
+                                mergeAudio = urlTok
+                            }
+                        }
+                    }
+                    else -> {
+                        if (kept.isNotEmpty()) kept.append(' ')
+                        kept.append(rawTok)
+                    }
+                }
+            }
+            return ParsedBrowserFlags(kept.toString(), directFallback, mergeAudio)
+        }
     }
 }
 

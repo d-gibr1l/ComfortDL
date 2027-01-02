@@ -418,6 +418,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
              audio_format=None, normalize_audio=False, site=None,
              sponsorblock_remove=None, sponsorblock_mark=None, split_chapters=False,
              audio_language=None, shared_extra_args=None, subtitle_auto=False, playlist_look_ahead=True,
+             direct_fallback=False, merge_audio=None,
              no_video_cover=False):
     """Downloads a video via yt-dlp's embeddable YoutubeDL API — deliberately not yt_dlp.main(),
     which (like gallery-dl's CLI entry point) reads sys.argv, a process-global that two
@@ -443,16 +444,15 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
     # it's taken out before the rest reaches yt-dlp's own option parser.
     if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
         return "Error: unsupported URL scheme"
-    # Internal browser markers are only honored from per-download extra_args (never shared_extra_args).
-    direct_fallback = bool(extra_args and _DIRECT_FALLBACK_FLAG in extra_args)
-    if direct_fallback:
+    # Internal browser markers are passed explicitly via direct_fallback / merge_audio (and
+    # stripped unconditionally from both free-text arg strings so user extra args can't spoof them).
+    if extra_args and _DIRECT_FALLBACK_FLAG in extra_args:
         extra_args = extra_args.replace(_DIRECT_FALLBACK_FLAG, " ")
     if shared_extra_args and _DIRECT_FALLBACK_FLAG in shared_extra_args:
         shared_extra_args = shared_extra_args.replace(_DIRECT_FALLBACK_FLAG, " ")
-    # A video file the browser's player paired with a separate audio file (Instagram's are one
-    # each): the saved video gets that audio merged in (_merge_audio) before it's reported.
-    merge_audio, extra_args = _take_merge_audio(extra_args)
+    _, extra_args = _take_merge_audio(extra_args)
     _, shared_extra_args = _take_merge_audio(shared_extra_args)
+    direct_fallback = bool(direct_fallback)
     if merge_audio and not re.match(r"^https?://", merge_audio, re.I):
         merge_audio = None
     saved_any = [False]
@@ -1707,5 +1707,7 @@ if __name__ == "__main__":
         shared_extra_args=(_s(a[55]) if len(a) > 55 else None),
         subtitle_auto=_b(a[56]) if len(a) > 56 else False,
         playlist_look_ahead=_b(a[57]) if len(a) > 57 else True,
+        direct_fallback=_b(a[58]) if len(a) > 58 else False,
+        merge_audio=(_s(a[59]) if len(a) > 59 else None),
     )
     print(event("exit", status=status), flush=True)

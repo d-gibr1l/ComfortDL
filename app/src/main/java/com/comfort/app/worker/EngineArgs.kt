@@ -66,6 +66,9 @@ internal data class YtDlpArgs(
     val subtitleAuto: Boolean = false,
     // A YouTube playlist's next entries looked up while one downloads.
     val playlistLookAhead: Boolean = true,
+    // Internal browser-caught fallback / paired DASH audio merge flags (never read from user extraArgs).
+    val directFallback: Boolean = false,
+    val mergeAudio: String = "",
 ) {
     fun toArgs() = listOf(
         "download", url, downloadDir, cookies,
@@ -109,6 +112,8 @@ internal data class YtDlpArgs(
         sharedExtraArgs,
         flag(subtitleAuto),
         flag(playlistLookAhead),
+        flag(directFallback),
+        mergeAudio,
     )
 }
 
