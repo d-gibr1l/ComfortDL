@@ -711,7 +711,7 @@ class MusicService : MediaSessionService() {
             fadingSessionId = openSessionId
             openSessionId = C.AUDIO_SESSION_ID_UNSET
         }
-        closeAudioEffectSession()
+        closeAudioEffectSession(keepFading = keepPrevious)
         sendBroadcast(
             Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
                 .putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
@@ -721,8 +721,8 @@ class MusicService : MediaSessionService() {
         openSessionId = sessionId
     }
 
-    private fun closeAudioEffectSession() {
-        closeFadingEffectSession()
+    private fun closeAudioEffectSession(keepFading: Boolean = false) {
+        if (!keepFading) closeFadingEffectSession()
         if (openSessionId == C.AUDIO_SESSION_ID_UNSET) return
         sendCloseEffectSession(openSessionId)
         openSessionId = C.AUDIO_SESSION_ID_UNSET
