@@ -29,6 +29,11 @@ class CoverBitmapLoader(context: Context) : BitmapLoader {
         executor.submit<Bitmap> { load(uri) ?: throw IllegalArgumentException("No cover in $uri") }
 
     private fun load(uri: Uri): Bitmap? {
+        if (com.comfort.app.data.PrivateVault.hideAudioNotifications.value &&
+            com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)
+        ) {
+            return null
+        }
         val isSong = uri.authority == MediaStore.AUTHORITY ||
             runCatching { context.contentResolver.getType(uri) }.getOrNull()?.startsWith("audio/") == true
         val bytes = if (isSong) {

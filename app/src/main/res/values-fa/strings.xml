@@ -2001,4 +2001,7 @@
     <string name="translation_failed">اکنون امکان ترجمه وجود ندارد</string>
     <string name="auto_translate_titles">ترجمه خودکار عنوان پست‌ها</string>
     <string name="auto_translate_titles_subtitle">ترجمه خودکار کپشن پست‌های زبان خارجی به زبان شما</string>
+    <string name="private_hide_audio_notifications">پنهان کردن صدای خصوصی در اعلان‌ها</string>
+    <string name="private_hide_audio_notifications_subtitle">عنوان، هنرمند و کاور صداهای خصوصی را در اعلان‌ها، صفحه قفل و بلوتوث پنهان می‌کند.</string>
+    <string name="private_audio_title">صدای خصوصی</string>
 </resources>

@@ -2056,4 +2056,7 @@
     <string name="translation_failed">Couldn\'t translate right now</string>
     <string name="auto_translate_titles">Auto-translate post titles</string>
     <string name="auto_translate_titles_subtitle">Translate foreign-language post captions into your language automatically</string>
+    <string name="private_hide_audio_notifications">Hide private audio in notifications</string>
+    <string name="private_hide_audio_notifications_subtitle">Hide titles, artists, and covers for private audio on notifications, lock screen, and Bluetooth.</string>
+    <string name="private_audio_title">Private audio</string>
 </resources>

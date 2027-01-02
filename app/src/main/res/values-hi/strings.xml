@@ -2001,4 +2001,7 @@
     <string name="translation_failed">अभी अनुवाद नहीं हो सका</string>
     <string name="auto_translate_titles">पोस्ट शीर्षक स्वतः अनुवाद करें</string>
     <string name="auto_translate_titles_subtitle">विदेशी भाषा के पोस्ट कैप्शन का स्वतः आपकी भाषा में अनुवाद करें</string>
+    <string name="private_hide_audio_notifications">सूचनाओं में निजी ऑडियो छिपाएँ</string>
+    <string name="private_hide_audio_notifications_subtitle">सूचनाओं, लॉक स्क्रीन और ब्लूटूथ पर निजी ऑडियो के शीर्षक, कलाकार और कवर छिपाएँ।</string>
+    <string name="private_audio_title">निजी ऑडियो</string>
 </resources>

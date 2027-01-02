@@ -2213,4 +2213,7 @@
     <string name="translation_failed">تعذرت الترجمة الآن</string>
     <string name="auto_translate_titles">ترجمة عناوين المنشورات تلقائياً</string>
     <string name="auto_translate_titles_subtitle">ترجمة تعليقات المنشورات باللغات الأجنبية إلى لغتك تلقائياً</string>
+    <string name="private_hide_audio_notifications">إخفاء الصوتيات الخاصة في الإشعارات</string>
+    <string name="private_hide_audio_notifications_subtitle">إخفاء العناوين والفنانين والأغلفة للصوتيات الخاصة في الإشعارات وشاشة القفل والبلوتوث.</string>
+    <string name="private_audio_title">صوت خاص</string>
 </resources>

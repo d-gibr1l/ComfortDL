@@ -1949,4 +1949,7 @@
     <string name="translation_failed">現在翻訳できません</string>
     <string name="auto_translate_titles">投稿タイトルを自動翻訳</string>
     <string name="auto_translate_titles_subtitle">外国語の投稿キャプションを自動的にあなたの言語へ翻訳します</string>
+    <string name="private_hide_audio_notifications">通知でプライベート音声を隠す</string>
+    <string name="private_hide_audio_notifications_subtitle">通知、ロック画面、Bluetoothでプライベート音声のタイトル、アーティスト、カバー画像を非表示にします。</string>
+    <string name="private_audio_title">プライベート音声</string>
 </resources>

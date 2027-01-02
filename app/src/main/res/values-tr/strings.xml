@@ -2001,4 +2001,7 @@
     <string name="translation_failed">Şu anda çevrilemedi</string>
     <string name="auto_translate_titles">Gönderi başlıklarını otomatik çevir</string>
     <string name="auto_translate_titles_subtitle">Yabancı dildeki gönderi açıklamalarını otomatik olarak dilinize çevirin</string>
+    <string name="private_hide_audio_notifications">Gizli sesi bildirimlerde gizle</string>
+    <string name="private_hide_audio_notifications_subtitle">Gizli ses dosyalarının başlık, sanatçı ve kapaklarını bildirimlerde, kilit ekranında ve Bluetooth\'ta gizler.</string>
+    <string name="private_audio_title">Gizli ses</string>
 </resources>

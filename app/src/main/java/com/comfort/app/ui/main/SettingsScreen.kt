@@ -375,6 +375,7 @@ internal val SUBPAGE_SEARCH_INDEX = listOf(
     SubpageSearchEntry(R.string.private_settings, R.string.private_settings_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.private_lock_after, R.string.private_lock_after_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.private_block_screenshots, R.string.private_block_screenshots_subtitle, SettingsRoute.LIBRARY),
+    SubpageSearchEntry(R.string.private_hide_audio_notifications, R.string.private_hide_audio_notifications_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.private_chip_always, R.string.private_chip_always_subtitle, SettingsRoute.LIBRARY),
     SubpageSearchEntry(R.string.private_by_default, R.string.private_by_default_subtitle, SettingsRoute.LIBRARY),
 

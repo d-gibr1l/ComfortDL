@@ -1949,4 +1949,7 @@
     <string name="translation_failed">暂时无法翻译</string>
     <string name="auto_translate_titles">自动翻译帖子标题</string>
     <string name="auto_translate_titles_subtitle">自动将外语帖子标题翻译为您的语言</string>
+    <string name="private_hide_audio_notifications">在通知中隐藏私密音频</string>
+    <string name="private_hide_audio_notifications_subtitle">在通知栏、锁屏和蓝牙设备上隐藏私密音频的标题、歌手和封面。</string>
+    <string name="private_audio_title">私密音频</string>
 </resources>

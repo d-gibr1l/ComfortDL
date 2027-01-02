@@ -2054,4 +2054,7 @@
     <string name="translation_failed">לא ניתן לתרגם כרגע</string>
     <string name="auto_translate_titles">תרגום אוטומטי של כותרות פוסטים</string>
     <string name="auto_translate_titles_subtitle">תרגם אוטומטית כיתובי פוסטים בשפה זרה לשפה שלך</string>
+    <string name="private_hide_audio_notifications">הסתר שמע פרטי בהתראות</string>
+    <string name="private_hide_audio_notifications_subtitle">הסתר כותרות, אמנים ועטיפות של קובצי שמע פרטיים בהתראות, במסך הנעילה וב-Bluetooth.</string>
+    <string name="private_audio_title">שמע פרטי</string>
 </resources>

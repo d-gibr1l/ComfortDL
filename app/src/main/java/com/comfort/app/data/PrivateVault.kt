@@ -30,6 +30,7 @@ object PrivateVault {
     private const val KEY_WARNED = "warned"
     private const val KEY_LOCK_AFTER = "lock_after_seconds"
     private const val KEY_BLOCK_SCREENSHOTS = "block_screenshots"
+    private const val KEY_HIDE_AUDIO_NOTIFICATIONS = "hide_private_audio_notifications"
     private const val KEY_CHIP_ALWAYS = "chip_always"
     private const val KEY_BY_DEFAULT = "private_by_default"
     private const val KEY_PIN_SALT = "custom_pin_salt"
@@ -68,6 +69,9 @@ object PrivateVault {
     private val _blockScreenshots = MutableStateFlow(true)
     /** No screenshots or screen recording while they're open (Recents shows a blank card either way). */
     val blockScreenshots: StateFlow<Boolean> = _blockScreenshots.asStateFlow()
+    private val _hideAudioNotifications = MutableStateFlow(false)
+    /** Hides private track titles, artists, and covers on notifications, lock screen, and Bluetooth. Off by default. */
+    val hideAudioNotifications: StateFlow<Boolean> = _hideAudioNotifications.asStateFlow()
     private val _chipAlways = MutableStateFlow(false)
     /** The Library's Private chip even with no private downloads (otherwise only once there are). */
     val chipAlways: StateFlow<Boolean> = _chipAlways.asStateFlow()
@@ -87,6 +91,7 @@ object PrivateVault {
         // On unless it's a debug build (those are checked with screenshots), as before the setting.
         val debuggable = context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
         _blockScreenshots.value = p.getBoolean(KEY_BLOCK_SCREENSHOTS, !debuggable)
+        _hideAudioNotifications.value = p.getBoolean(KEY_HIDE_AUDIO_NOTIFICATIONS, false)
         _chipAlways.value = p.getBoolean(KEY_CHIP_ALWAYS, false)
         _byDefault.value = p.getBoolean(KEY_BY_DEFAULT, false)
         _hasCustomPin.value = !p.getString(KEY_PIN_HASH, null).isNullOrEmpty() &&
@@ -102,6 +107,11 @@ object PrivateVault {
     fun setBlockScreenshots(context: Context, on: Boolean) {
         _blockScreenshots.value = on
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_BLOCK_SCREENSHOTS, on).apply()
+    }
+
+    fun setHideAudioNotifications(context: Context, on: Boolean) {
+        _hideAudioNotifications.value = on
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HIDE_AUDIO_NOTIFICATIONS, on).apply()
     }
 
     fun setChipAlways(context: Context, on: Boolean) {

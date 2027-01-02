@@ -43,6 +43,7 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
     val unlock = rememberPrivateUnlock()
     val lockAfter by PrivateVault.lockAfterSeconds.collectAsState()
     val blockScreenshots by PrivateVault.blockScreenshots.collectAsState()
+    val hideAudioNotifications by PrivateVault.hideAudioNotifications.collectAsState()
     val chipAlways by PrivateVault.chipAlways.collectAsState()
     val byDefault by PrivateVault.byDefault.collectAsState()
     val hasCustomPin by PrivateVault.hasCustomPin.collectAsState()
@@ -234,6 +235,17 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
                     onCheckedChange = { enabled ->
                         if (PrivateVault.canLock(context)) unlock { PrivateVault.setBlockScreenshots(context, enabled) }
                         else PrivateVault.setBlockScreenshots(context, enabled)
+                    },
+                )
+                Spacer(Modifier.height(12.dp))
+                IconToggleRow(
+                    icon = Icons.Outlined.VisibilityOff,
+                    title = stringResource(R.string.private_hide_audio_notifications),
+                    subtitle = stringResource(R.string.private_hide_audio_notifications_subtitle),
+                    checked = hideAudioNotifications,
+                    onCheckedChange = { enabled ->
+                        if (PrivateVault.canLock(context)) unlock { PrivateVault.setHideAudioNotifications(context, enabled) }
+                        else PrivateVault.setHideAudioNotifications(context, enabled)
                     },
                 )
             }

@@ -2052,4 +2052,7 @@
     <string name="translation_failed">Impossible de traduire pour le moment</string>
     <string name="auto_translate_titles">Traduire automatiquement les titres</string>
     <string name="auto_translate_titles_subtitle">Traduire automatiquement les légendes en langue étrangère dans votre langue</string>
+    <string name="private_hide_audio_notifications">Masquer l\'audio privé dans les notifications</string>
+    <string name="private_hide_audio_notifications_subtitle">Masque les titres, artistes et pochettes des fichiers audio privés dans les notifications, sur l\'écran de verrouillage et en Bluetooth.</string>
+    <string name="private_audio_title">Audio privé</string>
 </resources>

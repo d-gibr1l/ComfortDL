@@ -1949,4 +1949,7 @@
     <string name="translation_failed">Không thể dịch lúc này</string>
     <string name="auto_translate_titles">Tự động dịch tiêu đề bài đăng</string>
     <string name="auto_translate_titles_subtitle">Tự động dịch chú thích bài đăng tiếng nước ngoài sang ngôn ngữ của bạn</string>
+    <string name="private_hide_audio_notifications">Ẩn âm thanh riêng tư trong thông báo</string>
+    <string name="private_hide_audio_notifications_subtitle">Ẩn tiêu đề, nghệ sĩ và ảnh bìa của âm thanh riêng tư trên thông báo, màn hình khóa và Bluetooth.</string>
+    <string name="private_audio_title">Âm thanh riêng tư</string>
 </resources>

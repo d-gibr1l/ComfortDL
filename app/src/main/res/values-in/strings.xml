@@ -1980,4 +1980,7 @@
     <string name="translation_failed">Tidak dapat menerjemahkan saat ini</string>
     <string name="auto_translate_titles">Terjemahkan judul postingan otomatis</string>
     <string name="auto_translate_titles_subtitle">Terjemahkan keterangan postingan berbahasa asing ke bahasa Anda secara otomatis</string>
+    <string name="private_hide_audio_notifications">Sembunyikan audio pribadi di notifikasi</string>
+    <string name="private_hide_audio_notifications_subtitle">Sembunyikan judul, artis, dan sampul audio pribadi di notifikasi, layar kunci, dan Bluetooth.</string>
+    <string name="private_audio_title">Audio pribadi</string>
 </resources>

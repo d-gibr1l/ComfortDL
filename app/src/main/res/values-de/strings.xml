@@ -2001,4 +2001,7 @@
     <string name="translation_failed">Übersetzung derzeit nicht möglich</string>
     <string name="auto_translate_titles">Beitragstitel automatisch übersetzen</string>
     <string name="auto_translate_titles_subtitle">Fremdsprachige Beitragstexte automatisch in deine Sprache übersetzen</string>
+    <string name="private_hide_audio_notifications">Privates Audio in Benachrichtigungen ausblenden</string>
+    <string name="private_hide_audio_notifications_subtitle">Titel, Interpreten und Cover privater Audiodateien in Benachrichtigungen, auf dem Sperrbildschirm und über Bluetooth ausblenden.</string>
+    <string name="private_audio_title">Privates Audio</string>
 </resources>

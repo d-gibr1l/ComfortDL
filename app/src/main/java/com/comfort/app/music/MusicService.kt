@@ -46,6 +46,7 @@ class MusicService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         MusicSettings.init(this)
+        com.comfort.app.data.PrivateVault.init(this)
         val player = buildPlayer()
         // Music: takes audio focus (pauses for a call, ducks under navigation), and pauses when
         // headphones come out (Music settings: Pause when headphones disconnect).
@@ -58,7 +59,7 @@ class MusicService : MediaSessionService() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        session = MediaSession.Builder(this, PreviousSetting(player))
+        session = MediaSession.Builder(this, PreviousSetting(this, player))
             .setSessionActivity(openNowPlaying)
             .setCallback(sessionCallback)
             .setBitmapLoader(CoverBitmapLoader(this))
@@ -541,7 +542,7 @@ class MusicService : MediaSessionService() {
         fadingOut = old
         nextFor = null
         fadingIn = false
-        session?.player = PreviousSetting(next)
+        session?.player = PreviousSetting(this, next)
         // The song fading out keeps its equalizer until it stops (closeFadingEffectSession): the
         // two players have their own sessions (levelling needs that), and closing its session at
         // the crossfade point dropped the EQ from it for the whole fade, a jump in tone.
@@ -661,10 +662,28 @@ class MusicService : MediaSessionService() {
     }
 
     /** The player as the session (the notification, headphones, a car, the app) sees it: Previous
-     * goes straight to the song before when Music settings › Previous restarts the song is off. */
-    private class PreviousSetting(player: Player) : androidx.media3.common.ForwardingPlayer(player) {
+     * goes straight to the song before when Music settings › Previous restarts the song is off,
+     * and when Private › Hide private audio in notifications is enabled, redacts private track
+     * metadata exposed to system notifications, lock screen, and Bluetooth. */
+    private class PreviousSetting(
+        private val context: android.content.Context,
+        player: Player,
+    ) : androidx.media3.common.ForwardingPlayer(player) {
         override fun seekToPrevious() {
             if (!MusicSettings.previousRestarts.current && hasPreviousMediaItem()) seekToPreviousMediaItem() else super.seekToPrevious()
+        }
+
+        override fun getMediaMetadata(): androidx.media3.common.MediaMetadata {
+            val uri = currentMediaItem?.localConfiguration?.uri
+            if (uri != null &&
+                com.comfort.app.data.PrivateVault.hideAudioNotifications.value &&
+                com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)
+            ) {
+                return androidx.media3.common.MediaMetadata.Builder()
+                    .setTitle(context.getString(com.comfort.app.R.string.private_audio_title))
+                    .build()
+            }
+            return super.getMediaMetadata()
         }
     }
 

@@ -2107,4 +2107,7 @@
     <string name="translation_failed">Не удалось перевести сейчас</string>
     <string name="auto_translate_titles">Автоперевод заголовков постов</string>
     <string name="auto_translate_titles_subtitle">Автоматически переводить подписи постов на иностранном языке на ваш язык</string>
+    <string name="private_hide_audio_notifications">Скрывать приватное аудио в уведомлениях</string>
+    <string name="private_hide_audio_notifications_subtitle">Скрывать названия, исполнителей и обложки приватных аудиозаписей в уведомлениях, на экране блокировки и по Bluetooth.</string>
+    <string name="private_audio_title">Приватное аудио</string>
 </resources>

@@ -2021,4 +2021,7 @@
     <string name="translation_failed">Impossibile tradurre ora</string>
     <string name="auto_translate_titles">Traduci automaticamente i titoli</string>
     <string name="auto_translate_titles_subtitle">Traduci automaticamente le didascalie in lingua straniera nella tua lingua</string>
+    <string name="private_hide_audio_notifications">Nascondi audio privato nelle notifiche</string>
+    <string name="private_hide_audio_notifications_subtitle">Nasconde titoli, artisti e copertine dei file audio privati nelle notifiche, nella schermata di blocco e tramite Bluetooth.</string>
+    <string name="private_audio_title">Audio privato</string>
 </resources>
