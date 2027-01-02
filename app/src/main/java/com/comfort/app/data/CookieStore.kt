@@ -27,12 +27,14 @@ object CookieStore {
         return noBackup
     }
 
+    private val fileLock = Any()
+
     fun file(context: Context): File = migrateLegacyCookies(context.noBackupFilesDir, context.filesDir)
 
-    fun read(context: Context): String {
+    fun read(context: Context): String = synchronized(fileLock) {
         val f = file(context)
         if (f.exists()) {
-            return runCatching {
+            return@synchronized runCatching {
                 val atomicFile = android.util.AtomicFile(f)
                 atomicFile.openRead().use { it.bufferedReader(Charsets.UTF_8).readText() }
             }.getOrElse {
@@ -46,9 +48,9 @@ object CookieStore {
                 write(context, fromPrefs)
                 legacyPrefs.edit().remove(GalleryDlPreferences.KEY_COOKIES).apply()
             }
-            return fromPrefs
+            return@synchronized fromPrefs
         }
-        return ""
+        ""
     }
 
     /** Goes up on every [write], so screens showing "cookies set or not" can follow along — the
@@ -56,20 +58,22 @@ object CookieStore {
     val version = kotlinx.coroutines.flow.MutableStateFlow(0)
 
     fun write(context: Context, content: String) {
-        context.getSharedPreferences(GalleryDlPreferences.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().remove(GalleryDlPreferences.KEY_COOKIES).apply()
-        val target = file(context)
-        val atomicFile = android.util.AtomicFile(target)
-        var stream: java.io.FileOutputStream? = null
-        try {
-            stream = atomicFile.startWrite()
-            stream.write(content.toByteArray(Charsets.UTF_8))
-            atomicFile.finishWrite(stream)
-        } catch (e: Exception) {
-            if (stream != null) atomicFile.failWrite(stream)
-            runCatching { target.writeText(content) }
+        synchronized(fileLock) {
+            context.getSharedPreferences(GalleryDlPreferences.PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().remove(GalleryDlPreferences.KEY_COOKIES).apply()
+            val target = file(context)
+            val atomicFile = android.util.AtomicFile(target)
+            var stream: java.io.FileOutputStream? = null
+            try {
+                stream = atomicFile.startWrite()
+                stream.write(content.toByteArray(Charsets.UTF_8))
+                atomicFile.finishWrite(stream)
+            } catch (e: Exception) {
+                if (stream != null) atomicFile.failWrite(stream)
+                runCatching { target.writeText(content) }
+            }
+            version.value = version.value + 1
         }
-        version.value++
     }
 
     /** [cookies] as a whole file, header first. */
