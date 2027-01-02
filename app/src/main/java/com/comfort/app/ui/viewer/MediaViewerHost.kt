@@ -452,7 +452,8 @@ private class MediaDetails(
 )
 
 /** MediaStore's details for these files, in one query per 500 (they're all rows of its Files
- * table, whichever collection their Uri names). Files it no longer has are missing. */
+ * table, whichever collection their Uri names), plus direct metadata for Private Vault and SAF
+ * document URIs so multi-file carousels in Private Vault or custom folders aren't dropped. */
 private fun mediaDetails(context: Context, uris: List<Uri>): Map<Uri, MediaDetails> {
     val byId = uris.filter { it.authority == MediaStore.AUTHORITY }
         .mapNotNull { uri -> uri.lastPathSegment?.toLongOrNull()?.let { it to uri } }
@@ -475,6 +476,47 @@ private fun mediaDetails(context: Context, uris: List<Uri>): Map<Uri, MediaDetai
                         modified = c.getLong(5), mime = c.getString(6), duration = c.getLong(7),
                     )
                     byId[c.getLong(0)]?.forEach { out[it] = details }
+                }
+            }
+        }
+    }
+    for (uri in uris) {
+        if (uri in out || uri.authority == MediaStore.AUTHORITY) continue
+        val privateFile = com.comfort.app.data.PrivateVault.fileFor(context, uri)
+        if (privateFile != null) {
+            if (!privateFile.isFile) continue
+            val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+            out[uri] = MediaDetails(
+                name = privateFile.name,
+                size = privateFile.length(),
+                path = privateFile.absolutePath,
+                bucket = null,
+                modified = privateFile.lastModified() / 1000L,
+                mime = mime,
+                duration = 0L,
+            )
+            continue
+        }
+        // SAF document URIs (custom download folders) or other non-MediaStore content URIs.
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(android.provider.OpenableColumns.DISPLAY_NAME, android.provider.OpenableColumns.SIZE),
+                null, null, null,
+            )?.use { c ->
+                if (c.moveToFirst()) {
+                    val name = if (!c.isNull(0)) c.getString(0) else uri.lastPathSegment
+                    val size = if (!c.isNull(1)) c.getLong(1) else 0L
+                    val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull()
+                    out[uri] = MediaDetails(
+                        name = name,
+                        size = size,
+                        path = null,
+                        bucket = null,
+                        modified = 0L,
+                        mime = mime,
+                        duration = 0L,
+                    )
                 }
             }
         }
