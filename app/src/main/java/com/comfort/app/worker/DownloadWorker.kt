@@ -181,6 +181,7 @@ class DownloadWorker(
         val foregroundStarted = AtomicBoolean(false)
         val gateAcquired = AtomicBoolean(false)
         var browserCookieKey: String? = null
+        var privateBrowserSession = false
         val gateLane = instagramAccountLane(applicationContext, url, entity.engineOverride)
         // Random start times (Settings › Downloads › Schedule, see PacingGate): downloads given a
         // random time in the window run one at a time; one whose time comes while another is still
@@ -567,9 +568,13 @@ class DownloadWorker(
                         )
 
                         // A file caught in the in-app browser: the browser's cookies for it, for this
-                        // download alone (BrowserCookies), never the cookie list's.
-                        val withBrowserCookies = com.comfort.app.data.BrowserCookies.mergeInto(applicationContext, effectiveUrl, savedCookies.orEmpty())
-                        val normalizedCookiesPath = (withBrowserCookies ?: savedCookies)?.let { text ->
+                        // download alone (BrowserCookies), never the cookie list's. Downloads queued
+                        // from a private browser tab never load normal Settings cookies.
+                        val resolvedCookies = com.comfort.app.data.BrowserCookies.resolveForDownload(
+                            applicationContext, effectiveUrl, savedCookies,
+                        )
+                        privateBrowserSession = resolvedCookies.isPrivateSession
+                        val normalizedCookiesPath = resolvedCookies.cookiesTxt?.let { text ->
                             // Always this download's own copy, filtered or not: the engines write their
                             // cookie jar back to the file they were given when they finish (yt-dlp with a
                             // plain truncating open), so handing every run the shared cookies.txt let one
@@ -923,8 +928,11 @@ class DownloadWorker(
                     com.comfort.app.data.RandomGaps.unmarkRandomStart(applicationContext, downloadId)
                 }
                 // A caught file's browser cookies: kept while it may run again, gone once it's done.
+                // Private-tab cookies are deleted immediately when the download finishes, fails, or is cancelled.
                 if (finalStatus == com.comfort.app.data.DownloadStatus.FINISHED) {
                     com.comfort.app.data.BrowserCookies.forget(applicationContext, url)
+                } else if (privateBrowserSession && finalStatus in com.comfort.app.data.DispatchTiming.FINISHED_STATUSES) {
+                    com.comfort.app.data.BrowserCookies.forgetPrivate(applicationContext, url)
                 }
                 DownloadDispatcher.syncScheduleAlarmsAndWatchdog(applicationContext)
             }

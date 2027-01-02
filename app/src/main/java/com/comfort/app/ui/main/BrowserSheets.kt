@@ -372,7 +372,13 @@ internal suspend fun queueCaught(
     cookieManager: CookieManager?,
     // An HLS stream's quality picked in the sheet; null leaves it to Settings' video quality.
     quality: com.comfort.app.util.MediaSniffer.HlsVariant? = null,
+    // True when queued from a private browser tab: skips normal Settings cookies and scrubs
+    // temporary private-tab cookies immediately when the download finishes or fails.
+    privateSession: Boolean = false,
 ) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    // Clean URL identically to DownloadDispatcher.enqueueDownload so BrowserCookies' key matches
+    // the stored DownloadEntity.url even when LinkCleaner strips tracking parameters.
+    val cleanedUrl = com.comfort.app.data.LinkCleaner.cleanIfOn(context, item.url.trim())
     // The browser's cookies for the page's site and the file's, for this download alone
     // (BrowserCookies): merged into the cookie list in Settings before, they showed up there
     // without being added and went with every later download from those sites.
@@ -383,7 +389,7 @@ internal suspend fun queueCaught(
             val host = Uri.parse(link).host ?: continue
             cookieManager?.getCookie(link)?.takeIf { it.isNotBlank() }?.let { cookies[host] = it }
         }
-        com.comfort.app.data.BrowserCookies.save(context, item.url, cookies)
+        com.comfort.app.data.BrowserCookies.save(context, cleanedUrl, cookies, privateSession = privateSession)
     }
     val referer = item.headers.entries.firstOrNull { it.key.equals("Referer", ignoreCase = true) }?.value ?: pageUrl
     // A bare file has no poster or title of its own ("Unknown - 14498465_1440_2560_30fps"): the

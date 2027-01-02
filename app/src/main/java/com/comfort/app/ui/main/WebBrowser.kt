@@ -1193,8 +1193,9 @@ internal fun BrowserTabPage(
                             val userAgent = webView?.settings?.userAgentString.orEmpty()
                             val page = currentUrl
                             val title = pageTitle
+                            val isPrivateTab = private
                             scope.launch {
-                                queueCaught(context, item, page, title, userAgent, PrivateBrowsing.cookies(private), quality)
+                                queueCaught(context, item, page, title, userAgent, PrivateBrowsing.cookies(isPrivateTab), quality, privateSession = isPrivateTab)
                                 android.widget.Toast.makeText(context, context.getString(R.string.added_to_queue), android.widget.Toast.LENGTH_SHORT).show()
                             }
                         },
@@ -1285,14 +1286,29 @@ internal fun BrowserTabPage(
                 val title = hit.label.ifBlank { pageTitle }
                 val kind = if (isVideo) com.comfort.app.util.MediaSniffer.Kind.VIDEO else com.comfort.app.util.MediaSniffer.Kind.IMAGE
                 val caught = com.comfort.app.util.MediaSniffer.Caught(url = mediaUrl, kind = kind)
+                val isPrivateTab = private
                 scope.launch {
-                    queueCaught(context, caught, page, title, userAgent, PrivateBrowsing.cookies(private))
+                    queueCaught(context, caught, page, title, userAgent, PrivateBrowsing.cookies(isPrivateTab), privateSession = isPrivateTab)
                     Toast.makeText(context, context.getString(R.string.added_to_queue), Toast.LENGTH_SHORT).show()
                 }
             },
             onDownloadLink = { link ->
                 longPressHit = null
+                val isPrivateTab = private
+                val cm = if (isPrivateTab) PrivateBrowsing.cookies(true) else null
                 scope.launch {
+                    if (isPrivateTab) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            runCatching {
+                                val cleaned = com.comfort.app.data.LinkCleaner.cleanIfOn(context, link.trim())
+                                val host = Uri.parse(link).host
+                                val cookies = if (host != null) {
+                                    cm?.getCookie(link)?.takeIf { it.isNotBlank() }?.let { mapOf(host to it) }.orEmpty()
+                                } else emptyMap()
+                                com.comfort.app.data.BrowserCookies.save(context, cleaned, cookies, privateSession = true)
+                            }
+                        }
+                    }
                     com.comfort.app.data.DownloadDispatcher.enqueueDownload(
                         context,
                         url = link,
