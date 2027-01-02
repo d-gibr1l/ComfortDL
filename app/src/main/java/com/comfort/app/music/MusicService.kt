@@ -784,6 +784,7 @@ class MusicService : MediaSessionService() {
     }
 
     override fun onDestroy() {
+        MusicWidget.onServiceStopped()
         endCrossfade()
         save(synchronous = true)
         closeAudioEffectSession()

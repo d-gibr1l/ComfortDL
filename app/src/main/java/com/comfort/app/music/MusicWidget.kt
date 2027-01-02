@@ -92,12 +92,10 @@ class MusicWidget : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
-        // Placed or the launcher asked: show the last known track, but never display a stale
-        // "playing" state when nothing is actively playing in this process.
+        // Placed or the launcher asked: show the last known track, using the in-process playback
+        // flag (false on cold start, true while MusicService is playing even without UI attached).
         val last = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val live = MusicPlayer.state.value
-        val playing = live.song != null && live.isPlaying
-        render(context, last.getString(KEY_TITLE, null), last.getString(KEY_ARTIST, null), playing, lastCover)
+        render(context, last.getString(KEY_TITLE, null), last.getString(KEY_ARTIST, null), lastPlaying, lastCover)
     }
 
     companion object {
@@ -105,7 +103,15 @@ class MusicWidget : AppWidgetProvider() {
         private const val KEY_TITLE = "title"
         private const val KEY_ARTIST = "artist"
         private const val KEY_PLAYING = "playing"
+        @Volatile private var lastPlaying: Boolean = false
+        @Volatile private var lastTitle: String? = null
+        @Volatile private var lastArtist: String? = null
         @Volatile private var lastCover: Bitmap? = null
+
+        /** Called when [MusicService] stops so subsequent widget refreshes never show playing. */
+        fun onServiceStopped() {
+            lastPlaying = false
+        }
 
         /** True if at least one [MusicWidget] is currently placed on the home screen. */
         fun hasWidgets(context: Context): Boolean = runCatching {
@@ -116,14 +122,20 @@ class MusicWidget : AppWidgetProvider() {
 
         /** Persists the last shown track metadata without building RemoteViews or decoding artwork. */
         fun updateStateOnly(context: Context, title: String?, artist: String?, playing: Boolean) {
+            if (title != lastTitle || artist != lastArtist) {
+                lastCover = null
+            }
+            lastTitle = title
+            lastArtist = artist
+            lastPlaying = playing
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putString(KEY_TITLE, title).putString(KEY_ARTIST, artist).putBoolean(KEY_PLAYING, playing).apply()
         }
 
         /** Redraws every placed widget with this song (null: nothing playing). */
         fun update(context: Context, title: String?, artist: String?, playing: Boolean, cover: Bitmap?) {
-            lastCover = cover
             updateStateOnly(context, title, artist, playing)
+            lastCover = cover
             render(context, title, artist, playing, cover)
         }
 
