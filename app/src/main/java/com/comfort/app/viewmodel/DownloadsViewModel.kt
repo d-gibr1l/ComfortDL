@@ -529,7 +529,8 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch(Dispatchers.IO) {
             deletedCheck.withLock {
-                val multi = historyFlow.value.filter { it.status == DownloadStatus.FINISHED && it.downloadedItems > 1 }.map { it.id }
+                val historySnapshot = dao.getHistoryOnce()
+                val multi = historySnapshot.filter { it.status == DownloadStatus.FINISHED && it.downloadedItems > 1 }.map { it.id }
                 if (multi.isEmpty()) { _deletedCounts.value = emptyMap(); return@withLock }
                 var files = multi.chunked(500).flatMap { dao.savedFiles(it) }
                 // Names for older saves first (once each), so a thumbnail deleted later is known.
@@ -541,7 +542,6 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
                 // Lyrics, subtitles and a song's saved thumbnail aren't items: taken off a count that
                 // included them (only where the count is still every saved file, so it's done once;
                 // a new download's song cover is counted as it arrives and comes off here).
-                val historySnapshot = historyFlow.value
                 val historyById = historySnapshot.associateBy { it.id }
                 for ((id, saved) in byDownload) {
                     val sidecars = saved.count {
@@ -783,8 +783,8 @@ class DownloadsViewModel(application: Application) : AndroidViewModel(applicatio
      * then dropped — the flicker seen when the Undo snackbar's ✕ committed a delete. */
     private suspend fun unhideWhenGone(ids: Set<String>) = withContext(kotlinx.coroutines.NonCancellable) {
         kotlinx.coroutines.withTimeoutOrNull(3_000) {
-            combine(rawHistoryFlow, rawQueueFlow) { history, queue ->
-                history.none { it.id in ids } && queue.none { it.id in ids }
+            combine(rawHistoryFlow, rawQueueFlow, rawDeletedFlow) { history, queue, deleted ->
+                history.none { it.id in ids } && queue.none { it.id in ids } && deleted.none { it.id in ids }
             }.first { it }
         }
         _deletingIds.update { it - ids }

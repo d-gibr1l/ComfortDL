@@ -12,6 +12,9 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads WHERE status IN ('FINISHED', 'SAVED') ORDER BY dateAdded DESC")
     fun getHistoryFlow(): Flow<List<DownloadEntity>>
 
+    @Query("SELECT * FROM downloads WHERE status IN ('FINISHED', 'SAVED')")
+    suspend fun getHistoryOnce(): List<DownloadEntity>
+
     @Query("SELECT COUNT(*) FROM downloads WHERE status IN ('FINISHED', 'SAVED') AND isPrivate = 1")
     fun getPrivateCountFlow(): Flow<Int>
 
