@@ -99,15 +99,21 @@ class MainActivity : ComponentActivity() {
     // Never accept internal app file:// paths or our own FileProvider URIs from external intents.
     if (action == Intent.ACTION_VIEW && intent.data != null) {
       val data = intent.data!!
+      val intentType = intent.type
+      intent.action = Intent.ACTION_MAIN
       if (!isInternalAppUri(data)) {
-        val name = runCatching {
-          contentResolver.query(data, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
-        }.getOrNull() ?: data.lastPathSegment
-        if (com.comfort.app.data.ComicSites.isComicFile(name, intent.type ?: contentResolver.getType(data))) {
-          com.comfort.app.ui.comic.ComicReaderRequest.request = com.comfort.app.ui.comic.ComicRequest(data, name?.substringBeforeLast('.') ?: getString(R.string.comic))
+        lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+          val name = runCatching {
+            contentResolver.query(data, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+          }.getOrNull() ?: data.lastPathSegment
+          val mime = intentType ?: runCatching { contentResolver.getType(data) }.getOrNull()
+          if (com.comfort.app.data.ComicSites.isComicFile(name, mime)) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+              com.comfort.app.ui.comic.ComicReaderRequest.request = com.comfort.app.ui.comic.ComicRequest(data, name?.substringBeforeLast('.') ?: getString(R.string.comic))
+            }
+          }
         }
       }
-      intent.action = Intent.ACTION_MAIN
     } else if (action == ACTION_OPEN_DOWNLOAD) {
       intent.action = Intent.ACTION_MAIN
     } else if (action in setOf(SHORTCUT_PASTE_DOWNLOAD, SHORTCUT_OPEN_LIBRARY, SHORTCUT_OPEN_QUEUE, SHORTCUT_SEARCH_LIBRARY, ACTION_OPEN_NOW_PLAYING, ACTION_OPEN_APP_UPDATE)) {
