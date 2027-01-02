@@ -333,6 +333,7 @@ class DownloadWorker(
                 queueOrder = entity.queueOrder,
                 dateAdded = entity.dateAdded,
                 lane = gateLane,
+                owner = this@DownloadWorker,
             )
             gateAcquired.set(true)
             // The real, per-download notification the user actually reads - posted as a plain
@@ -872,7 +873,7 @@ class DownloadWorker(
                 }
             } finally {
                 if (gateAcquired.compareAndSet(true, false)) {
-                    DownloadConcurrencyGate.release(downloadId, gateLane)
+                    DownloadConcurrencyGate.release(downloadId, gateLane, owner = this@DownloadWorker)
                 }
             }
         } finally {

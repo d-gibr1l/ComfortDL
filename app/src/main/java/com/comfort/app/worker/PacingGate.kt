@@ -64,7 +64,10 @@ internal object PacingGate {
         val hasGap = group.range.maxMinutes > 0
         try {
             while (true) {
-                val first = line.entries.minWithOrNull(order)?.key == downloadId
+                val head = line.entries.minWithOrNull(order)
+                // Require identity match (`head?.value === place`) so a superseded worker winding
+                // down cannot overwrite its replacement's claim and prematurely release the group.
+                val first = head != null && head.key == downloadId && head.value === place
                 val holder = running[group.key]
                 val busy = holder != null && holder.downloadId != downloadId
                 val now = System.currentTimeMillis()
@@ -82,7 +85,7 @@ internal object PacingGate {
                         withTimeoutOrNull(windowDelay) { changed.first() }
                         continue
                     }
-                    if (now >= next && claim(group.key, Claim(downloadId, owner))) {
+                    if (now >= next && line[downloadId] === place && claim(group.key, Claim(downloadId, owner))) {
                         note(null)
                         changed.tryEmit(Unit)
                         return true
@@ -97,6 +100,7 @@ internal object PacingGate {
                 withTimeoutOrNull(wait) { changed.first() }
             }
         } finally {
+            note(null)
             line.remove(downloadId, place)
             changed.tryEmit(Unit)
         }

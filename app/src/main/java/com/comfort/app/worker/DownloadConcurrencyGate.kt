@@ -52,7 +52,7 @@ internal object DownloadConcurrencyGate {
     // still winding down at the gate (Up next, schedule change, ...) has two acquire() calls for
     // the same id briefly overlapping; removing by id alone let the old one's cleanup delete the
     // new one's entry, after which the new worker could never be "first in line" again.
-    private class Place(val queueOrder: Int, val dateAdded: Long)
+    private class Place(val queueOrder: Int, val dateAdded: Long, val lane: String?)
     private val waiting = java.util.concurrent.ConcurrentHashMap<String, Place>()
     private val lineOrder = compareBy<Map.Entry<String, Place>>({ it.value.queueOrder }, { it.value.dateAdded }, { it.key })
 
@@ -70,9 +70,8 @@ internal object DownloadConcurrencyGate {
     }
 
     // Lanes: downloads that run one at a time among themselves (INSTAGRAM_ACCOUNT_LANE), however
-    // many slots there are. Lane -> 1 while one of its downloads holds a slot.
-    private val laneOf = java.util.concurrent.ConcurrentHashMap<String, String>()
-    private val busyLanes = java.util.concurrent.ConcurrentHashMap<String, Int>()
+    // many slots there are. Lane -> owner token while one of its downloads holds a slot.
+    private val busyLanes = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     /** Signed-in Instagram downloads through the background browser: one at a time, so the
      * account isn't seen fetching several posts at once (a ban risk). Dev builds only (that route
@@ -81,23 +80,41 @@ internal object DownloadConcurrencyGate {
 
     /** [lane]: one at a time with the other downloads of that lane (null: none). A download whose
      * lane is busy waits, and the next in line not in it takes a free slot meanwhile. Released
-     * with [release] and the same lane. */
-    suspend fun acquire(context: Context, downloadId: String, queueOrder: Int, dateAdded: Long, lane: String? = null) =
-        acquire(downloadId, queueOrder, dateAdded, lane) { GalleryDlPreferences.getEffectiveConcurrentDownloads(context) }
+     * with [release] and the same lane/owner. */
+    suspend fun acquire(
+        context: Context,
+        downloadId: String,
+        queueOrder: Int,
+        dateAdded: Long,
+        lane: String? = null,
+        owner: Any? = null,
+    ) = acquire(downloadId, queueOrder, dateAdded, lane, owner) {
+        GalleryDlPreferences.getEffectiveConcurrentDownloads(context)
+    }
 
     /** [acquire] with the concurrency limit read from [limit] each time it's checked (Settings',
      * for the app; the tests' own). */
-    internal suspend fun acquire(downloadId: String, queueOrder: Int, dateAdded: Long, lane: String?, limit: () -> Int) {
-        val place = Place(queueOrder, dateAdded)
-        if (lane != null) laneOf[downloadId] = lane
+    internal suspend fun acquire(
+        downloadId: String,
+        queueOrder: Int,
+        dateAdded: Long,
+        lane: String?,
+        owner: Any? = null,
+        limit: () -> Int,
+    ) {
+        val place = Place(queueOrder, dateAdded, lane)
+        val laneToken: Any = owner ?: place
         waiting[downloadId] = place
         try {
             while (true) {
                 val limit = limit().coerceAtLeast(1)
                 val onHold = held
-                fun blocked(id: String) = id in onHold || laneOf[id]?.let { (busyLanes[it] ?: 0) > 0 } == true
-                val myTurn = !blocked(downloadId) &&
-                    waiting.entries.filter { !blocked(it.key) }.minWithOrNull(lineOrder)?.key == downloadId
+                fun blocked(entry: Map.Entry<String, Place>): Boolean =
+                    entry.key in onHold || entry.value.lane?.let { busyLanes.containsKey(it) } == true
+                val head = waiting.entries.filter { !blocked(it) }.minWithOrNull(lineOrder)
+                // Require identity match (`head?.value === place`) so a superseded worker winding
+                // down cannot steal a slot meant for its replacement.
+                val myTurn = head != null && head.key == downloadId && head.value === place
 
                 // Perfectly atomic lock-free compare-and-set loop. Eliminates the previous
                 // race condition where multiple waiters could read a stale "under limit" value
@@ -107,7 +124,7 @@ internal object DownloadConcurrencyGate {
                     if (current >= limit) break
                     // Its lane taken first, atomically: two of a lane both passing blocked() above
                     // can't both get in.
-                    if (lane != null && busyLanes.putIfAbsent(lane, 1) != null) break
+                    if (lane != null && busyLanes.putIfAbsent(lane, laneToken) != null) break
                     if (active.compareAndSet(current, current + 1)) {
                         waiting.remove(downloadId, place)
                         // The next in line may also fit (concurrency limit above 1).
@@ -115,21 +132,20 @@ internal object DownloadConcurrencyGate {
                         return
                     }
                     // The count moved under it: the lane goes back, and it tries again.
-                    if (lane != null) busyLanes.remove(lane, 1)
+                    if (lane != null) busyLanes.remove(lane, laneToken)
                 }
 
                 withTimeoutOrNull(POLL_FALLBACK_MS) { slotFreed.first() }
             }
         } finally {
             // Cancelled while waiting (paused/cancelled): leave the line so it can't block others.
-            if (waiting.remove(downloadId, place) && lane != null) laneOf.remove(downloadId, lane)
+            waiting.remove(downloadId, place)
         }
     }
 
-    fun release(downloadId: String? = null, lane: String? = null) {
+    fun release(downloadId: String? = null, lane: String? = null, owner: Any? = null) {
         if (lane != null) {
-            busyLanes.remove(lane)
-            if (downloadId != null) laneOf.remove(downloadId, lane)
+            if (owner != null) busyLanes.remove(lane, owner) else busyLanes.remove(lane)
         }
         active.updateAndGet { (it - 1).coerceAtLeast(0) }
         slotFreed.tryEmit(Unit)
@@ -147,7 +163,6 @@ internal object DownloadConcurrencyGate {
         active.set(0)
         waiting.clear()
         held = emptySet()
-        laneOf.clear()
         busyLanes.clear()
     }
 }
