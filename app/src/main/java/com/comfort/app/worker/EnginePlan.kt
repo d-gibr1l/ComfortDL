@@ -71,7 +71,7 @@ internal sealed interface EnginePlan {
 
     /** No engine that can handle the link is on: the download fails straight away with [message]
      * instead of an engine error that doesn't say why. */
-    data class Unavailable(@androidx.annotation.StringRes val message: Int) : EnginePlan {
+    data class Unavailable(@param:androidx.annotation.StringRes val message: Int) : EnginePlan {
         override suspend fun execute(executor: EngineExecutor) = executor.fail(message)
     }
 

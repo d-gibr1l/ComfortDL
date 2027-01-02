@@ -164,7 +164,7 @@ private data class CreditEntry(
     val title: String,
     val url: String,
     val icon: ImageVector? = null,
-    @androidx.annotation.DrawableRes val iconRes: Int? = null,
+    @param:androidx.annotation.DrawableRes val iconRes: Int? = null,
 )
 
 // 2-column chip grid for the About screen's Credits section — replaced a plain vertical list of

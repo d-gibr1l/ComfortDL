@@ -448,7 +448,7 @@ private fun ExtraArgsSection(
 
 /** A problem with the custom headers' text: which line, and what's wrong (a string resource
  * taking the line number). */
-internal data class HeaderError(val line: Int, @androidx.annotation.StringRes val message: Int)
+internal data class HeaderError(val line: Int, @param:androidx.annotation.StringRes val message: Int)
 
 internal fun validateCustomHeaders(headersText: String): HeaderError? {
     for ((index, line) in headersText.lineSequence().withIndex()) {

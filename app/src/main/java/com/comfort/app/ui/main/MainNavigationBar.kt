@@ -28,9 +28,9 @@ import com.comfort.app.ui.icons.filled.DownloadForOffline
 import com.comfort.app.ui.icons.outlined.DownloadForOffline
 
 internal data class NavTab(
-    @androidx.annotation.StringRes val labelRes: Int,
-    @androidx.annotation.DrawableRes val iconRes: Int = 0,
-    @androidx.annotation.DrawableRes val selectedIconRes: Int = 0,
+    @param:androidx.annotation.StringRes val labelRes: Int,
+    @param:androidx.annotation.DrawableRes val iconRes: Int = 0,
+    @param:androidx.annotation.DrawableRes val selectedIconRes: Int = 0,
     // Instead of the drawables: a Material icon (the Queue's, as on the Library's header).
     val vector: androidx.compose.ui.graphics.vector.ImageVector? = null,
     val selectedVector: androidx.compose.ui.graphics.vector.ImageVector? = null,

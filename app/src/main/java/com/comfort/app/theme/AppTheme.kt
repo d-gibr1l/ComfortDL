@@ -169,8 +169,8 @@ private fun cardSafe(scheme: ColorScheme, dark: Boolean): ColorScheme {
 }
 
 enum class AppTheme(
-    @androidx.annotation.StringRes val lightLabel: Int,
-    @androidx.annotation.StringRes val darkLabel: Int,
+    @param:androidx.annotation.StringRes val lightLabel: Int,
+    @param:androidx.annotation.StringRes val darkLabel: Int,
     val isDynamic: Boolean = false,
     lightScheme: ColorScheme? = null,
     darkScheme: ColorScheme? = null,

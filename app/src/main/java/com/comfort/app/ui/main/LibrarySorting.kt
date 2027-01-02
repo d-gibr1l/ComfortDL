@@ -15,10 +15,10 @@ import java.util.Locale
 
 /** What the Library sorts by, each with its usual order and the reverse (the sort card's rows). */
 internal enum class LibrarySortKey(
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val icon: ImageVector,
-    @StringRes val usualOrder: Int,
-    @StringRes val reverseOrder: Int,
+    @param:StringRes val usualOrder: Int,
+    @param:StringRes val reverseOrder: Int,
 ) {
     DATE(R.string.sort_date, Icons.Outlined.CalendarMonth, R.string.sort_newest_first, R.string.sort_oldest_first),
     NAME(R.string.sort_name, Icons.Outlined.SortByAlpha, R.string.sort_a_to_z, R.string.sort_z_to_a),
@@ -42,7 +42,7 @@ internal enum class LibrarySort(val key: LibrarySortKey, val reversed: Boolean) 
 }
 
 /** High-level file category for Library "File type" sorting and fast-scroll labels. */
-internal enum class LibraryFileType(@StringRes val labelRes: Int) {
+internal enum class LibraryFileType(@param:StringRes val labelRes: Int) {
     VIDEO(R.string.file_type_video),
     PHOTO(R.string.file_type_photo),
     AUDIO(R.string.file_type_audio),

@@ -84,9 +84,9 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
  * match something like "TLS" or "aria2c" against a row buried three screens deep without that
  * screen's own composable ever running. */
 internal data class SubpageSearchEntry(
-    @androidx.annotation.StringRes val title: Int,
+    @param:androidx.annotation.StringRes val title: Int,
     // 0 for a row with no subtitle of its own (it shows its value instead).
-    @androidx.annotation.StringRes val subtitle: Int,
+    @param:androidx.annotation.StringRes val subtitle: Int,
     val route: SettingsRoute,
 ) {
     /** Matched in the language shown (the same strings the rows themselves use), plus the row's
