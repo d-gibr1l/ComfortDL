@@ -356,6 +356,18 @@ class ShareActivity : ComponentActivity() {
     companion object {
         private const val ENQUEUE_WAIT_MS = 500L
         private val IPV4_LITERAL = Regex("""^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$""")
+        private val IPV6_CHARS = Regex("""^[0-9a-fA-F:.]+$""")
+
+        private fun isPublicIpv4(o1: Int, o2: Int, o3: Int, o4: Int): Boolean {
+            if (o1 !in 0..255 || o2 !in 0..255 || o3 !in 0..255 || o4 !in 0..255) return false
+            if (o1 == 0 || o1 == 10 || o1 == 127) return false
+            if (o1 == 169 && o2 == 254) return false
+            if (o1 == 172 && o2 in 16..31) return false
+            if (o1 == 192 && o2 == 168) return false
+            if (o1 == 100 && o2 in 64..127) return false
+            if (o1 >= 224) return false
+            return true
+        }
 
         /** Rejects non-HTTP(S) schemes and localhost / LAN / link-local IP literals on external
          * Share/View intents so zero-permission apps cannot trigger local-network SSRF. */
@@ -377,27 +389,48 @@ class ShareActivity : ComponentActivity() {
                 host.endsWith(".local") || host.endsWith(".internal")
             ) return false
             IPV4_LITERAL.matchEntire(host)?.let { m ->
+                // Reject leading-zero octets (e.g. 012.0.0.1) which OS/curl parse as octal.
+                for (i in 1..4) {
+                    val seg = m.groupValues[i]
+                    if (seg.length > 1 && seg.startsWith('0')) return false
+                }
                 val o1 = m.groupValues[1].toIntOrNull() ?: return false
                 val o2 = m.groupValues[2].toIntOrNull() ?: return false
                 val o3 = m.groupValues[3].toIntOrNull() ?: return false
                 val o4 = m.groupValues[4].toIntOrNull() ?: return false
-                if (o1 > 255 || o2 > 255 || o3 > 255 || o4 > 255) return false
-                if (o1 == 0 || o1 == 10 || o1 == 127) return false
-                if (o1 == 169 && o2 == 254) return false
-                if (o1 == 172 && o2 in 16..31) return false
-                if (o1 == 192 && o2 == 168) return false
-                if (o1 == 100 && o2 in 64..127) return false
-                if (o1 >= 224) return false
-                return true
+                return isPublicIpv4(o1, o2, o3, o4)
             }
             if (":" in host) {
-                // Reject loopback, unspecified, link-local (fe80::/10), ULA (fc00::/7), and IPv4-mapped IPv6 literals.
-                val normalized = host.lowercase()
-                if (normalized == "::1" || normalized == "::" || normalized.startsWith("fe8") ||
-                    normalized.startsWith("fe9") || normalized.startsWith("fea") || normalized.startsWith("feb") ||
-                    normalized.startsWith("fc") || normalized.startsWith("fd") ||
-                    normalized.startsWith("ff") || normalized.contains("ffff:")
+                if (!IPV6_CHARS.matches(host)) return false
+                val addr = runCatching { java.net.InetAddress.getByName(host) }.getOrNull() ?: return false
+                if (addr.isLoopbackAddress || addr.isAnyLocalAddress || addr.isLinkLocalAddress ||
+                    addr.isSiteLocalAddress || addr.isMulticastAddress
                 ) return false
+                val bytes = addr.address
+                if (bytes.size == 4) {
+                    return isPublicIpv4(
+                        bytes[0].toInt() and 0xFF,
+                        bytes[1].toInt() and 0xFF,
+                        bytes[2].toInt() and 0xFF,
+                        bytes[3].toInt() and 0xFF,
+                    )
+                }
+                if (bytes.size == 16) {
+                    val b0 = bytes[0].toInt() and 0xFF
+                    // Reject ULA (fc00::/7) and IPv4-compatible / IPv4-mapped prefixes.
+                    if ((b0 and 0xFE) == 0xFC) return false
+                    val first10Zero = (0 until 10).all { bytes[it].toInt() == 0 }
+                    val isMapped = first10Zero && (bytes[10].toInt() and 0xFF) == 0xFF && (bytes[11].toInt() and 0xFF) == 0xFF
+                    val isCompat = first10Zero && bytes[10].toInt() == 0 && bytes[11].toInt() == 0
+                    if (isMapped || isCompat) {
+                        return isPublicIpv4(
+                            bytes[12].toInt() and 0xFF,
+                            bytes[13].toInt() and 0xFF,
+                            bytes[14].toInt() and 0xFF,
+                            bytes[15].toInt() and 0xFF,
+                        )
+                    }
+                }
             }
             return true
         }

@@ -58,6 +58,10 @@ class SecurityHardeningTest {
         assertFalse(ShareActivity.isSafeExternalShareUrl("http://172.16.0.1/"))
         assertFalse(ShareActivity.isSafeExternalShareUrl("http://169.254.169.254/latest"))
         assertFalse(ShareActivity.isSafeExternalShareUrl("http://[::1]/local"))
+        assertFalse(ShareActivity.isSafeExternalShareUrl("http://[0:0:0:0:0:0:0:1]/local"))
+        assertFalse(ShareActivity.isSafeExternalShareUrl("http://[::127.0.0.1]/local"))
+        assertFalse(ShareActivity.isSafeExternalShareUrl("http://[::ffff:10.0.0.1]/local"))
+        assertFalse(ShareActivity.isSafeExternalShareUrl("http://012.0.0.1/octal"))
         assertFalse(ShareActivity.isSafeExternalShareUrl("http://[fc00::1]/ula"))
         assertFalse(ShareActivity.isSafeExternalShareUrl("http://printer.local/"))
     }
