@@ -25,6 +25,7 @@ internal object PlayerViewPool {
     private var observed: java.lang.ref.WeakReference<LifecycleOwner>? = null
     private var observedContext: java.lang.ref.WeakReference<Context>? = null
     private val main = Handler(Looper.getMainLooper())
+    private var pendingRunnable: Runnable? = null
 
     /** A spare view, if one was built for [context]; otherwise a new one. Schedules an idle refill
      * when a spare is taken so back-to-back video opens stay inflation-free. */
@@ -48,25 +49,37 @@ internal object PlayerViewPool {
      */
     fun prepare(context: Context, owner: LifecycleOwner, delayMs: Long) {
         if (observedContext?.get() !== context) {
+            pendingRunnable?.let { main.removeCallbacks(it) }
+            pendingRunnable = null
+            pending = false
             spares.clear()
             observedContext = java.lang.ref.WeakReference(context)
         }
         if (pending || spares.size >= MAX_SPARES) return
         if (!owner.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED)) return
+        val ownerRef = java.lang.ref.WeakReference(owner)
+        val contextRef = java.lang.ref.WeakReference(context)
         pending = true
-        main.postDelayed({
+        val runnable = Runnable {
+            pendingRunnable = null
             Looper.myQueue().addIdleHandler {
                 pending = false
-                if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED) &&
-                    observedContext?.get() === context &&
+                val liveOwner = ownerRef.get()
+                val liveCtx = contextRef.get()
+                if (liveOwner != null && liveCtx != null &&
+                    liveOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.CREATED) &&
+                    observedContext?.get() === liveCtx &&
                     spares.size < MAX_SPARES
                 ) {
-                    spares.addLast(inflate(context))
-                    if (observed?.get() !== owner) {
-                        observed = java.lang.ref.WeakReference(owner)
-                        owner.lifecycle.addObserver(object : LifecycleEventObserver {
+                    spares.addLast(inflate(liveCtx))
+                    if (observed?.get() !== liveOwner) {
+                        observed = java.lang.ref.WeakReference(liveOwner)
+                        liveOwner.lifecycle.addObserver(object : LifecycleEventObserver {
                             override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
                                 if (event == Lifecycle.Event.ON_DESTROY) {
+                                    pendingRunnable?.let { main.removeCallbacks(it) }
+                                    pendingRunnable = null
+                                    pending = false
                                     spares.clear()
                                     observed = null
                                     observedContext = null
@@ -76,12 +89,14 @@ internal object PlayerViewPool {
                         })
                     }
                     if (spares.size < MAX_SPARES) {
-                        prepare(context, owner, delayMs = 300L)
+                        prepare(liveCtx, liveOwner, delayMs = 300L)
                     }
                 }
                 false
             }
-        }, delayMs)
+        }
+        pendingRunnable = runnable
+        main.postDelayed(runnable, delayMs)
     }
 
     private fun inflate(context: Context): PlayerView =
