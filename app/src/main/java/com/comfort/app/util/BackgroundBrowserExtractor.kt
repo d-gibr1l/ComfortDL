@@ -256,12 +256,16 @@ object BackgroundBrowserExtractor {
             val kind = if (m.groupValues[1].equals("tv", ignoreCase = true)) "tv" else "reel"
             return "https://www.instagram.com/$kind/${m.groupValues[2]}/"
         }
-        val parsed = runCatching { Uri.parse(link.trim()) }.getOrNull() ?: return ""
-        val host = parsed.host?.lowercase().orEmpty()
+        val trimmed = link.trim()
+        val uri = runCatching { java.net.URI(trimmed) }.getOrNull() ?: return ""
+        val host = uri.host?.lowercase().orEmpty()
         if (host != "instagram.com" && !host.endsWith(".instagram.com")) return ""
-        val scheme = parsed.scheme?.lowercase()
+        val scheme = uri.scheme?.lowercase()
         if (scheme != "http" && scheme != "https") return ""
-        return parsed.buildUpon().scheme("https").build().toString()
+        val authority = uri.rawAuthority?.takeIf { it.isNotBlank() } ?: return ""
+        val path = uri.rawPath.orEmpty()
+        val query = uri.rawQuery?.let { "?$it" }.orEmpty()
+        return "https://$authority$path$query"
     }
 
     // One page at a time: its service workers' requests come through the app's one client
