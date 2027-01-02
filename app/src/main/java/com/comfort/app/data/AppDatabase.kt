@@ -359,7 +359,7 @@ abstract class AppDatabase : RoomDatabase() {
                     // for — every version change from here on should get a real Migration
                     // above instead, so this never actually triggers and wipes the user's
                     // download history/queue again the way the 6->7 destructive fallback did.
-                    .fallbackToDestructiveMigration()
+                    .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()
                     .also { Instance = it }
             }

@@ -501,7 +501,7 @@ private fun ActiveVideoPlayerItem(
 
     // Comfort: the video pauses when the app goes to the background (Home, Recents, the screen
     // off) and goes on when it comes back, if it was playing then.
-    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val currentPage by androidx.compose.runtime.rememberUpdatedState(isCurrentPage)
     DisposableEffect(lifecycleOwner, exoPlayer) {
         var resumeOnStart = false

@@ -293,7 +293,7 @@ fun AppBottomSheet(
     shape: Shape = SheetTopShape,
     containerColor: Color = BottomSheetDefaults.ContainerColor,
     dragHandle: @Composable (() -> Unit)? = { BottomSheetDefaults.DragHandle() },
-    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
+    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     /** The page's own black in dark mode, not the step up: the download sheets (a link's preview,
      * its picker and their panels), as the share screen's picker always was. */
     black: Boolean = false,

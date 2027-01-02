@@ -416,7 +416,8 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
             else stringResource(R.string.ua_default_shown, engineLabel(engine))
         }
         // What's sent, in a box of its own, with a copy button (into Custom, or to compare).
-        val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+        val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+        val scope = rememberCoroutineScope()
         Surface(shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.surfaceContainerHighest, modifier = Modifier.fillMaxWidth()) {
             Row(modifier = Modifier.padding(start = 14.dp, top = 10.dp, bottom = 10.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -430,7 +431,13 @@ private fun EngineUserAgentSetting(engine: com.comfort.app.data.DownloadEngine) 
                 }
                 if (sent.isNotEmpty()) {
                     IconButton(onClick = {
-                        clipboard.setText(androidx.compose.ui.text.AnnotatedString(sent))
+                        scope.launch {
+                            clipboard.setClipEntry(
+                                androidx.compose.ui.platform.ClipEntry(
+                                    android.content.ClipData.newPlainText(context.getString(R.string.ua_sent_as), sent),
+                                ),
+                            )
+                        }
                         haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     }) {
                         Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.copy), modifier = Modifier.size(20.dp))

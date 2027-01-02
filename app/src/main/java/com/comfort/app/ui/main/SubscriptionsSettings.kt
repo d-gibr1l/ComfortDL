@@ -27,6 +27,7 @@ import com.comfort.app.data.Subscription
 import com.comfort.app.data.SubscriptionChecks
 import com.comfort.app.viewmodel.SubscriptionsViewModel
 import com.comfort.app.viewmodel.rememberSheetViewModelStoreOwner
+import kotlinx.coroutines.launch
 
 // Settings > Subscriptions.
 
@@ -113,7 +114,8 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
     val error by viewModel.addError.collectAsState()
     var link by rememberSaveable { mutableStateOf("") }
     var backfill by rememberSaveable { mutableIntStateOf(0) }
-    val clipboard = androidx.compose.ui.platform.LocalClipboardManager.current
+    val clipboard = androidx.compose.ui.platform.LocalClipboard.current
+    val scope = rememberCoroutineScope()
     val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     val submit = {
         keyboard?.hide()
@@ -135,7 +137,17 @@ private fun AddSourceCard(viewModel: SubscriptionsViewModel) {
             trailingIcon = {
                 // Paste while empty, clear once there's something.
                 if (link.isEmpty()) {
-                    IconButton(onClick = { clipboard.getText()?.text?.trim()?.let { link = it; viewModel.clearAddError() } }, enabled = !adding) {
+                    IconButton(onClick = {
+                        scope.launch {
+                            val clipData = clipboard.getClipEntry()?.clipData
+                            if (clipData != null && clipData.itemCount > 0) {
+                                clipData.getItemAt(0).coerceToText(context)?.toString()?.trim()?.let {
+                                    link = it
+                                    viewModel.clearAddError()
+                                }
+                            }
+                        }
+                    }, enabled = !adding) {
                         Icon(Icons.Outlined.ContentPaste, contentDescription = stringResource(R.string.paste))
                     }
                 } else {
