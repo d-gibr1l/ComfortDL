@@ -19,7 +19,7 @@ object VideoClipper {
 
     /** [video] cut to [clipRange], as a new file beside it; null if it couldn't be (then [video]
      * stays as it is). Blocking; an interrupt stops ffmpeg. */
-    fun cut(context: Context, video: File, clipRange: String): File? {
+    fun cut(context: Context, video: File, clipRange: String, redactLogs: Boolean = false): File? {
         val parts = ranges(clipRange).ifEmpty { return null }
         val ffmpeg = FfmpegRuntime.getExecutablePath(context) ?: return null
         val ext = video.extension.ifBlank { "mp4" }
@@ -34,6 +34,7 @@ object VideoClipper {
                         "-ss", seconds(start), "-i", video.absolutePath, "-t", seconds(end - start),
                         "-map", "0", "-c", "copy", "-avoid_negative_ts", "make_zero", piece.absolutePath,
                     ),
+                    redactLogs = redactLogs,
                 )
                 if (!ok || !piece.isFile || piece.length() == 0L) return null
                 piece
@@ -49,6 +50,7 @@ object VideoClipper {
                         ffmpeg, "-hide_banner", "-nostats", "-y", "-f", "concat", "-safe", "0",
                         "-i", list.absolutePath, "-map", "0", "-c", "copy", output.absolutePath,
                     ),
+                    redactLogs = redactLogs,
                 )
                 if (!ok || !output.isFile || output.length() == 0L) {
                     output.delete()
@@ -63,7 +65,7 @@ object VideoClipper {
 
     private fun seconds(ms: Long) = String.format(java.util.Locale.US, "%.3f", ms / 1000.0)
 
-    private fun run(cmd: List<String>): Boolean {
+    private fun run(cmd: List<String>, redactLogs: Boolean): Boolean {
         val process = ProcessBuilder(cmd).redirectErrorStream(true)
             // Not the app's LD_LIBRARY_PATH: see yt_dlp_wrapper.py's _ffmpeg_env.
             .apply { environment().remove("LD_LIBRARY_PATH") }
@@ -75,7 +77,10 @@ object VideoClipper {
         try {
             val code = process.waitFor()
             reader.join(2000)
-            if (code != 0) android.util.Log.w("VideoClipper", "ffmpeg exited $code: ${out.takeLast(1500)}")
+            if (code != 0) {
+                if (redactLogs) android.util.Log.w("VideoClipper", "ffmpeg exited $code (redacted)")
+                else android.util.Log.w("VideoClipper", "ffmpeg exited $code: ${out.takeLast(1500)}")
+            }
             return code == 0
         } catch (e: InterruptedException) {
             process.destroy()

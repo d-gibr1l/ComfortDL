@@ -32,7 +32,7 @@ object GifMaker {
 
     /** Makes [video] into [gif]. False (and no [gif] left) if ffmpeg couldn't. Blocking; an
      * interrupt stops ffmpeg and returns false. */
-    fun convert(context: Context, video: File, gif: File): Boolean {
+    fun convert(context: Context, video: File, gif: File, redactLogs: Boolean = false): Boolean {
         val ffmpeg = FfmpegRuntime.getExecutablePath(context) ?: return false
         val process = ProcessBuilder(listOf(ffmpeg) + arguments(video.absolutePath, gif.absolutePath))
             .redirectErrorStream(true)
@@ -49,7 +49,8 @@ object GifMaker {
             reader.join(2000)
             val ok = code == 0 && gif.isFile && gif.length() > 0L
             if (!ok) {
-                android.util.Log.w("GifMaker", "ffmpeg exited $code: ${output.takeLast(1500)}")
+                if (redactLogs) android.util.Log.w("GifMaker", "ffmpeg exited $code (redacted)")
+                else android.util.Log.w("GifMaker", "ffmpeg exited $code: ${output.takeLast(1500)}")
                 gif.delete()
             }
             ok

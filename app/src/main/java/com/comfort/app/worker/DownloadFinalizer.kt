@@ -326,10 +326,11 @@ internal suspend fun DownloadWorker.postProcessMediaFile(run: DownloadRunContext
     val slideSettings = slideNum?.let { run.itemOwnSettings[it] }
     val slideClipRange = slideSettings?.clipRange?.takeIf { it.isNotBlank() }
         ?: run.entity?.clipRange?.takeIf { slideNum != null && it.isNotBlank() }
+    val redactLogs = run.isPrivate || run.entity?.incognito == true
     slideClipRange?.takeIf { candidate.extension.lowercase() in GIF_SOURCE_EXTENSIONS }?.let { range ->
         DownloadNotes.set(run.downloadId, applicationContext.getString(R.string.trimming_video))
         val cut = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-            com.comfort.app.util.VideoClipper.cut(applicationContext, candidate, range)
+            com.comfort.app.util.VideoClipper.cut(applicationContext, candidate, range, redactLogs = redactLogs)
         }
         DownloadNotes.clear(run.downloadId)
         if (cut != null) {
@@ -342,7 +343,7 @@ internal suspend fun DownloadWorker.postProcessMediaFile(run: DownloadRunContext
         DownloadNotes.set(run.downloadId, applicationContext.getString(R.string.making_gif))
         val gif = File(candidate.parentFile, "${candidate.nameWithoutExtension}.gif")
         val made = kotlinx.coroutines.runInterruptible(Dispatchers.IO) {
-            com.comfort.app.util.GifMaker.convert(applicationContext, candidate, gif)
+            com.comfort.app.util.GifMaker.convert(applicationContext, candidate, gif, redactLogs = redactLogs)
         }
         DownloadNotes.clear(run.downloadId)
         // Couldn't: the video is kept, rather than nothing.
@@ -385,6 +386,7 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
                     context = applicationContext,
                     input = candidate,
                     target = compressRule.targetHeight,
+                    redactLogs = run.isPrivate || run.entity?.incognito == true,
                 )
             } finally {
                 com.comfort.app.data.DownloadNotes.clear(run.downloadId)

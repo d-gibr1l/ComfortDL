@@ -127,7 +127,11 @@ object VideoCompressor {
                 val code = process.waitFor()
                 errReader.join(2000)
                 if (code != 0 || !output.isFile || output.length() == 0L) {
-                    android.util.Log.w("VideoCompressor", "ffmpeg exited $code: ${errors.takeLast(1500)}")
+                    if (item.isPrivate) {
+                        android.util.Log.w("VideoCompressor", "ffmpeg exited $code (private item)")
+                    } else {
+                        android.util.Log.w("VideoCompressor", "ffmpeg exited $code: ${errors.takeLast(1500)}")
+                    }
                     return@withContext null
                 }
             } finally {
@@ -193,6 +197,7 @@ object VideoCompressor {
         context: Context,
         input: File,
         target: Int,
+        redactLogs: Boolean = false,
         onProgress: (Float) -> Unit = {},
     ): File? = withContext(Dispatchers.IO) {
         if (!input.isFile || input.length() <= 0L) return@withContext null
@@ -237,7 +242,11 @@ object VideoCompressor {
                 errReader.join(2000)
                 if (code != 0 || !output.isFile || output.length() <= 0L || output.length() >= input.length()) {
                     if (code != 0) {
-                        android.util.Log.w("VideoCompressor", "auto-compress exited $code: ${errors.takeLast(1500)}")
+                        if (redactLogs) {
+                            android.util.Log.w("VideoCompressor", "auto-compress exited $code (redacted)")
+                        } else {
+                            android.util.Log.w("VideoCompressor", "auto-compress exited $code: ${errors.takeLast(1500)}")
+                        }
                     }
                     output.delete()
                     return@withContext null
