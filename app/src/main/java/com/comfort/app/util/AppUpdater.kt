@@ -181,41 +181,50 @@ object AppUpdater {
     val downloadError = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
     // The download running, for [cancelDownload].
     @Volatile private var downloadJob: kotlinx.coroutines.Job? = null
+    @Volatile private var activeConnection: HttpURLConnection? = null
 
     /** Stops the update's download: its part-file goes, and the update can be started again. */
     fun cancelDownload() {
         downloadJob?.cancel()
+        val conn = activeConnection
+        activeConnection = null
+        if (conn != null) {
+            scope.launch { runCatching { conn.disconnect() } }
+        }
     }
 
     fun startDownload(context: Context, status: UpdateStatus) {
         if (downloadProgress.value != null) return // Already downloading
         val downloadUrl = status.downloadUrl?.takeIf(::isAllowedReleaseUrl) ?: return
-        
-        val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
-        // Clean up any legacy root-level APKs and old updates so they don't waste space.
-        context.cacheDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.isFile }?.forEach { it.delete() }
-        updatesDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.name != "Comfort-${fileVersion(status.latestVersion)}.apk" }?.forEach { it.delete() }
-
-        val apkFile = File(updatesDir, "Comfort-${fileVersion(status.latestVersion)}.apk")
-
-        if (apkFile.exists() && apkFile.length() > 0L) {
-            val digestOk = status.sha256 == null || sha256Of(apkFile).equals(status.sha256, ignoreCase = true)
-            if (digestOk && verifyApkProblem(context, apkFile) == null) {
-                promptInstall(context, apkFile)
-                return
-            }
-            apkFile.delete()
-        }
 
         downloadProgress.value = 0f
         downloadError.value = null
 
         val appContext = context.applicationContext
-
-        val tempFile = File(File(appContext.cacheDir, "updates").apply { mkdirs() }, "Comfort-${fileVersion(status.latestVersion)}.apk.tmp")
+        val apkName = "Comfort-${fileVersion(status.latestVersion)}.apk"
         downloadJob = scope.launch {
+            val updatesDir = File(appContext.cacheDir, "updates").apply { mkdirs() }
+            val apkFile = File(updatesDir, apkName)
+            val tempFile = File(updatesDir, "$apkName.tmp")
             runCatching {
+                // Clean up any legacy root-level APKs and old updates off the main thread.
+                appContext.cacheDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.isFile }?.forEach { it.delete() }
+                updatesDir.listFiles()?.filter { it.name.startsWith("Comfort-") && it.name != apkName }?.forEach { it.delete() }
+
+                if (apkFile.exists() && apkFile.length() > 0L) {
+                    val digestOk = status.sha256 == null || sha256Of(apkFile).equals(status.sha256, ignoreCase = true)
+                    if (digestOk && verifyApkProblem(appContext, apkFile) == null) {
+                        downloadProgress.value = null
+                        withContext(Dispatchers.Main) {
+                            promptInstall(appContext, apkFile)
+                        }
+                        return@runCatching
+                    }
+                    apkFile.delete()
+                }
+
                 (URL(downloadUrl).openConnection() as HttpURLConnection).run {
+                    activeConnection = this
                     connectTimeout = 10_000
                     readTimeout = 30_000
                     try {
@@ -225,7 +234,7 @@ object AppUpdater {
                         val totalBytes = contentLengthLong
                         var downloadedBytes = 0L
                         inputStream.use { input ->
-                            tempFile.outputStream().use { output -> 
+                            tempFile.outputStream().use { output ->
                                 val buffer = ByteArray(8192)
                                 var bytes = input.read(buffer)
                                 while (bytes >= 0) {
@@ -248,6 +257,7 @@ object AppUpdater {
                             error("incomplete download ($downloadedBytes of $totalBytes bytes)")
                         }
                     } finally {
+                        if (activeConnection === this) activeConnection = null
                         disconnect()
                     }
                 }
@@ -264,7 +274,7 @@ object AppUpdater {
                     error("couldn't save the update")
                 }
                 downloadProgress.value = null
-                withContext(kotlinx.coroutines.Dispatchers.Main) {
+                withContext(Dispatchers.Main) {
                     promptInstall(appContext, apkFile)
                 }
             }.onFailure { e ->
@@ -272,19 +282,24 @@ object AppUpdater {
                     // Cancelled: no error to show, and no half-file left behind.
                     tempFile.delete()
                 } else {
+                    tempFile.delete()
                     downloadError.value = appContext.getString(com.comfort.app.R.string.couldnt_download_update, e.message.orEmpty())
                 }
                 downloadProgress.value = null
             }
         }
     }
-    
+
     private fun promptInstall(context: Context, apkFile: File) {
         if (canInstall(context)) {
-            installApk(context, apkFile)
+            runCatching { installApk(context, apkFile) }.onFailure { e ->
+                downloadError.value = context.getString(com.comfort.app.R.string.couldnt_download_update, e.message.orEmpty())
+            }
         } else {
             downloadError.value = context.getString(com.comfort.app.R.string.allow_installing_then_update)
-            requestInstallPermission(context)
+            runCatching { requestInstallPermission(context) }.onFailure { e ->
+                downloadError.value = context.getString(com.comfort.app.R.string.couldnt_download_update, e.message.orEmpty())
+            }
         }
     }
 
