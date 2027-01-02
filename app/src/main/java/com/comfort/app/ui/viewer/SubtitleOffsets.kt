@@ -9,12 +9,27 @@ import android.net.Uri
 internal object SubtitleOffsets {
     private const val PREFS = "subtitle_offsets"
 
-    fun get(context: Context, uri: Uri): Long =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(uri.toString(), 0L)
+    private fun keyFor(context: Context, uri: Uri): String {
+        val raw = uri.toString()
+        if (!com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)) return raw
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
+        return "priv:" + digest.joinToString("") { "%02x".format(it) }
+    }
+
+    fun get(context: Context, uri: Uri): Long {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = keyFor(context, uri)
+        if (prefs.contains(key)) return prefs.getLong(key, 0L)
+        val legacy = uri.toString()
+        return if (key != legacy && prefs.contains(legacy)) prefs.getLong(legacy, 0L) else 0L
+    }
 
     fun set(context: Context, uri: Uri, offsetMs: Long) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-        if (offsetMs == 0L) prefs.remove(uri.toString()) else prefs.putLong(uri.toString(), offsetMs)
-        prefs.apply()
+        val key = keyFor(context, uri)
+        val legacy = uri.toString()
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (key != legacy) editor.remove(legacy)
+        if (offsetMs == 0L) editor.remove(key) else editor.putLong(key, offsetMs)
+        editor.apply()
     }
 }
