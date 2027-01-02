@@ -929,6 +929,11 @@ object BackupRestore {
         if (table == "downloads") {
             if (!isSafeRestoredUrl(urlVal)) return null
             if ("isPrivate" in columns) values.put("isPrivate", 0L)
+            // Fresh v35-v37 installs created listedBytes INTEGER NOT NULL without a SQL DEFAULT;
+            // pre-v35 backups omit it, which would otherwise fail NOT NULL under CONFLICT_IGNORE.
+            if ("listedBytes" in columns && !values.containsKey("listedBytes")) {
+                values.put("listedBytes", 0L)
+            }
             if ("status" in columns && values.getAsString("status") !in RESTORABLE_STATUSES) {
                 values.put("status", "FINISHED")
             }
