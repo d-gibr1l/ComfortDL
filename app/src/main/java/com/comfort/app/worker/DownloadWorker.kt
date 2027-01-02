@@ -20,6 +20,7 @@ import com.comfort.app.util.GalleryDlListing
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -887,6 +888,18 @@ class DownloadWorker(
             // Matches the temp file created above for the cookies-normalization fix — cleaned up
             // unconditionally here (success, failure, or cancellation) rather than only on the
             // success path, same reasoning as markForegroundStopped needing its own finally.
+            prefetchScope.cancel()
+            musicTagsCache?.let { f ->
+                runCatching { f.delete() }
+                runCatching { File(f.parentFile, "${f.name}.cover").delete() }
+            }
+            lyricsCache?.let { runCatching { it.delete() } }
+            songPreps.values.forEach { prep ->
+                runCatching { prep.tagsCache.delete() }
+                runCatching { File(prep.tagsCache.parentFile, "${prep.tagsCache.name}.cover").delete() }
+                runCatching { prep.lyricsCache.delete() }
+            }
+            songPreps.clear()
             File(applicationContext.cacheDir, "cookies-normalized-$downloadId.txt").delete()
             // A caught file's browser cookies: kept while it may run again, gone once it's done.
             // A headless-browser CDN extraction's cookies are per-run only (a retry re-extracts a

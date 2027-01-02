@@ -312,7 +312,7 @@ object GalleryDlListing {
      * for them), and the sign-in browser's HTTP cache. Called once per launch. */
     suspend fun sweepStaleCache(context: Context) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         val cutoff = System.currentTimeMillis() - 60 * 60 * 1000L
-        for (dir in listOf("ytdlp-info", "instaloader-info")) {
+        for (dir in listOf("ytdlp-info", "instaloader-info", "music_tags", "lyrics")) {
             java.io.File(context.cacheDir, dir).listFiles { f -> f.isFile && f.lastModified() < cutoff }?.forEach { it.delete() }
         }
         // Spotify track → YouTube match (spotify_wrapper.py): kept a month, since the same songs
