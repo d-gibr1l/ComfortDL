@@ -951,6 +951,7 @@ internal suspend fun DownloadWorker.runDownloadEngines(
                 }
             }
         } finally {
+            alongsideListing.get()?.cancel()
             stallWatchdog.cancel()
             com.comfort.app.data.NetSpeed.leave(run.downloadId)
             // How far it got, for the paused card and the next run (see LiveProgress).
