@@ -280,7 +280,7 @@ internal fun BrowserTabPage(
     LaunchedEffect(private, profileChanges) { tabCookies.set(PrivateBrowsing.cookies(private)) }
     val sniffer = remember {
         com.comfort.app.util.MediaSniffer(
-            com.comfort.app.util.MseRecorder(java.io.File(context.cacheDir, "browser-recording")),
+            com.comfort.app.util.MseRecorder(java.io.File(context.cacheDir, "browser-recording/${java.util.UUID.randomUUID()}")),
             cookieStore = { tabCookies.get() },
         )
     }
