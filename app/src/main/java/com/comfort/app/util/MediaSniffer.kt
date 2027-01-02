@@ -9,12 +9,26 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONArray
+import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.InetAddress
 import java.net.URL
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.coroutineContext
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 /**
  * Collects the media a page in the in-app browser loads, for downloading what the engines can't
@@ -103,17 +117,20 @@ class MediaSniffer(
     private val rootJob = SupervisorJob()
     private val scope = CoroutineScope(rootJob + Dispatchers.IO)
     @Volatile private var pageJob = SupervisorJob(rootJob)
+    @Volatile private var pageGeneration = 0L
     @Volatile private var pageDomain: String? = null
+    internal val bridgeNonce: String = java.util.UUID.randomUUID().toString()
+    val pageScript: String = buildPageScript(bridgeNonce)
     private val checks = Semaphore(3)
     private val checked = java.util.Collections.synchronizedSet(HashSet<String>())
     private val probed = java.util.Collections.synchronizedSet(HashSet<String>())
-    private val observedUrls = java.util.Collections.synchronizedSet(HashSet<String>())
     private val frameSlots = Semaphore(2)
     private val frames = android.util.LruCache<String, android.graphics.Bitmap>(48)
     private val noFrame = java.util.Collections.synchronizedSet(HashSet<String>())
 
     /** A new page: what the last one loaded no longer applies. */
     fun reset(pageUrl: String? = null) {
+        pageGeneration++
         pageJob.cancel()
         pageJob = SupervisorJob(rootJob)
         pageDomain = pageUrl?.let(::registrableDomainOf)
@@ -124,7 +141,6 @@ class MediaSniffer(
         _playerPoster.value = null
         checked.clear()
         probed.clear()
-        observedUrls.clear()
         frames.evictAll()
         noFrame.clear()
     }
@@ -142,15 +158,19 @@ class MediaSniffer(
                 frames.get(item.url)?.let { return@withPermit it }
                 val retriever = android.media.MediaMetadataRetriever()
                 val frame = runCatching {
-                    // Where the file really is first (open() follows redirects safely): the
+                    // Where the file really is first (openOkHttp follows redirects safely): the
                     // retriever follows them itself, with whatever headers it was given, so it
-                    // only gets the final address and that host's cookies.
+                    // only gets the final address and same-origin headers / same-site cookies.
                     val headers = item.headers.filterKeys { it.lowercase() in FORWARDED_HEADERS }
-                    val final = open(item.url, "HEAD", headers).let { c -> try { c.url } finally { c.disconnect() } }
-                    val sameHost = final.host.equals(java.net.URL(item.url).host, ignoreCase = true)
+                    val initial = URL(item.url)
+                    val final = openOkHttp(item.url, "HEAD", headers).use { it.request.url.toUrl() }
+                    val sameOrigin = final.protocol.equals(initial.protocol, ignoreCase = true) &&
+                        final.host.equals(initial.host, ignoreCase = true) &&
+                        effectivePort(final) == effectivePort(initial)
+                    val finalCookies = if (canSendCookiesFor(final.toString())) cookiesFor(final.toString()) else emptyMap()
                     retriever.setDataSource(
                         final.toString(),
-                        headers.filterKeys { sameHost || !it.equals("authorization", ignoreCase = true) } + cookiesFor(final.toString()),
+                        headers.filterKeys { sameOrigin || !it.equals("authorization", ignoreCase = true) } + finalCookies,
                     )
                     val at = 1_000_000L
                     val option = android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC
@@ -177,7 +197,6 @@ class MediaSniffer(
 
     fun onRequest(rawUrl: String, headers: Map<String, String>) {
         val url = wholeFile(rawUrl)
-        if (observedUrls.size < MAX_MEDIA * 4) observedUrls.add(url)
         val kind = kindOf(url)
         if (kind != null) {
             val kept = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
@@ -185,13 +204,32 @@ class MediaSniffer(
         } else if (looksLikeMedia(url, headers) && probed.size < MAX_PROBES && probed.add(url.substringBefore('#'))) {
             val kept = headers.filterKeys { !it.equals("cookie", ignoreCase = true) }
             val job = pageJob
-            scope.launch(job) { checks.withPermit { probe(url, kept) } }
+            val gen = pageGeneration
+            scope.launch(job) { checks.withPermit { probe(url, kept, gen) } }
         }
+    }
+
+    private fun isPublicReportedUrl(raw: String): Boolean {
+        val parsed = runCatching { URL(raw) }.getOrNull() ?: return false
+        if (!parsed.protocol.equals("http", ignoreCase = true) && !parsed.protocol.equals("https", ignoreCase = true)) {
+            return false
+        }
+        val host = parsed.host?.lowercase()?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]") ?: return false
+        if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+            host.endsWith(".local") || host.endsWith(".internal")
+        ) return false
+        // Fast literal IP check on the JavaBridge thread (full DNS check runs on IO inside openOkHttp).
+        if (host.all { it.isDigit() || it == '.' || it == ':' || it in 'a'..'f' }) {
+            val literal = runCatching { InetAddress.getByName(host) }.getOrNull()
+            if (literal != null && isNonPublicAddress(literal)) return false
+        }
+        return true
     }
 
     /** The page script's reports, through addJavascriptInterface(this, JS_NAME). */
     @JavascriptInterface
-    fun report(json: String) {
+    fun report(nonce: String, json: String) {
+        if (nonce != bridgeNonce) return
         val array = runCatching { JSONArray(json) }.getOrNull() ?: return
         val count = minOf(array.length(), 200)
         if (count == 0) return
@@ -199,7 +237,7 @@ class MediaSniffer(
         val parsed = ArrayList<Pair<Caught, Boolean>>(count)
         for (i in 0 until count) {
             val o = array.optJSONObject(i) ?: continue
-            val poster = o.optString("po").takeIf { it.startsWith("http") }
+            val poster = o.optString("po").takeIf { it.startsWith("http") && isPublicReportedUrl(it) }
             when (o.optString("t")) {
                 "mse" -> {
                     _pieceBuilt.value = true
@@ -207,9 +245,9 @@ class MediaSniffer(
                     continue
                 }
                 "drm" -> { _protected.value = true; continue }
-                "og" -> { o.optString("u").takeIf { it.startsWith("http") }?.let { _pagePicture.compareAndSet(null, it) }; continue }
+                "og" -> { o.optString("u").takeIf { it.startsWith("http") && isPublicReportedUrl(it) }?.let { _pagePicture.compareAndSet(null, it) }; continue }
             }
-            val url = o.optString("u").takeIf { it.startsWith("http") }?.let(::wholeFile) ?: continue
+            val url = o.optString("u").takeIf { it.startsWith("http") && isPublicReportedUrl(it) }?.let(::wholeFile) ?: continue
             val contentType = o.optString("ct").ifBlank { null }
             val kind = when (o.optString("t")) {
                 "img" -> Kind.IMAGE
@@ -229,7 +267,7 @@ class MediaSniffer(
                     url, kind, o.optInt("w"), o.optInt("h"), playing,
                     contentType = contentType, poster = poster,
                     playedAt = if (playing) nowMs else 0L,
-                    pairedAudio = o.optString("pa").takeIf { it.startsWith("http") }?.let(::wholeFile),
+                    pairedAudio = o.optString("pa").takeIf { it.startsWith("http") && isPublicReportedUrl(it) }?.let(::wholeFile),
                 ) to o.has("p"),
             )
         }
@@ -238,12 +276,12 @@ class MediaSniffer(
 
     /** Whether the MediaSource hook should pass on what's appended (a recording is running). */
     @JavascriptInterface
-    fun recording(): Boolean = recorder.isActive
+    fun recording(nonce: String): Boolean = nonce == bridgeNonce && recorder.isActive
 
     /** One appended piece of a recording: [id] the page's SourceBuffer, [mime] its type. */
     @JavascriptInterface
-    fun chunk(id: String, mime: String, base64: String) {
-        if (!recorder.isActive) return
+    fun chunk(nonce: String, id: String, mime: String, base64: String) {
+        if (nonce != bridgeNonce || !recorder.isActive) return
         if (id.length > 128 || mime.length > 128 || base64.length > MseRecorder.MAX_BASE64_CHUNK_CHARS) return
         val bytes = runCatching { android.util.Base64.decode(base64, android.util.Base64.DEFAULT) }.getOrNull() ?: return
         recorder.append(id, mime, bytes)
@@ -251,7 +289,10 @@ class MediaSniffer(
 
     /** The page's MediaSource said its stream is complete (endOfStream). */
     @JavascriptInterface
-    fun ended() = recorder.markEnded()
+    fun ended(nonce: String) {
+        if (nonce != bridgeNonce) return
+        recorder.markEnded()
+    }
 
     private fun merge(new: Caught, fromElement: Boolean = false) {
         mergeBatch(listOf(new to fromElement))
@@ -319,52 +360,46 @@ class MediaSniffer(
         val toCheck = addedList
         if (!toCheck.isNullOrEmpty()) {
             val job = pageJob
+            val gen = pageGeneration
             for (item in toCheck) {
                 if ((item.kind == Kind.VIDEO || item.kind == Kind.AUDIO || item.kind == Kind.STREAM) && checked.add(item.url)) {
-                    scope.launch(job) { checks.withPermit { check(item) } }
+                    scope.launch(job) { checks.withPermit { check(item, gen) } }
                 }
             }
         }
     }
 
-    /** For a request with no media extension that looks like media: its first kilobyte, with the
-     * page's headers and cookies, to read the Content-Type (and the whole size from Content-Range),
-     * and when that doesn't say, what the bytes themselves are ([kindOfBytes]): a video served as
-     * application/octet-stream, a playlist as text/plain. Media is listed; anything else (an image,
-     * a script) is forgotten. (Sec-Fetch-Dest, which says a request is a <video>'s, would be
-     * the surer sign, but WebView adds it after shouldInterceptRequest: checked 2026-12-11, the
-     * server saw "video", the app's request headers had none.) */
-    private fun probe(url: String, headers: Map<String, String>) {
-        val c = runCatching {
-            open(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + ("Range" to "bytes=0-1023"))
+    private suspend fun probe(url: String, headers: Map<String, String>, gen: Long) {
+        if (gen != pageGeneration || !coroutineContext.isActive) return
+        val resp = runCatching {
+            openOkHttp(url, "GET", headers.filterKeys { it.lowercase() in FORWARDED_HEADERS } + ("Range" to "bytes=0-1023"))
         }.getOrNull() ?: return
-        try {
-            if (c.responseCode !in 200..299) return
-            val type = c.contentType?.substringBefore(';')?.trim()?.lowercase().orEmpty()
-            val disposition = c.getHeaderField("Content-Disposition").orEmpty()
-            val total = c.getHeaderField("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
-                ?: c.contentLengthLong.takeIf { c.responseCode == 200 } ?: -1L
+        resp.use { r ->
+            if (gen != pageGeneration || !coroutineContext.isActive) return
+            if (r.code !in 200..299) return
+            val type = r.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase().orEmpty()
+            val disposition = r.header("Content-Disposition").orEmpty()
+            val total = r.header("Content-Range")?.substringAfterLast('/')?.toLongOrNull()
+                ?: r.body?.contentLength()?.takeIf { r.code == 200 && it > 0 } ?: -1L
             val kind = kindOfType(type)
                 ?: FILENAME_PARAM.find(disposition)?.groupValues?.get(1)
                     ?.let { kindOf("http://x/$it") }?.takeIf { it != Kind.IMAGE && it != Kind.SEGMENT }
-                ?: firstBytes(c)?.let { (bytes, n) -> kindOfBytes(bytes, n) }
+                ?: firstBytes(r)?.let { (bytes, n) -> kindOfBytes(bytes, n) }
                 ?: return
+            if (gen != pageGeneration || !coroutineContext.isActive) return
             merge(Caught(url, kind, headers = headers, bytes = total, contentType = type.ifBlank { null }))
-        } catch (_: Exception) {
-        } finally {
-            c.disconnect()
         }
     }
 
-    /** Up to the first 1 KB of [c]'s body; a server that ignored the Range is cut off there. */
-    private fun firstBytes(c: HttpURLConnection): Pair<ByteArray, Int>? = runCatching {
+    /** Up to the first 1 KB of [r]'s body; a server that ignored the Range is cut off there. */
+    private fun firstBytes(r: Response): Pair<ByteArray, Int>? = runCatching {
         val buf = ByteArray(1024)
         var n = 0
-        c.inputStream.use { input ->
+        r.body?.byteStream()?.use { input ->
             while (n < buf.size) {
-                val r = input.read(buf, n, buf.size - n)
-                if (r < 0) break
-                n += r
+                val read = input.read(buf, n, buf.size - n)
+                if (read < 0) break
+                n += read
             }
         }
         buf to n
@@ -372,7 +407,8 @@ class MediaSniffer(
 
     /** One small request per file: its size (HEAD), or for a playlist, its first lines (master
      * playlists list their qualities with #EXT-X-STREAM-INF; a DASH .mpd is always the whole). */
-    private fun check(item: Caught) {
+    private suspend fun check(item: Caught, gen: Long) {
+        if (gen != pageGeneration || !coroutineContext.isActive) return
         val result = runCatching {
             val headers = item.headers.filterKeys { it.lowercase() in FORWARDED_HEADERS }
             if (item.kind == Kind.STREAM) {
@@ -381,6 +417,7 @@ class MediaSniffer(
                 }
                 // Only the start: #EXT-X-STREAM-INF lines come first in a master.
                 val (text, base) = readText(item.url, headers, 64 * 1024)
+                if (gen != pageGeneration || !coroutineContext.isActive) return
                 val isMaster = text.contains("#EXT-X-STREAM-INF")
                 if (isMaster) {
                     val variants = hlsVariants(text, base)
@@ -389,6 +426,7 @@ class MediaSniffer(
                     val duration = variants.minByOrNull { it.bandwidth }?.let { v ->
                         runCatching { hlsDuration(readText(v.url, headers, 2 * 1024 * 1024).first) }.getOrNull()
                     }
+                    if (gen != pageGeneration || !coroutineContext.isActive) return
                     _items.update { list ->
                         list.map { if (it.url == item.url) it.copy(variants = variants, durationSec = duration) else it }
                     }
@@ -396,11 +434,13 @@ class MediaSniffer(
                 -1L to isMaster
             } else {
                 if (item.bytes >= 0) return@runCatching item.bytes to null
-                val c = open(item.url, "HEAD", headers)
-                val length = try { c.contentLengthLong } finally { c.disconnect() }
+                val length = openOkHttp(item.url, "HEAD", headers).use { r ->
+                    r.header("Content-Length")?.toLongOrNull() ?: -1L
+                }
                 length to null
             }
         }.getOrNull() ?: return
+        if (gen != pageGeneration || !coroutineContext.isActive) return
         _items.update { list ->
             list.map { if (it.url == item.url) it.copy(bytes = result.first, isMaster = result.second) else it }
         }
@@ -408,21 +448,18 @@ class MediaSniffer(
 
     /** Up to [max] bytes of [url] as text, and the address it came from in the end (a playlist's
      * relative links are relative to that, after any redirect). */
-    private fun readText(url: String, headers: Map<String, String>, max: Int): Pair<String, String> {
-        val c = open(url, "GET", headers)
-        try {
+    private suspend fun readText(url: String, headers: Map<String, String>, max: Int): Pair<String, String> {
+        return openOkHttp(url, "GET", headers).use { r ->
             val buf = ByteArray(max)
             var n = 0
-            c.inputStream.use { input ->
+            r.body?.byteStream()?.use { input ->
                 while (n < buf.size) {
-                    val r = input.read(buf, n, buf.size - n)
-                    if (r < 0) break
-                    n += r
+                    val read = input.read(buf, n, buf.size - n)
+                    if (read < 0) break
+                    n += read
                 }
             }
-            return String(buf, 0, n) to c.url.toString()
-        } finally {
-            c.disconnect()
+            String(buf, 0, n) to r.request.url.toString()
         }
     }
 
@@ -431,62 +468,124 @@ class MediaSniffer(
             ?.takeIf { it.isNotBlank() }?.let { mapOf("Cookie" to it) }.orEmpty()
 
     private fun canSendCookiesFor(url: String): Boolean {
-        if (url in observedUrls) return true
         val currentSite = pageDomain ?: return false
         return registrableDomainOf(url) == currentSite
     }
 
-    /** [url] with [headers] and the browser's cookies for it (only when observed by WebView or
-     * same-site with the current page). Redirects are followed here and verified to stay on public
-     * HTTP/HTTPS hosts; each hop gets the cookies of its own host, and Authorization only on the
-     * initial origin (scheme + host + port). */
-    private fun open(url: String, method: String, headers: Map<String, String>): HttpURLConnection {
-        val allowInitialCookies = canSendCookiesFor(url)
-        return openFollowingRedirects(
-            url = url,
-            method = method,
-            headers = headers,
-            cookiesFor = { target ->
-                if (allowInitialCookies || canSendCookiesFor(target)) cookiesFor(target) else emptyMap()
-            },
-            urlAllowed = ::isPublicHttpUrl,
-        )
+    /** [url] with [headers] and the browser's cookies (strictly per-hop same-site with [pageDomain]).
+     * Uses OkHttp with a DNS-validating resolver (preventing DNS rebinding) and cancels the socket
+     * immediately when the enclosing coroutine cancels. */
+    private suspend fun openOkHttp(url: String, method: String, headers: Map<String, String>): Response {
+        var current = URL(url)
+        if (!isPublicHttpHost(current)) throw IOException("Blocked URL")
+        val firstProtocol = current.protocol
+        val firstHost = current.host
+        val firstPort = effectivePort(current)
+        repeat(MAX_REDIRECTS + 1) {
+            val sameOrigin = current.protocol.equals(firstProtocol, ignoreCase = true) &&
+                current.host.equals(firstHost, ignoreCase = true) &&
+                effectivePort(current) == firstPort
+            val reqBuilder = Request.Builder().url(current)
+            if (method == "HEAD") reqBuilder.head() else reqBuilder.get()
+            headers.forEach { (k, v) ->
+                if (k.equals("authorization", ignoreCase = true) && !sameOrigin) return@forEach
+                reqBuilder.header(k, v)
+            }
+            if (canSendCookiesFor(current.toString())) {
+                cookiesFor(current.toString()).forEach { (k, v) -> reqBuilder.header(k, v) }
+            }
+            val resp = executeCancellable(publicHttpClient.newCall(reqBuilder.build()))
+            if (resp.code !in 300..399) return resp
+            val location = resp.header("Location")
+            resp.close()
+            val next = location?.let { runCatching { URL(current, it) }.getOrNull() }
+                ?.takeIf { (it.protocol == "https" || it.protocol == "http") && isPublicHttpHost(it) }
+                ?: throw IOException("Bad redirect")
+            current = next
+        }
+        throw IOException("Too many redirects")
+    }
+
+    private suspend fun executeCancellable(call: Call): Response = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { runCatching { call.cancel() } }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                if (cont.isActive) cont.resume(response) else response.close()
+            }
+        })
     }
 
     companion object {
         const val JS_NAME = "ComfortSniffer"
         private const val MAX_REDIRECTS = 5
 
+        private val publicHttpClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(8, TimeUnit.SECONDS)
+                .readTimeout(8, TimeUnit.SECONDS)
+                .callTimeout(16, TimeUnit.SECONDS)
+                .followRedirects(false)
+                .followSslRedirects(false)
+                .dns(object : Dns {
+                    override fun lookup(hostname: String): List<InetAddress> {
+                        val addresses = Dns.SYSTEM.lookup(hostname)
+                        if (addresses.isEmpty() || addresses.any(::isNonPublicAddress)) {
+                            throw IOException("Blocked non-public address for $hostname")
+                        }
+                        return addresses
+                    }
+                })
+                .build()
+        }
+
         private fun effectivePort(u: URL): Int =
             if (u.port != -1) u.port else if (u.protocol.equals("https", ignoreCase = true)) 443 else 80
 
-        private fun registrableDomainOf(url: String): String? =
+        internal fun registrableDomainOf(url: String): String? =
             runCatching { URL(url).host?.lowercase()?.removePrefix("www.") }
                 .getOrNull()
                 ?.takeIf { it.isNotBlank() }
                 ?.let { com.comfort.app.data.CookieStore.registrableDomain(it) }
 
-        internal fun isNonPublicAddress(addr: java.net.InetAddress): Boolean {
+        internal fun isNonPublicAddress(addr: InetAddress): Boolean {
             if (addr.isAnyLocalAddress || addr.isLoopbackAddress || addr.isLinkLocalAddress ||
                 addr.isSiteLocalAddress || addr.isMulticastAddress
             ) return true
             val raw = addr.address
             // IPv6 ULA (fc00::/7)
             if (raw.size == 16 && (raw[0].toInt() and 0xfe) == 0xfc) return true
-            // Carrier-grade NAT 100.64.0.0/10
-            if (raw.size == 4 && (raw[0].toInt() and 0xff) == 100 && (raw[1].toInt() and 0xc0) == 64) return true
+            if (raw.size == 4) {
+                val b0 = raw[0].toInt() and 0xff
+                val b1 = raw[1].toInt() and 0xff
+                // 0.0.0.0/8 ("this network")
+                if (b0 == 0) return true
+                // Carrier-grade NAT 100.64.0.0/10
+                if (b0 == 100 && (b1 and 0xc0) == 64) return true
+                // Benchmarking 198.18.0.0/15
+                if (b0 == 198 && (b1 and 0xfe) == 18) return true
+                // Reserved / Class E 240.0.0.0/4
+                if (b0 >= 240) return true
+            }
             return false
         }
 
-        internal fun isPublicHttpUrl(url: URL): Boolean {
+        private fun isPublicHttpHost(url: URL): Boolean {
             if (!url.protocol.equals("http", ignoreCase = true) && !url.protocol.equals("https", ignoreCase = true)) {
                 return false
             }
             val host = url.host?.lowercase()?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]") ?: return false
-            if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
-                host.endsWith(".local") || host.endsWith(".internal")
-            ) return false
-            val addresses = runCatching { java.net.InetAddress.getAllByName(host) }.getOrNull() ?: return false
+            return !(host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+                host.endsWith(".local") || host.endsWith(".internal"))
+        }
+
+        internal fun isPublicHttpUrl(url: URL): Boolean {
+            if (!isPublicHttpHost(url)) return false
+            val host = url.host.lowercase().trimEnd('.').removePrefix("[").removeSuffix("]")
+            val addresses = runCatching { InetAddress.getAllByName(host) }.getOrNull() ?: return false
             return addresses.isNotEmpty() && addresses.none(::isNonPublicAddress)
         }
 
@@ -648,7 +747,9 @@ class MediaSniffer(
                 val attrs = line.substringAfter(':')
                 val next = lines.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
                 val url = runCatching { java.net.URI(base).resolve(next.replace(" ", "%20")).toString() }.getOrNull() ?: continue
-                val (w, h) = HLS_RES.find(attrs)?.destructured?.let { (a, b) -> a.toInt() to b.toInt() } ?: (0 to 0)
+                val (w, h) = HLS_RES.find(attrs)?.destructured?.let { (a, b) ->
+                    (a.toIntOrNull() ?: 0) to (b.toIntOrNull() ?: 0)
+                } ?: (0 to 0)
                 val bandwidth = (HLS_AVG_BW.find(attrs) ?: HLS_BW.find(attrs))
                     ?.groupValues?.get(1)?.toLongOrNull() ?: 0L
                 out += HlsVariant(url, w, h, bandwidth)
@@ -755,19 +856,21 @@ class MediaSniffer(
          * - notes a request for DRM (requestMediaKeySystemAccess): such a recording can't play.
          * Reports are batched to one bridge call every 400 ms.
          */
-        val PAGE_SCRIPT = """
+        fun buildPageScript(nonce: String): String = """
             (function () {
               if (window.__comfortSniff) return;
               window.__comfortSniff = true;
               var B = window.$JS_NAME;
               if (!B) return;
+              var N = '$nonce';
+              var stringify = JSON.stringify;
               var queue = [], timer = null;
               function send(item) {
                 queue.push(item);
                 if (!timer) timer = setTimeout(function () {
                   timer = null;
                   var q = queue; queue = [];
-                  try { B.report(JSON.stringify(q)); } catch (e) {}
+                  try { B.report(N, stringify(q)); } catch (e) {}
                 }, 400);
               }
               function abs(u) { try { return new URL(u, location.href).href; } catch (e) { return null; } }
@@ -940,18 +1043,30 @@ class MediaSniffer(
                 var frameId = Math.random().toString(36).slice(2, 8), next = 0;
                 // blob: URL -> its MediaSource, to find the one behind a <video>.
                 var sources = {};
+                var sourceKeys = [];
                 try {
                   var COU = URL.createObjectURL;
                   URL.createObjectURL = function (o) {
                     var u = COU.apply(this, arguments);
-                    try { if (o instanceof MS) sources[u] = o; } catch (e) {}
+                    try {
+                      if (o instanceof MS) {
+                        sources[u] = o;
+                        sourceKeys.push(u);
+                        if (sourceKeys.length > 32) { delete sources[sourceKeys.shift()]; }
+                      }
+                    } catch (e) {}
                     return u;
+                  };
+                  var ROU = URL.revokeObjectURL;
+                  if (ROU) URL.revokeObjectURL = function (u) {
+                    try { delete sources[u]; } catch (e) {}
+                    return ROU.apply(this, arguments);
                   };
                 } catch (e) {}
                 MS.prototype.addSourceBuffer = function (mime) {
                   var sb = ASB.apply(this, arguments), ms = this;
                   var audio = /^audio\//i.test(String(mime));
-                  var id = frameId + '-' + (next++), chain = Promise.resolve();
+                  var id = frameId + '-' + (next++), chain = Promise.resolve(), queued = 0;
                   send({ t: 'mse' });
                   var AB = sb.appendBuffer;
                   sb.appendBuffer = function (data) {
@@ -963,14 +1078,17 @@ class MediaSniffer(
                       }
                     } catch (e) {}
                     try {
-                      if (B.recording()) {
+                      if (B.recording(N) && queued < 32) {
                         var view = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
                         var copy = new Blob([view.slice(0)]);
+                        queued++;
                         chain = chain.then(function () {
+                          queued--;
+                          if (!B.recording(N)) return;
                           return new Promise(function (done) {
                             var fr = new FileReader();
                             fr.onload = function () {
-                              try { B.chunk(id, String(mime), String(fr.result).split(',')[1] || ''); } catch (e) {}
+                              try { if (B.recording(N)) B.chunk(N, id, String(mime), String(fr.result).split(',')[1] || ''); } catch (e) {}
                               done();
                             };
                             fr.onerror = function () { done(); };
@@ -984,7 +1102,7 @@ class MediaSniffer(
                   return sb;
                 };
                 if (EOS) MS.prototype.endOfStream = function () {
-                  try { if (B.recording()) B.ended(); } catch (e) {}
+                  try { if (B.recording(N)) B.ended(N); } catch (e) {}
                   return EOS.apply(this, arguments);
                 };
               }

@@ -1062,7 +1062,7 @@ internal fun BrowserTabPage(
 
                                         override fun onPageFinished(view: WebView, url: String?) {
                                             isLoading = false
-                                            if (mediaSnifferOn) view.evaluateJavascript(com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, null)
+                                            if (mediaSnifferOn) view.evaluateJavascript(sniffer.pageScript, null)
                                             view.evaluateJavascript(hitScript, null)
                                             if (url != null) currentUrl = url
                                             canGoBack = view.canGoBack()
@@ -1450,7 +1450,7 @@ private fun attachMediaSniffer(
     }
     return runCatching {
         androidx.webkit.WebViewCompat.addDocumentStartJavaScript(
-            view, com.comfort.app.util.MediaSniffer.PAGE_SCRIPT, setOf("*"),
+            view, sniffer.pageScript, setOf("*"),
         )
     }.getOrNull()
 }
