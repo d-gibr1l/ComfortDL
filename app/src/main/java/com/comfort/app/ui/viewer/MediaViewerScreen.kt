@@ -1026,8 +1026,14 @@ fun MediaViewerScreen(
             var loadFullRes by remember(resolvedUri) { mutableStateOf(false) }
             LaunchedEffect(resolvedUri) {
                 if (!item.isVideo) {
-                    androidx.compose.runtime.snapshotFlow { scale.floatValue > 1.35f }.first { it }
-                    loadFullRes = true
+                    androidx.compose.runtime.snapshotFlow { scale.floatValue }.collectLatest { s ->
+                        if (!loadFullRes && s > 1.35f) {
+                            loadFullRes = true
+                        } else if (loadFullRes && s <= 1.05f) {
+                            kotlinx.coroutines.delay(600)
+                            loadFullRes = false
+                        }
+                    }
                 }
             }
             val request: coil.request.ImageRequest = remember(resolvedUri, loadFullRes, displayMaxPx) {
@@ -1035,7 +1041,8 @@ fun MediaViewerScreen(
                     .data(resolvedUri)
                     .apply {
                         if (loadFullRes) {
-                            size(coil.size.Size.ORIGINAL)
+                            // Cap max decoded edge to avoid GPU GL_MAX_TEXTURE_SIZE / OOM crashes on 50-108MP photos.
+                            size(4096)
                             placeholderMemoryCacheKey(screenCacheKey)
                             crossfade(false)
                         } else {
@@ -1273,8 +1280,16 @@ fun MediaViewerScreen(
                 }
 
             // Minimap Overlay — top-right corner
+            val showMinimap by remember { androidx.compose.runtime.derivedStateOf { scale.floatValue >= 5f } }
+            val minimapRequest = remember(resolvedUri) {
+                ImageRequest.Builder(context)
+                    .data(resolvedUri)
+                    .size(240, 360)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .build()
+            }
             AnimatedVisibility(
-                visible = scale.floatValue >= 5f,
+                visible = showMinimap,
                 enter = fadeIn(MotionTokens.gentleSpring()),
                 exit = fadeOut(MotionTokens.gentleSpring()),
                 modifier = Modifier
@@ -1307,11 +1322,7 @@ fun MediaViewerScreen(
                         .border(0.5.dp, Color.White.copy(alpha = 0.5f))
                 ) {
                     AsyncImage(
-                        model = ImageRequest.Builder(context)
-                            .data(resolvedUri)
-                            .size(240, 360)
-                            .memoryCachePolicy(CachePolicy.ENABLED)
-                            .build(),
+                        model = minimapRequest,
                         contentDescription = stringResource(R.string.minimap_map),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize()
