@@ -20,13 +20,18 @@ object ExternalLinks {
         "com.comfort.app.sxs",
     )
 
-    private val BLOCKED_SCHEMES = setOf(
-        "file",
-        "content",
-        "intent",
-        "javascript",
-        "data",
+    internal val ALLOWED_SCHEMES = setOf(
+        "http",
+        "https",
+        "mailto",
+        "tel",
+        "sms",
+        "geo",
+        "market",
     )
+
+    internal fun isAllowedScheme(scheme: String?): Boolean =
+        scheme?.lowercase() in ALLOWED_SCHEMES
 
     fun open(context: Context, url: String) {
         val trimmed = url.trim()
@@ -35,8 +40,7 @@ object ExternalLinks {
     }
 
     fun open(context: Context, uri: Uri) {
-        val scheme = uri.scheme?.lowercase()
-        if (scheme == null || scheme in BLOCKED_SCHEMES) return
+        if (!isAllowedScheme(uri.scheme)) return
         val baseIntent = Intent(Intent.ACTION_VIEW, uri).apply {
             addCategory(Intent.CATEGORY_BROWSABLE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

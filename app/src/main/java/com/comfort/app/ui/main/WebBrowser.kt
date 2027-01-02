@@ -1392,9 +1392,9 @@ private fun handleNonWebLink(context: Context, view: WebView, request: WebResour
     return when (uri.scheme?.lowercase()) {
         "http", "https", "about", "data", "blob", "javascript" -> false
         "intent" -> {
-            // The page itself, or a tap: an iframe's own intent:// (this is called for frames too)
-            // loaded its fallback over the whole page — an ad sending the browser elsewhere.
-            if (!request.isForMainFrame && !request.hasGesture()) return true
+            // Only the main frame can navigate the tab to an intent:// browser_fallback_url;
+            // sandboxed or cross-origin iframes must never hijack top-level navigation.
+            if (!request.isForMainFrame) return true
             val fallback = runCatching { Intent.parseUri(uri.toString(), Intent.URI_INTENT_SCHEME) }
                 .getOrNull()?.getStringExtra("browser_fallback_url")
             if (fallback != null && (fallback.startsWith("https://") || fallback.startsWith("http://"))) view.loadUrl(fallback)
