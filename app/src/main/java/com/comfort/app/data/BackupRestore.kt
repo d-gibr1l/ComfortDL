@@ -898,6 +898,12 @@ object BackupRestore {
                 values.put("status", "FINISHED")
             }
             if ("extraCommands" in columns) values.putNull("extraCommands")
+            if ("itemFilter" in columns) {
+                val rawFilter = values.getAsString("itemFilter")
+                if (!rawFilter.isNullOrBlank() && ItemOverrides.numbers(rawFilter) == null) {
+                    values.putNull("itemFilter")
+                }
+            }
             if ("mediaUri" in columns && isUnsafeRestoredUri(values.getAsString("mediaUri"))) {
                 values.putNull("mediaUri")
             }

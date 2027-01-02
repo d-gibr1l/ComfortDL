@@ -355,7 +355,8 @@ _REFUSED_PP_KEYS = frozenset((
     "archive", "cookies",
 ))
 _FILTER_DESTS = frozenset(("file-filter", "post-filter", "child-filter"))
-_FILTER_KEYS = frozenset(("image-filter", "file-filter", "post-filter", "child-filter", "chapter-filter"))
+_FILTER_KEYS = frozenset(("image-filter", "file-filter", "post-filter", "child-filter", "chapter-filter", "skip-filter"))
+_ITEM_FILTER_RE = re.compile(r"^\s*num\s+in\s*\{\s*\d+(?:\s*,\s*\d+)*\s*\}\s*$")
 _parsers = {}
 
 
@@ -571,9 +572,17 @@ def _refusal(action, spelling, values):
                 or (last == "postprocessors" and not _is_safe_pp_spec(parsed))
                 or custom_names.runs_code(parsed)):
             return "extra_not_allowed", value
-        if last in _FILTER_KEYS and isinstance(parsed, str):
-            error = _filter_error(parsed)
-            return ("extra_invalid", error) if error else None
+        if last in _FILTER_KEYS:
+            if isinstance(parsed, str):
+                error = _filter_error(parsed)
+                return ("extra_invalid", error) if error else None
+            if isinstance(parsed, list) and all(isinstance(item, str) for item in parsed):
+                for item in parsed:
+                    error = _filter_error(item)
+                    if error:
+                        return "extra_invalid", error
+                return None
+            return "extra_not_allowed", value
         try:
             if last == "path-restrict" and _keeps_separators(parsed):
                 return "extra_not_allowed", value
@@ -709,6 +718,12 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
         args.extend(["--limit-rate", limit_rate])
     if proxy_url:
         args.extend(["--proxy", proxy_url])
+    if item_filter and not _ITEM_FILTER_RE.match(item_filter):
+        err = _filter_error(item_filter)
+        if err:
+            if callback:
+                callback(event("error", message=f"Unsafe item filter rejected: {err}"))
+            return f"Error: unsafe item filter: {err}"
     # Only one --filter is honored by gallery-dl (the last one wins, they don't combine), so an
     # item_filter from the share-picker and the video-exclusion filter have to be merged into one
     # expression rather than passed as two separate flags.
