@@ -595,13 +595,19 @@ internal fun buildLongPressHitScript(nonce: String): String = """
         return { n: N, mediaKind: mediaKind, mediaSrc: mediaSrc, poster: poster, linkHref: href, label: label.slice(0, 120) };
       } catch (e) { return null; }
     }
+    function esc(v) {
+      return '"' + String(v || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\t/g, '\\t') + '"';
+    }
     function send(o) {
       var now = Date.now();
       if (now - lastAt < 800) return;
       lastAt = now;
       try {
         var fn = sendHitFn || (window.ComfortHit && typeof window.ComfortHit.onHit === 'function' ? window.ComfortHit.onHit.bind(window.ComfortHit) : null);
-        if (fn) fn(stringify(o));
+        if (fn) {
+          var payload = '{"n":' + esc(o.n) + ',"mediaKind":' + esc(o.mediaKind) + ',"mediaSrc":' + esc(o.mediaSrc) + ',"poster":' + esc(o.poster) + ',"linkHref":' + esc(o.linkHref) + ',"label":' + esc(o.label) + '}';
+          fn(payload);
+        }
       } catch (e) {}
     }
     function clearT() { if (timer) { clearTimeout(timer); timer = 0; } }
@@ -670,14 +676,30 @@ internal fun BrowserLongPressSheet(
     // agent (Wikimedia answers 403), or want the page as Referer, or the site's cookies.
     val context = androidx.compose.ui.platform.LocalContext.current
     val previewRequest = remember(previewImage, pageUrl, userAgent, private) {
-        previewImage?.let { url ->
+        previewImage?.takeIf { raw ->
+            val parsed = runCatching { java.net.URL(raw) }.getOrNull() ?: return@takeIf false
+            val host = parsed.host?.lowercase()?.trimEnd('.')?.removePrefix("[")?.removeSuffix("]") ?: return@takeIf false
+            if (host.isBlank() || host == "localhost" || host.endsWith(".localhost") ||
+                host.endsWith(".local") || host.endsWith(".internal")
+            ) return@takeIf false
+            if (host.all { it.isDigit() || it == '.' || it == ':' || it in 'a'..'f' }) {
+                val addr = runCatching { java.net.InetAddress.getByName(host) }.getOrNull()
+                if (addr != null && com.comfort.app.util.MediaSniffer.isNonPublicAddress(addr)) return@takeIf false
+            }
+            true
+        }?.let { url ->
+            val pageSite = com.comfort.app.util.MediaSniffer.registrableDomainOf(pageUrl)
+            val imgSite = com.comfort.app.util.MediaSniffer.registrableDomainOf(url)
+            val sameSite = pageSite != null && pageSite == imgSite
             coil.request.ImageRequest.Builder(context)
                 .data(url)
                 .apply {
                     if (userAgent.isNotBlank()) addHeader("User-Agent", userAgent)
                     if (pageUrl.startsWith("http")) addHeader("Referer", pageUrl)
-                    runCatching { PrivateBrowsing.cookies(private)?.getCookie(url) }.getOrNull()
-                        ?.takeIf { it.isNotBlank() }?.let { addHeader("Cookie", it) }
+                    if (sameSite) {
+                        runCatching { PrivateBrowsing.cookies(private)?.getCookie(url) }.getOrNull()
+                            ?.takeIf { it.isNotBlank() }?.let { addHeader("Cookie", it) }
+                    }
                     if (private) {
                         diskCachePolicy(coil.request.CachePolicy.DISABLED)
                         memoryCachePolicy(coil.request.CachePolicy.DISABLED)
