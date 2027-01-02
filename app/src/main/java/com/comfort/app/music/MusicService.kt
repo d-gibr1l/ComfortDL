@@ -593,6 +593,11 @@ class MusicService : MediaSessionService() {
                 }
         }
         scope.launch { MusicSettings.sleepAtEndOfSong.collect { exo?.pauseAtEndOfMediaItems = it } }
+        scope.launch {
+            com.comfort.app.data.PrivateVault.hideAudioNotifications.collect {
+                (session?.player as? PreviousSetting)?.notifyMetadataChanged()
+            }
+        }
         // The sleep timer and the fades: often while either has something to do, rarely otherwise.
         scope.launch {
             while (true) {
@@ -677,21 +682,49 @@ class MusicService : MediaSessionService() {
         private val context: android.content.Context,
         player: Player,
     ) : androidx.media3.common.ForwardingPlayer(player) {
+        private val listenerWrappers = java.util.IdentityHashMap<Player.Listener, Player.Listener>()
+
+        private fun isRedacted(): Boolean {
+            val uri = currentMediaItem?.localConfiguration?.uri ?: return false
+            return com.comfort.app.data.PrivateVault.hideAudioNotifications.value &&
+                com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)
+        }
+
+        private fun redactedMetadata(): androidx.media3.common.MediaMetadata =
+            androidx.media3.common.MediaMetadata.Builder()
+                .setTitle(context.getString(com.comfort.app.R.string.private_audio_title))
+                .build()
+
         override fun seekToPrevious() {
             if (!MusicSettings.previousRestarts.current && hasPreviousMediaItem()) seekToPreviousMediaItem() else super.seekToPrevious()
         }
 
-        override fun getMediaMetadata(): androidx.media3.common.MediaMetadata {
-            val uri = currentMediaItem?.localConfiguration?.uri
-            if (uri != null &&
-                com.comfort.app.data.PrivateVault.hideAudioNotifications.value &&
-                com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)
-            ) {
-                return androidx.media3.common.MediaMetadata.Builder()
-                    .setTitle(context.getString(com.comfort.app.R.string.private_audio_title))
-                    .build()
+        override fun getMediaMetadata(): androidx.media3.common.MediaMetadata =
+            if (isRedacted()) redactedMetadata() else super.getMediaMetadata()
+
+        override fun addListener(listener: Player.Listener) {
+            val wrapped = object : Player.Listener by listener {
+                override fun onMediaMetadataChanged(mediaMetadata: androidx.media3.common.MediaMetadata) {
+                    listener.onMediaMetadataChanged(if (isRedacted()) redactedMetadata() else mediaMetadata)
+                }
+
+                override fun onEvents(player: Player, events: Player.Events) {
+                    listener.onEvents(this@PreviousSetting, events)
+                }
             }
-            return super.getMediaMetadata()
+            synchronized(listenerWrappers) { listenerWrappers[listener] = wrapped }
+            super.addListener(wrapped)
+        }
+
+        override fun removeListener(listener: Player.Listener) {
+            val wrapped = synchronized(listenerWrappers) { listenerWrappers.remove(listener) }
+            super.removeListener(wrapped ?: listener)
+        }
+
+        fun notifyMetadataChanged() {
+            val meta = getMediaMetadata()
+            val snapshot = synchronized(listenerWrappers) { listenerWrappers.keys.toList() }
+            snapshot.forEach { it.onMediaMetadataChanged(meta) }
         }
     }
 
