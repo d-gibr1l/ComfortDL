@@ -346,172 +346,36 @@ object GalleryDlPreferences {
         return CookieStore.read(context)
     }
 
-    fun getConcurrentDownloads(context: Context): Int {
-        return prefs(context).getInt(KEY_CONCURRENT_DOWNLOADS, DEFAULT_CONCURRENT_DOWNLOADS)
-            .coerceIn(1, MAX_CONCURRENT_DOWNLOADS)
-    }
-
-    fun setConcurrentDownloads(context: Context, count: Int) {
-        prefs(context).edit().putInt(KEY_CONCURRENT_DOWNLOADS, count.coerceIn(1, MAX_CONCURRENT_DOWNLOADS)).apply()
-    }
-
-    /** Whether [getConcurrentDownloads]'s own slider value actually applies — same on/off-plus-
-     * value shape as [isMaxFilesizeEnabled]/[isDownloadDelayEnabled]. Defaults to true so an
-     * existing install (already running [DEFAULT_CONCURRENT_DOWNLOADS] = 2 at once) sees no
-     * behavior change until the user actually touches this toggle; off means exactly one download
-     * runs at a time regardless of whatever the slider is set to underneath. */
-    fun isConcurrentDownloadsEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_CONCURRENT_DOWNLOADS_ENABLED, true)
-    }
-
-    fun setConcurrentDownloadsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_CONCURRENT_DOWNLOADS_ENABLED, enabled).apply()
-    }
-
-    /** The value to actually apply — 1 whenever the toggle is off, so call sites don't need to
-     * re-check [isConcurrentDownloadsEnabled] themselves (same shape as [getEffectiveMaxFilesize]/
-     * [getEffectiveDownloadDelaySeconds]). */
-    fun getEffectiveConcurrentDownloads(context: Context): Int {
-        if (!isConcurrentDownloadsEnabled(context)) return 1
-        return getConcurrentDownloads(context)
-    }
-
-    fun isWifiOnly(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_WIFI_ONLY, false)
-    }
-
-    fun setWifiOnly(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_WIFI_ONLY, enabled).apply()
-    }
-
-    fun isScheduleEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_SCHEDULE_ENABLED, false)
-    }
-
-    fun setScheduleEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SCHEDULE_ENABLED, enabled).apply()
-    }
-
-    /** Ported from YTDLnis's own "Use alarm for scheduling" — an AlarmManager backstop
-     * (DownloadDispatcher.scheduleWindowAlarm) that wakes the device near the Schedule window's
-     * real open time, since a long WorkManager setInitialDelay() alone has no absolute wall-clock
-     * target and Doze/App Standby can defer it well past the intended moment. On by default —
-     * scheduleWindowAlarm() only ever actually arms an alarm when isScheduleEnabled is *also*
-     * true, so this has zero effect on anyone not using the Schedule window at all; for anyone who
-     * does turn it on, this backstop should just come along automatically rather than needing a
-     * second, easy-to-miss toggle to get scheduling that actually fires on time. Still its own
-     * separate toggle underneath "Restrict to time window" for turning it back off specifically. */
-    fun isAlarmSchedulingEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_ALARM_SCHEDULING_ENABLED, true)
-    }
-
-    fun setAlarmSchedulingEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ALARM_SCHEDULING_ENABLED, enabled).apply()
-    }
-
-    /** Minutes since midnight (0-1439). */
-    fun getScheduleStartMinutes(context: Context): Int {
-        return prefs(context).getInt(KEY_SCHEDULE_START_MIN, 0)
-    }
-
-    fun getScheduleEndMinutes(context: Context): Int {
-        return prefs(context).getInt(KEY_SCHEDULE_END_MIN, 23 * 60 + 59)
-    }
-
-    fun setScheduleWindow(context: Context, startMinutes: Int, endMinutes: Int) {
-        prefs(context).edit()
-            .putInt(KEY_SCHEDULE_START_MIN, startMinutes)
-            .putInt(KEY_SCHEDULE_END_MIN, endMinutes)
-            .apply()
-    }
-
-    /** gallery-dl --limit-rate syntax, e.g. "500k" or "2M". Blank means unlimited. */
-    fun getSpeedLimit(context: Context): String {
-        return prefs(context).getString(KEY_SPEED_LIMIT, "") ?: ""
-    }
-
-    fun setSpeedLimit(context: Context, limit: String) {
-        // Both engines' parsers are strict about the unit suffix being a single letter (k/M/G) —
-        // gallery-dl's own --limit-rate parser raises outright on "500kb"/"2MB", and yt_dlp_
-        // wrapper.py's own _parse_rate() regex (^\s*([\d.]+)\s*([kKmMgG]?)\s*$) just as strictly
-        // fails to match, silently dropping the limit instead. The UI hint says "500k"/"2M", but
-        // typing the trailing "B" out of habit (a very natural thing to type for a byte unit) used
-        // to fatally break gallery-dl's own downloads and silently no-op yt-dlp's. Stripping one
-        // trailing b/B here (not deeper validation — this is the one specific, reported failure
-        // shape) shields both engines from it before it's ever persisted or handed to either.
-        val sanitized = limit.trim().replace(Regex("(?i)b$"), "")
-        prefs(context).edit().putString(KEY_SPEED_LIMIT, sanitized).apply()
-    }
-
-    /** Whether [getSpeedLimit] actually applies — defaults true so an existing install (where a
-     * blank value already meant "unlimited" either way) sees no behavior change; off forces
-     * unlimited even if a real limit is still saved underneath, without erasing it. */
-    fun isSpeedLimitEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_SPEED_LIMIT_ENABLED, true)
-    }
-
-    fun setSpeedLimitEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SPEED_LIMIT_ENABLED, enabled).apply()
-    }
-
-    fun getEffectiveSpeedLimit(context: Context): String {
-        if (!isSpeedLimitEnabled(context)) return ""
-        return getSpeedLimit(context)
-    }
-
-    fun isMaxFilesizeEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_MAX_FILESIZE_ENABLED, false)
-    }
-
-    fun setMaxFilesizeEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_MAX_FILESIZE_ENABLED, enabled).apply()
-    }
-
-    /** gallery-dl/yt-dlp size syntax, e.g. "500k" or "2M" or "1G". Blank means unlimited. Only
-     * applied to downloads when [isMaxFilesizeEnabled] is also true. */
-    fun getMaxFilesize(context: Context): String {
-        return prefs(context).getString(KEY_MAX_FILESIZE, "") ?: ""
-    }
-
-    fun setMaxFilesize(context: Context, value: String) {
-        // Same trailing b/B footgun as setSpeedLimit() above — see its comment.
-        val sanitized = value.trim().replace(Regex("(?i)b$"), "")
-        prefs(context).edit().putString(KEY_MAX_FILESIZE, sanitized).apply()
-    }
-
-    /** The value to actually hand to a download's engine call — null when the limit is off or
-     * unset, so call sites don't need to re-check [isMaxFilesizeEnabled] themselves. */
-    fun getEffectiveMaxFilesize(context: Context): String? {
-        if (!isMaxFilesizeEnabled(context)) return null
-        return getMaxFilesize(context).takeIf { it.isNotBlank() }
-    }
-
-    /** http(s):// or socks5:// proxy URL, e.g. "socks5://user:pass@127.0.0.1:1080". Blank means
-     * no proxy — both engines' own default (env vars aside, which this app doesn't otherwise
-     * touch). */
-    fun getProxyUrl(context: Context): String {
-        return prefs(context).getString(KEY_PROXY_URL, "") ?: ""
-    }
-
-    fun setProxyUrl(context: Context, url: String) {
-        prefs(context).edit().putString(KEY_PROXY_URL, url.trim()).apply()
-    }
-
-    /** Whether [getProxyUrl] actually applies — defaults true (an existing saved URL was already
-     * being used; a blank one was already a no-op either way). Off forces no proxy without
-     * erasing the saved URL, so it can be flipped back on later. */
-    fun isProxyEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_PROXY_ENABLED, true)
-    }
-
-    fun setProxyEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_PROXY_ENABLED, enabled).apply()
-    }
-
-    fun getEffectiveProxyUrl(context: Context): String {
-        if (!isProxyEnabled(context)) return ""
-        return getProxyUrl(context)
-    }
+    // Concurrency, schedule window, bandwidth/size limits, and proxy — delegated to NetworkPreferences.
+    fun getConcurrentDownloads(context: Context): Int = NetworkPreferences.getConcurrentDownloads(context)
+    fun setConcurrentDownloads(context: Context, count: Int) = NetworkPreferences.setConcurrentDownloads(context, count)
+    fun isConcurrentDownloadsEnabled(context: Context): Boolean = NetworkPreferences.isConcurrentDownloadsEnabled(context)
+    fun setConcurrentDownloadsEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setConcurrentDownloadsEnabled(context, enabled)
+    fun getEffectiveConcurrentDownloads(context: Context): Int = NetworkPreferences.getEffectiveConcurrentDownloads(context)
+    fun isWifiOnly(context: Context): Boolean = NetworkPreferences.isWifiOnly(context)
+    fun setWifiOnly(context: Context, enabled: Boolean) = NetworkPreferences.setWifiOnly(context, enabled)
+    fun isScheduleEnabled(context: Context): Boolean = NetworkPreferences.isScheduleEnabled(context)
+    fun setScheduleEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setScheduleEnabled(context, enabled)
+    fun isAlarmSchedulingEnabled(context: Context): Boolean = NetworkPreferences.isAlarmSchedulingEnabled(context)
+    fun setAlarmSchedulingEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setAlarmSchedulingEnabled(context, enabled)
+    fun getScheduleStartMinutes(context: Context): Int = NetworkPreferences.getScheduleStartMinutes(context)
+    fun getScheduleEndMinutes(context: Context): Int = NetworkPreferences.getScheduleEndMinutes(context)
+    fun setScheduleWindow(context: Context, startMinutes: Int, endMinutes: Int) = NetworkPreferences.setScheduleWindow(context, startMinutes, endMinutes)
+    fun getSpeedLimit(context: Context): String = NetworkPreferences.getSpeedLimit(context)
+    fun setSpeedLimit(context: Context, limit: String) = NetworkPreferences.setSpeedLimit(context, limit)
+    fun isSpeedLimitEnabled(context: Context): Boolean = NetworkPreferences.isSpeedLimitEnabled(context)
+    fun setSpeedLimitEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setSpeedLimitEnabled(context, enabled)
+    fun getEffectiveSpeedLimit(context: Context): String = NetworkPreferences.getEffectiveSpeedLimit(context)
+    fun isMaxFilesizeEnabled(context: Context): Boolean = NetworkPreferences.isMaxFilesizeEnabled(context)
+    fun setMaxFilesizeEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setMaxFilesizeEnabled(context, enabled)
+    fun getMaxFilesize(context: Context): String = NetworkPreferences.getMaxFilesize(context)
+    fun setMaxFilesize(context: Context, value: String) = NetworkPreferences.setMaxFilesize(context, value)
+    fun getEffectiveMaxFilesize(context: Context): String? = NetworkPreferences.getEffectiveMaxFilesize(context)
+    fun getProxyUrl(context: Context): String = NetworkPreferences.getProxyUrl(context)
+    fun setProxyUrl(context: Context, url: String) = NetworkPreferences.setProxyUrl(context, url)
+    fun isProxyEnabled(context: Context): Boolean = NetworkPreferences.isProxyEnabled(context)
+    fun setProxyEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setProxyEnabled(context, enabled)
+    fun getEffectiveProxyUrl(context: Context): String = NetworkPreferences.getEffectiveProxyUrl(context)
 
     /** A user-chosen SAF folder to save downloads into, or null to use the default
      * Download/Comfort location (the only option that's guaranteed to show up in Gallery apps). */
@@ -860,114 +724,27 @@ object GalleryDlPreferences {
     fun getInstaloaderUpdateChannel(context: Context): EngineUpdateChannel = EnginePreferences.getInstaloaderUpdateChannel(context)
     fun setInstaloaderUpdateChannel(context: Context, channel: EngineUpdateChannel) = EnginePreferences.setInstaloaderUpdateChannel(context, channel)
 
-    /** How many times a failed request (extraction, or an individual file/fragment fetch) gets
-     * retried before the download actually fails. Shared by both engines — see
-     * yt_dlp_wrapper.py's retries/fragment_retries and gallery_dl_wrapper.py's
-     * extractor.retries/downloader.retries. */
-    fun getNetworkRetries(context: Context): Int {
-        return prefs(context).getInt(KEY_NETWORK_RETRIES, DEFAULT_NETWORK_RETRIES).coerceIn(1, MAX_NETWORK_RETRIES)
-    }
-
-    fun setNetworkRetries(context: Context, retries: Int) {
-        prefs(context).edit().putInt(KEY_NETWORK_RETRIES, retries.coerceIn(1, MAX_NETWORK_RETRIES)).apply()
-    }
-
-    /** Whether [getNetworkRetries] actually applies — defaults true so an existing install (which
-     * always applied [DEFAULT_NETWORK_RETRIES] regardless) sees no behavior change; off means
-     * "" — neither engine gets an explicit --retries, falling back to its own built-in default
-     * instead of this app's chosen one. */
-    fun isNetworkRetriesEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_NETWORK_RETRIES_ENABLED, true)
-    }
-
-    fun setNetworkRetriesEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NETWORK_RETRIES_ENABLED, enabled).apply()
-    }
-
-    /** String form (empty when disabled) — matches the shape DownloadWorker already hands both
-     * engines' own CLI-arg lists as. */
-    fun getEffectiveNetworkRetries(context: Context): String {
-        if (!isNetworkRetriesEnabled(context)) return ""
-        return getNetworkRetries(context).toString()
-    }
-
-    /** How many times a failed fragment fetch (one piece of an HLS/DASH merge download) is
-     * retried, independent of [getNetworkRetries]'s whole-request budget — yt-dlp only, via
-     * yt_dlp_wrapper.py's own fragment_retries kwarg (gallery-dl has no fragment concept). */
-    fun getFragmentRetries(context: Context): Int {
-        return prefs(context).getInt(KEY_FRAGMENT_RETRIES, DEFAULT_FRAGMENT_RETRIES).coerceIn(1, MAX_FRAGMENT_RETRIES)
-    }
-
-    fun setFragmentRetries(context: Context, retries: Int) {
-        prefs(context).edit().putInt(KEY_FRAGMENT_RETRIES, retries.coerceIn(1, MAX_FRAGMENT_RETRIES)).apply()
-    }
-
-    /** Whether [getFragmentRetries] actually applies — defaults false, since before this setting
-     * existed a fragment's retry budget silently rode along with [getNetworkRetries] instead
-     * (yt_dlp_wrapper.py's "retries" sets both retries and fragment_retries to the same count);
-     * off means yt_dlp_wrapper.py leaves fragment_retries to fall back to that shared value. */
-    fun isFragmentRetriesEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_FRAGMENT_RETRIES_ENABLED, false)
-    }
-
-    fun setFragmentRetriesEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_FRAGMENT_RETRIES_ENABLED, enabled).apply()
-    }
-
-    /** String form (empty when disabled) — matches the shape DownloadWorker already hands both
-     * engines' own CLI-arg lists as. */
-    fun getEffectiveFragmentRetries(context: Context): String {
-        if (!isFragmentRetriesEnabled(context)) return ""
-        return getFragmentRetries(context).toString()
-    }
-
-    /** How long a single stalled read/connect is allowed before the engine gives up on it (and
-     * falls back to its own retry handling). Shared by both engines — yt_dlp_wrapper.py's
-     * socket_timeout and gallery_dl_wrapper.py's extractor.timeout/downloader.timeout. Off means
-     * each engine's own built-in default (yt-dlp: 20s, gallery-dl: 30s). */
-    fun getSocketTimeoutSeconds(context: Context): Int {
-        return prefs(context).getInt(KEY_SOCKET_TIMEOUT_SECONDS, 20).coerceIn(1, 300)
-    }
-
-    fun setSocketTimeoutSeconds(context: Context, seconds: Int) {
-        prefs(context).edit().putInt(KEY_SOCKET_TIMEOUT_SECONDS, seconds.coerceIn(1, 300)).apply()
-    }
-
-    fun isSocketTimeoutEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_SOCKET_TIMEOUT_ENABLED, false)
-    }
-
-    fun setSocketTimeoutEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SOCKET_TIMEOUT_ENABLED, enabled).apply()
-    }
-
-    fun getEffectiveSocketTimeoutSeconds(context: Context): String {
-        if (!isSocketTimeoutEnabled(context)) return ""
-        return getSocketTimeoutSeconds(context).toString()
-    }
-
-    /** yt-dlp only (--buffer-size has no gallery-dl equivalent) — the download-stream read chunk
-     * size, in KB. yt-dlp's own default is 1024 KB; off leaves it at that. */
-    fun getBufferSizeKb(context: Context): Int {
-        return prefs(context).getInt(KEY_BUFFER_SIZE_KB, 1024).coerceIn(1, 65536)
-    }
-
-    fun setBufferSizeKb(context: Context, kb: Int) {
-        prefs(context).edit().putInt(KEY_BUFFER_SIZE_KB, kb.coerceIn(1, 65536)).apply()
-    }
-
-    fun isBufferSizeEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_BUFFER_SIZE_ENABLED, false)
-    }
-
-    fun setBufferSizeEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BUFFER_SIZE_ENABLED, enabled).apply()
-    }
-
-    fun getEffectiveBufferSizeKb(context: Context): String {
-        if (!isBufferSizeEnabled(context)) return ""
-        return getBufferSizeKb(context).toString()
-    }
+    // Retries, socket timeout, and buffer size — delegated to NetworkPreferences.
+    fun getNetworkRetries(context: Context): Int = NetworkPreferences.getNetworkRetries(context)
+    fun setNetworkRetries(context: Context, retries: Int) = NetworkPreferences.setNetworkRetries(context, retries)
+    fun isNetworkRetriesEnabled(context: Context): Boolean = NetworkPreferences.isNetworkRetriesEnabled(context)
+    fun setNetworkRetriesEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setNetworkRetriesEnabled(context, enabled)
+    fun getEffectiveNetworkRetries(context: Context): String = NetworkPreferences.getEffectiveNetworkRetries(context)
+    fun getFragmentRetries(context: Context): Int = NetworkPreferences.getFragmentRetries(context)
+    fun setFragmentRetries(context: Context, retries: Int) = NetworkPreferences.setFragmentRetries(context, retries)
+    fun isFragmentRetriesEnabled(context: Context): Boolean = NetworkPreferences.isFragmentRetriesEnabled(context)
+    fun setFragmentRetriesEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setFragmentRetriesEnabled(context, enabled)
+    fun getEffectiveFragmentRetries(context: Context): String = NetworkPreferences.getEffectiveFragmentRetries(context)
+    fun getSocketTimeoutSeconds(context: Context): Int = NetworkPreferences.getSocketTimeoutSeconds(context)
+    fun setSocketTimeoutSeconds(context: Context, seconds: Int) = NetworkPreferences.setSocketTimeoutSeconds(context, seconds)
+    fun isSocketTimeoutEnabled(context: Context): Boolean = NetworkPreferences.isSocketTimeoutEnabled(context)
+    fun setSocketTimeoutEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setSocketTimeoutEnabled(context, enabled)
+    fun getEffectiveSocketTimeoutSeconds(context: Context): String = NetworkPreferences.getEffectiveSocketTimeoutSeconds(context)
+    fun getBufferSizeKb(context: Context): Int = NetworkPreferences.getBufferSizeKb(context)
+    fun setBufferSizeKb(context: Context, kb: Int) = NetworkPreferences.setBufferSizeKb(context, kb)
+    fun isBufferSizeEnabled(context: Context): Boolean = NetworkPreferences.isBufferSizeEnabled(context)
+    fun setBufferSizeEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setBufferSizeEnabled(context, enabled)
+    fun getEffectiveBufferSizeKb(context: Context): String = NetworkPreferences.getEffectiveBufferSizeKb(context)
 
     /** yt-dlp only — a raw format selector (e.g. "137+140", or any of yt-dlp's own -f expression
      * syntax) that fully replaces the app's own quality-cap-derived selector for every download,
@@ -1057,105 +834,23 @@ object GalleryDlPreferences {
     fun isAutoUpdateEnginesEnabled(context: Context): Boolean = EnginePreferences.isAutoUpdateEnginesEnabled(context)
     fun setAutoUpdateEnginesEnabled(context: Context, enabled: Boolean) = EnginePreferences.setAutoUpdateEnginesEnabled(context, enabled)
 
-    // --- Imported from YTDLnis's own settings screens (see gallery-dl.md's "YTDLnis settings
-    // import" entry). Mostly yt-dlp only. Force IPv4, skipping certificate checks, restricted
-    // filenames and the sleep interval reach every engine (EngineCommands): gallery-dl through
-    // its own equivalents, Instaloader through instaloader_wrapper.py. ---
-
-    /** yt-dlp's and gallery-dl's -4/--force-ipv4 (binds outgoing connections to 0.0.0.0, forcing
-     * IPv4 resolution; Instaloader: net_resilience.force_ipv4) — useful on networks where IPv6 routing to a given site is broken/blocked but
-     * IPv4 works fine. */
-    fun isForceIpv4(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_FORCE_IPV4, false)
-    }
-
-    fun setForceIpv4(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_FORCE_IPV4, enabled).apply()
-    }
-
-    /** How many fragments (pieces of a single format — HLS/DASH segments, not separate
-     * video+audio tracks) download in parallel. Separate from [getConcurrentDownloads], which
-     * controls how many *whole downloads* run at once — this is yt-dlp's own
-     * --concurrent-fragments, one format's own internal parallelism. Defaults to 4, not yt-dlp's
-     * own 1: fetching a split stream's pieces one at a time pays a full request round trip per
-     * piece, which dominated Reddit/HLS downloads on a slow connection. Only an install that never
-     * set this gets the new default; a stored value is kept. */
-    fun getConcurrentFragments(context: Context): Int {
-        return prefs(context).getInt(KEY_CONCURRENT_FRAGMENTS, DEFAULT_CONCURRENT_FRAGMENTS)
-            .coerceIn(1, MAX_CONCURRENT_FRAGMENTS)
-    }
-
-    fun setConcurrentFragments(context: Context, count: Int) {
-        prefs(context).edit().putInt(KEY_CONCURRENT_FRAGMENTS, count.coerceIn(1, MAX_CONCURRENT_FRAGMENTS)).apply()
-    }
-
-    /** Whether [getConcurrentFragments] actually applies — defaults true. Off means one piece at a
-     * time (yt-dlp's own default) regardless of the stored slider value. */
-    fun isConcurrentFragmentsEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_CONCURRENT_FRAGMENTS_ENABLED, true)
-    }
-
-    fun setConcurrentFragmentsEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_CONCURRENT_FRAGMENTS_ENABLED, enabled).apply()
-    }
-
-    fun getEffectiveConcurrentFragments(context: Context): Int {
-        if (!isConcurrentFragmentsEnabled(context)) return 1
-        return getConcurrentFragments(context)
-    }
-
-    /** --no-check-certificate (yt-dlp, gallery-dl; Instaloader's requests too) — skips TLS
-     * certificate validation. Only useful against
-     * a self-signed/misconfigured server; off by default since it's a real security downgrade. */
-    fun isNoCheckCertificates(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_NO_CHECK_CERTIFICATES, false)
-    }
-
-    fun setNoCheckCertificates(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_NO_CHECK_CERTIFICATES, enabled).apply()
-    }
-
-    /** The *ceiling* of a random 2-to-this-many-second pause before each yt-dlp request (the
-     * floor is fixed at 2s in yt_dlp_wrapper.py, not user-configurable) — a real range, like
-     * yt-dlp's own --min-sleep-interval/--max-sleep-interval pair is meant to be used, rather
-     * than a fixed per-request delay a site's rate-limit/bot-detection could fingerprint as a
-     * clockwork pattern. Eases the same pressure a lower concurrent-downloads count does, just
-     * per-request instead of per-download-slot. */
-    fun getSleepIntervalSeconds(context: Context): Int {
-        return prefs(context).getInt(KEY_SLEEP_INTERVAL_SECONDS, MAX_SLEEP_INTERVAL_SECONDS / 2).coerceIn(2, MAX_SLEEP_INTERVAL_SECONDS)
-    }
-
-    fun setSleepIntervalSeconds(context: Context, seconds: Int) {
-        prefs(context).edit().putInt(KEY_SLEEP_INTERVAL_SECONDS, seconds.coerceIn(2, MAX_SLEEP_INTERVAL_SECONDS)).apply()
-    }
-
-    /** Whether [getSleepIntervalSeconds] actually applies. Defaults false — unlike before this
-     * became a real range, the "off" value (0, no delay) is no longer reachable within the
-     * slider's own 2-20 range, so the toggle itself has to carry that no-op instead for a fresh
-     * or never-touched install to see the same no-throttling behavior as always. */
-    fun isSleepIntervalEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_SLEEP_INTERVAL_ENABLED, false)
-    }
-
-    fun setSleepIntervalEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_SLEEP_INTERVAL_ENABLED, enabled).apply()
-    }
-
-    fun getEffectiveSleepIntervalSeconds(context: Context): Int {
-        if (!isSleepIntervalEnabled(context)) return 0
-        return getSleepIntervalSeconds(context)
-    }
-
-    /** Raw "Header-Name: value" lines (one per header), merged into yt-dlp's own http_headers dict
-     * — its --add-header equivalent. A header here overrides yt-dlp's own default for the same
-     * name (including User-Agent/Referer) rather than only adding new ones. */
-    fun getCustomHeaders(context: Context): String {
-        return prefs(context).getString(KEY_CUSTOM_HEADERS, "") ?: ""
-    }
-
-    fun setCustomHeaders(context: Context, headers: String) {
-        prefs(context).edit().putString(KEY_CUSTOM_HEADERS, headers).apply()
-    }
+    // IPv4, fragment concurrency, TLS check, sleep interval, custom headers, and download delay — delegated to NetworkPreferences.
+    fun isForceIpv4(context: Context): Boolean = NetworkPreferences.isForceIpv4(context)
+    fun setForceIpv4(context: Context, enabled: Boolean) = NetworkPreferences.setForceIpv4(context, enabled)
+    fun getConcurrentFragments(context: Context): Int = NetworkPreferences.getConcurrentFragments(context)
+    fun setConcurrentFragments(context: Context, count: Int) = NetworkPreferences.setConcurrentFragments(context, count)
+    fun isConcurrentFragmentsEnabled(context: Context): Boolean = NetworkPreferences.isConcurrentFragmentsEnabled(context)
+    fun setConcurrentFragmentsEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setConcurrentFragmentsEnabled(context, enabled)
+    fun getEffectiveConcurrentFragments(context: Context): Int = NetworkPreferences.getEffectiveConcurrentFragments(context)
+    fun isNoCheckCertificates(context: Context): Boolean = NetworkPreferences.isNoCheckCertificates(context)
+    fun setNoCheckCertificates(context: Context, enabled: Boolean) = NetworkPreferences.setNoCheckCertificates(context, enabled)
+    fun getSleepIntervalSeconds(context: Context): Int = NetworkPreferences.getSleepIntervalSeconds(context)
+    fun setSleepIntervalSeconds(context: Context, seconds: Int) = NetworkPreferences.setSleepIntervalSeconds(context, seconds)
+    fun isSleepIntervalEnabled(context: Context): Boolean = NetworkPreferences.isSleepIntervalEnabled(context)
+    fun setSleepIntervalEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setSleepIntervalEnabled(context, enabled)
+    fun getEffectiveSleepIntervalSeconds(context: Context): Int = NetworkPreferences.getEffectiveSleepIntervalSeconds(context)
+    fun getCustomHeaders(context: Context): String = NetworkPreferences.getCustomHeaders(context)
+    fun setCustomHeaders(context: Context, headers: String) = NetworkPreferences.setCustomHeaders(context, headers)
 
     /** Raw comma-separated yt-dlp format_sort terms (e.g. "codec:vp9,fps"), the same syntax
      * --format-sort takes on the real CLI — merged after (so it can still be overridden by) the
@@ -1181,37 +876,11 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_VERBOSE_LOGGING, enabled).apply()
     }
 
-    /** Whether [getDownloadDelaySeconds] actually applies — same on/off-plus-value shape as
-     * [isMaxFilesizeEnabled]/[getMaxFilesize], rather than overloading 0 seconds as "off": leaves
-     * the last-typed value in place so re-enabling doesn't lose it. */
-    fun isDownloadDelayEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_DOWNLOAD_DELAY_ENABLED, false)
-    }
-
-    fun setDownloadDelayEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_DOWNLOAD_DELAY_ENABLED, enabled).apply()
-    }
-
-    /** Seconds to wait after one queued download finishes before the next one in the same
-     * concurrency lane starts — DownloadDispatcher applies this as each dispatched WorkRequest's
-     * own initial delay, which (since a lane is a real WorkManager dependency chain — see
-     * DownloadDispatcher's own comment on that) means "wait N seconds after the previous item in
-     * this lane" exactly, not merely "wait N seconds after being enqueued." Only takes effect when
-     * [isDownloadDelayEnabled] is also true — see [getEffectiveDownloadDelaySeconds]. */
-    fun getDownloadDelaySeconds(context: Context): Int {
-        return prefs(context).getInt(KEY_DOWNLOAD_DELAY_SECONDS, 0).coerceIn(0, 3600)
-    }
-
-    fun setDownloadDelaySeconds(context: Context, seconds: Int) {
-        prefs(context).edit().putInt(KEY_DOWNLOAD_DELAY_SECONDS, seconds.coerceIn(0, 3600)).apply()
-    }
-
-    /** The value to actually apply — 0 whenever the toggle is off, so call sites don't need to
-     * re-check [isDownloadDelayEnabled] themselves (same shape as [getEffectiveMaxFilesize]). */
-    fun getEffectiveDownloadDelaySeconds(context: Context): Int {
-        if (!isDownloadDelayEnabled(context)) return 0
-        return getDownloadDelaySeconds(context)
-    }
+    fun isDownloadDelayEnabled(context: Context): Boolean = NetworkPreferences.isDownloadDelayEnabled(context)
+    fun setDownloadDelayEnabled(context: Context, enabled: Boolean) = NetworkPreferences.setDownloadDelayEnabled(context, enabled)
+    fun getDownloadDelaySeconds(context: Context): Int = NetworkPreferences.getDownloadDelaySeconds(context)
+    fun setDownloadDelaySeconds(context: Context, seconds: Int) = NetworkPreferences.setDownloadDelaySeconds(context, seconds)
+    fun getEffectiveDownloadDelaySeconds(context: Context): Int = NetworkPreferences.getEffectiveDownloadDelaySeconds(context)
 
     /** Default for a new download's own DownloadEntity.incognito flag (still overridable per-
      * download, same relationship as every other "global default, per-download override" setting
