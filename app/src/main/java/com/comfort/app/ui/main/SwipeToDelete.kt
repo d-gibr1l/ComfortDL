@@ -68,6 +68,8 @@ internal fun SwipeToDeleteCard(
     var cardWidthPx by remember { androidx.compose.runtime.mutableFloatStateOf(0f) }
     val stateRef = remember { arrayOfNulls<androidx.compose.material3.SwipeToDismissBoxState>(1) }
     val dismissState = remember {
+        // confirmValueChange is intentionally used here to veto short high-velocity flicks.
+        @Suppress("DEPRECATION")
         androidx.compose.material3.SwipeToDismissBoxState(
             initialValue = SwipeToDismissBoxValue.Settled,
             density = density,

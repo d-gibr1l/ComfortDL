@@ -122,6 +122,7 @@ class BackRevealState internal constructor(
         get() = frontX.isRunning || frontAlpha.isRunning || behindAlpha.isRunning ||
             frontX.value != 0f || frontAlpha.value != 1f
 
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class)
     private fun startExclusive(block: suspend CoroutineScope.() -> Unit) {
         running?.cancel()
         val run = backRun

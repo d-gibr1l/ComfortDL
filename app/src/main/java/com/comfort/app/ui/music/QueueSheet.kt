@@ -844,6 +844,8 @@ private fun QueueSwipeCard(
     val minFlickPx = with(density) { QUEUE_SWIPE_MIN_FLICK_DISTANCE.toPx() }
     val stateRef = remember { arrayOfNulls<SwipeToDismissBoxState>(1) }
     val dismissState = remember(density) {
+        // confirmValueChange is intentionally used to veto short flicks and spring back Play Next.
+        @Suppress("DEPRECATION")
         SwipeToDismissBoxState(
             initialValue = SwipeToDismissBoxValue.Settled,
             density = density,

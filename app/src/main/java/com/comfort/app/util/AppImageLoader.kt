@@ -127,6 +127,7 @@ object AppImageLoader {
         )
         // A cache already over that size (from before the limit) only shrinks once Coil next writes
         // to it; clear it instead, once, rather than leaving it at its old size until then.
+        @OptIn(coil.annotation.ExperimentalCoilApi::class)
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             kotlinx.coroutines.delay(5_000)
             runCatching {
