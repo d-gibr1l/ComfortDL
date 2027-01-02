@@ -16,10 +16,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.comfort.app.R
 import com.comfort.app.data.AdBlockList
+import com.comfort.app.data.BrowserFabMode
+import com.comfort.app.data.BrowserSearchEngine
+import com.comfort.app.data.BrowserStartMode
 import com.comfort.app.data.GalleryDlPreferences
-import com.comfort.app.data.GalleryDlPreferences.BrowserFabMode
-import com.comfort.app.data.GalleryDlPreferences.BrowserSearchEngine
-import com.comfort.app.data.GalleryDlPreferences.BrowserStartMode
 import kotlinx.coroutines.launch
 
 // Settings > Browser.

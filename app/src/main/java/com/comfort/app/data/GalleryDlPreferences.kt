@@ -3,113 +3,9 @@ package com.comfort.app.data
 import android.content.Context
 import android.net.Uri
 
-enum class VideoQuality(val label: String) {
-    BEST("Best available"),
-    // Stored by name (see getVideoQuality), so adding entries leaves saved choices intact.
-    P2160("4K"),
-    P1440("1440p"),
-    P1080("1080p"),
-    P720("720p"),
-    P480("480p"),
-    P360("360p"),
-    // The smallest the site has: res:1 sorts the lowest resolution first (yt-dlp takes the
-    // smallest above a cap nothing fits under), with its audio, not "worst", which can be audio only.
-    LOWEST("Lowest"),
-    AUDIO_ONLY("Audio only");
-
-    /** null means "no cap" (BEST) or "meaningless" (AUDIO_ONLY, which overrides the format
-     * entirely). Passed to yt_dlp_wrapper.py as a `format_sort: ["res:N"]` entry rather than a
-     * manual "[height<=?N]" filter on the format string — a first attempt used the latter and
-     * broke on portrait video (Instagram reels etc.): yt-dlp's `height` field is the raw pixel
-     * height, which for a portrait video is the *long* side (e.g. ~1920 for a "1080p" reel, since
-     * 1080 there means 1080px wide), so a height<=1080 filter wrongly excluded the very format the
-     * cap was supposed to allow and silently fell back to a lower quality. `res:N` sorts by
-     * min(height, width) instead — the conventional quality number regardless of orientation —
-     * which is yt-dlp's own documented idiom for "best available at or under N, gracefully
-     * degrading if nothing fits" (see their README's "Sorting Formats" section). */
-    fun resolutionCap(): Int? = when (this) {
-        BEST, AUDIO_ONLY -> null
-        P2160 -> 2160
-        P1440 -> 1440
-        P1080 -> 1080
-        P720 -> 720
-        P480 -> 480
-        P360 -> 360
-        LOWEST -> 1
-    }
-}
-
-enum class OutputFormat(val label: String, val extension: String) {
-    MKV("MKV", "mkv"),
-    MP4("MP4", "mp4"),
-    /** Only in the Configure sheet, for a video up to GifMaker.MAX_LENGTH_MS long (or trimmed to
-     * that): downloaded as [container], then made into a GIF and the video dropped. */
-    GIF("GIF", "gif");
-
-    /** The format the engine downloads into. */
-    val container: OutputFormat get() = if (this == GIF) MKV else this
-
-    companion object {
-        /** The formats Settings, the welcome screen, bulk edit and subscriptions offer. */
-        val VIDEO = listOf(MKV, MP4)
-    }
-}
-
-/** The format audio downloads (and Spotify songs) are saved in. ORIGINAL keeps the site's own
- * stream without re-encoding (YouTube: AAC .m4a when there is one, else Opus); the others convert
- * unless the stream already is that codec — see yt_dlp_wrapper.py's ExtractAudio setup. */
-enum class AudioFormat(val label: String, val codec: String) {
-    ORIGINAL("Original", ""),
-    MP3("MP3", "mp3"),
-    M4A("M4A", "m4a"),
-    OPUS("Opus", "opus"),
-    FLAC("FLAC", "flac"),
-}
-
-/** Per-download "Save as" choice on the multiple-picture Configure sheet. Stored in
- * [DownloadEntity.outputFormat] using a distinct prefix (`IMAGE_*`) so [EngineCommands] ignores it
- * and keeps the user's normal video container on mixed photo+video posts while [DownloadWorker]
- * converts still pictures or packs them into a `.cbz` comic archive. */
-enum class ImageSaveFormat(val label: String, val storedValue: String?) {
-    ORIGINAL("Original", null),
-    JPG("JPG", "IMAGE_JPG"),
-    PNG("PNG", "IMAGE_PNG"),
-    WEBP("WebP", "IMAGE_WEBP"),
-    CBZ("CBZ", "IMAGE_CBZ");
-
-    companion object {
-        fun fromStored(value: String?): ImageSaveFormat =
-            entries.firstOrNull { it.storedValue != null && it.storedValue == value } ?: ORIGINAL
-    }
-}
-
-/** What a link shared to Comfort does: open the picker/preview sheet, download right away, or ask
- * which in a small sheet (ShareActivity's AskShareModeHandler). */
-enum class ShareMode(val label: String) {
-    CONFIGURE("Configure"),
-    INSTANT("Instant"),
-    ALWAYS_ASK("Always ask"),
-}
-
-/** Which upstream source EngineUpdater checks/installs an engine from. Applies independently per
- * engine (yt-dlp and gallery-dl each have their own stored channel) since what "the bleeding-edge
- * option" even means differs between them — see EngineUpdater's own fetchLatestYtDlpNightly/
- * fetchLatestGalleryDlMaster doc comments for the actual mechanics of each. */
-enum class EngineUpdateChannel {
-    // The official tagged/versioned release — PyPI for both engines, same source `pip install
-    // --upgrade` itself resolves against.
-    STABLE,
-    // yt-dlp: yt-dlp/yt-dlp-nightly-builds' own dated GitHub Releases, rebuilt from master
-    // roughly daily. gallery-dl: its live, unreleased Master branch source directly (gallery-dl
-    // has no separate nightly build — this is the closest equivalent).
-    BLEEDING_EDGE,
-    // yt-dlp only: yt-dlp/yt-dlp-master-builds, built from every commit to master, so newer than
-    // Nightly by up to a day. The other engines' BLEEDING_EDGE is already their master branch.
-    MASTER,
-    // A fork the user named (GalleryDlPreferences.getEngineFork): its branch's newest commit, from
-    // GitHub or Codeberg, installed from that commit's source zip like the Master channels.
-    CUSTOM,
-}
+// Download/engine option enums (VideoQuality, OutputFormat, AudioFormat, ImageSaveFormat,
+// ShareMode, EngineUpdateChannel) live in DownloadOptions.kt; browser enums and helpers live in
+// BrowserOptions.kt; user-agent & cookie-domain filtering helpers live in UserAgentPreferences.kt.
 
 object GalleryDlPreferences {
     const val PREFS_NAME = "GalleryDlPrefs"
@@ -719,27 +615,9 @@ object GalleryDlPreferences {
     }
 
     /** Filters raw Netscape cookies.txt content down to only the domains NOT in [disabledDomains]
-     * — same registrable-domain extraction (CookieStore.registrableDomain, from a cookie's own
-     * domain field, minus any leading ".") the Cookies & Login screen's own per-site grouping
-     * uses for its rows, kept here rather than imported from the UI since this is a plain data
-     * transform DownloadWorker needs at download time, not a UI concern. Comment lines and
-     * anything that doesn't look like a real cookie row pass through untouched. */
-    fun filterCookiesByDisabledDomains(content: String, disabledDomains: Set<String>): String {
-        if (disabledDomains.isEmpty()) return content
-        return content.lineSequence().filter { rawLine ->
-            val trimmed = rawLine.trimEnd('\r')
-            val dataLine = trimmed.removePrefix("#HttpOnly_")
-            if (trimmed.isBlank() || (dataLine.startsWith("#") && dataLine == trimmed)) return@filter true
-            var start = 0
-            while (start < dataLine.length && dataLine[start].isWhitespace()) start++
-            var end = start
-            while (end < dataLine.length && !dataLine[end].isWhitespace()) end++
-            if (start >= end) return@filter true
-            val domainField = dataLine.substring(start, end)
-            val registrable = CookieStore.registrableDomain(domainField)
-            registrable !in disabledDomains
-        }.joinToString("\n")
-    }
+     * — see [UserAgentPreferences.filterCookiesByDisabledDomains]. */
+    fun filterCookiesByDisabledDomains(content: String, disabledDomains: Set<String>): String =
+        UserAgentPreferences.filterCookiesByDisabledDomains(content, disabledDomains)
 
     fun isEmbedThumbnail(context: Context): Boolean {
         return prefs(context).getBoolean(KEY_EMBED_THUMBNAIL, false)
@@ -958,141 +836,29 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_VIEWER_SOUND, enabled).apply()
     }
 
-    /** Instagram's user agent (Instaloader's page): "MATCH" the phone's browser, the one the in-app
-     * sign-in used (the default); "DEFAULT" for its own ("INSTALOADER", as first saved, reads as it); "CUSTOM" for [getInstagramUserAgentCustom]. */
-    fun getInstagramUserAgentMode(context: Context): String =
-        (prefs(context).getString("instagram_user_agent_mode", "MATCH") ?: "MATCH").let { if (it == "INSTALOADER") "DEFAULT" else it }
-
-    fun getInstagramUserAgentCustom(context: Context): String =
-        prefs(context).getString("instagram_user_agent_custom", "").orEmpty()
-
-    fun setInstagramUserAgent(context: Context, mode: String, custom: String) {
-        prefs(context).edit().putString("instagram_user_agent_mode", mode).putString("instagram_user_agent_custom", custom).apply()
-    }
-
-    /** The user agent Instagram requests are sent with ("" for Instaloader's own). */
+    // User-agent & cookie-domain user-agent preferences — delegated to UserAgentPreferences.
+    fun getInstagramUserAgentMode(context: Context): String = UserAgentPreferences.getInstagramUserAgentMode(context)
+    fun getInstagramUserAgentCustom(context: Context): String = UserAgentPreferences.getInstagramUserAgentCustom(context)
+    fun setInstagramUserAgent(context: Context, mode: String, custom: String) = UserAgentPreferences.setInstagramUserAgent(context, mode, custom)
     fun instagramUserAgent(context: Context): String = userAgent(context, DownloadEngine.INSTALOADER)
+    fun getUserAgentMode(context: Context, engine: DownloadEngine): String = UserAgentPreferences.getUserAgentMode(context, engine)
+    fun getUserAgentCustom(context: Context, engine: DownloadEngine): String = UserAgentPreferences.getUserAgentCustom(context, engine)
+    fun setUserAgent(context: Context, engine: DownloadEngine, mode: String, custom: String) = UserAgentPreferences.setUserAgent(context, engine, mode, custom)
+    fun userAgent(context: Context, engine: DownloadEngine, url: String? = null): String = UserAgentPreferences.userAgent(context, engine, url)
+    fun browserDesktopUserAgent(context: Context): String = UserAgentPreferences.browserDesktopUserAgent(context)
+    fun getCookieUserAgent(context: Context, domain: String): String? = UserAgentPreferences.getCookieUserAgent(context, domain)
+    fun setCookieUserAgent(context: Context, domain: String, userAgent: String) = UserAgentPreferences.setCookieUserAgent(context, domain, userAgent)
 
-    /** [engine]'s user agent choice (its page's User agent): "DEFAULT" leaves it to the engine
-     * (yt-dlp's and gallery-dl's default: yt-dlp's impersonation keeps its own matched to its
-     * connection), "MATCH" the phone's browser, "CUSTOM" the user's. Instaloader's is Instagram's
-     * (getInstagramUserAgentMode, "MATCH" being its default). */
-    fun getUserAgentMode(context: Context, engine: DownloadEngine): String = when (engine) {
-        DownloadEngine.INSTALOADER -> getInstagramUserAgentMode(context)
-        else -> prefs(context).getString("user_agent_mode_${engineKey(engine)}", "DEFAULT") ?: "DEFAULT"
-    }
-
-    fun getUserAgentCustom(context: Context, engine: DownloadEngine): String = when (engine) {
-        DownloadEngine.INSTALOADER -> getInstagramUserAgentCustom(context)
-        else -> prefs(context).getString("user_agent_custom_${engineKey(engine)}", "").orEmpty()
-    }
-
-    fun setUserAgent(context: Context, engine: DownloadEngine, mode: String, custom: String) {
-        if (engine == DownloadEngine.INSTALOADER) return setInstagramUserAgent(context, mode, custom)
-        prefs(context).edit()
-            .putString("user_agent_mode_${engineKey(engine)}", mode)
-            .putString("user_agent_custom_${engineKey(engine)}", custom)
-            .apply()
-    }
-
-    // Spotify downloads through yt-dlp: the same choice.
-    private fun engineKey(engine: DownloadEngine) = if (engine == DownloadEngine.SPOTIFY) DownloadEngine.YT_DLP.name else engine.name
-
-    /** The user agent [engine] sends for [url] (Instagram for Instaloader), or "" for its own.
-     * "MATCH" is the one Comfort's browser used when it saved that site's cookies (desktop mode's,
-     * for a sign-in from Cookies & Login). A site with no cookies saved: Instaloader's is the
-     * browser's own (WebView's), yt-dlp's and gallery-dl's their own, there being no cookies to
-     * match. They got the phone's WebView one, a mobile browser's, and a site gives a mobile
-     * browser its mobile pages, not the ones the engines read: SoundCloud's had no client id
-     * yt-dlp could find in any of its 36 scripts, and every SoundCloud link failed (found testing
-     * new sites). */
-    fun userAgent(context: Context, engine: DownloadEngine, url: String? = null): String = when (getUserAgentMode(context, engine)) {
-        "CUSTOM" -> getUserAgentCustom(context, engine).trim()
-        "MATCH" -> {
-            val instaloader = engine == DownloadEngine.INSTALOADER
-            val host = (if (instaloader) "instagram.com" else url)
-                ?.let { runCatching { java.net.URI(if (it.contains("://")) it else "https://$it").host }.getOrNull() }
-            host?.let { getCookieUserAgent(context, CookieStore.registrableDomain(it)) }
-                ?: if (instaloader) runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrDefault("") else ""
-        }
-        else -> ""
-    }
-
-    /** The in-app browser's desktop mode user agent (WebBrowser), the one Cookies & Login signs in
-     * with: desktop Chrome on Windows at the phone's own Chrome (WebView) version, so it's never
-     * years old (a fixed Chrome/120 was, by late 2026). Chrome itself reports only the major
-     * version on the desktop ("157.0.0.0"). */
-    fun browserDesktopUserAgent(context: Context): String {
-        val major = runCatching { android.webkit.WebSettings.getDefaultUserAgent(context) }.getOrNull()
-            ?.let { Regex("""Chrome/(\d+)""").find(it)?.groupValues?.get(1) }
-            ?: LEGACY_CHROME_MAJOR
-        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/$major.0.0.0 Safari/537.36"
-    }
-
-    // Desktop mode's before it followed the phone's Chrome: the user agent cookies saved before
-    // the browser's own was recorded were made with.
-    private const val LEGACY_CHROME_MAJOR = "120"
-    private const val LEGACY_DESKTOP_USER_AGENT =
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-
-    /** The user agent Comfort's browser used when it saved [domain]'s cookies. Cookies saved before
-     * that was recorded: desktop mode's, the way Cookies & Login signs in. */
-    fun getCookieUserAgent(context: Context, domain: String): String? =
-        prefs(context).getString("cookie_user_agent_$domain", null)?.takeIf { it.isNotBlank() }
-            ?: LEGACY_DESKTOP_USER_AGENT.takeIf { hasCookiesFor(context, domain) }
-
-    private fun hasCookiesFor(context: Context, domain: String): Boolean =
-        CookieStore.read(context).lineSequence().any { line ->
-            val host = line.removePrefix("#HttpOnly_").substringBefore('\t').trimStart('.')
-            !line.startsWith("# ") && host.isNotEmpty() && (host == domain || host.endsWith(".$domain"))
-        }
-
-    fun setCookieUserAgent(context: Context, domain: String, userAgent: String) {
-        prefs(context).edit().putString("cookie_user_agent_$domain", userAgent).apply()
-    }
-
-    /** The fork an engine's Custom channel installs ("github.com/owner/repo", see
-     * EngineUpdater.parseFork), and its branch ("" for the repository's default one). By the
-     * engine's package name (yt_dlp, gallery_dl, instaloader). */
-    fun getEngineFork(context: Context, packageName: String): String =
-        prefs(context).getString("engine_fork_$packageName", "").orEmpty()
-
-    fun getEngineForkBranch(context: Context, packageName: String): String =
-        prefs(context).getString("engine_fork_branch_$packageName", "").orEmpty()
-
-    fun setEngineFork(context: Context, packageName: String, repo: String, branch: String) {
-        prefs(context).edit()
-            .putString("engine_fork_$packageName", repo)
-            .putString("engine_fork_branch_$packageName", branch)
-            .apply()
-    }
-
-    fun getYtDlpUpdateChannel(context: Context): EngineUpdateChannel {
-        val stored = prefs(context).getString(KEY_YTDLP_UPDATE_CHANNEL, EngineUpdateChannel.STABLE.name)
-        return runCatching { EngineUpdateChannel.valueOf(stored ?: EngineUpdateChannel.STABLE.name) }.getOrDefault(EngineUpdateChannel.STABLE)
-    }
-
-    fun setYtDlpUpdateChannel(context: Context, channel: EngineUpdateChannel) {
-        prefs(context).edit().putString(KEY_YTDLP_UPDATE_CHANNEL, channel.name).apply()
-    }
-
-    fun getGalleryDlUpdateChannel(context: Context): EngineUpdateChannel {
-        val stored = prefs(context).getString(KEY_GALLERYDL_UPDATE_CHANNEL, EngineUpdateChannel.STABLE.name)
-        return runCatching { EngineUpdateChannel.valueOf(stored ?: EngineUpdateChannel.STABLE.name) }.getOrDefault(EngineUpdateChannel.STABLE)
-    }
-
-    fun setGalleryDlUpdateChannel(context: Context, channel: EngineUpdateChannel) {
-        prefs(context).edit().putString(KEY_GALLERYDL_UPDATE_CHANNEL, channel.name).apply()
-    }
-
-    fun getInstaloaderUpdateChannel(context: Context): EngineUpdateChannel {
-        val stored = prefs(context).getString(KEY_INSTALOADER_UPDATE_CHANNEL, EngineUpdateChannel.STABLE.name)
-        return runCatching { EngineUpdateChannel.valueOf(stored ?: EngineUpdateChannel.STABLE.name) }.getOrDefault(EngineUpdateChannel.STABLE)
-    }
-
-    fun setInstaloaderUpdateChannel(context: Context, channel: EngineUpdateChannel) {
-        prefs(context).edit().putString(KEY_INSTALOADER_UPDATE_CHANNEL, channel.name).apply()
-    }
+    // Engine forks & update channels — delegated to EnginePreferences.
+    fun getEngineFork(context: Context, packageName: String): String = EnginePreferences.getEngineFork(context, packageName)
+    fun getEngineForkBranch(context: Context, packageName: String): String = EnginePreferences.getEngineForkBranch(context, packageName)
+    fun setEngineFork(context: Context, packageName: String, repo: String, branch: String) = EnginePreferences.setEngineFork(context, packageName, repo, branch)
+    fun getYtDlpUpdateChannel(context: Context): EngineUpdateChannel = EnginePreferences.getYtDlpUpdateChannel(context)
+    fun setYtDlpUpdateChannel(context: Context, channel: EngineUpdateChannel) = EnginePreferences.setYtDlpUpdateChannel(context, channel)
+    fun getGalleryDlUpdateChannel(context: Context): EngineUpdateChannel = EnginePreferences.getGalleryDlUpdateChannel(context)
+    fun setGalleryDlUpdateChannel(context: Context, channel: EngineUpdateChannel) = EnginePreferences.setGalleryDlUpdateChannel(context, channel)
+    fun getInstaloaderUpdateChannel(context: Context): EngineUpdateChannel = EnginePreferences.getInstaloaderUpdateChannel(context)
+    fun setInstaloaderUpdateChannel(context: Context, channel: EngineUpdateChannel) = EnginePreferences.setInstaloaderUpdateChannel(context, channel)
 
     /** How many times a failed request (extraction, or an individual file/fragment fetch) gets
      * retried before the download actually fails. Shared by both engines — see
@@ -1254,141 +1020,42 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_IMPERSONATE_ENABLED, enabled).apply()
     }
 
-    /** Whether [engine] may run at all (Settings › Updates and engines). On by default. Instaloader
-     * keeps its own older key (it was the "Use Instaloader for Instagram" switch); Spotify has no
-     * switch of its own — it downloads through yt-dlp. */
-    fun isEngineEnabled(context: Context, engine: DownloadEngine): Boolean = when (engine) {
-        DownloadEngine.INSTALOADER -> isInstaloaderForInstagram(context)
-        DownloadEngine.SPOTIFY -> isEngineEnabled(context, DownloadEngine.YT_DLP)
-        else -> prefs(context).getBoolean(KEY_ENGINE_ENABLED_PREFIX + engine.name, true)
-    }
-
-    fun setEngineEnabled(context: Context, engine: DownloadEngine, enabled: Boolean) {
-        when (engine) {
-            DownloadEngine.INSTALOADER -> setInstaloaderForInstagram(context, enabled)
-            DownloadEngine.SPOTIFY -> Unit
-            else -> prefs(context).edit().putBoolean(KEY_ENGINE_ENABLED_PREFIX + engine.name, enabled).apply()
-        }
-    }
-
-    /** The Sites lists (Settings › Updates and engines): sites added to yt-dlp, sites added to
-     * gallery-dl, and built-in yt-dlp sites removed — see VideoSiteRouter.applySiteRules. */
-    fun getSiteHosts(context: Context, key: String): Set<String> = prefs(context).getStringSet(key, emptySet()).orEmpty().toSet()
-
-    fun setSiteHosts(context: Context, key: String, hosts: Set<String>) {
-        prefs(context).edit().putStringSet(key, hosts).apply()
-    }
-
-    fun setAllSiteHostSets(
-        context: Context,
-        yt: Set<String>,
-        gdl: Set<String>,
-        removed: Set<String>,
-        both: Set<String>,
-        deleted: Set<String>,
-    ) {
-        prefs(context).edit()
-            .putStringSet(KEY_SITES_YT_DLP, yt)
-            .putStringSet(KEY_SITES_GALLERY_DL, gdl)
-            .putStringSet(KEY_SITES_YT_DLP_REMOVED, removed)
-            .putStringSet(KEY_SITES_BOTH, both)
-            .putStringSet(KEY_SITES_DELETED, deleted)
-            .apply()
-    }
-
-    /** The order engines try a link more than one of them handles, as DownloadEngine names; null
-     * until the user reorders (callers use the default order). */
-    fun getEngineOrder(context: Context): List<String>? =
-        prefs(context).getString(KEY_ENGINE_ORDER, null)?.split(',')?.filter { it.isNotBlank() }
-
-    fun setEngineOrder(context: Context, order: List<String>) {
-        prefs(context).edit().putString(KEY_ENGINE_ORDER, order.joinToString(",")).apply()
-    }
-
-    /** Single Instagram posts/reels go to Instaloader first (see VideoSiteRouter.resolveEngine).
-     * On by default — off restores the classic gallery-dl + yt-dlp routing exactly. */
-    fun isInstaloaderForInstagram(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_INSTALOADER_FOR_INSTAGRAM, true)
-    }
-
-    fun setInstaloaderForInstagram(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_INSTALOADER_FOR_INSTAGRAM, enabled).apply()
-    }
-
-    /** yt-dlp only — real multi-connection segmented downloading of a single file via a bundled
-     * aria2c binary (see Aria2Runtime.kt's own doc comment for where it comes from and its actual
-     * ~6.8MB footprint), instead of yt-dlp's own one-file-one-connection downloader. Meaningful on
-     * a slow/high-latency connection, negligible on a fast one — off by default since it's a real
-     * added app-size cost, not something to switch on for someone who never asked for it. */
-    fun isAria2Enabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_ARIA2_ENABLED, false)
-    }
-
-    fun setAria2Enabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ARIA2_ENABLED, enabled)
-            // When it was turned off, for Aria2Runtime.sweepIfUnused; cleared while on.
-            .apply { if (enabled) remove(KEY_ARIA2_OFF_SINCE) else putLong(KEY_ARIA2_OFF_SINCE, System.currentTimeMillis()) }
-            .apply()
-    }
+    // Engine enablement, site host rules, engine ordering, aria2, and update prompt state — delegated to EnginePreferences.
+    fun isEngineEnabled(context: Context, engine: DownloadEngine): Boolean = EnginePreferences.isEngineEnabled(context, engine)
+    fun setEngineEnabled(context: Context, engine: DownloadEngine, enabled: Boolean) = EnginePreferences.setEngineEnabled(context, engine, enabled)
+    fun getSiteHosts(context: Context, key: String): Set<String> = EnginePreferences.getSiteHosts(context, key)
+    fun setSiteHosts(context: Context, key: String, hosts: Set<String>) = EnginePreferences.setSiteHosts(context, key, hosts)
+    fun setAllSiteHostSets(context: Context, yt: Set<String>, gdl: Set<String>, removed: Set<String>, both: Set<String>, deleted: Set<String>) =
+        EnginePreferences.setAllSiteHostSets(context, yt, gdl, removed, both, deleted)
+    fun getEngineOrder(context: Context): List<String>? = EnginePreferences.getEngineOrder(context)
+    fun setEngineOrder(context: Context, order: List<String>) = EnginePreferences.setEngineOrder(context, order)
+    fun isInstaloaderForInstagram(context: Context): Boolean = EnginePreferences.isInstaloaderForInstagram(context)
+    fun setInstaloaderForInstagram(context: Context, enabled: Boolean) = EnginePreferences.setInstaloaderForInstagram(context, enabled)
+    fun isAria2Enabled(context: Context): Boolean = EnginePreferences.isAria2Enabled(context)
+    fun setAria2Enabled(context: Context, enabled: Boolean) = EnginePreferences.setAria2Enabled(context, enabled)
 
     const val KEY_ARIA2_OFF_SINCE = "aria2_off_since_ms"
 
-    /** When aria2 was turned off (0: never recorded, or it's on). */
-    fun getAria2OffSinceMs(context: Context): Long = prefs(context).getLong(KEY_ARIA2_OFF_SINCE, 0L)
-
-    fun setAria2OffSinceMs(context: Context, ms: Long) {
-        prefs(context).edit().putLong(KEY_ARIA2_OFF_SINCE, ms).apply()
-    }
-
-    /** When enabled (the default), MainScreen's own rate-limited engine check installs any update
-     * it finds automatically instead of only flagging it for the user to apply by hand. */
-    // The update popups' "already shown" marks (UpdatesViewModel.UpdatePrompt): the app version
-    // last offered, and the engine updates last offered ("yt_dlp=2026.11.16,…").
-    private const val KEY_PROMPTED_APP_VERSION = "update_prompted_app_version"
-    private const val KEY_PROMPTED_APP_AT_MS = "update_prompted_app_at_ms"
-    private const val KEY_PROMPTED_APP_COUNT = "update_prompted_app_count"
-    private const val KEY_NOTIFIED_APP_VERSION = "update_notified_app_version"
-    private const val KEY_NOTIFIED_APP_AT_MS = "update_notified_app_at_ms"
-    private const val KEY_NOTIFIED_APP_COUNT = "update_notified_app_count"
-    private const val KEY_PROMPTED_ENGINE_VERSIONS = "update_prompted_engine_versions"
-
-    fun getPromptedAppVersion(context: Context): String? = prefs(context).getString(KEY_PROMPTED_APP_VERSION, null)
-    fun setPromptedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_PROMPTED_APP_VERSION, version).apply()
-    fun getPromptedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_PROMPTED_APP_AT_MS, 0L)
-    fun setPromptedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_PROMPTED_APP_AT_MS, ms).apply()
-    fun getPromptedAppCount(context: Context): Int = prefs(context).getInt(KEY_PROMPTED_APP_COUNT, 0)
-    fun setPromptedAppCount(context: Context, count: Int) = prefs(context).edit().putInt(KEY_PROMPTED_APP_COUNT, count).apply()
-    fun getNotifiedAppVersion(context: Context): String? = prefs(context).getString(KEY_NOTIFIED_APP_VERSION, null)
-    fun setNotifiedAppVersion(context: Context, version: String) = prefs(context).edit().putString(KEY_NOTIFIED_APP_VERSION, version).apply()
-    fun getNotifiedAppAtMs(context: Context): Long = prefs(context).getLong(KEY_NOTIFIED_APP_AT_MS, 0L)
-    fun setNotifiedAppAtMs(context: Context, ms: Long) = prefs(context).edit().putLong(KEY_NOTIFIED_APP_AT_MS, ms).apply()
-    fun getNotifiedAppCount(context: Context): Int = prefs(context).getInt(KEY_NOTIFIED_APP_COUNT, 0)
-    fun setNotifiedAppCount(context: Context, count: Int) = prefs(context).edit().putInt(KEY_NOTIFIED_APP_COUNT, count).apply()
-    fun getPromptedEngineVersions(context: Context): String? = prefs(context).getString(KEY_PROMPTED_ENGINE_VERSIONS, null)
-    fun setPromptedEngineVersions(context: Context, versions: String) = prefs(context).edit().putString(KEY_PROMPTED_ENGINE_VERSIONS, versions).apply()
-
-    /** Engines (EngineInfo.packageDirName) whose update was put off because a download was
-     * running, auto or tapped: EngineUpdateWorker installs them once downloads are done, even with
-     * the app closed and auto-update off (a tapped one was asked for). */
-    private const val KEY_ENGINE_UPDATES_PUT_OFF = "engine_updates_put_off"
-
-    fun getEngineUpdatesPutOff(context: Context): Set<String> =
-        prefs(context).getStringSet(KEY_ENGINE_UPDATES_PUT_OFF, emptySet()).orEmpty().toSet()
-
-    @Synchronized
-    fun setEngineUpdatePutOff(context: Context, engine: String, putOff: Boolean) {
-        val now = getEngineUpdatesPutOff(context)
-        val next = if (putOff) now + engine else now - engine
-        if (next != now) prefs(context).edit().putStringSet(KEY_ENGINE_UPDATES_PUT_OFF, next).commit()
-    }
-
-    fun isAutoUpdateEnginesEnabled(context: Context): Boolean {
-        return prefs(context).getBoolean(KEY_AUTO_UPDATE_ENGINES, true)
-    }
-
-    fun setAutoUpdateEnginesEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AUTO_UPDATE_ENGINES, enabled).apply()
-    }
+    fun getAria2OffSinceMs(context: Context): Long = EnginePreferences.getAria2OffSinceMs(context)
+    fun setAria2OffSinceMs(context: Context, ms: Long) = EnginePreferences.setAria2OffSinceMs(context, ms)
+    fun getPromptedAppVersion(context: Context): String? = EnginePreferences.getPromptedAppVersion(context)
+    fun setPromptedAppVersion(context: Context, version: String) = EnginePreferences.setPromptedAppVersion(context, version)
+    fun getPromptedAppAtMs(context: Context): Long = EnginePreferences.getPromptedAppAtMs(context)
+    fun setPromptedAppAtMs(context: Context, ms: Long) = EnginePreferences.setPromptedAppAtMs(context, ms)
+    fun getPromptedAppCount(context: Context): Int = EnginePreferences.getPromptedAppCount(context)
+    fun setPromptedAppCount(context: Context, count: Int) = EnginePreferences.setPromptedAppCount(context, count)
+    fun getNotifiedAppVersion(context: Context): String? = EnginePreferences.getNotifiedAppVersion(context)
+    fun setNotifiedAppVersion(context: Context, version: String) = EnginePreferences.setNotifiedAppVersion(context, version)
+    fun getNotifiedAppAtMs(context: Context): Long = EnginePreferences.getNotifiedAppAtMs(context)
+    fun setNotifiedAppAtMs(context: Context, ms: Long) = EnginePreferences.setNotifiedAppAtMs(context, ms)
+    fun getNotifiedAppCount(context: Context): Int = EnginePreferences.getNotifiedAppCount(context)
+    fun setNotifiedAppCount(context: Context, count: Int) = EnginePreferences.setNotifiedAppCount(context, count)
+    fun getPromptedEngineVersions(context: Context): String? = EnginePreferences.getPromptedEngineVersions(context)
+    fun setPromptedEngineVersions(context: Context, versions: String) = EnginePreferences.setPromptedEngineVersions(context, versions)
+    fun getEngineUpdatesPutOff(context: Context): Set<String> = EnginePreferences.getEngineUpdatesPutOff(context)
+    fun setEngineUpdatePutOff(context: Context, engine: String, putOff: Boolean) = EnginePreferences.setEngineUpdatePutOff(context, engine, putOff)
+    fun isAutoUpdateEnginesEnabled(context: Context): Boolean = EnginePreferences.isAutoUpdateEnginesEnabled(context)
+    fun setAutoUpdateEnginesEnabled(context: Context, enabled: Boolean) = EnginePreferences.setAutoUpdateEnginesEnabled(context, enabled)
 
     // --- Imported from YTDLnis's own settings screens (see gallery-dl.md's "YTDLnis settings
     // import" entry). Mostly yt-dlp only. Force IPv4, skipping certificate checks, restricted
@@ -1701,99 +1368,24 @@ object GalleryDlPreferences {
         prefs(context).edit().putBoolean(KEY_FOLDER_PER_PLAYLIST, enabled).apply()
     }
 
-    /** "Block ads" in the in-app browser (AdBlockList). On by default (user, 2026-12-11): the list
-     * downloads the first time the browser opens. */
-    fun isBrowserAdblock(context: Context): Boolean = prefs(context).getBoolean(KEY_BROWSER_ADBLOCK, true)
-
-    fun setBrowserAdblock(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_ADBLOCK, enabled).apply()
-    }
-
-    /** Sites (hosts, "www." left off) where the blocker is off: one it broke. */
-    fun adblockAllowedSites(context: Context): Set<String> = getSiteHosts(context, KEY_ADBLOCK_ALLOWED_SITES)
-
-    fun setAdblockAllowed(context: Context, host: String, allowed: Boolean) {
-        val site = host.lowercase().removePrefix("www.")
-        val now = adblockAllowedSites(context)
-        setSiteHosts(context, KEY_ADBLOCK_ALLOWED_SITES, if (allowed) now + site else now - site)
-    }
-
-    enum class BrowserSearchEngine(val key: String, val label: String, val homeUrl: String, private val queryPrefix: String) {
-        GOOGLE("google", "Google", "https://www.google.com", "https://www.google.com/search?q="),
-        DUCKDUCKGO("ddg", "DuckDuckGo", "https://duckduckgo.com", "https://duckduckgo.com/?q="),
-        BRAVE("brave", "Brave", "https://search.brave.com", "https://search.brave.com/search?q="),
-        BING("bing", "Bing", "https://www.bing.com", "https://www.bing.com/search?q="),
-        STARTPAGE("startpage", "Startpage", "https://www.startpage.com", "https://www.startpage.com/do/search?query="),
-        ;
-        fun searchUrl(query: String): String = queryPrefix + java.net.URLEncoder.encode(query, "UTF-8")
-        companion object {
-            fun fromKey(key: String?): BrowserSearchEngine = entries.firstOrNull { it.key == key } ?: GOOGLE
-        }
-    }
-
-    enum class BrowserStartMode(val key: String) {
-        START_PAGE("start_page"),
-        SEARCH_ENGINE("search_engine"),
-        ;
-        companion object {
-            fun fromKey(key: String?): BrowserStartMode = entries.firstOrNull { it.key == key } ?: START_PAGE
-        }
-    }
-
-    enum class BrowserFabMode(val key: String) {
-        ALWAYS("always"),
-        WHEN_FOUND("when_found"),
-        OFF("off"),
-        ;
-        companion object {
-            fun fromKey(key: String?): BrowserFabMode = entries.firstOrNull { it.key == key } ?: ALWAYS
-        }
-    }
-
-    fun getBrowserSearchEngine(context: Context): BrowserSearchEngine =
-        BrowserSearchEngine.fromKey(prefs(context).getString(KEY_BROWSER_SEARCH_ENGINE, null))
-
-    fun setBrowserSearchEngine(context: Context, engine: BrowserSearchEngine) {
-        prefs(context).edit().putString(KEY_BROWSER_SEARCH_ENGINE, engine.key).apply()
-    }
-
-    fun getBrowserStartMode(context: Context): BrowserStartMode =
-        BrowserStartMode.fromKey(prefs(context).getString(KEY_BROWSER_START_MODE, null))
-
-    fun setBrowserStartMode(context: Context, mode: BrowserStartMode) {
-        prefs(context).edit().putString(KEY_BROWSER_START_MODE, mode.key).apply()
-    }
-
-    fun isBrowserDesktopDefault(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_DESKTOP_DEFAULT, false)
-
-    fun setBrowserDesktopDefault(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_DESKTOP_DEFAULT, enabled).apply()
-    }
-
-    fun getBrowserFabMode(context: Context): BrowserFabMode =
-        BrowserFabMode.fromKey(prefs(context).getString(KEY_BROWSER_FAB_MODE, null))
-
-    /** Where the browser's Download button was dragged to: its side, and how far down the page
-     * (0 the top, 1 the bottom, where it starts). */
-    fun isBrowserFabOnLeft(context: Context): Boolean = prefs(context).getBoolean(KEY_BROWSER_FAB_LEFT, false)
-
-    fun getBrowserFabY(context: Context): Float = prefs(context).getFloat(KEY_BROWSER_FAB_Y, 1f).coerceIn(0f, 1f)
-
-    fun setBrowserFabPlace(context: Context, onLeft: Boolean, y: Float) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_FAB_LEFT, onLeft).putFloat(KEY_BROWSER_FAB_Y, y.coerceIn(0f, 1f)).apply()
-    }
-
-    fun setBrowserFabMode(context: Context, mode: BrowserFabMode) {
-        prefs(context).edit().putString(KEY_BROWSER_FAB_MODE, mode.key).apply()
-    }
-
-    fun isBrowserMediaSniffer(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_MEDIA_SNIFFER, true)
-
-    fun setBrowserMediaSniffer(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_MEDIA_SNIFFER, enabled).apply()
-    }
+    // In-app browser preferences — delegated to BrowserPreferences (BrowserOptions.kt).
+    fun isBrowserAdblock(context: Context): Boolean = BrowserPreferences.isAdblock(context)
+    fun setBrowserAdblock(context: Context, enabled: Boolean) = BrowserPreferences.setAdblock(context, enabled)
+    fun adblockAllowedSites(context: Context): Set<String> = BrowserPreferences.adblockAllowedSites(context)
+    fun setAdblockAllowed(context: Context, host: String, allowed: Boolean) = BrowserPreferences.setAdblockAllowed(context, host, allowed)
+    fun getBrowserSearchEngine(context: Context): BrowserSearchEngine = BrowserPreferences.getSearchEngine(context)
+    fun setBrowserSearchEngine(context: Context, engine: BrowserSearchEngine) = BrowserPreferences.setSearchEngine(context, engine)
+    fun getBrowserStartMode(context: Context): BrowserStartMode = BrowserPreferences.getStartMode(context)
+    fun setBrowserStartMode(context: Context, mode: BrowserStartMode) = BrowserPreferences.setStartMode(context, mode)
+    fun isBrowserDesktopDefault(context: Context): Boolean = BrowserPreferences.isDesktopDefault(context)
+    fun setBrowserDesktopDefault(context: Context, enabled: Boolean) = BrowserPreferences.setDesktopDefault(context, enabled)
+    fun getBrowserFabMode(context: Context): BrowserFabMode = BrowserPreferences.getFabMode(context)
+    fun isBrowserFabOnLeft(context: Context): Boolean = BrowserPreferences.isFabOnLeft(context)
+    fun getBrowserFabY(context: Context): Float = BrowserPreferences.getFabY(context)
+    fun setBrowserFabPlace(context: Context, onLeft: Boolean, y: Float) = BrowserPreferences.setFabPlace(context, onLeft, y)
+    fun setBrowserFabMode(context: Context, mode: BrowserFabMode) = BrowserPreferences.setFabMode(context, mode)
+    fun isBrowserMediaSniffer(context: Context): Boolean = BrowserPreferences.isMediaSniffer(context)
+    fun setBrowserMediaSniffer(context: Context, enabled: Boolean) = BrowserPreferences.setMediaSniffer(context, enabled)
 
     fun isDebugBuild(context: Context): Boolean =
         (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
@@ -1803,60 +1395,21 @@ object GalleryDlPreferences {
     fun hasDevFeatures(context: Context): Boolean =
         isDebugBuild(context) || context.resources.getBoolean(com.comfort.app.R.bool.dev_features)
 
-    fun isBrowserRouteInstagram(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, true)
-
-    fun setBrowserRouteInstagram(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_ROUTE_INSTAGRAM, enabled).apply()
-    }
-
-    fun isBrowserBlockPopups(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_BLOCK_POPUPS, true)
-
-    fun setBrowserBlockPopups(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_BLOCK_POPUPS, enabled).apply()
-    }
-
-    fun isBrowserBlockThirdPartyCookies(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_BLOCK_3P_COOKIES, false)
-
-    fun setBrowserBlockThirdPartyCookies(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_BLOCK_3P_COOKIES, enabled).apply()
-    }
-
-    fun isBrowserClearOnExit(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_CLEAR_ON_EXIT, false)
-
-    fun setBrowserClearOnExit(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_CLEAR_ON_EXIT, enabled).apply()
-    }
-
-    fun isBrowserForceDark(context: Context): Boolean =
-        prefs(context).getBoolean(KEY_BROWSER_FORCE_DARK, true)
-
-    fun setBrowserForceDark(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_BROWSER_FORCE_DARK, enabled).apply()
-    }
-
-    fun getBrowserTextZoom(context: Context): Int =
-        prefs(context).getInt(KEY_BROWSER_TEXT_ZOOM, 100).coerceIn(75, 150)
-
-    fun setBrowserTextZoom(context: Context, percent: Int) {
-        prefs(context).edit().putInt(KEY_BROWSER_TEXT_ZOOM, percent.coerceIn(75, 150)).apply()
-    }
-
-    /** How big pages show in the browser's Desktop site mode: 100 is a desktop page 800 wide
-     * fitted to the screen (about half size on a phone), more makes it bigger by laying it out
-     * narrower ([browserDesktopWidth]). */
-    fun getBrowserDesktopSize(context: Context): Int =
-        prefs(context).getInt(KEY_BROWSER_DESKTOP_SIZE, 100).coerceIn(70, 150)
-
-    fun setBrowserDesktopSize(context: Context, percent: Int) {
-        prefs(context).edit().putInt(KEY_BROWSER_DESKTOP_SIZE, percent.coerceIn(70, 150)).apply()
-    }
-
-    /** The width, in CSS pixels, a desktop page is laid out at for [sizePercent]. */
-    fun browserDesktopWidth(sizePercent: Int): Int = Math.round(800f * 100f / sizePercent.coerceIn(70, 150))
+    fun isBrowserRouteInstagram(context: Context): Boolean = BrowserPreferences.isRouteInstagram(context)
+    fun setBrowserRouteInstagram(context: Context, enabled: Boolean) = BrowserPreferences.setRouteInstagram(context, enabled)
+    fun isBrowserBlockPopups(context: Context): Boolean = BrowserPreferences.isBlockPopups(context)
+    fun setBrowserBlockPopups(context: Context, enabled: Boolean) = BrowserPreferences.setBlockPopups(context, enabled)
+    fun isBrowserBlockThirdPartyCookies(context: Context): Boolean = BrowserPreferences.isBlockThirdPartyCookies(context)
+    fun setBrowserBlockThirdPartyCookies(context: Context, enabled: Boolean) = BrowserPreferences.setBlockThirdPartyCookies(context, enabled)
+    fun isBrowserClearOnExit(context: Context): Boolean = BrowserPreferences.isClearOnExit(context)
+    fun setBrowserClearOnExit(context: Context, enabled: Boolean) = BrowserPreferences.setClearOnExit(context, enabled)
+    fun isBrowserForceDark(context: Context): Boolean = BrowserPreferences.isForceDark(context)
+    fun setBrowserForceDark(context: Context, enabled: Boolean) = BrowserPreferences.setForceDark(context, enabled)
+    fun getBrowserTextZoom(context: Context): Int = BrowserPreferences.getTextZoom(context)
+    fun setBrowserTextZoom(context: Context, percent: Int) = BrowserPreferences.setTextZoom(context, percent)
+    fun getBrowserDesktopSize(context: Context): Int = BrowserPreferences.getDesktopSize(context)
+    fun setBrowserDesktopSize(context: Context, percent: Int) = BrowserPreferences.setDesktopSize(context, percent)
+    fun browserDesktopWidth(sizePercent: Int): Int = BrowserPreferences.desktopWidth(sizePercent)
 
     /** When enabled, changing the quality chip on the download preview sheet also updates the
      * global default (same relationship as every other "global default, per-download override"

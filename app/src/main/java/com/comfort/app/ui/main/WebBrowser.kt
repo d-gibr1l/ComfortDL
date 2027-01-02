@@ -217,7 +217,7 @@ internal fun BrowserTabPage(
 
     val initialUrl = remember(startUrl, startMode, searchEngine) {
         if (startUrl.isNotBlank()) startUrl
-        else if (startMode == com.comfort.app.data.GalleryDlPreferences.BrowserStartMode.SEARCH_ENGINE) searchEngine.homeUrl
+        else if (startMode == com.comfort.app.data.BrowserStartMode.SEARCH_ENGINE) searchEngine.homeUrl
         else ""
     }
     var isHome by remember { mutableStateOf(initialUrl.isBlank()) }
@@ -752,7 +752,7 @@ internal fun BrowserTabPage(
                 adGateOn = adBlockOn,
                 adBlockingHere = adBlockingHere,
                 blockedCountFlow = adGate.blockedCount,
-                showMediaMenuItem = fabMode == com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF && primaryAction == null,
+                showMediaMenuItem = fabMode == com.comfort.app.data.BrowserFabMode.OFF && primaryAction == null,
                 showExtractCookies = primaryAction == null && !private,
                 detectedMediaCount = rankedMedia.size,
                 onDismiss = { menuOpen = false },
@@ -1187,9 +1187,9 @@ internal fun BrowserTabPage(
                                 }
                             } else {
                                 val showFab = when (fabMode) {
-                                    com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.ALWAYS -> true
-                                    com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.WHEN_FOUND -> rankedMedia.isNotEmpty()
-                                    com.comfort.app.data.GalleryDlPreferences.BrowserFabMode.OFF -> false
+                                    com.comfort.app.data.BrowserFabMode.ALWAYS -> true
+                                    com.comfort.app.data.BrowserFabMode.WHEN_FOUND -> rankedMedia.isNotEmpty()
+                                    com.comfort.app.data.BrowserFabMode.OFF -> false
                                 }
                                 if (showFab) {
                                     MovableFab(onClick = { mediaSheetOpen = true }) {
@@ -1491,7 +1491,7 @@ private fun openExternally(context: Context, url: String) {
  * else (no dot, a space, ...) is a search. */
 private fun normalizeBrowserAddress(
     input: String,
-    searchEngine: com.comfort.app.data.GalleryDlPreferences.BrowserSearchEngine = com.comfort.app.data.GalleryDlPreferences.BrowserSearchEngine.GOOGLE,
+    searchEngine: com.comfort.app.data.BrowserSearchEngine = com.comfort.app.data.BrowserSearchEngine.GOOGLE,
 ): String {
     val trimmed = input.trim()
     return when {
