@@ -633,7 +633,9 @@ object EngineUpdater {
                 staging.mkdirs()
                 tempFile.inputStream().use {
                     PythonRuntime.unzipStreamTo(it, staging) { name ->
-                        val top = name.substringBefore('/')
+                        val segments = name.replace('\\', '/').split('/')
+                        if (segments.any { seg -> seg == ".." }) return@unzipStreamTo false
+                        val top = segments.firstOrNull().orEmpty()
                         top == "yt_dlp_ejs" || (top.startsWith("yt_dlp_ejs-") && top.endsWith(".dist-info"))
                     }
                 }
@@ -644,7 +646,9 @@ object EngineUpdater {
                     if (AppDatabase.getDatabase(context).downloadDao().getRunningOnce().isNotEmpty()) return@withProvisionLock EjsSync.FAILED
                     sitePackages.listFiles { f -> f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info")) }
                         ?.forEach { it.deleteRecursively() }
-                    staging.listFiles()?.forEach { entry ->
+                    staging.listFiles { f ->
+                        f.name == "yt_dlp_ejs" || (f.name.startsWith("yt_dlp_ejs-") && f.name.endsWith(".dist-info"))
+                    }?.forEach { entry ->
                         val target = File(sitePackages, entry.name)
                         if (!entry.renameTo(target)) entry.copyRecursively(target, overwrite = true)
                     }
@@ -752,7 +756,10 @@ object EngineUpdater {
                     when (artifactKind) {
                         ArtifactKind.WHEEL -> tempFile.inputStream().use {
                             PythonRuntime.unzipStreamTo(it, staging) { name ->
-                                val top = name.substringBefore('/')
+                                val normalized = name.replace('\\', '/')
+                                val segments = normalized.split('/')
+                                if (segments.any { seg -> seg == ".." }) return@unzipStreamTo false
+                                val top = segments.firstOrNull().orEmpty()
                                 top == engine.packageDirName ||
                                     (top.startsWith("${engine.packageDirName}-") && top.endsWith(".dist-info"))
                             }
@@ -817,7 +824,10 @@ object EngineUpdater {
 
                             var swapSuccess = false
                             try {
-                                staging.listFiles()?.forEach { entry ->
+                                staging.listFiles { f ->
+                                    f.name == engine.packageDirName ||
+                                        (f.name.startsWith("${engine.packageDirName}-") && f.name.endsWith(".dist-info"))
+                                }?.forEach { entry ->
                                     val target = File(sitePackages, entry.name)
                                     if (target.exists()) target.deleteRecursively()
                                     if (!entry.renameTo(target)) {
@@ -915,8 +925,8 @@ object EngineUpdater {
      * `sitePackages/<packageDirName>/`, detecting the actual top-level directory name from the
      * first entry rather than hardcoding it, in case that ever changes upstream. */
     private fun installFromGitZip(zipFile: File, sitePackages: File, packageDirName: String) {
-        val canonicalRoot = sitePackages.canonicalFile
-        val rootPrefix = canonicalRoot.path + File.separator
+        val pkgRoot = File(sitePackages, packageDirName).canonicalFile
+        val pkgPrefix = pkgRoot.path + File.separator
         val copyBuf = ByteArray(16 * 1024)
         ZipInputStream(BufferedInputStream(zipFile.inputStream(), 16 * 1024)).use { zis ->
             var topDir: String? = null
@@ -928,7 +938,7 @@ object EngineUpdater {
                 if (topDir != null && name.startsWith(packagePrefix)) {
                     val relative = name.removePrefix(packagePrefix)
                     if (relative.isNotEmpty()) {
-                        val outFile = containedFile(sitePackages, rootPrefix, "$packageDirName/$relative")
+                        val outFile = containedFile(pkgRoot, pkgPrefix, relative)
                         if (entry.isDirectory) {
                             outFile.mkdirs()
                         } else {
@@ -962,8 +972,8 @@ object EngineUpdater {
      * than misparse the rest of the archive, since its own recorded size still advances the reader
      * correctly either way. */
     private fun installFromTarGz(tarGzFile: File, sitePackages: File, packageDirName: String) {
-        val canonicalRoot = sitePackages.canonicalFile
-        val rootPrefix = canonicalRoot.path + File.separator
+        val pkgRoot = File(sitePackages, packageDirName).canonicalFile
+        val pkgPrefix = pkgRoot.path + File.separator
         val copyBuf = ByteArray(16 * 1024)
         BufferedInputStream(GZIPInputStream(BufferedInputStream(tarGzFile.inputStream(), 16 * 1024), 16 * 1024), 16 * 1024).use { input ->
             var topDir: String? = null
@@ -985,9 +995,9 @@ object EngineUpdater {
                 if (topDir == null && fullName.contains('/')) topDir = fullName.substringBefore('/')
                 val packagePrefix = "${topDir.orEmpty()}/$packageDirName/"
 
-                if ((typeflag == '0' || typeflag == ' ') && topDir != null && fullName.startsWith(packagePrefix)) {
+                if ((typeflag == '0' || typeflag == '\u0000') && topDir != null && fullName.startsWith(packagePrefix)) {
                     val relative = fullName.removePrefix(packagePrefix)
-                    val outFile = containedFile(sitePackages, rootPrefix, "$packageDirName/$relative")
+                    val outFile = containedFile(pkgRoot, pkgPrefix, relative)
                     outFile.parentFile?.mkdirs()
                     outFile.outputStream().buffered(16 * 1024).use { output -> copyExactly(input, output, size, copyBuf) }
                     skipFully(input, paddedSize - size, copyBuf)
