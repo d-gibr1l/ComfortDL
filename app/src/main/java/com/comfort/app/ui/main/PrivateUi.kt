@@ -310,7 +310,18 @@ private class PendingUnlock { var onDone: (() -> Unit)? = null }
 internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
     val context = LocalContext.current
     val pending = remember { PendingUnlock() }
+    var activeSignal by remember { mutableStateOf<CancellationSignal?>(null) }
     var showCustomPinSheet by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        onDispose {
+            activeSignal?.let { signal ->
+                signal.cancel()
+                PrivateVault.authenticating = false
+            }
+            activeSignal = null
+            pending.onDone = null
+        }
+    }
     val keyguardLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         PrivateVault.authenticating = false
         if (result.resultCode == Activity.RESULT_OK) {
@@ -352,13 +363,24 @@ internal fun rememberPrivateUnlock(): (onDone: () -> Unit) -> Unit {
                 }
                 !PrivateVault.canLock(context) ->
                     Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && biometricUnlock(context, onDone) -> Unit
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && run {
+                    activeSignal?.cancel()
+                    val signal = CancellationSignal()
+                    activeSignal = signal
+                    val started = biometricUnlock(context, signal) {
+                        if (activeSignal === signal) activeSignal = null
+                        onDone()
+                    }
+                    if (!started && activeSignal === signal) activeSignal = null
+                    started
+                } -> Unit
                 else -> {
                     val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
                     @Suppress("DEPRECATION")
                     val intent = keyguard.createConfirmDeviceCredentialIntent(context.getString(R.string.private_unlock_title), null)
                     if (intent == null) {
-                        PrivateVault.unlock(); onDone()
+                        // Fail closed rather than unlocking without authentication.
+                        Toast.makeText(context, context.getString(R.string.private_needs_screen_lock), Toast.LENGTH_LONG).show()
                     } else {
                         pending.onDone = onDone
                         PrivateVault.authenticating = true
@@ -597,7 +619,7 @@ private fun PinKeyButton(
 
 @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
 /** False when the prompt couldn't be shown: the screen-lock confirmation is used instead. */
-private fun biometricUnlock(context: Context, onDone: () -> Unit): Boolean {
+private fun biometricUnlock(context: Context, signal: CancellationSignal, onDone: () -> Unit): Boolean {
     val builder = android.hardware.biometrics.BiometricPrompt.Builder(context)
         .setTitle(context.getString(R.string.private_unlock_title))
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -611,11 +633,12 @@ private fun biometricUnlock(context: Context, onDone: () -> Unit): Boolean {
     }
     PrivateVault.authenticating = true
     return runCatching { builder.build().authenticate(
-        CancellationSignal(),
+        signal,
         context.mainExecutor,
         object : android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: android.hardware.biometrics.BiometricPrompt.AuthenticationResult?) {
                 PrivateVault.authenticating = false
+                if (signal.isCanceled) return
                 PrivateVault.unlock()
                 onDone()
             }

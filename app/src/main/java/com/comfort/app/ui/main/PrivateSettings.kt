@@ -33,6 +33,12 @@ internal fun PrivateSettingsScreen(onBack: () -> Unit) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val viewModel: com.comfort.app.viewmodel.DownloadsViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val count by viewModel.privateCount.collectAsState()
+    val wasUnlockedOnEnter = remember { PrivateVault.unlocked.value }
+    DisposableEffect(Unit) {
+        onDispose {
+            if (!wasUnlockedOnEnter) PrivateVault.lock()
+        }
+    }
     val unlocked by PrivateVault.unlocked.collectAsState()
     val unlock = rememberPrivateUnlock()
     val lockAfter by PrivateVault.lockAfterSeconds.collectAsState()
