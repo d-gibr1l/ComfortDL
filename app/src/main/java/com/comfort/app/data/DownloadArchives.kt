@@ -142,6 +142,9 @@ object DownloadArchives {
             buf.write(chunk, 0, n)
             total += n
         }
+        if (total == MAX_IMPORT_BYTES && input.read() >= 0) {
+            throw java.io.IOException("Archive exceeds ${MAX_IMPORT_BYTES / (1024 * 1024)} MB import limit")
+        }
         return buf.toByteArray()
     }
 
@@ -165,7 +168,9 @@ object DownloadArchives {
             val parsed = parseTextLine(trimmed) ?: return@forEach
             when (parsed.first) {
                 EngineKind.YT_DLP -> {
-                    val canonical = "${trimmed.substringBefore(' ').trim().lowercase()} ${trimmed.substringAfter(' ').trim()}"
+                    val wsIdx = trimmed.indexOfFirst { it.isWhitespace() }
+                    val extractor = trimmed.substring(0, wsIdx).trim().lowercase()
+                    val canonical = "$extractor ${parsed.second.second}"
                     if (canonical in existingYtDlp || !ytDlpNew.add(canonical)) {
                         dupes++
                     }
