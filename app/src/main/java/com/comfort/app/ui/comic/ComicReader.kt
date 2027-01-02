@@ -1377,6 +1377,8 @@ private fun ZoomablePage(
     val view = androidx.compose.ui.platform.LocalView.current
     val zoomScope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
+    val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnZoomOutScaleChange by rememberUpdatedState(onZoomOutScaleChange)
     var scale by remember { mutableFloatStateOf(sharedZoomOutScale) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
@@ -1425,7 +1427,7 @@ private fun ZoomablePage(
             .onSizeChanged { width = it.width; height = it.height }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { at -> onTap(at.x, size.width.toFloat()) },
+                    onTap = { at -> latestOnTap(at.x, size.width.toFloat()) },
                     onDoubleTap = { at ->
                         flingJob?.cancel()
                         // Eased in (or out) toward where it was tapped, not snapped there.
@@ -1434,12 +1436,12 @@ private fun ZoomablePage(
                         if (s1 == 1f) {
                             haptics.performHapticFeedback(HapticFeedbackType.GestureThresholdActivate)
                         }
-                        onZoomOutScaleChange(1f)
+                        latestOnZoomOutScaleChange(1f)
                         val maxX1 = comicMaxOffset(size.width, s1)
                         val maxY1 = comicMaxOffset(size.height, s1)
                         val x1 = if (s1 <= 1f) 0f else ((size.width / 2f - at.x) * (s1 - 1f)).coerceIn(-maxX1, maxX1)
                         val y1 = if (s1 <= 1f) 0f else ((size.height / 2f - at.y) * (s1 - 1f)).coerceIn(-maxY1, maxY1)
-                        zoomScope.launch {
+                        flingJob = zoomScope.launch {
                             androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(ZOOM_MS)) { t, _ ->
                                 scale = s0 + (s1 - s0) * t
                                 offsetX = x0 + (x1 - x0) * t
@@ -1474,7 +1476,7 @@ private fun ZoomablePage(
                                 offsetY = c.y - height / 2f - (c.y - height / 2f - offsetY) * z
                             }
                             scale = newScale
-                            onZoomOutScaleChange(newScale.coerceAtMost(1f))
+                            latestOnZoomOutScaleChange(newScale.coerceAtMost(1f))
                             val pan = event.calculatePan()
                             offsetX = clampX(offsetX + pan.x)
                             offsetY = clampY(offsetY + pan.y)
@@ -1591,6 +1593,7 @@ private fun Modifier.webtoonZoom(
     val view = androidx.compose.ui.platform.LocalView.current
     val scope = rememberCoroutineScope()
     val decay = androidx.compose.animation.rememberSplineBasedDecay<Float>()
+    val latestOnTap by rememberUpdatedState(onTap)
     fun clampX(x: Float) = comicMaxOffset(width, scale).let { max -> x.coerceIn(-max, max) }
     fun clampY(y: Float) = comicMaxOffset(height, scale).let { max -> y.coerceIn(-max, max) }
     // A vertical move on the screen (down is positive): the strip's own offset back toward the
@@ -1606,7 +1609,7 @@ private fun Modifier.webtoonZoom(
         .onSizeChanged { width = it.width; height = it.height }
         .pointerInput(Unit) {
             detectTapGestures(
-                onTap = { onTap() },
+                onTap = { latestOnTap() },
                 onDoubleTap = { at ->
                     flingJob?.cancel()
                     // Eased in (or out) toward where it was tapped, not snapped there.
@@ -1619,7 +1622,7 @@ private fun Modifier.webtoonZoom(
                     val maxY1 = comicMaxOffset(height, s1)
                     val x1 = if (s1 <= 1f) 0f else ((width / 2f - at.x) * (s1 - 1f)).coerceIn(-maxX1, maxX1)
                     val y1 = if (s1 <= 1f) 0f else ((height / 2f - at.y) * (s1 - 1f)).coerceIn(-maxY1, maxY1)
-                    scope.launch {
+                    flingJob = scope.launch {
                         androidx.compose.animation.core.animate(0f, 1f, animationSpec = androidx.compose.animation.core.tween(ZOOM_MS)) { t, _ ->
                             scale = s0 + (s1 - s0) * t
                             offsetX = x0 + (x1 - x0) * t
