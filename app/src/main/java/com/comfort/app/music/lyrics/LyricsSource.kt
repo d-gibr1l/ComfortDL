@@ -76,23 +76,5 @@ enum class LyricsSource(
     companion object {
         /** Every source a listener can see and choose, in default priority. */
         val offered: List<LyricsSource> = entries.filterNot { it.hidden }
-
-        /**
-         * A saved order brought up to date with this build: hidden sources
-         * dropped, and any source added since it was saved slotted in right
-         * after the one it is declared behind — at the very top if nothing is
-         * declared ahead of it. So a new source lands where a fresh install
-         * puts it relative to its neighbours, rather than under every
-         * line-only fallback where it would never get to answer.
-         */
-        fun ordered(saved: List<LyricsSource>): List<LyricsSource> {
-            val result = saved.filter { it in offered }.distinct().toMutableList()
-            offered.forEachIndexed { index, source ->
-                if (source in result) return@forEachIndexed
-                val before = offered.subList(0, index).lastOrNull { it in result }
-                result.add(before?.let { result.indexOf(it) + 1 } ?: 0, source)
-            }
-            return result
-        }
     }
 }

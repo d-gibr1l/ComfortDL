@@ -41,17 +41,6 @@ private val client by lazy {
         .build()
 }
 
-// PaxSenix's authenticated routes often have to query an upstream catalogue
-// before answering. Keep the fast deadline for the ordinary providers, but
-// match PaxSenix's own client timeout here so valid requests are not discarded
-// while its backend is still resolving a track.
-private val authenticatedClient by lazy {
-    client.newBuilder()
-        .callTimeout(15, TimeUnit.SECONDS)
-        .connectTimeout(10, TimeUnit.SECONDS)
-        .build()
-}
-
 /**
  * One source's lookup, in its coroutine context: [failed] once a request of it didn't get an
  * answer (no connection, a timeout, a server error). Its "nothing found" is then not an answer,
@@ -97,35 +86,6 @@ internal suspend fun lyricsGet(url: String): String? = send(
     Request.Builder().url(url)
         .header("User-Agent", LYRICS_AGENT)
         .header("Accept", "application/json")
-        .build(),
-)
-
-/** Body of an authenticated provider GET without service-specific browser headers. */
-internal suspend fun lyricsGetBearer(url: String, bearer: String): String? {
-    if (bearer.isBlank()) return null
-    return send(
-        authenticatedClient,
-        Request.Builder().url(url)
-            .header("User-Agent", LYRICS_AGENT)
-            .header("Accept", "application/json, text/plain, */*")
-            .header("Authorization", "Bearer $bearer")
-            .build(),
-    )
-}
-
-/**
- * [lyricsGet], with a bearer token and the headers Apple's own web player
- * sends alongside one — `amp-api.music.apple.com` answers a token with no
- * `Origin` at all the same way it answers a wrong one, with a 403.
- */
-internal suspend fun lyricsGetAuthorized(url: String, bearer: String): String? = send(
-    client,
-    Request.Builder().url(url)
-        .header("User-Agent", LYRICS_AGENT)
-        .header("Accept", "application/json")
-        .header("Authorization", "Bearer $bearer")
-        .header("Origin", "https://music.apple.com")
-        .header("Referer", "https://music.apple.com/")
         .build(),
 )
 

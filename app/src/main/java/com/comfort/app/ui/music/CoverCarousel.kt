@@ -1,11 +1,5 @@
 package com.comfort.app.ui.music
 
-import android.content.Context
-import android.os.Build
-import android.os.VibrationEffect
-import android.os.Vibrator
-import android.os.VibratorManager
-import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.spring
@@ -136,32 +130,6 @@ private data class DeckCard(val id: Long, val song: Song?)
  * - Crossfade alpha is applied strictly *inside* the clipped rounded card, never on the
  *   shadow-casting container, so the 24dp drop shadow never clips or flickers.
  */
-/** True when the device has proper modern haptics (amplitude control or crisp click primitives,
- * not just a basic on/off buzz motor) and system touch/haptic feedback is enabled. Devices without
- * proper haptics use the full-slide [SlidingCoverCarousel] instead of the subtle nudge. */
-internal fun deviceHasHaptics(context: Context): Boolean {
-    val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        context.getSystemService(VibratorManager::class.java)?.defaultVibrator
-    } else {
-        @Suppress("DEPRECATION")
-        context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    } ?: return false
-    if (!vibrator.hasVibrator()) return false
-    val hasProperHaptics = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
-            vibrator.hasAmplitudeControl() ||
-                vibrator.areAllPrimitivesSupported(VibrationEffect.Composition.PRIMITIVE_CLICK)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ->
-            vibrator.hasAmplitudeControl()
-        else -> false
-    }
-    if (!hasProperHaptics) return false
-    return runCatching {
-        @Suppress("DEPRECATION")
-        Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) != 0
-    }.getOrDefault(true)
-}
-
 @Composable
 internal fun CoverCarousel(
     coverScale: Float,
