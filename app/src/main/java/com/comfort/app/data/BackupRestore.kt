@@ -395,10 +395,10 @@ object BackupRestore {
                                             // A backup from before finishedAt: filled in as MIGRATION_30_31 does.
                                             db.execSQL("UPDATE downloads SET finishedAt = erroredAt WHERE finishedAt IS NULL AND status IN ('FINISHED', 'SAVED', 'DELETED') AND erroredAt IS NOT NULL")
                                             newlyRestored = restoredIds.toSet()
-                                            if (deferredSavedFiles.isNotEmpty() && newlyRestored!!.isNotEmpty()) {
+                                            if (deferredSavedFiles.isNotEmpty() && newlyRestored.isNotEmpty()) {
                                                 for (cv in deferredSavedFiles) {
                                                     val dlId = cv.getAsString("downloadId")
-                                                    if (dlId != null && dlId in newlyRestored!!) {
+                                                    if (dlId != null && dlId in newlyRestored) {
                                                         db.insert("saved_files", SQLiteDatabase.CONFLICT_IGNORE, cv)
                                                     }
                                                 }

@@ -287,7 +287,7 @@ object EngineUpdater {
                                 if (version != null && wheelUrl != null) break
                             }
                             if (version != null && wheelUrl != null) {
-                                FetchResult(version!!, wheelUrl!!, ArtifactKind.WHEEL, wheelSha256)
+                                FetchResult(version, wheelUrl, ArtifactKind.WHEEL, wheelSha256)
                             } else {
                                 null
                             }

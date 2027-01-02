@@ -458,7 +458,7 @@ internal fun BrowserTabPage(
     }
     // What the tab switcher shows for this tab: the page as it was last on screen (never for private tabs).
     DisposableEffect(tab, webView, private) {
-        if (private) tab?.thumbnail = null
+        if (private) tab.thumbnail = null
         tab?.capture = if (private) null else ({ webView?.let { captureThumbnail(it) } })
         onDispose { tab?.capture = null }
     }
@@ -646,7 +646,7 @@ internal fun BrowserTabPage(
                 }
             }
             transport!!.webView = popupView
-            resultMsg!!.sendToTarget()
+            resultMsg.sendToTarget()
             popupStack.add(popupState)
             return true
         }

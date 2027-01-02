@@ -866,7 +866,7 @@ internal fun LyricsPanel(
                 val passed = index < focusLine
                 val lift = animateDpAsState(
                     targetValue = if (passed) liftFinished else 0.dp,
-                    animationSpec = tween(if (passed) run.durationMs.toInt() else LYRIC_SETTLE_MS, easing = LYRIC_EASING),
+                    animationSpec = tween(if (passed) run.durationMs else LYRIC_SETTLE_MS, easing = LYRIC_EASING),
                     label = "leadLift",
                 )
                 // Under the cover, a sung line's answering voice fades out where it rests, rather

@@ -569,7 +569,7 @@ internal class CardViewHolder(
             topRadius = tw / 2f,
             bottomRadius = tw * 13.7f / 76f,
             picture = bmp?.takeIf { src != null && src.width() > 0f && src.height() > 0f },
-            pictureSrc = src?.takeIf { bmp != null && it.width() > 0f && it.height() > 0f },
+            pictureSrc = src?.takeIf { it.width() > 0f && it.height() > 0f },
             visibleBottom = pillTop?.takeIf { bottom > it } ?: Float.POSITIVE_INFINITY,
         )
     }

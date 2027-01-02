@@ -259,7 +259,7 @@ private fun NowPlayingContent(
         song?.let { com.comfort.app.music.lyrics.LyricsOffsets.set(context, it.id, timingStart) }
         lyricsTiming = false
     }
-    if (!lyricsShown || lyrics?.synced != true) lyricsTiming = false
+    if (!lyricsShown || !lyrics.synced) lyricsTiming = false
     // Full-screen lyrics (the expand button at the lyrics' bottom right): the lyrics alone over
     // the backdrop, everything else and the system bars hidden. Only while the lyrics are up.
     var lyricsFull by remember { mutableStateOf(false) }

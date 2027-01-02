@@ -469,10 +469,10 @@ internal fun MainViewerOverlay(
                 onDismissInto = dismissInto,
                 usePageBack = vanishOnHomeBack,
                 pictureCorners = { w, h ->
-                    val o = origin
                     val lk = look
                     val p = viewerOpen.value
-                    if (o == null || lk == null || !viewerGrowing || p >= 1f) null else {
+                    if (lk == null || !viewerGrowing || p >= 1f) null else {
+                        val o = lk.rect
                         val f = viewerFrame(o, w, h, p, dismissPose, viewerDensity, pictureStart?.takeIf { cardIsThisPicture() })
                         val (topR, bottomR) = viewerArchRadii(lk, o, f.box.width, p)
                         val topU = (topR + f.pullCorner * p) / f.scale

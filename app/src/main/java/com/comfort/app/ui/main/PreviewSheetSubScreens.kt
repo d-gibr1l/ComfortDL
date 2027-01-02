@@ -670,7 +670,7 @@ internal fun TrimVideoScreen(
                 label = stringResource(R.string.set_start),
                 onClick = {
                     val hasActivePlayer = exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE
-                    val newStart = if (hasActivePlayer) exoPlayer!!.currentPosition else playheadMsState.longValue
+                    val newStart = if (hasActivePlayer) exoPlayer.currentPosition else playheadMsState.longValue
                     playheadMsState.longValue = newStart
                     // Mirrors the spec's safety constraint: a start at or past the current end
                     // would be an invalid (negative-length) clip, so the end is pushed out to keep
@@ -685,7 +685,7 @@ internal fun TrimVideoScreen(
                 label = stringResource(R.string.set_end),
                 onClick = {
                     val hasActivePlayer = exoPlayer != null && streamUrls.isNotEmpty() && !streamLoadFailed && exoPlayer.playbackState != androidx.media3.common.Player.STATE_IDLE
-                    val newEnd = if (hasActivePlayer) exoPlayer!!.currentPosition else playheadMsState.longValue
+                    val newEnd = if (hasActivePlayer) exoPlayer.currentPosition else playheadMsState.longValue
                     playheadMsState.longValue = newEnd
                     // The reverse constraint, clamped at zero so the start can't go negative.
                     updateActive { segment ->

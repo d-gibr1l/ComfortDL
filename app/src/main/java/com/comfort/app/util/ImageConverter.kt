@@ -37,7 +37,6 @@ object ImageConverter {
             ImageSaveFormat.JPG -> ext == "jpg" || ext == "jpeg"
             ImageSaveFormat.PNG -> ext == "png"
             ImageSaveFormat.WEBP -> ext == "webp"
-            else -> true
         }
         if (alreadyTarget) return file
         return convertStillImage(file, target)
@@ -69,13 +68,11 @@ object ImageConverter {
                     @Suppress("DEPRECATION")
                     Bitmap.CompressFormat.WEBP
                 }
-                else -> Bitmap.CompressFormat.JPEG
             }
             val quality = when (target) {
                 ImageSaveFormat.JPG -> 95
                 ImageSaveFormat.PNG -> 100
                 ImageSaveFormat.WEBP -> 92
-                else -> 95
             }
             out.outputStream().use { bitmap.compress(compressFormat, quality, it) }
             bitmap.recycle()
