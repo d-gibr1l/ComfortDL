@@ -24,11 +24,16 @@ class AppUpdateWorker(context: Context, params: WorkerParameters) : CoroutineWor
     override suspend fun doWork(): Result {
         return try {
             val status = AppUpdater.check(applicationContext)
+            val version = status.latestVersion
+            // Network/API failure returns latestVersion == null: keep existing badge/notification
+            // intact and let WorkManager retry rather than wiping update state for 24 hours.
+            if (version == null) {
+                return Result.retry()
+            }
             val now = System.currentTimeMillis()
             GalleryDlPreferences.setAppUpdateLastCheckMs(applicationContext, now)
             GalleryDlPreferences.setAppUpdateAvailable(applicationContext, status.updateAvailable)
-            val version = status.latestVersion
-            if (!status.updateAvailable || status.downloadUrl == null || version == null) {
+            if (!status.updateAvailable || status.downloadUrl == null) {
                 DownloadNotifications.cancelAppUpdate(applicationContext)
                 return Result.success()
             }
