@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -26,19 +27,27 @@ class CookiesViewModel(application: Application) : AndroidViewModel(application)
     private val context get() = getApplication<Application>()
     private val writeMutex = Mutex()
 
-    private val _content = MutableStateFlow(CookieStore.read(application))
+    private val _content = MutableStateFlow("")
     /** The file as saved — what a download actually sends. */
     val content: StateFlow<String> = _content.asStateFlow()
 
-    val cookies: StateFlow<List<ParsedCookie>> = _content.map { parseCookiesFile(it) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, parseCookiesFile(_content.value))
+    val cookies: StateFlow<List<ParsedCookie>> = _content
+        .map { parseCookiesFile(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** One entry per site (registrable domain), not per cookie — a login is a dozen-plus cookies. */
-    val sites: StateFlow<List<SiteCookies>> = cookies.map { groupCookiesBySite(it) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, groupCookiesBySite(cookies.value))
+    val sites: StateFlow<List<SiteCookies>> = cookies
+        .map { groupCookiesBySite(it) }
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _disabledDomains = MutableStateFlow(GalleryDlPreferences.getDisabledCookieDomains(application))
     val disabledDomains: StateFlow<Set<String>> = _disabledDomains.asStateFlow()
+
+    init {
+        reload()
+    }
 
     /** Re-reads the file — after the login browser saved into it. */
     fun reload() {
@@ -51,12 +60,11 @@ class CookiesViewModel(application: Application) : AndroidViewModel(application)
 
     /** Merges a pasted cookies.txt in; false (nothing saved) when none of it parsed. */
     fun savePasted(text: String): Boolean {
-        val current = CookieStore.read(context).ifBlank { _content.value }
-        val merged = CookieStore.mergePasted(current, text) ?: return false
+        if (parseCookiesFile(text).isEmpty()) return false
         viewModelScope.launch(Dispatchers.IO) {
             writeMutex.withLock {
-                val latest = CookieStore.read(context).ifBlank { current }
-                val remerged = CookieStore.mergePasted(latest, text) ?: merged
+                val latest = CookieStore.read(context).ifBlank { _content.value }
+                val remerged = CookieStore.mergePasted(latest, text) ?: return@withLock
                 CookieStore.write(context, remerged)
                 _content.value = remerged
             }
