@@ -451,7 +451,7 @@ object GalleryDlListing {
     }
 
     private suspend fun browserExtraction(context: Context, url: String): BackgroundBrowserExtractor.ExtractedMedia? {
-        if (!VideoSiteRouter.isInstagramPost(url) || !GalleryDlPreferences.isBrowserRouteInstagram(context)) return null
+        if (!BackgroundBrowserExtractor.canExtractUrl(context, url) || !GalleryDlPreferences.isBrowserRouteInstagram(context)) return null
         val quality = GalleryDlPreferences.getVideoQuality(context)
         recentBrowserExtraction(url, quality)?.let { return it }
         val got = runCatching {
@@ -945,8 +945,8 @@ object GalleryDlListing {
     ): PreviewInfo? = withContext(Dispatchers.IO) {
         try {
             kotlinx.coroutines.withTimeout(SHEET_LISTING_CAP_MS) {
-            // An Instagram post: from the app's browser, as its listing (a single video's sheet).
-            if (VideoSiteRouter.isInstagramPost(url) && GalleryDlPreferences.isBrowserRouteInstagram(context)) {
+            // An Instagram post/story: from the app's browser, as its listing (a single item's sheet).
+            if (BackgroundBrowserExtractor.canExtractUrl(context, url) && GalleryDlPreferences.isBrowserRouteInstagram(context)) {
                 val media = try {
                     browserExtraction(context, url)
                 } catch (_: BackgroundBrowserExtractor.PostUnavailable) {
