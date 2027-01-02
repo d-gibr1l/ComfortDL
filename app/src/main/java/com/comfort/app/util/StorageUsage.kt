@@ -134,6 +134,8 @@ object StorageUsage {
             val cacheRoot = context.cacheDir ?: return@runCatching
             val rootItems = cacheRoot.listFiles() ?: return@runCatching
 
+            val nowMs = System.currentTimeMillis()
+            val recentGraceMs = 3_600_000L
             for (item in rootItems) {
                 when {
                     item.isDirectory && item.name == "gallery-dl-staging" -> {
@@ -141,9 +143,21 @@ object StorageUsage {
                             if (sub.name !in activeIds) sub.deleteRecursively()
                         }
                     }
+                    item.isDirectory && (item.name == "music_tags" || item.name == "lyrics") -> {
+                        item.listFiles()?.forEach { f ->
+                            val id = f.name.substringBefore('.')
+                            if (id !in activeIds) f.deleteRecursively()
+                        }
+                    }
+                    item.isDirectory && (item.name == "browser-recording" || item.name == "compress" || item.name.startsWith("compress-")) -> {
+                        if (nowMs - item.lastModified() > recentGraceMs) item.deleteRecursively()
+                    }
                     item.isFile && item.name.startsWith("cookies-normalized-") && item.name.endsWith(".txt") -> {
                         val fileDownloadId = item.name.removePrefix("cookies-normalized-").removeSuffix(".txt")
                         if (fileDownloadId !in activeIds) item.delete()
+                    }
+                    item.isFile && item.name.startsWith("cookies-listing-filtered-") && item.name.endsWith(".txt") -> {
+                        if (nowMs - item.lastModified() > recentGraceMs) item.delete()
                     }
                     item.isDirectory && item.name == "audio_art" -> {
                         item.listFiles()?.forEach { artFile ->
@@ -258,6 +272,8 @@ object StorageUsage {
         if (cacheRoot == null || !cacheRoot.isDirectory) return 0L to 0L
         var total = 0L
         var cleanable = 0L
+        val nowMs = System.currentTimeMillis()
+        val recentGraceMs = 3_600_000L
         cacheRoot.listFiles()?.forEach { item ->
             when {
                 item.isDirectory && item.name == "gallery-dl-staging" -> {
@@ -267,11 +283,29 @@ object StorageUsage {
                         if (sub.name !in activeIds) cleanable += size
                     }
                 }
+                item.isDirectory && (item.name == "music_tags" || item.name == "lyrics") -> {
+                    item.listFiles()?.forEach { f ->
+                        val size = dirBytes(f)
+                        total += size
+                        val id = f.name.substringBefore('.')
+                        if (id !in activeIds) cleanable += size
+                    }
+                }
+                item.isDirectory && (item.name == "browser-recording" || item.name == "compress" || item.name.startsWith("compress-")) -> {
+                    val size = dirBytes(item)
+                    total += size
+                    if (nowMs - item.lastModified() > recentGraceMs) cleanable += size
+                }
                 item.isFile && item.name.startsWith("cookies-normalized-") && item.name.endsWith(".txt") -> {
                     val size = item.length()
                     total += size
                     val id = item.name.removePrefix("cookies-normalized-").removeSuffix(".txt")
                     if (id !in activeIds) cleanable += size
+                }
+                item.isFile && item.name.startsWith("cookies-listing-filtered-") && item.name.endsWith(".txt") -> {
+                    val size = item.length()
+                    total += size
+                    if (nowMs - item.lastModified() > recentGraceMs) cleanable += size
                 }
                 item.isDirectory && item.name == "audio_art" -> {
                     item.listFiles()?.forEach { art ->
@@ -296,10 +330,29 @@ object StorageUsage {
         stat.availableBytes to stat.totalBytes
     }.getOrDefault(0L to 0L)
 
+    private fun isSymbolicLink(file: File): Boolean = runCatching {
+        val st = android.system.Os.lstat(file.path)
+        android.system.OsConstants.S_ISLNK(st.st_mode)
+    }.getOrElse {
+        runCatching { file.canonicalFile != file.absoluteFile }.getOrDefault(false)
+    }
+
     private fun dirBytes(file: File): Long {
-        if (!file.exists()) return 0L
+        if (!file.exists() || isSymbolicLink(file)) return 0L
         if (file.isFile) return file.length()
-        return file.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+        var total = 0L
+        val stack = ArrayDeque<File>()
+        stack.add(file)
+        while (stack.isNotEmpty()) {
+            val cur = stack.removeLast()
+            val children = cur.listFiles() ?: continue
+            for (child in children) {
+                if (isSymbolicLink(child)) continue
+                if (child.isDirectory) stack.add(child)
+                else if (child.isFile) total += child.length()
+            }
+        }
+        return total
     }
 
     private val ACTIVE_STATUSES = setOf(
