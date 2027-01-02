@@ -207,7 +207,7 @@ internal fun BrowserTabPage(
     // The desktop-width script as added to the WebView: swapped for a new one when the size changes.
     var desktopScript by remember { mutableStateOf<androidx.webkit.ScriptHandler?>(null) }
     var snifferScript by remember { mutableStateOf<androidx.webkit.ScriptHandler?>(null) }
-    var snifferAttached by remember { mutableStateOf(false) }
+    var snifferAttachedView by remember { mutableStateOf<WebView?>(null) }
     var adBlockOn by remember { mutableStateOf(com.comfort.app.data.GalleryDlPreferences.isBrowserAdblock(context)) }
     var settingsOpen by remember { mutableStateOf(false) }
     var bookmarksOpen by remember { mutableStateOf(false) }
@@ -380,6 +380,10 @@ internal fun BrowserTabPage(
             destroy()
         }
         webView = null
+        desktopScript = null
+        snifferScript = null
+        snifferAttachedView = null
+        tab?.thumbnail = null
         isHome = true
         isLoading = false
         loadError = null
@@ -387,6 +391,7 @@ internal fun BrowserTabPage(
         canGoForward = false
         currentUrl = ""
         pageTitle = ""
+        sniffer.recorder.cancel()
         sniffer.reset()
         adGate.newPage(null)
     }
@@ -605,15 +610,15 @@ internal fun BrowserTabPage(
         }
 
         fun syncMediaSniffer(view: WebView, enabled: Boolean) {
-            if (enabled && !snifferAttached) {
+            if (enabled && snifferAttachedView !== view) {
                 snifferScript = attachMediaSniffer(view, sniffer)
-                snifferAttached = true
-            } else if (!enabled && snifferAttached) {
+                snifferAttachedView = view
+            } else if (!enabled && snifferAttachedView === view) {
                 view.removeJavascriptInterface(com.comfort.app.util.MediaSniffer.JS_NAME)
                 snifferScript?.remove()
                 snifferScript = null
                 sniffer.reset(currentUrl)
-                snifferAttached = false
+                snifferAttachedView = null
             }
         }
 
