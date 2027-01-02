@@ -545,7 +545,10 @@ internal fun PlaylistsBrowserInWindowSheet(
         CreatePlaylistDialog(
             onDismiss = { saveQueueDialog = false },
             onCreate = { name ->
-                val ids = musicState.queue.map { it.second.id.substringBefore('#') }.distinct()
+                val ids = musicState.queue
+                    .filterNot { com.comfort.app.data.PrivateVault.isPrivateUri(context, it.second.uri) }
+                    .map { it.second.id.substringBefore('#') }
+                    .distinct()
                 MusicPlaylists.create(context, name, initialSongIds = ids)
                 saveQueueDialog = false
             },

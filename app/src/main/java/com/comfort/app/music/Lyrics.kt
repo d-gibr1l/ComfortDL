@@ -94,6 +94,12 @@ data class Lyrics(
             override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Uri, Lyrics?>?) = size > 20
         }
 
+        fun evictPrivate(context: Context) {
+            synchronized(cache) {
+                cache.keys.removeAll { com.comfort.app.data.PrivateVault.isPrivateUri(context, it) }
+            }
+        }
+
         private suspend fun <T> com.google.common.util.concurrent.ListenableFuture<T>.awaitCancellable(): T =
             suspendCancellableCoroutine { cont ->
                 cont.invokeOnCancellation { cancel(true) }

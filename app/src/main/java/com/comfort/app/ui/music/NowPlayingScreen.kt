@@ -207,22 +207,26 @@ private fun NowPlayingContent(
     // Lyrics source sheet (OnlineLyrics): looked up once the song's length is known.
     var ownLyricsEntry by remember { mutableStateOf<Pair<String, com.comfort.app.music.Lyrics?>?>(null) }
     val ownLyrics = ownLyricsEntry?.takeIf { it.first == song?.id }?.second
+    val onlineLyricsEnabled by com.comfort.app.music.MusicSettings.onlineLyrics.value.collectAsState()
     val lyricsProvider by com.comfort.app.music.MusicSettings.lyricsProvider.value.collectAsState()
     // Song id whose fast local + disk-cached lyrics check has finished, so an open lyrics bar stays
     // steady during song switches instead of collapsing & re-expanding the cover above it.
     var lyricsCheckedId by remember { mutableStateOf<String?>(null) }
     // Defer lyrics I/O and OnlineLyrics lookup until the opening animation settles so synced lyric
     // lines never pop in mid-flight and shift the cover's destination rectangle.
-    LaunchedEffect(song?.uri, lyricsProvider, settled) {
+    LaunchedEffect(song?.uri, onlineLyricsEnabled, lyricsProvider, settled) {
         val current = song ?: return@LaunchedEffect
         if (!settled) return@LaunchedEffect
-        val lookUp = com.comfort.app.music.MusicSettings.onlineLyrics.value.value
+        val isPrivateSong = com.comfort.app.data.PrivateVault.isPrivateUri(context, current.uri)
+        val lookUp = onlineLyricsEnabled && !isPrivateSong
+        val effectiveProvider = if (isPrivateSong) com.comfort.app.music.MusicSettings.LYRICS_IN_SONG else lyricsProvider
         val own = com.comfort.app.music.Lyrics.load(context, current.uri)
         ownLyricsEntry = current.id to own
-        com.comfort.app.music.lyrics.OnlineLyrics.warmCached(current, own, lookUp, lyricsProvider)
+        com.comfort.app.music.lyrics.OnlineLyrics.warmCached(current, own, lookUp, effectiveProvider)
         lyricsCheckedId = current.id
+        if (!lookUp) return@LaunchedEffect
         val length = MusicPlayer.state.first { it.duration > 0 }.duration
-        com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, lookUp, lyricsProvider)
+        com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, lookUp, effectiveProvider)
     }
     val pickedLyrics by com.comfort.app.music.lyrics.OnlineLyrics.shown.collectAsState()
     val peekedLyrics = remember(song?.id, lyricsProvider, settled) {
@@ -1315,8 +1319,11 @@ private fun SongMenu(
                 }
                 androidx.compose.material3.HorizontalDivider()
                 Spacer(Modifier.height(8.dp))
+                val isPrivateSong = com.comfort.app.data.PrivateVault.isPrivateUri(context, song.uri)
                 SongMenuOption(Icons.Outlined.Settings, stringResource(R.string.nav_settings)) { pick { settingsOpen = true } }
-                SongMenuOption(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_playlist)) { pick { addToPlaylistOpen = true } }
+                if (!isPrivateSong) {
+                    SongMenuOption(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.add_to_playlist)) { pick { addToPlaylistOpen = true } }
+                }
                 SongMenuOption(Icons.AutoMirrored.Rounded.QueueMusic, stringResource(R.string.playlists_title)) { pick { playlistsOpen = true } }
                 SongMenuOption(Icons.Outlined.Bedtime, stringResource(R.string.sleep_timer), value = sleepTimerLabel()) { pick { sleepOpen = true } }
                 val speed by com.comfort.app.music.MusicSettings.speed.value.collectAsState()
@@ -1327,11 +1334,13 @@ private fun SongMenu(
                     value = if (speed == 1f && pitch == 1f) null else "${formatFactor(speed)} · ${formatFactor(pitch)}",
                 ) { pick { speedOpen = true } }
                 SongMenuOption(Icons.Outlined.Info, stringResource(R.string.song_properties), enabled = hasFile) { pick { propertiesOpen = true } }
-                val lyricsShown by com.comfort.app.music.lyrics.OnlineLyrics.shown.collectAsState()
-                SongMenuOption(
-                    Icons.Outlined.Lyrics, stringResource(R.string.lyrics_source),
-                    value = lyricsShown?.takeIf { it.songId == song.id && it.lyrics != null }?.let { it.source?.label ?: stringResource(R.string.lyrics_source_in_song) },
-                ) { pick { lyricsSourceOpen = true } }
+                if (!isPrivateSong) {
+                    val lyricsShown by com.comfort.app.music.lyrics.OnlineLyrics.shown.collectAsState()
+                    SongMenuOption(
+                        Icons.Outlined.Lyrics, stringResource(R.string.lyrics_source),
+                        value = lyricsShown?.takeIf { it.songId == song.id && it.lyrics != null }?.let { it.source?.label ?: stringResource(R.string.lyrics_source_in_song) },
+                    ) { pick { lyricsSourceOpen = true } }
+                }
                 if (lyricsOffset != null) SongMenuOption(
                     Icons.Outlined.AvTimer, stringResource(R.string.lyrics_timing),
                     value = lyricsOffset.takeIf { it != 0L }?.let { com.comfort.app.ui.viewer.subtitleOffsetLabel(it) },

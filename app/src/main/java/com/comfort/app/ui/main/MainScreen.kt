@@ -430,6 +430,7 @@ fun MainScreen(
                     showNowPlaying = false
                 }
                 runCatching { coil.Coil.imageLoader(context).memoryCache?.clear() }
+                runCatching { com.comfort.app.music.Lyrics.evictPrivate(context) }
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     runCatching { com.comfort.app.ui.comic.evictPrivateComicArchives(context) }
                     runCatching { java.io.File(context.cacheDir, "shared_images").deleteRecursively() }
