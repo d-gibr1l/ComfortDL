@@ -147,10 +147,11 @@ object OnlineLyrics {
             }
         }
         if (!lookUp || own?.wordSynced == true) { _status.value = statusOf(song.id); return }
-        // Kept answers settle it only when every source answered: a default provider's own search
-        // (above) asks that one alone, and one that got no answer (offline) isn't kept as asked.
+        // Kept answers settle it when every source answered OR a word-synced result is already
+        // cached (the racing search cancels slower providers as soon as a word-synced match wins,
+        // so those cancelled providers aren't in c.sources).
         val cached = synchronized(statuses) { statuses[song.id] }
-            ?.takeIf { c -> LyricsSource.offered.all { it in c.sources } }
+            ?.takeIf { c -> bestOf(c)?.second?.wordSynced == true || LyricsSource.offered.all { it in c.sources } }
         val best = if (cached != null) { _status.value = cached; bestOf(cached) } else search(song, durationMs, null)
         if (best != null && (own == null || best.second.wordSynced || (best.second.synced && !own.synced))) {
             if (_shown.value?.songId == song.id) _shown.value = Shown(song.id, best.second, best.first)
