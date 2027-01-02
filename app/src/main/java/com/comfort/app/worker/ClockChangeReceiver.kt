@@ -7,6 +7,7 @@ import com.comfort.app.data.DownloadDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The Schedule window's delay is computed once, as a relative `setInitialDelay` millisecond
  * offset from "now" (see DownloadDispatcher.scheduleDelayMillis/enqueueWork) — WorkManager has no
@@ -33,18 +34,20 @@ class ClockChangeReceiver : BroadcastReceiver() {
         }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                // On timezone changes, existing random start times can fall outside the new local
-                // schedule window — clear them so rescheduleQueuedDownloads picks fresh ones.
-                if (action == Intent.ACTION_TIMEZONE_CHANGED) {
-                    runCatching { DownloadDispatcher.clearRandomStarts(appContext) }
+                withTimeoutOrNull(8_500L) {
+                    // On timezone changes, existing random start times can fall outside the new local
+                    // schedule window — clear them so rescheduleQueuedDownloads picks fresh ones.
+                    if (action == Intent.ACTION_TIMEZONE_CHANGED) {
+                        runCatching { DownloadDispatcher.clearRandomStarts(appContext) }
+                    }
+                    // keepRunningJobs = true: routine automatic NTP/NITZ time syncs must not kill
+                    // workers already waiting at PacingGate, DownloadConcurrencyGate, or the Wi-Fi loop.
+                    runCatching {
+                        DownloadDispatcher.rescheduleQueuedDownloads(appContext, keepRunningJobs = true)
+                    }
+                    // Re-arm both wake alarms (window + per-download Start at…) and sync the watchdog.
+                    runCatching { DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext) }
                 }
-                // keepRunningJobs = true: routine automatic NTP/NITZ time syncs must not kill
-                // workers already waiting at PacingGate, DownloadConcurrencyGate, or the Wi-Fi loop.
-                runCatching {
-                    DownloadDispatcher.rescheduleQueuedDownloads(appContext, keepRunningJobs = true)
-                }
-                // Re-arm both wake alarms (window + per-download Start at…) and sync the watchdog.
-                DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext)
             } finally {
                 runCatching {
                     if (wakeLock?.isHeld == true) wakeLock.release()

@@ -7,6 +7,7 @@ import com.comfort.app.data.DownloadDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Handles the Pause/Cancel buttons attached directly to a download's progress notification, so
  * acting on a download doesn't require opening the app and finding it in the Queue first. */
@@ -28,10 +29,14 @@ class DownloadActionReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                when (intent.action) {
-                    ACTION_PAUSE -> DownloadDispatcher.pauseDownload(appContext, id)
-                    ACTION_CANCEL -> DownloadDispatcher.cancelDownload(appContext, id)
-                    ACTION_RESUME -> DownloadDispatcher.resumeDownload(appContext, id)
+                withTimeoutOrNull(8_500L) {
+                    runCatching {
+                        when (intent.action) {
+                            ACTION_PAUSE -> DownloadDispatcher.pauseDownload(appContext, id)
+                            ACTION_CANCEL -> DownloadDispatcher.cancelDownload(appContext, id)
+                            ACTION_RESUME -> DownloadDispatcher.resumeDownload(appContext, id)
+                        }
+                    }
                 }
             } finally {
                 pendingResult.finish()

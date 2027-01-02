@@ -9,6 +9,7 @@ import com.comfort.app.data.DownloadDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Fires when the Schedule window's or a per-download "Start at…" alarm wakes the device, or
  * when the user grants the Alarms & reminders permission in system settings. Holds a short
@@ -26,7 +27,9 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         ) {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext)
+                    withTimeoutOrNull(8_500L) {
+                        runCatching { DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext) }
+                    }
                 } finally {
                     pendingResult.finish()
                 }
@@ -42,17 +45,19 @@ class ScheduleAlarmReceiver : BroadcastReceiver() {
         }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
-                // Dispatch only SCHEDULED rows that are actually due now (avoiding churning future
-                // scheduled items or resetting Download Delay timers on QUEUED items).
-                runCatching {
-                    DownloadDispatcher.dispatchDueScheduledDownloads(
-                        appContext,
-                        graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
-                    )
+                withTimeoutOrNull(8_500L) {
+                    runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
+                    // Dispatch only SCHEDULED rows that are actually due now (avoiding churning future
+                    // scheduled items or resetting Download Delay timers on QUEUED items).
+                    runCatching {
+                        DownloadDispatcher.dispatchDueScheduledDownloads(
+                            appContext,
+                            graceMillis = DispatchTiming.EARLY_WAKE_GRACE_MS,
+                        )
+                    }
+                    runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
+                    runCatching { DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext) }
                 }
-                runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
-                DownloadDispatcher.syncScheduleAlarmsAndWatchdog(appContext)
             } finally {
                 runCatching {
                     if (wakeLock?.isHeld == true) wakeLock.release()

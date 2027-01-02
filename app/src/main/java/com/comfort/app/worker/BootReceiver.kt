@@ -7,6 +7,7 @@ import com.comfort.app.data.DownloadDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** After a restart (or an update of the app), what the app otherwise only does when it's opened
  * (MainActivity): the Schedule window's alarm backstop is re-armed — Android clears every alarm on
@@ -19,11 +20,13 @@ class BootReceiver : BroadcastReceiver() {
         val pendingResult = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
-                runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
-                DownloadDispatcher.scheduleWindowAlarm(appContext)
-                runCatching { DownloadDispatcher.scheduleStartAtAlarm(appContext) }
-                runCatching { DownloadDispatcher.syncQueueWatchdog(appContext) }
+                withTimeoutOrNull(8_500L) {
+                    runCatching { DownloadDispatcher.repairOrphanedRunning(appContext) }
+                    runCatching { DownloadDispatcher.repairOrphanedQueue(appContext) }
+                    runCatching { DownloadDispatcher.scheduleWindowAlarm(appContext) }
+                    runCatching { DownloadDispatcher.scheduleStartAtAlarm(appContext) }
+                    runCatching { DownloadDispatcher.syncQueueWatchdog(appContext) }
+                }
             } finally {
                 pendingResult.finish()
             }
