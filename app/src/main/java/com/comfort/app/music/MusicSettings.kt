@@ -56,22 +56,28 @@ object MusicSettings {
     /** When the sleep timer stops the music (elapsedRealtime ms), or null. */
     private val _sleepAt = MutableStateFlow<Long?>(null)
     val sleepAt: StateFlow<Long?> = _sleepAt.asStateFlow()
+    /** Which minute duration was chosen for the active timer (for highlighting when reopened). */
+    private val _sleepMinutes = MutableStateFlow<Int?>(null)
+    val sleepMinutes: StateFlow<Int?> = _sleepMinutes.asStateFlow()
     /** The sleep timer stops the music at the end of the song on. */
     private val _sleepAtEndOfSong = MutableStateFlow(false)
     val sleepAtEndOfSong: StateFlow<Boolean> = _sleepAtEndOfSong.asStateFlow()
 
     fun setSleepTimer(minutes: Int?) {
         _sleepAtEndOfSong.value = false
+        _sleepMinutes.value = minutes
         _sleepAt.value = minutes?.let { android.os.SystemClock.elapsedRealtime() + it * 60_000L }
     }
 
     fun setSleepAtEndOfSong() {
         _sleepAt.value = null
+        _sleepMinutes.value = null
         _sleepAtEndOfSong.value = true
     }
 
     internal fun clearSleepTimer() {
         _sleepAt.value = null
+        _sleepMinutes.value = null
         _sleepAtEndOfSong.value = false
     }
 

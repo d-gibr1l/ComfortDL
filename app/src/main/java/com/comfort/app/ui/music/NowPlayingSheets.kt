@@ -85,8 +85,7 @@ private fun PlayerSheet(title: String, onDismiss: () -> Unit, content: @Composab
 internal fun SleepTimerSheet(onDismiss: () -> Unit) {
     val at by com.comfort.app.music.MusicSettings.sleepAt.collectAsState()
     val endOfSong by com.comfort.app.music.MusicSettings.sleepAtEndOfSong.collectAsState()
-    // Which choice set the timer that's running (the minutes it was set for), for its tick.
-    var chosen by remember { mutableStateOf<Int?>(null) }
+    val chosen by com.comfort.app.music.MusicSettings.sleepMinutes.collectAsState()
     PlayerSheet(stringResource(R.string.sleep_timer), onDismiss) {
         sleepTimerLabel()?.let {
             Text(stringResource(R.string.sleep_stops_in, it), style = MaterialTheme.typography.bodyMedium.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily), color = MaterialTheme.colorScheme.primary)
@@ -105,14 +104,14 @@ internal fun SleepTimerSheet(onDismiss: () -> Unit) {
             Spacer(Modifier.size(16.dp))
             Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily))
         }
-        choice(stringResource(R.string.subtitles_off_short), at == null && !endOfSong) { com.comfort.app.music.MusicSettings.setSleepTimer(null); chosen = null }
+        choice(stringResource(R.string.subtitles_off_short), at == null && !endOfSong) { com.comfort.app.music.MusicSettings.setSleepTimer(null) }
         for (min in listOf(15, 30, 45, 60, 90)) {
-            choice(stringResource(R.string.sleep_x_min, min), at != null && chosen == min) { com.comfort.app.music.MusicSettings.setSleepTimer(min); chosen = min }
+            choice(stringResource(R.string.sleep_x_min, min), at != null && chosen == min) { com.comfort.app.music.MusicSettings.setSleepTimer(min) }
         }
-        choice(stringResource(R.string.sleep_end_of_song), endOfSong) { com.comfort.app.music.MusicSettings.setSleepAtEndOfSong(); chosen = null }
+        choice(stringResource(R.string.sleep_end_of_song), endOfSong) { com.comfort.app.music.MusicSettings.setSleepAtEndOfSong() }
         // Any length, 5 minutes to 3 hours: a slider, then Start.
         var custom by remember { mutableStateOf(false) }
-        var minutes by remember { mutableStateOf(20) }
+        var minutes by remember(chosen) { mutableStateOf(chosen?.takeIf { it !in listOf(15, 30, 45, 60, 90) } ?: 20) }
         val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
         Row(
             modifier = Modifier
@@ -141,7 +140,7 @@ internal fun SleepTimerSheet(onDismiss: () -> Unit) {
                     valueRange = 5f..180f,
                 )
                 androidx.compose.material3.FilledTonalButton(
-                    onClick = { com.comfort.app.music.MusicSettings.setSleepTimer(minutes); chosen = minutes; onDismiss() },
+                    onClick = { com.comfort.app.music.MusicSettings.setSleepTimer(minutes); onDismiss() },
                     modifier = Modifier.align(Alignment.End),
                     shape = com.comfort.app.theme.ContinuousCapsuleShape,
                 ) { Text(stringResource(R.string.sleep_start), fontFamily = com.comfort.app.theme.HeaderFontFamily) }
