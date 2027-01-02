@@ -529,6 +529,8 @@ object MediaStoreHelper {
         if (ext == "mp4" || ext == "m4v" || ext == "mov") {
             remuxIfUnreadable(context, sourceFile)
             rewriteMp4CreationTime(sourceFile, at)
+            // In-place remux/timestamp rewrite resets the OS mtime to now; restore [at].
+            sourceFile.setLastModified(at)
         }
         // The app's own list first, then Android's: Android 9's calls .mkv "audio/x-matroska", and a
         // video was saved and indexed as a song (into Music/Comfort, seen on an Android 9 emulator).
@@ -613,7 +615,7 @@ object MediaStoreHelper {
             // default location rather than silently losing the download.
         }
 
-        return saveToMediaStore(context, sourceFile, mimeType, subPath, pending, onBytesCopied)
+        return saveToMediaStore(context, sourceFile, mimeType, subPath, pending, at, onBytesCopied)
     }
 
     /** Pulls the cover art embedded in an audio file's own metadata (ID3/MP4 "covr" atom/etc,
@@ -764,18 +766,18 @@ object MediaStoreHelper {
         return File(dir, "$base (${System.currentTimeMillis()})$ext")
     }
 
-    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null, pending: Boolean = false, onBytesCopied: ((Long) -> Unit)? = null): Uri? {
+    private fun saveToMediaStore(context: Context, sourceFile: File, mimeType: String, subPath: String? = null, pending: Boolean = false, savedAt: Long = sourceFile.lastModified(), onBytesCopied: ((Long) -> Unit)? = null): Uri? {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             // Real .mkv used to get flat-out rejected by MediaStore's own insert() with its honest
             // "video/x-matroska" type — try it as given first (correct on modern Android, avoiding
             // the DISPLAY_NAME/MIME_TYPE mismatch described in saveMediaToGallery's own comment),
             // and only fall back to lying about the type if that actually fails, keeping the
             // original fix's safety net for whatever device/OS combination still needs it.
-            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath, pending = pending, onBytesCopied = onBytesCopied)
+            insertIntoMediaStore(context, sourceFile, mimeType, subPath = subPath, pending = pending, savedAt = savedAt, onBytesCopied = onBytesCopied)
                 // A song Music/ wouldn't take: where everything else goes.
-                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath, pending = pending, onBytesCopied = onBytesCopied) else null)
+                ?: (if (mimeType.startsWith("audio/")) insertIntoMediaStore(context, sourceFile, mimeType, inDownloads = true, subPath = subPath, pending = pending, savedAt = savedAt, onBytesCopied = onBytesCopied) else null)
                 ?: when (mimeType) {
-                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath, pending = pending, onBytesCopied = onBytesCopied)
+                    "video/x-matroska" -> insertIntoMediaStore(context, sourceFile, "video/mp4", subPath = subPath, pending = pending, savedAt = savedAt, onBytesCopied = onBytesCopied)
                     // "audio/webm" isn't a MIME MediaStore's Audio collection reliably accepts on
                     // every device (reproduced live: a Spotify opus/webm track's insert came back
                     // null, silently — see insertIntoMediaStore's own runCatching — turning a
@@ -783,7 +785,7 @@ object MediaStoreHelper {
                     // link"). Falling back to the plain, always-accepted "video/webm" guess trades
                     // away its indexing as a song, but a download that succeeds as a "video"
                     // beats one that fails outright.
-                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath, pending = pending, onBytesCopied = onBytesCopied)
+                    "audio/webm" -> insertIntoMediaStore(context, sourceFile, "video/webm", inDownloads = true, subPath = subPath, pending = pending, savedAt = savedAt, onBytesCopied = onBytesCopied)
                     else -> null
                 }
         } else {
@@ -801,6 +803,7 @@ object MediaStoreHelper {
                 sourceFile.inputStream().use { input ->
                     destFile.outputStream().use { output -> copyStream(input, output, onBytesCopied) }
                 }
+                if (savedAt > 0L) destFile.setLastModified(savedAt)
             } catch (e: Exception) {
                 // No truncated file left in Downloads (see saveToCustomTree).
                 runCatching { destFile.delete() }
@@ -820,9 +823,31 @@ object MediaStoreHelper {
             // marked as music), so music players showed bare file names or didn't list the songs.
             // From Vmratef's fork (078c8ec9).
             val inserted = runCatching { context.contentResolver.insert(collection, values) }.getOrNull()
-            scanLegacyFiles(context, listOf(destFile), waitMs = 5_000)
-            inserted
+            val scannedUri = scanLegacyFile(context, destFile, waitMs = 5_000)
+            val resolved = inserted ?: scannedUri
+            if (resolved == null) {
+                runCatching { destFile.delete() }
+            }
+            resolved
         }
+    }
+
+    /** Android 7-9: scans a single file and returns the MediaStore URI reported by MediaScannerConnection. */
+    private fun scanLegacyFile(context: Context, file: File, waitMs: Long = 0): Uri? {
+        val done = java.util.concurrent.CountDownLatch(1)
+        val result = java.util.concurrent.atomic.AtomicReference<Uri?>(null)
+        runCatching {
+            android.media.MediaScannerConnection.scanFile(
+                context.applicationContext,
+                arrayOf(file.absolutePath),
+                null,
+            ) { _, uri ->
+                result.set(uri)
+                done.countDown()
+            }
+        }.onFailure { return null }
+        if (waitMs > 0) runCatching { done.await(waitMs, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        return result.get()
     }
 
     /** Android 7-9: has the media scanner read [files] (their tags, length, size), as it does
@@ -911,7 +936,7 @@ object MediaStoreHelper {
     }
 
     @androidx.annotation.RequiresApi(Build.VERSION_CODES.Q)
-    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null, pending: Boolean = false, onBytesCopied: ((Long) -> Unit)? = null): Uri? {
+    private fun insertIntoMediaStore(context: Context, sourceFile: File, mimeType: String, inDownloads: Boolean = false, subPath: String? = null, pending: Boolean = false, savedAt: Long = sourceFile.lastModified(), onBytesCopied: ((Long) -> Unit)? = null): Uri? {
         val resolver = context.contentResolver
         // A song: the Audio collection, in Music/Comfort ([MUSIC_RELATIVE_DIR]). Anything else (or
         // a song Music/ refused): the Downloads collection, the one that accepts Download/ paths,
@@ -938,7 +963,7 @@ object MediaStoreHelper {
             return null
         }
         if (pending) return uri
-        publish(context, uri, sourceFile.lastModified())
+        publish(context, uri, savedAt)
         return uri
     }
 
