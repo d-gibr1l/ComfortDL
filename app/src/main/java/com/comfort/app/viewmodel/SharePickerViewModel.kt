@@ -74,7 +74,15 @@ class SharePickerViewModel(
     init {
         load(preloaded)
         viewModelScope.launch {
-            itemFilter.collectLatest { filter -> _isDuplicate.value = DownloadDispatcher.isDuplicate(context, url, filter) }
+            itemFilter.collectLatest { filter ->
+                _isDuplicate.value = try {
+                    DownloadDispatcher.isDuplicate(context, url, filter)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+            }
         }
     }
 
