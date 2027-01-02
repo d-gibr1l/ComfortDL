@@ -114,6 +114,11 @@ object PostTranslator {
             size > MAX_CACHE_ENTRIES
     }
 
+    /** Clears cached translations (called when Private Vault locks so private captions don't stay in RAM). */
+    fun clearCache() {
+        synchronized(cacheLock) { cache.clear() }
+    }
+
     /** Normalized target language tag for the active device/app locale (e.g. "en", "zh-CN", "he"). */
     fun deviceTargetLanguage(locale: Locale = Locale.getDefault()): String {
         val lang = when (val raw = locale.language.lowercase(Locale.ROOT)) {

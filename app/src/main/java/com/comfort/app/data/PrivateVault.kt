@@ -59,7 +59,11 @@ object PrivateVault {
     @Volatile var authenticating = false
 
     fun unlock() { _unlocked.value = true }
-    fun lock() { _unlocked.value = false; stoppedAt = 0L }
+    fun lock() {
+        _unlocked.value = false
+        stoppedAt = 0L
+        com.comfort.app.util.PostTranslator.clearCache()
+    }
 
     // Settings › Library › Private. Flows, so what's open follows a change at once.
     private val _lockAfterSeconds = MutableStateFlow(0)

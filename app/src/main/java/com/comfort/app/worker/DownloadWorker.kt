@@ -776,7 +776,8 @@ class DownloadWorker(
                         } else null
                         DownloadLog.line(applicationContext, downloadId, "finished: ${run.savedCount.get()} saved" + (incompleteMessage?.let { ", $it" } ?: ""))
                         val finishedEntity = dao.getById(downloadId)
-                        if (finishedEntity?.overrideTitle.isNullOrBlank() &&
+                        if (!isPrivate && !entity.incognito &&
+                            finishedEntity?.overrideTitle.isNullOrBlank() &&
                             com.comfort.app.data.GalleryDlPreferences.isAutoTranslateTitles(applicationContext)
                         ) {
                             val currentTitle = liveTitle.get().ifBlank { finishedEntity?.title.orEmpty() }
