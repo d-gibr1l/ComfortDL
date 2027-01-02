@@ -97,69 +97,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 
-/** Per-download overrides chosen on [SharePickerScreen] (the multiple-picture configure sheet). */
-data class SharePickerOptions(
-    val itemFilter: String? = null,
-    val totalItems: Int = 0,
-    val videoQuality: VideoQuality? = null,
-    val forceDuplicate: Boolean = false,
-    val startAt: Long? = null,
-    val extraCommands: String? = null,
-    val filenameTemplate: String? = null,
-    val imageSaveFormat: ImageSaveFormat = ImageSaveFormat.ORIGINAL,
-    val incognito: Boolean = false,
-    val isPrivate: Boolean = false,
-)
-
-private enum class SharePickerSubScreen { COMMANDS, TEMPLATES, VIEW_TEMPLATES }
-
-/** Splits [items] into `(photoNums, videoNums)` for the mixed-carousel quick-select chips. */
-internal fun partitionGalleryItemNums(items: List<GalleryItem>): Pair<Set<Int>, Set<Int>> {
-    val photos = LinkedHashSet<Int>()
-    val videos = LinkedHashSet<Int>()
-    for (item in items) {
-        if (item.filename?.let(VideoSiteRouter::isVideoFilename) == true) {
-            videos += item.num
-        } else {
-            photos += item.num
-        }
-    }
-    return photos to videos
-}
-
-/** Computes `(nextSelection, nextPreFilterSelection)` when tapping the Photos or Videos quick-select
- * chip in [SharePickerScreen]: first tap selects [targetNums] and remembers the prior selection;
- * tapping the active chip a second time restores the prior selection (or all items if none was
- * saved). */
-internal fun toggleQuickFilterSelection(
-    currentSelection: Set<Int>,
-    targetNums: Set<Int>,
-    otherTargetNums: Set<Int>,
-    allNums: Set<Int>,
-    savedBeforeFilter: Set<Int>?,
-): Pair<Set<Int>, Set<Int>?> {
-    if (currentSelection == targetNums) {
-        return (savedBeforeFilter ?: allNums) to null
-    }
-    val nextSaved = if (currentSelection != otherTargetNums) currentSelection else savedBeforeFilter
-    return targetNums to nextSaved
-}
-
-/** Counts active overrides shown on the collapsed "Options · N" pill in [SharePickerScreen]. */
-internal fun activeSharePickerOptionCount(
-    isPrivate: Boolean,
-    incognito: Boolean,
-    imageSaveFormat: ImageSaveFormat,
-    filenameTemplate: String?,
-    commandCount: Int,
-): Int =
-    (if (isPrivate) 1 else 0) +
-        (if (incognito) 1 else 0) +
-        (if (imageSaveFormat != ImageSaveFormat.ORIGINAL) 1 else 0) +
-        (if (!filenameTemplate.isNullOrBlank()) 1 else 0) +
-        (if (commandCount > 0) 1 else 0)
-
-
 /** Shown when a link is shared in from another app (and instant mode is off): lets the user
  * preview the gallery's items and pick which ones to actually download, instead of always
  * fetching everything. */
@@ -880,110 +817,16 @@ fun SharePickerScreen(
                     }
                 }
                 ListingState.ERROR -> {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 24.dp, vertical = 16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            Icons.Outlined.Warning,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.size(32.dp),
-                        )
-                        Spacer(Modifier.height(12.dp))
-                        Text(
-                            stringResource(R.string.couldn_t_load_a_preview),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            errorMessage.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                        )
-                        Spacer(Modifier.height(20.dp))
-                        if (errorNeedsLogin) {
-                            Button(
-                                onClick = { showLoginDialog = true },
-                                modifier = Modifier.fillMaxWidth().height(50.dp),
-                                shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                            ) {
-                                Icon(Icons.Outlined.Lock, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(stringResource(R.string.log_in))
-                            }
-                            Spacer(Modifier.height(10.dp))
-                        }
-                        OutlinedButton(
-                            onClick = { onRetry?.invoke() ?: picker.retry() },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                        ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.retry_preview))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        OutlinedButton(
-                            // Same "no confirmed duplicate-aware button" reasoning as the
-                            // UNAVAILABLE branch above — a genuine listing failure means there was
-                            // never a real isDuplicate check to have shown the user in the first
-                            // place, so this still just folds into the normal skip-and-record
-                            // rather than forcing through.
-                            onClick = { onDownload(url, SharePickerOptions()) },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                        ) {
-                            Text(stringResource(R.string.try_downloading_anyway))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        // Offline, or the site's down: kept on Home's saved links for later.
-                        OutlinedButton(
-                            onClick = {
-                                val added = com.comfort.app.data.SavedLinks.add(context, url)
-                                android.widget.Toast.makeText(
-                                    context,
-                                    context.getString(if (added) R.string.saved_for_later else R.string.already_saved_for_later),
-                                    android.widget.Toast.LENGTH_SHORT,
-                                ).show()
-                                onDismiss()
-                            },
-                            modifier = Modifier.fillMaxWidth().height(50.dp),
-                            shape = com.comfort.app.theme.ContinuousCapsuleShape,
-                        ) {
-                            Icon(Icons.Outlined.SaveClock, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(Modifier.width(8.dp))
-                            Text(stringResource(R.string.save_for_later))
-                        }
-                        Spacer(Modifier.height(10.dp))
-                        TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth(), shape = com.comfort.app.theme.ContinuousCapsuleShape) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
-                    }
-                    if (showLoginDialog) {
-                        val loginHost = remember(url) {
-                            runCatching { android.net.Uri.parse(url).host }.getOrNull()
-                        }
-                        val targetLoginUrl = remember(url, loginHost) {
-                            if (!loginHost.isNullOrBlank()) "https://$loginHost" else url
-                        }
-                        CookieLoginDialog(
-                            loginUrl = targetLoginUrl,
-                            onDismiss = { showLoginDialog = false },
-                            onCookiesSaved = {
-                                showLoginDialog = false
-                                // Cookies just changed — the same URL is worth re-listing rather
-                                // than leaving the user stuck on the same error they just fixed.
-                                onRetry?.invoke() ?: picker.retry()
-                            },
-                        )
-                    }
+                    SharePickerErrorContent(
+                        url = url,
+                        errorMessage = errorMessage,
+                        errorNeedsLogin = errorNeedsLogin,
+                        showLoginDialog = showLoginDialog,
+                        onShowLoginDialogChange = { showLoginDialog = it },
+                        onRetry = { onRetry?.invoke() ?: picker.retry() },
+                        onDownloadAnyway = { onDownload(url, SharePickerOptions()) },
+                        onDismiss = onDismiss,
+                    )
                 }
                 ListingState.UNAVAILABLE -> {
                     // Handled by the LaunchedEffect above (falls back to a full download); this
@@ -992,65 +835,10 @@ fun SharePickerScreen(
                 ListingState.LOADED -> {
                     Column(modifier = Modifier.fillMaxSize()) {
                         if (hasVideoItems) {
-                            Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                                Text(
-                                    stringResource(R.string.video_quality),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                )
-                                Spacer(Modifier.height(8.dp))
-                                Row(
-                                    // Bleed past this section's own 16dp side margin (pulled out of
-                                    // the parent Column above, which used to apply it around both
-                                    // this row and the label) so the scrollable viewport spans the
-                                    // full screen width instead of stopping short at that margin on
-                                    // either side — same bug/fix as the Downloads settings page's
-                                    // own Video quality row (ProcessingSettings.kt) and Home's
-                                    // Recently-downloaded strip (MainScreen.kt): a trailing
-                                    // Modifier.padding() looks identical at rest but caps the row's
-                                    // own scrollable width, a bleed measured via a custom layout{}
-                                    // plus content padding *after* horizontalScroll() doesn't.
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .layout { measurable, constraints ->
-                                            val bleed = 16.dp.roundToPx()
-                                            val placeable = measurable.measure(constraints.copy(maxWidth = constraints.maxWidth + bleed * 2))
-                                            layout(placeable.width - bleed * 2, placeable.height) {
-                                                placeable.placeRelative(-bleed, 0)
-                                            }
-                                        }
-                                        .horizontalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    VideoQuality.entries.forEach { quality ->
-                                        val isSelected = selectedQuality == quality
-                                        Surface(
-                                            shape = MaterialTheme.shapes.medium,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                            onClick = { selectedQuality = quality },
-                                            modifier = Modifier
-                                                .defaultMinSize(minHeight = 44.dp)
-                                                .semantics {
-                                                    role = Role.RadioButton
-                                                    this.selected = isSelected
-                                                },
-                                        ) {
-                                            Box(
-                                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                                contentAlignment = Alignment.Center,
-                                            ) {
-                                                Text(
-                                                    quality.displayLabel,
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            SharePickerVideoQualityRow(
+                                selectedQuality = selectedQuality,
+                                onSelectQuality = { selectedQuality = it },
+                            )
                         }
                         LazyVerticalGrid(
                             // Same reasoning as the height calculation above — caps at 3 but never
@@ -1063,135 +851,25 @@ fun SharePickerScreen(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.weight(1f),
                         ) {
-                        // listIndex, not num — see GalleryItem's own doc comment: num is only
-                        // guaranteed unique within one source's own file sequence, not across a
-                        // listing spanning several separate posts (a subreddit-index URL, e.g.),
-                        // and reused duplicate keys crash LazyVerticalGrid outright.
-                        items(items, key = { it.listIndex }) { item ->
-                            val selected = item.num in selectedNums
-                            val isVideo = item.filename?.let(VideoSiteRouter::isVideoFilename) == true
-                            val toggle = { picker.toggleItem(item.num) }
-
-                            // The shorter 16:9-plus-caption treatment is reserved for the single,
-                            // full-row video case — a lone video post filling the entire row at a
-                            // full 1:1 square read as oversized for just a play icon. In a multi-item
-                            // grid (a carousel mixing photos and videos, or several videos at once)
-                            // every cell stays the same square size regardless of type instead —
-                            // a video tile a different shape/size than its photo neighbors in the
-                            // same grid looked broken rather than intentional (reported live: "make
-                            // the video thumbnail the same size as the picture thumbnail").
-                            val compactVideo = isVideo && items.size == 1
-                            val itemType = stringResource(if (isVideo) R.string.video else R.string.image)
-                            val itemName = item.title ?: item.filename ?: stringResource(R.string.item_x, item.num)
-                            val itemA11yLabel = stringResource(
-                                if (selected) R.string.item_a11y_selected else R.string.item_a11y_not_selected, itemType, itemName,
-                            )
-                            Column(
-                                modifier = Modifier
-                                    .semantics(mergeDescendants = true) {
-                                        role = Role.Checkbox
-                                        this.selected = selected
-                                        contentDescription = itemA11yLabel
-                                    }
-                                    .clickable(
-                                        onClick = toggle,
-                                        onClickLabel = if (selected) stringResource(R.string.deselect_item) else stringResource(R.string.select_item),
-                                        role = Role.Checkbox,
-                                    ),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                            Box(
-                                modifier = Modifier
-                                    .aspectRatio(if (compactVideo) 16f / 9f else 1f)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainer),
-                            ) {
-                                val imageRequest = remember(item.url, url, context) {
-                                    coil.request.ImageRequest.Builder(context)
-                                        .data(item.url)
-                                        .crossfade(true)
-                                        // Many sites (Instagram included) reject hotlinked image
-                                        // requests without a browser-like UA and a same-site
-                                        // Referer, so the preview would otherwise come back blank.
-                                        .addHeader(
-                                            "User-Agent",
-                                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-                                        )
-                                        .addHeader("Referer", url)
-                                        .build()
-                                }
-                                coil.compose.SubcomposeAsyncImage(
-                                    model = imageRequest,
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                    loading = {
-                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                                        }
-                                    },
-                                    error = {
-                                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                Icons.Outlined.Image,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
-                                                modifier = Modifier.size(28.dp),
-                                            )
-                                        }
-                                    },
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(if (selected) Color.Black.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.35f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                        .size(22.dp)
-                                        .clip(CircleShape)
-                                        .background(if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f)),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (selected) {
-                                        Icon(Icons.Outlined.Check, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(13.dp))
-                                    }
-                                }
-                                if (isVideo) {
-                                    Box(
-                                        modifier = Modifier
-                                            .align(Alignment.Center)
-                                            .size(34.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.92f)),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Icon(
-                                            Icons.Outlined.PlayArrow,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurface,
-                                            // Nudged right so the triangle's own visual weight
-                                            // (its point sits left of the glyph's bounding box)
-                                            // actually looks centered inside the circle.
-                                            modifier = Modifier.size(16.dp).padding(start = 2.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (compactVideo && item.title != null) {
-                                Text(
-                                    item.title,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 2.dp),
+                            // listIndex, not num — see GalleryItem's own doc comment: num is only
+                            // guaranteed unique within one source's own file sequence, not across a
+                            // listing spanning several separate posts (a subreddit-index URL, e.g.),
+                            // and reused duplicate keys crash LazyVerticalGrid outright.
+                            items(items, key = { it.listIndex }) { item ->
+                                val selected = item.num in selectedNums
+                                val isVideo = item.filename?.let(VideoSiteRouter::isVideoFilename) == true
+                                // The shorter 16:9-plus-caption treatment is reserved for the single,
+                                // full-row video case; multi-item grids keep uniform square cells.
+                                val compactVideo = isVideo && items.size == 1
+                                SharePickerGridItem(
+                                    item = item,
+                                    refererUrl = url,
+                                    selected = selected,
+                                    isVideo = isVideo,
+                                    compactVideo = compactVideo,
+                                    onToggle = { picker.toggleItem(item.num) },
                                 )
                             }
-                            }
-                        }
                         }
                     }
                 }
@@ -1201,205 +879,22 @@ fun SharePickerScreen(
     }
 
     // Overlay panel for Extra commands and Filename templates (reusing DownloadPreviewSheet's sub-screens).
-    val subOpen = subScreen != null
-    val subDrag = remember { SheetDragController() }
-    val subDragDismissed = remember { BooleanArray(1) }
-    var subHeightPx by remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(subOpen) {
-        if (subOpen) {
-            subDragDismissed[0] = false
-            subDrag.snapTo(0f)
-        }
-    }
-    val subDensity = LocalDensity.current
-    val subExitOvershootPx = remember(subDensity) { with(subDensity) { 64.dp.toPx() } }
-    fun releaseSubOverlay(velocityPx: Float) {
-        if (subDrag.dismissing) return
-        val h = subHeightPx.takeIf { it > 0f } ?: with(subDensity) { 460.dp.toPx() }
-        if (shouldDismissSheet(subDrag.offset, velocityPx, h, subDensity.density)) {
-            subDrag.animateDismiss(
-                scope = scope,
-                targetHeightPx = h,
-                initialVelocity = velocityPx,
-                extraPx = subExitOvershootPx,
-            ) {
-                subDragDismissed[0] = true
-                revertSubScreen()
-            }
-        } else {
-            subDrag.animateToOpen(scope = scope, initialVelocity = velocityPx)
-        }
-    }
-    val subNestedScroll = remember(subDensity) {
-        object : NestedScrollConnection {
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                if (available.y >= 0f || subDrag.offset <= 0f) return Offset.Zero
-                val used = maxOf(available.y, -subDrag.offset)
-                subDrag.dragBy(used)
-                return Offset(0f, used)
-            }
-            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (available.y <= 0f || source != NestedScrollSource.UserInput) return Offset.Zero
-                subDrag.dragBy(available.y)
-                return Offset(0f, available.y)
-            }
-            override suspend fun onPreFling(available: Velocity): Velocity {
-                if (subDrag.offset <= 0f) return Velocity.Zero
-                releaseSubOverlay(available.y)
-                return available
-            }
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                if (subDrag.offset > 0f && !subDrag.isAnimating) {
-                    releaseSubOverlay(0f)
-                }
-                return Velocity.Zero
-            }
-        }
-    }
-    val subDragState = rememberDraggableState { d -> subDrag.dragBy(d) }
-    AnimatedVisibility(
-        visible = subOpen,
-        enter = fadeIn(tween(240)),
-        exit = if (subDragDismissed[0]) ExitTransition.None else fadeOut(tween(com.comfort.app.theme.SHEET_SOFT_EXIT_MS, easing = androidx.compose.animation.core.FastOutLinearInEasing)),
-        modifier = Modifier.matchParentSize(),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    val factor = if (subHeightPx > 0f) {
-                        (1f - subDrag.offset / subHeightPx).coerceIn(0f, 1f)
-                    } else {
-                        1f
-                    }
-                    val alpha = 0.35f * factor
-                    if (alpha > 0f) drawRect(Color.Black.copy(alpha = alpha))
-                }
-                // Consume both taps and drags on the dimmed backdrop so dragging never pulls the
-                // outer SharePicker sheet underneath.
-                .pointerInput(Unit) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                        down.consume()
-                        val slop = viewConfiguration.touchSlop
-                        var moved = false
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            event.changes.forEach { it.consume() }
-                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                            if (!change.pressed) {
-                                if (!moved) revertSubScreen()
-                                break
-                            }
-                            if ((change.position - down.position).getDistance() > slop) {
-                                moved = true
-                            }
-                        }
-                    }
-                },
-        )
-    }
-    AnimatedVisibility(
-        visible = subOpen,
-        enter = slideInVertically(com.comfort.app.theme.sheetOpenSpec()) { it } + fadeIn(tween(240)),
-        exit = if (subDragDismissed[0]) {
-            ExitTransition.None
-        } else {
-            slideOutVertically(com.comfort.app.theme.sheetSoftHideSpec()) { it } +
-                fadeOut(tween(com.comfort.app.theme.SHEET_SOFT_EXIT_MS, easing = androidx.compose.animation.core.FastOutLinearInEasing))
-        },
-        modifier = Modifier.matchParentSize(),
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { subHeightPx = it.height.toFloat() }
-                    .nestedScroll(subNestedScroll)
-                    .offset { IntOffset(0, subDrag.offset.roundToInt()) }
-                    .fillBelow(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .pointerInput(subDrag) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent(PointerEventPass.Initial)
-                                if (subDrag.dismissing) event.changes.forEach { it.consume() }
-                            }
-                        }
-                    }
-                    .draggable(
-                        orientation = Orientation.Vertical,
-                        enabled = !subDrag.dismissing,
-                        state = subDragState,
-                        onDragStarted = { subDrag.cancelAnimation() },
-                        onDragStopped = { velocity -> releaseSubOverlay(velocity) },
-                    ),
-                shape = com.comfort.app.theme.SheetTopShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 0.dp,
-            ) {
-                Column(modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterHorizontally)
-                            .padding(bottom = 8.dp)
-                            .width(32.dp)
-                            .height(4.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
-                    )
-                    Box(modifier = Modifier.heightIn(max = 460.dp)) {
-                        var lastSub by remember { mutableStateOf(SharePickerSubScreen.COMMANDS) }
-                        subScreen?.let { lastSub = it }
-                        Crossfade(targetState = lastSub, label = "sharePickerSubScreen") { currentSub ->
-                            when (currentSub) {
-                                SharePickerSubScreen.COMMANDS -> ExtraCommandsScreen(
-                                    url = url,
-                                    options = DownloadOptions(
-                                        quality = selectedQuality ?: GalleryDlPreferences.getVideoQuality(context),
-                                        outputFormat = GalleryDlPreferences.getOutputFormat(context),
-                                        saveThumbnail = false,
-                                        clipRange = null,
-                                        extraCommands = commands.joinToString(" ").takeIf { it.isNotBlank() },
-                                        filenameTemplate = filenameTemplate?.takeIf { it.isNotBlank() },
-                                        engine = null,
-                                        incognito = incognito,
-                                        privateDownload = privateDownload,
-                                        itemFilter = itemFilter,
-                                        totalItems = if (itemFilter == null && items.size >= com.comfort.app.util.GalleryDlListing.MAX_ITEMS) 0 else selectedCount,
-                                    ),
-                                    commands = commands,
-                                    onCommandsChange = { commands = it },
-                                    onCopy = { text ->
-                                        scope.launch {
-                                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(context.getString(R.string.current_command), text)))
-                                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                                Toast.makeText(context, context.getString(R.string.command_copied), Toast.LENGTH_SHORT).show()
-                                            }
-                                        }
-                                    },
-                                    onCancel = ::revertSubScreen,
-                                    onDone = ::commitSubScreen,
-                                )
-                                SharePickerSubScreen.TEMPLATES -> FilenameTemplatesScreen(
-                                    current = filenameTemplate ?: GalleryDlPreferences.getFilenameFormat(context),
-                                    onApply = { filenameTemplate = it },
-                                    onViewTemplates = { subScreen = SharePickerSubScreen.VIEW_TEMPLATES },
-                                    onCancel = ::revertSubScreen,
-                                    onDone = ::commitSubScreen,
-                                )
-                                SharePickerSubScreen.VIEW_TEMPLATES -> ViewTemplatesScreen(
-                                    onBack = { subScreen = SharePickerSubScreen.TEMPLATES },
-                                    onPick = {
-                                        filenameTemplate = it
-                                        subScreen = SharePickerSubScreen.TEMPLATES
-                                    },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
+    SharePickerSubScreenOverlay(
+        subScreen = subScreen,
+        url = url,
+        selectedQuality = selectedQuality,
+        commands = commands,
+        onCommandsChange = { commands = it },
+        filenameTemplate = filenameTemplate,
+        onFilenameTemplateChange = { filenameTemplate = it },
+        incognito = incognito,
+        privateDownload = privateDownload,
+        itemFilter = itemFilter,
+        totalItems = if (itemFilter == null && items.size >= com.comfort.app.util.GalleryDlListing.MAX_ITEMS) 0 else selectedCount,
+        onSubScreenChange = { subScreen = it },
+        onRevert = ::revertSubScreen,
+        onCommit = ::commitSubScreen,
+    )
     }
 }
+
