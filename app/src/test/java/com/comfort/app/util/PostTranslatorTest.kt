@@ -64,8 +64,8 @@ class PostTranslatorTest {
         assertEquals("en", PostTranslator.deviceTargetLanguage(Locale.US))
         assertEquals("zh-CN", PostTranslator.deviceTargetLanguage(Locale.SIMPLIFIED_CHINESE))
         assertEquals("zh-TW", PostTranslator.deviceTargetLanguage(Locale.TRADITIONAL_CHINESE))
-        assertEquals("he", PostTranslator.deviceTargetLanguage(Locale("iw", "IL")))
-        assertEquals("id", PostTranslator.deviceTargetLanguage(Locale("in", "ID")))
+        assertEquals("he", PostTranslator.deviceTargetLanguage(Locale.Builder().setLanguage("iw").setRegion("IL").build()))
+        assertEquals("id", PostTranslator.deviceTargetLanguage(Locale.Builder().setLanguage("in").setRegion("ID").build()))
     }
 
     @Test

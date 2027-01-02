@@ -78,10 +78,10 @@ class EngineArgsTest {
         cls.declaredFields.filter { !Modifier.isStatic(it.modifiers) }.onEach { it.isAccessible = true }
 
     /** An instance of data class [cls] with each field from [value]. */
-    private fun <T> build(cls: Class<T>, value: (Field) -> Any): T {
+    private fun <T : Any> build(cls: Class<T>, value: (Field) -> Any): T {
         val fields = fieldsOf(cls)
         val ctor = cls.declaredConstructors.single { c -> c.parameterTypes.toList() == fields.map { it.type } }
-        return cls.cast(ctor.newInstance(*fields.map(value).toTypedArray()))
+        return requireNotNull(cls.cast(ctor.newInstance(*fields.map(value).toTypedArray())))
     }
 
     private fun off(f: Field): Any = if (f.type == java.lang.Boolean.TYPE) false else ""
