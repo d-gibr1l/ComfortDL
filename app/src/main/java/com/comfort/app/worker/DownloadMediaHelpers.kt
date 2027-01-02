@@ -1,6 +1,7 @@
 package com.comfort.app.worker
 
 import com.comfort.app.util.DownloadLog
+import kotlinx.coroutines.launch
 import java.io.File
 
 /** Extensions this app's own yt-dlp wrapper can actually produce for an audio-only download (see
@@ -182,7 +183,7 @@ internal suspend fun DownloadWorker.fetchCover(id: String, url: String): String?
     }.getOrNull() ?: return@withContext null
     val cutAt = System.currentTimeMillis() + 20_000L
     val got = kotlinx.coroutines.coroutineScope {
-        val timeoutJob = kotlinx.coroutines.launch {
+        val timeoutJob = launch {
             kotlinx.coroutines.delay(20_000L)
             runCatching { conn.disconnect() }
         }
