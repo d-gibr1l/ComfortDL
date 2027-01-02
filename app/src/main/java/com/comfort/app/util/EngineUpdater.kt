@@ -872,6 +872,9 @@ object EngineUpdater {
 
                 installedVersion(context, engine) ?: error(context.getString(com.comfort.app.R.string.engine_update_version_unreadable))
             }
+            result.exceptionOrNull()?.let { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
+            }
             // Waiting for downloads, or done with (installed, or a real failure, not retried).
             if (result.exceptionOrNull() is DownloadRunningException) putOffForDownloads(context, status.engine)
             else GalleryDlPreferences.setEngineUpdatePutOff(context, status.engine.packageDirName, false)
@@ -897,7 +900,10 @@ object EngineUpdater {
         }
         val lines = mutableListOf<String>()
         val code = runCatching { PythonRuntime.run(context, "engine_check.py", listOf(wrapper, staging.absolutePath)) { lines += it } }
-            .getOrElse { return null }
+            .getOrElse { err ->
+                if (err is kotlinx.coroutines.CancellationException) throw err
+                return null
+            }
         if (code == 0 && lines.any { it.startsWith("ENGINE_OK") }) return null
         return lines.lastOrNull { it.startsWith("ENGINE_FAILED ") }?.removePrefix("ENGINE_FAILED ")?.take(200)
             ?: "exit code $code"
