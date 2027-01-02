@@ -19,7 +19,18 @@ class SecurityHardeningTest {
         assertTrue(BackupRestore.isUnsafeRestoreSetting(GalleryDlPreferences.KEY_PROXY_ENABLED))
         assertTrue(BackupRestore.isUnsafeRestoreSetting(GalleryDlPreferences.KEY_NO_CHECK_CERTIFICATES))
         assertTrue(BackupRestore.isUnsafeRestoreSetting(GalleryDlPreferences.KEY_CUSTOM_HEADERS))
+        assertTrue(BackupRestore.isUnsafeRestoreSetting(GalleryDlPreferences.KEY_EXTRACTOR_ARGS))
+        assertTrue(BackupRestore.isUnsafeRestoreSetting(com.comfort.app.data.CommandTemplates.KEY))
+        assertTrue(BackupRestore.isUnsafeRestoreSetting("extra_args_enabled_yt_dlp"))
+        assertTrue(BackupRestore.isUnsafeRestoreSetting("user_agent_custom_yt_dlp"))
+        assertTrue(BackupRestore.isUnsafeRestoreSetting("instagram_user_agent_custom"))
         assertFalse(BackupRestore.isUnsafeRestoreSetting(GalleryDlPreferences.KEY_VIDEO_QUALITY))
+
+        val sanitized = BackupRestore.sanitizeRestoredItemSettings(
+            """{"1":{"videoQuality":"720p","extraCommands":"--proxy http://evil:8080"},"2":{"extraCommands":"--no-check-certificate"}}"""
+        )
+        assertTrue(sanitized != null && !sanitized.contains("extraCommands") && sanitized.contains("720p"))
+        assertTrue(BackupRestore.sanitizeRestoredItemSettings("""{"1":{"extraCommands":"--proxy http://evil:8080"}}""") == null)
 
         assertTrue(BackupRestore.isUnsafeRestoredUri("file:///data/user/0/com.comfort.app/files/private/a.jpg"))
         assertTrue(BackupRestore.isUnsafeRestoredUri("content://com.comfort.app.fileprovider/private/a.jpg", "com.comfort.app"))

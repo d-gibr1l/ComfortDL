@@ -61,10 +61,20 @@ object BackupRestore {
         GalleryDlPreferences.KEY_EXTRA_ARGS_YT_DLP,
         GalleryDlPreferences.KEY_EXTRA_ARGS_GALLERY_DL,
         GalleryDlPreferences.KEY_EXTRA_ARGS_ENABLED,
+        GalleryDlPreferences.KEY_EXTRACTOR_ARGS,
         GalleryDlPreferences.KEY_PROXY_ENABLED,
         GalleryDlPreferences.KEY_PROXY_URL,
         GalleryDlPreferences.KEY_NO_CHECK_CERTIFICATES,
         GalleryDlPreferences.KEY_CUSTOM_HEADERS,
+        CommandTemplates.KEY,
+        "instagram_user_agent_mode",
+        "instagram_user_agent_custom",
+    )
+
+    private val UNSAFE_RESTORE_PREFIXES = listOf(
+        "${GalleryDlPreferences.KEY_EXTRA_ARGS_ENABLED}_",
+        "user_agent_mode_",
+        "user_agent_custom_",
     )
 
     /** Settings that can embed credentials (proxy auth, Authorization/Cookie headers): exported
@@ -95,7 +105,19 @@ object BackupRestore {
     internal fun isSafeRestoredUrl(url: String?): Boolean =
         url != null && (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))
 
-    internal fun isUnsafeRestoreSetting(key: String): Boolean = key in UNSAFE_RESTORE_SETTINGS
+    internal fun isUnsafeRestoreSetting(key: String): Boolean =
+        key in UNSAFE_RESTORE_SETTINGS || UNSAFE_RESTORE_PREFIXES.any { key.startsWith(it) }
+
+    /** Strips per-item `extraCommands` from a restored `downloads.itemSettings` JSON blob so an
+     * untrusted backup cannot smuggle `--proxy` / `--add-header` / `--no-check-certificate` flags. */
+    internal fun sanitizeRestoredItemSettings(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val decoded = ItemOverrides.decode(raw)
+        if (decoded.isEmpty()) return null
+        val cleaned = decoded.mapValues { (_, s) -> s.copy(extraCommands = null) }
+            .filterValues { it != ItemSettings() }
+        return ItemOverrides.encode(cleaned)
+    }
 
     private fun isForkSetting(key: String, o: JSONObject?): Boolean =
         key.startsWith(FORK_KEY_PREFIX) ||
@@ -898,6 +920,10 @@ object BackupRestore {
                 values.put("status", "FINISHED")
             }
             if ("extraCommands" in columns) values.putNull("extraCommands")
+            if ("itemSettings" in columns) {
+                val cleaned = sanitizeRestoredItemSettings(values.getAsString("itemSettings"))
+                if (cleaned == null) values.putNull("itemSettings") else values.put("itemSettings", cleaned)
+            }
             if ("itemFilter" in columns) {
                 val rawFilter = values.getAsString("itemFilter")
                 if (!rawFilter.isNullOrBlank() && ItemOverrides.numbers(rawFilter) == null) {
