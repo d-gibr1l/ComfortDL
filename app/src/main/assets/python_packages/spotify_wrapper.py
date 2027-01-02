@@ -683,7 +683,7 @@ def download(url, download_dir, cookies_path=None, callback=None, filename_forma
             matched_url = _youtube_match(track_id, artist, title, js_runtime_path, duration)
             if not matched_url:
                 if callback:
-                    callback(f'[error] No YouTube match found for "{artist} - {title}"')
+                    callback(event("error", message=f'No YouTube match found for "{artist} - {title}"'))
                 continue
 
             captured_path = [None]
