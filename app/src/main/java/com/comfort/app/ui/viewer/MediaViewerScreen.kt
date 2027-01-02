@@ -445,7 +445,7 @@ fun MediaViewerScreen(
     var videoDetailsOpen by remember { mutableStateOf(false) }
     // Comfort: the tracks of the video on screen (with its page, so a page swiped away doesn't
     // leave its tracks behind), and which picker of the ⋮ menu is open.
-    var pageTracks by remember { mutableStateOf<Pair<Int, VideoTracks?>?>(null) }
+    var pageTracks by remember { mutableStateOf<Pair<String, VideoTracks?>?>(null) }
     var trackPicker by remember { mutableStateOf<Int?>(null) }
     // Comfort: how much later (or earlier) the video on screen shows its subtitles: each video's
     // own, remembered (SubtitleOffsets), so it is still set when the video is opened again.
@@ -500,7 +500,7 @@ fun MediaViewerScreen(
     }
 
     // Comfort: the ⋮ menu's track pickers.
-    pageTracks?.takeIf { it.first == shownPage }?.second?.let { tracks ->
+    pageTracks?.takeIf { it.first == currentItem?.id }?.second?.let { tracks ->
         trackPicker?.let { type ->
             TrackPickerDialog(
                 tracks = tracks,
@@ -608,9 +608,13 @@ fun MediaViewerScreen(
     val pulledDown by remember { androidx.compose.runtime.derivedStateOf { dismissPose.y.value > 0f || dismissPose.closing || dismissPose.pinched || dismissPose.hostFade > 0.5f } }
     // Each page's picture's shape (width / height), once loaded: the current one's is what's
     // rounded as it's pulled down.
-    val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<Int, Float>() }
+    val pageAspects = remember { androidx.compose.runtime.mutableStateMapOf<String, Float>() }
     // Only this page's: read straight from the map, any picture's shape coming in rebuilt the viewer.
-    val currentAspect by remember { androidx.compose.runtime.derivedStateOf { pageAspects[pagerState.settledPage] ?: 0f } }
+    val currentAspect by remember {
+        androidx.compose.runtime.derivedStateOf {
+            galleryItems.getOrNull(pagerState.settledPage)?.id?.let { pageAspects[it] } ?: 0f
+        }
+    }
     // (Not cleared while unknown: the host starts it from the card's own picture's shape.)
     LaunchedEffect(currentAspect) { if (currentAspect > 0f) dismissPose.contentAspect = currentAspect }
     // Not while it's pulled down either: hiding the system bars then moved the page behind it
@@ -1045,16 +1049,18 @@ fun MediaViewerScreen(
             }
 
             val isPageUnderFinger by remember(page) { androidx.compose.runtime.derivedStateOf { playingPage == page } }
+            val latestPage by androidx.compose.runtime.rememberUpdatedState(page)
             androidx.compose.runtime.LaunchedEffect(Unit) {
                 // Watched, not a key: a key, the page was rebuilt as the page changed mid-swipe.
+                // latestPage keeps this accurate when deleting an earlier item shifts page indices.
                 androidx.compose.runtime.snapshotFlow { pagerState.currentPage }.collect { cur ->
-                if (cur != page) {
-                    scale.floatValue = 1f
-                    offsetX.floatValue = 0f
-                    offsetY.floatValue = 0f
-                } else {
-                    currentScale = scale.floatValue
-                }
+                    if (cur != latestPage) {
+                        scale.floatValue = 1f
+                        offsetX.floatValue = 0f
+                        offsetY.floatValue = 0f
+                    } else {
+                        currentScale = scale.floatValue
+                    }
                 }
             }
             
@@ -1094,9 +1100,9 @@ fun MediaViewerScreen(
                             // Play or Pause pressed: the controls stay up (until tapped away), as
                             // after tapping them back; they hid 6 s after Play.
                             onPlayPausePressed = { autoHide = false },
-                            onTracksChange = { tracks -> pageTracks = page to tracks },
-                            initialAspectRatio = pageAspects[page],
-                            onAspectRatio = { pageAspects[page] = it },
+                            onTracksChange = { tracks -> pageTracks = item.id to tracks },
+                            initialAspectRatio = pageAspects[item.id],
+                            onAspectRatio = { pageAspects[item.id] = it },
                             subtitleOffsetMs = if (page == pagerState.settledPage) subtitleOffsetMs else 0L,
                             timingControls = if (subtitleTiming && page == pagerState.settledPage) ({
                                 androidx.compose.runtime.CompositionLocalProvider(com.comfort.app.ui.music.LocalPlayerLight provides timingLight) {
@@ -1111,7 +1117,7 @@ fun MediaViewerScreen(
                                 .fillMaxSize()
                                 .viewerZoom(
                                     tapAtOnce = { showInfoCard },
-                                    mediaAspectRatio = { pageAspects[page] },
+                                    mediaAspectRatio = { pageAspects[item.id] },
                                     scale = scale, offsetX = offsetX, offsetY = offsetY, animJob = animJob, scope = coroutineScope,
                                     currentScale = { currentScale },
                                     onScaleChange = { currentScale = it },
@@ -1147,7 +1153,7 @@ fun MediaViewerScreen(
                                 val size = state.painter.intrinsicSize
                                 if (size.width > 0f && size.height > 0f && size.width.isFinite() && size.height.isFinite()) {
                                     imageAspectRatio = size.width / size.height
-                                    pageAspects[page] = imageAspectRatio
+                                    pageAspects[item.id] = imageAspectRatio
                                 }
                             },
                             modifier = Modifier
@@ -1161,7 +1167,7 @@ fun MediaViewerScreen(
                                 // (outer), events arrive in screen/layout space — 1:1 with finger.
                                 .viewerZoom(
                                     tapAtOnce = { showInfoCard },
-                                    mediaAspectRatio = { pageAspects[page] },
+                                    mediaAspectRatio = { pageAspects[item.id] },
                                     scale = scale, offsetX = offsetX, offsetY = offsetY, animJob = animJob, scope = coroutineScope,
                                     currentScale = { currentScale },
                                     onScaleChange = { currentScale = it },
@@ -1674,7 +1680,7 @@ fun MediaViewerScreen(
                                             ViewerMenuOption(androidx.compose.material.icons.Icons.Outlined.Refresh, stringResource(R.string.redownload), onClick = { close(); onRedownload(menuItem) })
                                         }
                                         // Comfort: a downloaded video's subtitles, and its audio tracks when it has dubs.
-                                        val tracks = pageTracks?.takeIf { it.first == pagerState.currentPage }?.second
+                                        val tracks = pageTracks?.takeIf { it.first == menuItem.id }?.second
                                         if (menuItem.isVideo && tracks != null) {
                                             if (tracks.subtitles.isNotEmpty()) {
                                                 ViewerMenuOption(
