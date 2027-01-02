@@ -136,11 +136,19 @@ internal sealed interface EnginePlan {
             }
             if (onlyVideos) {
                 executor.run(DownloadEngine.YT_DLP)
+                if (!executor.isStopped && executor.savedCount == 0) {
+                    executor.run(DownloadEngine.GALLERY_DL, excludeVideo = false)
+                }
                 return
             }
             val probe = executor.probe()
             if (probe.galleryDlHasExtractor == false && probe.ytDlpHasExtractor == true) {
                 executor.run(DownloadEngine.YT_DLP)
+                return
+            }
+            if (probe.ytDlpHasExtractor == false && probe.galleryDlHasExtractor == true) {
+                executor.run(DownloadEngine.GALLERY_DL, excludeVideo = false)
+                if (!executor.isStopped && executor.savedCount == 0) executor.run(DownloadEngine.YT_DLP)
                 return
             }
             executor.run(DownloadEngine.GALLERY_DL, excludeVideo = true)
