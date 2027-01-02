@@ -36,6 +36,7 @@ import org.json.JSONObject
  */
 class MusicService : MediaSessionService() {
     private var session: MediaSession? = null
+    private var bitmapLoader: CoverBitmapLoader? = null
     // The player on (the session plays it through [PreviousSetting]), for what only an ExoPlayer has
     // (skip silence, its volume, the shuffle order). The crossfade plays the next song on the other
     // one ([spare]), and from then on that's the player on: the two take turns.
@@ -59,10 +60,11 @@ class MusicService : MediaSessionService() {
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
+        val loader = CoverBitmapLoader(this).also { bitmapLoader = it }
         session = MediaSession.Builder(this, PreviousSetting(this, player))
             .setSessionActivity(openNowPlaying)
             .setCallback(sessionCallback)
-            .setBitmapLoader(CoverBitmapLoader(this))
+            .setBitmapLoader(loader)
             .build()
         // The app's own logo in the status bar and the notification's corner (Media3's is a play icon).
         setMediaNotificationProvider(
@@ -754,6 +756,8 @@ class MusicService : MediaSessionService() {
         closeAudioEffectSession()
         scope.cancel()
         session?.release()
+        bitmapLoader?.shutdown()
+        bitmapLoader = null
         exo?.release()
         spare?.release()
         session = null

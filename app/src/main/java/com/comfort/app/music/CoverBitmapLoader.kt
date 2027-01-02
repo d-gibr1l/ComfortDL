@@ -28,6 +28,10 @@ class CoverBitmapLoader(context: Context) : BitmapLoader {
     override fun loadBitmap(uri: Uri, options: BitmapFactory.Options?): ListenableFuture<Bitmap> =
         executor.submit<Bitmap> { load(uri) ?: throw IllegalArgumentException("No cover in $uri") }
 
+    fun shutdown() {
+        executor.shutdownNow()
+    }
+
     private fun load(uri: Uri): Bitmap? {
         if (com.comfort.app.data.PrivateVault.hideAudioNotifications.value &&
             com.comfort.app.data.PrivateVault.isPrivateUri(context, uri)
@@ -36,8 +40,8 @@ class CoverBitmapLoader(context: Context) : BitmapLoader {
         }
         val isSong = uri.authority == MediaStore.AUTHORITY ||
             runCatching { context.contentResolver.getType(uri) }.getOrNull()?.startsWith("audio/") == true
-        val bytes = if (isSong) {
-            android.media.MediaMetadataRetriever().run {
+        if (isSong) {
+            val bytes = android.media.MediaMetadataRetriever().run {
                 try {
                     setDataSource(context, uri)
                     embeddedPicture
@@ -47,11 +51,22 @@ class CoverBitmapLoader(context: Context) : BitmapLoader {
                     release()
                 }
             }
-        } else {
-            runCatching { context.contentResolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            return bytes?.let(::decode)
         }
-        return bytes?.let(::decode)
+        return decodeUri(uri)
     }
+
+    /** Stream-decodes an image URI with inSampleSize so full-resolution covers aren't read into a ByteArray. */
+    private fun decodeUri(uri: Uri): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) } ?: return null
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        var sample = 1
+        while (bounds.outWidth / (sample * 2) >= 512 && bounds.outHeight / (sample * 2) >= 512) sample *= 2
+        context.contentResolver.openInputStream(uri)?.use {
+            BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample })
+        }
+    }.getOrNull()
 
     /** At most ~512 px a side: the notification and lock screen don't need more. */
     private fun decode(bytes: ByteArray): Bitmap? {
