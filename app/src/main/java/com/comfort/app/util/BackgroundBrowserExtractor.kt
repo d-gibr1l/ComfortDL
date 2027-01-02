@@ -210,6 +210,7 @@ object BackgroundBrowserExtractor {
         InstagramExtractorConfig.refreshInBackground(context)
         val cfg = InstagramExtractorConfig.current(context)
         val pageUrl = postPage(link)
+        if (pageUrl.isBlank()) return null
         val deadlineMs = capMs?.let { System.currentTimeMillis() + it }
         for (attempt in 1..cfg.maxAttempts) {
             if (!paceBeforeLoad(context, cfg, deadlineMs)) return null
@@ -250,9 +251,17 @@ object BackgroundBrowserExtractor {
         REELS_FEED_PATH.containsMatchIn(pathOf(link))
 
     internal fun postPage(link: String): String {
-        val m = REELS_FEED_PATH.find(pathOf(link)) ?: return link
-        val kind = if (m.groupValues[1].equals("tv", ignoreCase = true)) "tv" else "reel"
-        return "https://www.instagram.com/$kind/${m.groupValues[2]}/"
+        val m = REELS_FEED_PATH.find(pathOf(link))
+        if (m != null) {
+            val kind = if (m.groupValues[1].equals("tv", ignoreCase = true)) "tv" else "reel"
+            return "https://www.instagram.com/$kind/${m.groupValues[2]}/"
+        }
+        val parsed = runCatching { Uri.parse(link.trim()) }.getOrNull() ?: return ""
+        val host = parsed.host?.lowercase().orEmpty()
+        if (host != "instagram.com" && !host.endsWith(".instagram.com")) return ""
+        val scheme = parsed.scheme?.lowercase()
+        if (scheme != "http" && scheme != "https") return ""
+        return parsed.buildUpon().scheme("https").build().toString()
     }
 
     // One page at a time: its service workers' requests come through the app's one client
@@ -678,13 +687,16 @@ object BackgroundBrowserExtractor {
         val note: String,
     )
 
-    private fun isAllowedMediaUrl(url: String): Boolean {
+    private fun isAllowedMediaUrl(url: String, cfg: InstagramExtractorConfig.Config? = null): Boolean {
         val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
         if (!parsed.scheme.equals("https", ignoreCase = true)) return false
         val host = parsed.host?.lowercase().orEmpty()
-        return host == "cdninstagram.com" || host.endsWith(".cdninstagram.com") ||
-            host == "fbcdn.net" || host.endsWith(".fbcdn.net") ||
-            host == "instagram.com" || host.endsWith(".instagram.com")
+        val suffixes = cfg?.mediaHostSuffixes?.takeIf { it.isNotEmpty() }
+            ?: listOf("cdninstagram.com", "fbcdn.net", "instagram.com")
+        return suffixes.any { s ->
+            val clean = s.lowercase().removePrefix(".")
+            host == clean || host.endsWith(".$clean")
+        } || host == "instagram.com" || host.endsWith(".instagram.com")
     }
 
     /**
@@ -1111,7 +1123,7 @@ object BackgroundBrowserExtractor {
         val description = caption.lines().joinToString("\n") { it.trimEnd() }.replace(BLANK_LINES_RE, "\n\n").trim()
         return PageMeta(
             title = cleanTitle, uploader = cleanUploader, takenAt = takenAt, description = description,
-            cover = obj.optString("cover").trim().takeIf { it.startsWith("http") }.orEmpty(),
+            cover = obj.optString("cover").trim().takeIf { isAllowedMediaUrl(it) }.orEmpty(),
             slides = slides, dashManifest = dashManifest,
         )
     }
