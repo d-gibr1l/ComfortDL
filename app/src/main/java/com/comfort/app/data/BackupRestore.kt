@@ -451,6 +451,11 @@ object BackupRestore {
             reader.endObject()
         }
 
+        if (settingsCount > 0) {
+            runCatching { VideoSiteRouter.loadSiteRules(context) }
+            runCatching { LibraryCollections.reload(context) }
+            runCatching { MusicPlaylists.reload(context) }
+        }
         if (settingsCount > 0 || historyCount > 0) {
             runCatching { DownloadDispatcher.rescheduleQueuedDownloads(context, keepRunningJobs = true) }
             DownloadDispatcher.syncScheduleAlarmsAndWatchdog(context)
