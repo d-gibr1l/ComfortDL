@@ -136,6 +136,19 @@ internal object PrivateBrowsing {
 
     fun serviceWorkers(): android.webkit.ServiceWorkerController? = runCatching { profile()?.serviceWorkerController }.getOrNull()
 
+    /** Clears cookies and site storage for the private profile (if it exists) without creating it
+     * or disturbing normal tabs' browsing data. */
+    fun clearData() {
+        if (!available()) return
+        runCatching {
+            androidx.webkit.ProfileStore.getInstance().getProfile(PROFILE)?.let { p ->
+                p.cookieManager.removeAllCookies(null)
+                p.cookieManager.flush()
+                p.webStorage.deleteAllData()
+            }
+        }
+    }
+
     /** Everything the private tabs kept, gone: their profile is deleted once their pages are (a
      * moment after they close; a profile still in use can't be). Until it can be, its cookies and
      * storage are cleared. */

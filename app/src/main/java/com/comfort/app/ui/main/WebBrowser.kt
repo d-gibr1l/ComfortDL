@@ -1319,7 +1319,7 @@ internal fun BrowserTabPage(
             confirmLabel = stringResource(R.string.clear_browsing_data_confirm),
             onConfirm = {
                 confirmClear = false
-                clearBrowsingData(context, webView)
+                clearBrowsingData(context, webView, private = private)
                 webView?.reload()
                 Toast.makeText(context, context.getString(R.string.browsing_data_cleared), Toast.LENGTH_SHORT).show()
             },
@@ -1418,14 +1418,20 @@ private fun normalizeBrowserAddress(
 }
 
 /** The in-app browser's own data: its back and forward history, cache, sites' stored data, form
- * entries and saved HTTP logins, and its sign-ins (the WebView's cookies). The cookies saved for
- * downloads (Settings › Cookies & Login, a file of their own) aren't touched. */
-internal fun clearBrowsingData(context: Context, webView: WebView?) {
-    // The browser's own history list too (bookmarks and start page stay).
-    BrowserStore.clearHistory(context)
+ * entries and saved HTTP logins, and its sign-ins (the WebView's cookies). When [private] is true,
+ * only the private tab's profile and WebView data are cleared so normal history and sign-ins stay
+ * untouched. The cookies saved for downloads (Settings › Cookies & Login, a file of their own)
+ * aren't touched. */
+internal fun clearBrowsingData(context: Context, webView: WebView?, private: Boolean = false) {
     webView?.clearHistory()
     webView?.clearCache(true)
     webView?.clearFormData()
+    if (private) {
+        PrivateBrowsing.clearData()
+        return
+    }
+    // The browser's own history list too (bookmarks and start page stay).
+    BrowserStore.clearHistory(context)
     runCatching { android.webkit.WebStorage.getInstance().deleteAllData() }
     runCatching {
         android.webkit.WebViewDatabase.getInstance(context).clearHttpAuthUsernamePassword()
@@ -1434,6 +1440,7 @@ internal fun clearBrowsingData(context: Context, webView: WebView?) {
         CookieManager.getInstance().removeAllCookies(null)
         CookieManager.getInstance().flush()
     }
+    PrivateBrowsing.clearData()
 }
 
 /** Run before every page: with the desktop User-Agent on (no "Android"/"Mobile" in it), a page's
