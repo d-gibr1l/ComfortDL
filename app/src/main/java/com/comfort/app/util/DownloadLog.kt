@@ -45,7 +45,7 @@ object DownloadLog {
         // Without the 0x1E an engine's report line starts with (comfort_events.py): it's only there
         // to tell those apart on the pipe. Redact before writing so secrets never sit on disk.
         val body = redact(text.trimStart('\u001E').replace('\n', ' '))
-        val isProgress = body.startsWith("{\"event\":\"progress\"") || body.startsWith("{\"event\": \"progress\"")
+        val isProgress = body.startsWith("{\"type\":\"progress\"") || body.startsWith("{\"type\": \"progress\"")
         synchronized(lock) {
             runCatching {
                 val entry = "${time.format(Date())} ${downloadId.take(8)} $body\n"
