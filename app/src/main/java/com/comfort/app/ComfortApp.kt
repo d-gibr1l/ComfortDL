@@ -109,6 +109,7 @@ class ComfortApp : Application(), androidx.work.Configuration.Provider {
             kotlinx.coroutines.delay(3_000)
             removeStaleShortcuts()
             runCatching { com.comfort.app.util.GalleryDlListing.sweepStaleCache(this@ComfortApp) }
+            runCatching { com.comfort.app.util.MseRecorder.sweepStaleDirs(this@ComfortApp) }
             runCatching { com.comfort.app.worker.EngineUpdateWorker.schedule(this@ComfortApp) }
             runCatching { com.comfort.app.worker.AppUpdateWorker.schedule(this@ComfortApp) }
             runCatching { com.comfort.app.worker.AutoBackupWorker.syncSchedule(this@ComfortApp) }

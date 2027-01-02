@@ -8,6 +8,7 @@ import com.comfort.app.data.DownloadStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -41,6 +42,7 @@ class MseRecorder(private val workDir: File) {
 
     private val tracks = LinkedHashMap<String, Track>()
     private var totalBytes = 0L
+    @Volatile private var activeProcess: Process? = null
 
     fun start() {
         cancel()
@@ -55,12 +57,15 @@ class MseRecorder(private val workDir: File) {
     fun append(id: String, mime: String, data: ByteArray) {
         if (!isActive || data.isEmpty() || data.size > MAX_CHUNK_BYTES) return
         synchronized(tracks) {
+            if (!isActive) return
             if (totalBytes + data.size > MAX_TOTAL_BYTES) return
-            if (workDir.usableSpace in 1L..MIN_FREE_BYTES) return
+            val free = workDir.usableSpace
+            if (workDir.exists() && free < MIN_FREE_BYTES) return
             val track = tracks[id] ?: run {
                 if (tracks.size >= MAX_TRACKS) return
                 val file = File(workDir, "track${tracks.size}")
-                Track(mime, file, FileOutputStream(file, true)).also { tracks[id] = it }
+                val out = runCatching { FileOutputStream(file, true) }.getOrNull() ?: return
+                Track(mime, file, out).also { tracks[id] = it }
             }
             runCatching { track.out.write(data) }.onSuccess {
                 track.bytes += data.size
@@ -76,12 +81,16 @@ class MseRecorder(private val workDir: File) {
 
     fun cancel() {
         isActive = false
+        val running = activeProcess
+        activeProcess = null
+        running?.let { killProcess(it) }
         synchronized(tracks) {
             tracks.values.forEach { runCatching { it.out.close() } }
             tracks.clear()
             totalBytes = 0L
         }
-        workDir.deleteRecursively()
+        val dirToClean = workDir
+        cleanupScope.launch { runCatching { dirToClean.deleteRecursively() } }
         _state.value = State()
     }
 
@@ -91,6 +100,23 @@ class MseRecorder(private val workDir: File) {
         internal const val MAX_BASE64_CHUNK_CHARS = (MAX_CHUNK_BYTES / 3 + 2) * 4
         internal const val MAX_TOTAL_BYTES = 2L * 1024 * 1024 * 1024
         private const val MIN_FREE_BYTES = 64L * 1024 * 1024
+        private const val FFMPEG_TIMEOUT_MINUTES = 5L
+        private const val MAX_LOG_CHARS = 32 * 1024
+        private val cleanupScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+
+        private fun killProcess(process: Process) {
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) process.destroyForcibly()
+                else process.destroy()
+            }
+        }
+
+        /** Sweeps orphaned `cacheDir/browser-recording/*` directories left behind if the app was
+         * killed mid-recording. Safe at startup because no recording survives process death. */
+        fun sweepStaleDirs(context: Context) {
+            val root = File(context.cacheDir, "browser-recording")
+            root.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+        }
     }
 
     /** Merges what was recorded into one file, saves it to the gallery and adds it to the
@@ -102,11 +128,11 @@ class MseRecorder(private val workDir: File) {
             tracks.values.filter { it.bytes > 0 }.toList().also { tracks.clear() }
         }
         try {
-            val video = recorded.filter { it.mime.startsWith("video/") }.maxByOrNull { it.bytes }
-            val audio = recorded.filter { it.mime.startsWith("audio/") }.maxByOrNull { it.bytes }
+            val video = recorded.filter { it.mime.startsWith("video/", ignoreCase = true) }.maxByOrNull { it.bytes }
+            val audio = recorded.filter { it.mime.startsWith("audio/", ignoreCase = true) }.maxByOrNull { it.bytes }
             if (video == null && audio == null) return@withContext null
             val ffmpeg = FfmpegRuntime.getExecutablePath(context) ?: return@withContext null
-            val webm = listOfNotNull(video, audio).any { "webm" in it.mime }
+            val webm = listOfNotNull(video, audio).any { it.mime.contains("webm", ignoreCase = true) }
             val ext = when {
                 video == null -> if (webm) "opus" else "m4a"
                 webm -> "mkv"
@@ -133,9 +159,50 @@ class MseRecorder(private val workDir: File) {
                 // Not the app's LD_LIBRARY_PATH: see yt_dlp_wrapper.py's _ffmpeg_env.
                 environment().remove("LD_LIBRARY_PATH")
             }.start()
-            val log = process.inputStream.bufferedReader().readText()
-            if (process.waitFor() != 0 || !output.isFile || output.length() == 0L) {
-                android.util.Log.w("MseRecorder", "ffmpeg failed: ${log.takeLast(1500)}")
+            activeProcess = process
+            val log = StringBuilder()
+            val finished = java.util.concurrent.atomic.AtomicBoolean(false)
+            val logReader = Thread {
+                runCatching {
+                    process.inputStream.bufferedReader().forEachLine { line ->
+                        if (log.length < MAX_LOG_CHARS) log.appendLine(line)
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            val code = try {
+                kotlinx.coroutines.coroutineScope {
+                    val killer = launch {
+                        try {
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            if (!finished.get()) killProcess(process)
+                        }
+                    }
+                    try {
+                        val completed = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                            process.waitFor(FFMPEG_TIMEOUT_MINUTES, java.util.concurrent.TimeUnit.MINUTES)
+                        } else {
+                            process.waitFor()
+                            true
+                        }
+                        if (!completed) {
+                            killProcess(process)
+                            -1
+                        } else {
+                            process.exitValue()
+                        }
+                    } finally {
+                        finished.set(true)
+                        killer.cancel()
+                    }
+                }
+            } finally {
+                if (activeProcess === process) activeProcess = null
+                killProcess(process)
+                runCatching { logReader.join(2_000) }
+            }
+            if (code != 0 || !output.isFile || output.length() == 0L) {
+                android.util.Log.w("MseRecorder", "ffmpeg failed (code=$code): ${log.takeLast(1500)}")
                 return@withContext null
             }
             val saved = MediaStoreHelper.saveMediaToGallery(context, output, forceAudioMime = video == null)
