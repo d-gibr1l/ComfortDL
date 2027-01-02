@@ -1548,6 +1548,7 @@ def _direct_download(url, download_dir, ydl_opts, callback, extra_args):
         if callback:
             callback(line)
 
+    part_path = None
     try:
         if not isinstance(url, str) or not re.match(r"^https?://", url, re.I):
             raise ValueError("unsupported URL scheme")
@@ -1570,13 +1571,15 @@ def _direct_download(url, download_dir, ydl_opts, callback, extra_args):
                     ext = "bin"
             meta = _literal_metadata(extra_args)
             title = " - ".join(v for v in (meta.get("uploader"), meta.get("title")) if v) or os.path.splitext(source_name)[0] or "download"
-            name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", f"{title} [{short_id(url)}]")[:180]
-            path = os.path.join(download_dir, f"{name}.{ext}")
-            total = int(response.headers.get("Content-Length") or 0)
+            raw_name = re.sub(r'[\\/:*?"<>|\x00-\x1f]', "_", f"{title} [{short_id(url)}]")
+            path = os.path.join(download_dir, custom_names.fit_name(f"{raw_name}.{ext}"))
+            part_path = path + ".part"
+            raw_len = (response.headers.get("Content-Length") or "").strip()
+            total = int(raw_len) if raw_len.isdigit() else 0
             if total:
                 emit(event("size", bytes=total))
             done, last = 0, 0.0
-            with open(path + ".part", "wb") as f:
+            with open(part_path, "wb") as f:
                 while True:
                     block = response.read(256 * 1024)
                     if not block:
@@ -1589,10 +1592,16 @@ def _direct_download(url, download_dir, ydl_opts, callback, extra_args):
                         emit(event("progress", downloaded=done, speed=0))
         if total and done < total:
             raise ValueError(f"the download stopped at {done} of {total} bytes")
-        os.replace(path + ".part", path)
+        os.replace(part_path, path)
+        part_path = None
         emit(event("file", path=os.path.abspath(path)))
         return "Done"
     except Exception as e:
+        if part_path and os.path.exists(part_path):
+            try:
+                os.remove(part_path)
+            except OSError:
+                pass
         emit(event("error", message=f"Downloading the file directly failed too: {e}"))
         return f"Error: {e}"
 

@@ -505,6 +505,28 @@ internal suspend fun DownloadWorker.runStallWatchdog(run: DownloadRunContext) {
     }
 }
 
+private fun truncateUtf8Bytes(text: String, maxBytes: Int): String {
+    if (text.toByteArray(Charsets.UTF_8).size <= maxBytes) return text
+    val out = StringBuilder()
+    var used = 0
+    var i = 0
+    while (i < text.length) {
+        val cp = text.codePointAt(i)
+        val charCount = Character.charCount(cp)
+        val bytes = when {
+            cp <= 0x7F -> 1
+            cp <= 0x7FF -> 2
+            cp <= 0xFFFF -> 3
+            else -> 4
+        }
+        if (used + bytes > maxBytes) break
+        out.appendCodePoint(cp)
+        used += bytes
+        i += charCount
+    }
+    return out.toString().trimEnd(' ', '-', '_', '.')
+}
+
 internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
     run: DownloadRunContext,
     browserExtracted: BackgroundBrowserExtractor.ExtractedMedia,
@@ -528,12 +550,14 @@ internal suspend fun DownloadWorker.runInstagramBrowserCarousel(
     if (displayTitle.isNotBlank()) {
         cb(emit(org.json.JSONObject().put("type", "title").put("title", "$uploader - $displayTitle")))
     }
-    val maxBaseChars = if (GalleryDlPreferences.isTrimFilenames(applicationContext)) 150 else 180
-    val safeBase = "$uploader - $rawTitle"
-        .replace(Regex("""[\\/:*?"<>|\r\n]+"""), " ")
-        .replace(Regex("""\s+"""), " ")
-        .trim()
-        .take(maxBaseChars)
+    val maxBaseBytes = if (GalleryDlPreferences.isTrimFilenames(applicationContext)) 140 else 150
+    val safeBase = truncateUtf8Bytes(
+        "$uploader - $rawTitle"
+            .replace(Regex("""[\\/:*?"<>|\r\n]+"""), " ")
+            .replace(Regex("""\s+"""), " ")
+            .trim(),
+        maxBaseBytes,
+    ).ifBlank { "instagram" }
     val cm = android.webkit.CookieManager.getInstance()
     val proxy = EngineProbe.proxyFor(GalleryDlPreferences.getEffectiveProxyUrl(applicationContext))
         ?: throw java.io.IOException("Proxy unsupported for direct HTTP carousel download")
