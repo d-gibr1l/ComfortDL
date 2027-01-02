@@ -229,10 +229,16 @@ private fun NowPlayingContent(
         com.comfort.app.music.lyrics.OnlineLyrics.settle(current, own, length, lookUp, effectiveProvider)
     }
     val pickedLyrics by com.comfort.app.music.lyrics.OnlineLyrics.shown.collectAsState()
-    val peekedLyrics = remember(song?.id, lyricsProvider, settled) {
-        if (!settled) null else song?.id?.let { com.comfort.app.music.lyrics.OnlineLyrics.peek(it, lyricsProvider) }
+    val isCurrentPrivate = remember(song?.uri) {
+        song?.uri?.let { com.comfort.app.data.PrivateVault.isPrivateUri(context, it) } == true
     }
-    val lyrics = pickedLyrics?.takeIf { it.songId == song?.id }?.lyrics ?: ownLyrics ?: peekedLyrics
+    val peekedLyrics = remember(song?.id, lyricsProvider, settled, onlineLyricsEnabled, isCurrentPrivate) {
+        if (!settled || !onlineLyricsEnabled || isCurrentPrivate) null
+        else song?.id?.let { com.comfort.app.music.lyrics.OnlineLyrics.peek(it, lyricsProvider) }
+    }
+    val lyrics = pickedLyrics?.takeIf {
+        it.songId == song?.id && (it.source == null || (onlineLyricsEnabled && !isCurrentPrivate))
+    }?.lyrics ?: ownLyrics ?: peekedLyrics
     var showLyrics by remember { mutableStateOf(false) }
     // The two lyric lines under the cover, on or off (the top bar's lyrics button), kept.
     val playerPrefs = androidx.compose.ui.platform.LocalContext.current.let { remember { it.getSharedPreferences("music_player", android.content.Context.MODE_PRIVATE) } }

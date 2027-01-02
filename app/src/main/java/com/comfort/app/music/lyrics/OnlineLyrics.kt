@@ -87,32 +87,35 @@ object OnlineLyrics {
      * ExoPlayer duration or network lookup, so cached synced lyrics appear without a layout bounce. */
     suspend fun warmCached(song: Song, own: Lyrics?, lookUp: Boolean, preferred: String = ""): Lyrics? {
         _own.value = song.id to own
+        if (!lookUp) {
+            _shown.value = own?.let { Shown(song.id, it, null) }
+            _status.value = Status(song.id)
+            return own
+        }
         synchronized(picks) { picks[song.id] }?.let {
             _shown.value = it
             _status.value = statusOf(song.id)
             return it.lyrics
         }
-        if (lookUp) loadKept(song.id)
+        loadKept(song.id)
         if (preferred == com.comfort.app.music.MusicSettings.LYRICS_IN_SONG && own != null) {
             _shown.value = Shown(song.id, own, null)
             _status.value = statusOf(song.id)
             return own
         }
         val status = statusOf(song.id)
-        if (lookUp) {
-            val first = LyricsSource.offered.firstOrNull { it.name == preferred }
-            val preferredHit = first?.let { src -> status.found[src]?.let { src to it } }
-            if (preferredHit != null) {
-                _shown.value = Shown(song.id, preferredHit.second, preferredHit.first)
-                _status.value = status
-                return preferredHit.second
-            }
-            val best = bestOf(status)
-            if (best != null && (own == null || best.second.wordSynced || (best.second.synced && !own.synced))) {
-                _shown.value = Shown(song.id, best.second, best.first)
-                _status.value = status
-                return best.second
-            }
+        val first = LyricsSource.offered.firstOrNull { it.name == preferred }
+        val preferredHit = first?.let { src -> status.found[src]?.let { src to it } }
+        if (preferredHit != null) {
+            _shown.value = Shown(song.id, preferredHit.second, preferredHit.first)
+            _status.value = status
+            return preferredHit.second
+        }
+        val best = bestOf(status)
+        if (best != null && (own == null || best.second.wordSynced || (best.second.synced && !own.synced))) {
+            _shown.value = Shown(song.id, best.second, best.first)
+            _status.value = status
+            return best.second
         }
         if (own != null) {
             _shown.value = Shown(song.id, own, null)
