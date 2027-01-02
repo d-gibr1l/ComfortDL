@@ -42,19 +42,26 @@ object VideoClipper {
             if (pieces.size == 1) {
                 if (!pieces[0].renameTo(output)) return null
             } else {
+                val staged = File(work, "joined.$ext")
                 val list = File(work, "list.txt").apply {
                     writeText(pieces.joinToString("\n") { "file '${it.absolutePath.replace("'", "'\\''")}'" })
                 }
                 val ok = run(
                     listOf(
                         ffmpeg, "-hide_banner", "-nostats", "-y", "-f", "concat", "-safe", "0",
-                        "-i", list.absolutePath, "-map", "0", "-c", "copy", output.absolutePath,
+                        "-i", list.absolutePath, "-map", "0", "-c", "copy", staged.absolutePath,
                     ),
                     redactLogs = redactLogs,
                 )
-                if (!ok || !output.isFile || output.length() == 0L) {
-                    output.delete()
+                if (!ok || !staged.isFile || staged.length() == 0L) {
+                    staged.delete()
                     return null
+                }
+                if (!staged.renameTo(output)) {
+                    runCatching { staged.copyTo(output, overwrite = true) }.onFailure {
+                        output.delete()
+                        return null
+                    }
                 }
             }
             return output
@@ -83,10 +90,21 @@ object VideoClipper {
             }
             return code == 0
         } catch (e: InterruptedException) {
-            process.destroy()
+            killAndWait(process)
             throw e
         } finally {
-            process.destroy()
+            killAndWait(process)
+        }
+    }
+
+    private fun killAndWait(process: Process) {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                process.destroyForcibly()
+                process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            } else {
+                process.destroy()
+            }
         }
     }
 }

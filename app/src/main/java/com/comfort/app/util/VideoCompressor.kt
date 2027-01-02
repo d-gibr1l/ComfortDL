@@ -9,6 +9,7 @@ import com.comfort.app.data.DownloadEntity
 import com.comfort.app.data.DownloadStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
@@ -48,14 +49,35 @@ object VideoCompressor {
 
     private const val AUDIO_KBPS = 96
 
+    private fun tableKbps(target: Int): Int {
+        KBPS[target]?.let { return it }
+        return when {
+            target >= 1080 -> 5000
+            target >= 720 -> 2500 + ((target - 720) * 2500 / 360)
+            target >= 480 -> 1200 + ((target - 480) * 1300 / 240)
+            else -> (target * 1200 / 480).coerceAtLeast(300)
+        }
+    }
+
+    private fun killAndWait(process: Process) {
+        runCatching {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                process.destroyForcibly()
+                process.waitFor(2, java.util.concurrent.TimeUnit.SECONDS)
+            } else {
+                process.destroy()
+            }
+        }
+    }
+
     /** Video bitrate for [target]: the usual rate for that size, but never more than the source's
      * own scaled down by the drop in pixels — an already lean source (Instagram Reels run ~1 Mbps
      * at 720p) would otherwise come out *bigger* at 480p (seen: 2.8 MB in, ~4 MB estimated). */
     private fun videoKbps(info: Info, target: Int): Int {
-        val table = KBPS.getValue(target)
-        if (info.bytes <= 0 || info.durationMs <= 0) return table
+        val table = tableKbps(target)
+        if (info.bytes <= 0 || info.durationMs <= 0 || info.shortSide <= 0) return table
         val sourceKbps = (info.bytes * 8 / info.durationMs).toInt() - AUDIO_KBPS
-        val ratio = target.toFloat() / info.shortSide
+        val ratio = (target.toFloat() / info.shortSide).coerceAtMost(1f)
         return minOf(table, (sourceKbps * ratio * ratio).toInt()).coerceAtLeast(300)
     }
 
@@ -75,7 +97,7 @@ object VideoCompressor {
     ): Uri? = withContext(Dispatchers.IO) {
         val ffmpeg = FfmpegRuntime.getExecutablePath(context) ?: return@withContext null
         val info = info(context, source) ?: return@withContext null
-        val work = File(context.cacheDir, "compress").apply { deleteRecursively(); mkdirs() }
+        val work = File(context.cacheDir, "compress-${UUID.randomUUID()}").apply { mkdirs() }
         try {
             val input = File(work, "in")
             context.contentResolver.openInputStream(source)?.use { inp -> input.outputStream().use { inp.copyTo(it) } }
@@ -114,17 +136,32 @@ object VideoCompressor {
             val errReader = Thread {
                 runCatching { process.errorStream.bufferedReader().forEachLine { if (errors.length < 4000) errors.appendLine(it) } }
             }.apply { start() }
+            val finished = java.util.concurrent.atomic.AtomicBoolean(false)
             try {
-                process.inputStream.bufferedReader().useLines { lines ->
-                    for (line in lines) {
-                        coroutineContext.ensureActive()
-                        if (line.startsWith("out_time_us=") && info.durationMs > 0) {
-                            val us = line.substringAfter('=').toLongOrNull() ?: continue
-                            onProgress((us / 1000f / info.durationMs).coerceIn(0f, 1f))
+                val code = kotlinx.coroutines.coroutineScope {
+                    val killer = launch {
+                        try {
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            if (!finished.get()) killAndWait(process)
                         }
                     }
+                    try {
+                        process.inputStream.bufferedReader().useLines { lines ->
+                            for (line in lines) {
+                                coroutineContext.ensureActive()
+                                if (line.startsWith("out_time_us=") && info.durationMs > 0) {
+                                    val us = line.substringAfter('=').toLongOrNull() ?: continue
+                                    onProgress((us / 1000f / info.durationMs).coerceIn(0f, 1f))
+                                }
+                            }
+                        }
+                        process.waitFor()
+                    } finally {
+                        finished.set(true)
+                        killer.cancel()
+                    }
                 }
-                val code = process.waitFor()
                 errReader.join(2000)
                 if (code != 0 || !output.isFile || output.length() == 0L) {
                     if (item.isPrivate) {
@@ -135,7 +172,7 @@ object VideoCompressor {
                     return@withContext null
                 }
             } finally {
-                process.destroy()
+                killAndWait(process)
             }
             coroutineContext.ensureActive()
             onProgress(1f)
@@ -210,7 +247,7 @@ object VideoCompressor {
         output.delete()
         try {
             val scale = if (info.width >= info.height) "scale=-2:$effectiveTarget" else "scale=$effectiveTarget:-2"
-            val kbps = videoKbps(info, target)
+            val kbps = videoKbps(info, effectiveTarget)
             val cmd = listOf(
                 ffmpeg, "-hide_banner", "-nostats", "-y", "-i", input.absolutePath,
                 "-map", "0:v:0", "-map", "0:a:0?",
@@ -228,17 +265,32 @@ object VideoCompressor {
             val errReader = Thread {
                 runCatching { process.errorStream.bufferedReader().forEachLine { if (errors.length < 4000) errors.appendLine(it) } }
             }.apply { start() }
+            val finished = java.util.concurrent.atomic.AtomicBoolean(false)
             try {
-                process.inputStream.bufferedReader().useLines { lines ->
-                    for (line in lines) {
-                        coroutineContext.ensureActive()
-                        if (line.startsWith("out_time_us=") && info.durationMs > 0) {
-                            val us = line.substringAfter('=').toLongOrNull() ?: continue
-                            onProgress((us / 1000f / info.durationMs).coerceIn(0f, 1f))
+                val code = kotlinx.coroutines.coroutineScope {
+                    val killer = launch {
+                        try {
+                            kotlinx.coroutines.awaitCancellation()
+                        } finally {
+                            if (!finished.get()) killAndWait(process)
                         }
                     }
+                    try {
+                        process.inputStream.bufferedReader().useLines { lines ->
+                            for (line in lines) {
+                                coroutineContext.ensureActive()
+                                if (line.startsWith("out_time_us=") && info.durationMs > 0) {
+                                    val us = line.substringAfter('=').toLongOrNull() ?: continue
+                                    onProgress((us / 1000f / info.durationMs).coerceIn(0f, 1f))
+                                }
+                            }
+                        }
+                        process.waitFor()
+                    } finally {
+                        finished.set(true)
+                        killer.cancel()
+                    }
                 }
-                val code = process.waitFor()
                 errReader.join(2000)
                 if (code != 0 || !output.isFile || output.length() <= 0L || output.length() >= input.length()) {
                     if (code != 0) {
@@ -252,7 +304,7 @@ object VideoCompressor {
                     return@withContext null
                 }
             } finally {
-                process.destroy()
+                killAndWait(process)
             }
             onProgress(1f)
             output
