@@ -82,7 +82,8 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 return@withContext RunOutcome(false, msg)
             }
 
-            runCatching {
+            var createdDoc: DocumentFile? = null
+            try {
                 val treeUri = Uri.parse(folderUriStr)
                 val dir = DocumentFile.fromTreeUri(app, treeUri)
                     ?: error(app.getString(R.string.auto_backup_folder_unavailable))
@@ -95,8 +96,10 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 dir.findFile(filename)?.delete()
                 val doc = dir.createFile("application/json", filename)
                     ?: error(app.getString(R.string.backup_couldnt_open_file))
+                createdDoc = doc
 
                 val saved = BackupRestore.export(app, doc.uri, config.parts)
+                createdDoc = null
 
                 // Prune oldest automatic backups beyond the retention limit.
                 if (config.keepCount > 0) {
@@ -116,7 +119,11 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 val summary = describeContents(app, saved)
                 AutoBackupSettings.recordRun(app, now, ok = true, status = summary)
                 RunOutcome(true, app.getString(R.string.backup_saved, summary))
-            }.getOrElse { err ->
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                runCatching { createdDoc?.delete() }
+                throw e
+            } catch (err: Exception) {
+                runCatching { createdDoc?.delete() }
                 val msg = app.getString(R.string.backup_failed, err.message ?: err.javaClass.simpleName)
                 AutoBackupSettings.recordRun(app, now, ok = false, status = msg)
                 RunOutcome(false, msg)
