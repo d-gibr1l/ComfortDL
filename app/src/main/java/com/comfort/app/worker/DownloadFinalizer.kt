@@ -431,9 +431,16 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
     val savedUri = MediaStoreHelper.saveMediaToGallery(
         applicationContext, candidate, forceAudioMime = isAudioFile, savedAt = savedAt, subPath = subPath, private = run.isPrivate,
     )
+    var extraSavedUri: android.net.Uri? = null
+    var extraSavedName: String? = null
+    var extraSavedBytes = 0L
     extraCompressedCopy?.let { extra ->
         if (savedUri != null) {
-            runCatching { MediaStoreHelper.saveMediaToGallery(applicationContext, extra, savedAt = savedAt, subPath = subPath, private = run.isPrivate) }
+            extraSavedBytes = extra.length()
+            extraSavedName = extra.name
+            extraSavedUri = runCatching {
+                MediaStoreHelper.saveMediaToGallery(applicationContext, extra, savedAt = savedAt, subPath = subPath, private = run.isPrivate)
+            }.getOrNull()
         }
         extra.delete()
     }
@@ -455,7 +462,12 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
     }
     lrcFile?.delete()
     // Where it went, in the post's order: what the media viewer pages through.
-    if (savedUri != null) run.dao.recordSavedFile(com.comfort.app.data.SavedFile(run.downloadId, savedUri.toString(), position, path = original.name))
+    if (savedUri != null) {
+        run.dao.recordSavedFile(com.comfort.app.data.SavedFile(run.downloadId, savedUri.toString(), position, path = original.name))
+        extraSavedUri?.let { extraUri ->
+            run.dao.recordSavedFile(com.comfort.app.data.SavedFile(run.downloadId, extraUri.toString(), run.nextPosition(), path = extraSavedName))
+        }
+    }
     if (savedUri == null) {
         if (candidate !== shortNamed) candidate.renameTo(shortNamed)
         // Counted when it arrived; it didn't make it to the gallery (storage full,
@@ -478,7 +490,7 @@ private suspend fun DownloadWorker.saveFile(run: DownloadRunContext, original: F
         }
         // Update bytesSoFar before deleting from staging so the watchdog's
         // bytesSoFar + stagingDir sum never dips when a file is removed.
-        val totalBytes = run.bytesSoFar.addAndGet(fileSize)
+        val totalBytes = run.bytesSoFar.addAndGet(fileSize + if (extraSavedUri != null) extraSavedBytes else 0L)
         candidate.delete()
         // Saved on a second try (the sweep): no longer missing.
         if (run.saveFailures.remove(original.name) != null && run.saveFailures.isEmpty() &&
