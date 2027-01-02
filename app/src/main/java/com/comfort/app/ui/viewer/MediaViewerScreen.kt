@@ -1125,7 +1125,7 @@ fun MediaViewerScreen(
                                 }
                             }) else null,
                             // Comfort: above a carousel's filmstrip.
-                            controlsBottomPadding = if (galleryItems.count { groupKey(it) == groupKey(item) } > 1) 64.dp + FILMSTRIP_SPACE else 64.dp,
+                            controlsBottomPadding = if (groupKey(item) in filmstripGroups) 64.dp + FILMSTRIP_SPACE else 64.dp,
                             // Comfort: zoomed like a photo (pinch, double-tap, pan); the zoom
                             // takes the taps too.
                             modifier = Modifier
@@ -1654,12 +1654,13 @@ fun MediaViewerScreen(
                                     }
                                 )
                             }
+                            val currentIsPrivate = currentItem?.uri?.let { com.comfort.app.data.PrivateVault.isPrivateUri(context, it) } == true
                             IconButton(
-                                enabled = currentItem?.localExists == true,
+                                enabled = currentItem?.localExists == true && !currentIsPrivate,
                                 onClick = {
                                     val item = tappedItem()
-                                    if (item != null) {
-                                        val uri = (if (item.id == currentItem?.id) resolvedCurrentUri else null) ?: item.uri
+                                    if (item != null && !com.comfort.app.data.PrivateVault.isPrivateUri(context, item.uri)) {
+                                        val uri = item.uri
                                         val editIntent = Intent(Intent.ACTION_EDIT).apply {
                                             setDataAndType(uri, context.contentResolver.getType(uri) ?: if (item.isVideo) "video/*" else "image/*")
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
@@ -1743,7 +1744,7 @@ fun MediaViewerScreen(
                                         }
                                         ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_open_in_new), stringResource(R.string.open_with), enabled = menuItem.localExists, onClick = {
                                             close()
-                                            val uri = resolvedCurrentUri ?: menuItem.uri
+                                            val uri = menuItem.uri
                                             val mimeType = context.contentResolver.getType(uri) ?: if (menuItem.isVideo) "video/*" else "image/*"
                                             val viewIntent = Intent(Intent.ACTION_VIEW).apply {
                                                 setDataAndType(uri, mimeType)
@@ -1759,7 +1760,7 @@ fun MediaViewerScreen(
                                             ViewerMenuOption(ImageVector.vectorResource(R.drawable.ic_ms_image), stringResource(R.string.set_as_wallpaper), enabled = menuItem.localExists, onClick = {
                                                 close()
                                                 val intent = Intent(Intent.ACTION_ATTACH_DATA).apply {
-                                                    setDataAndType(resolvedCurrentUri ?: menuItem.uri, "image/*")
+                                                    setDataAndType(menuItem.uri, "image/*")
                                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                     putExtra("mimeType", "image/*")
                                                 }
