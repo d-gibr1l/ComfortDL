@@ -111,7 +111,7 @@ class MseRecorder(private val workDir: File) {
             }
         }
 
-        /** Sweeps orphaned `cacheDir/browser-recording/*` directories left behind if the app was
+        /** Sweeps orphaned `cacheDir/browser-recording` subdirectories left behind if the app was
          * killed mid-recording. Safe at startup because no recording survives process death. */
         fun sweepStaleDirs(context: Context) {
             val root = File(context.cacheDir, "browser-recording")
