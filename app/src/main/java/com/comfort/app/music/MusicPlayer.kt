@@ -756,8 +756,18 @@ object MusicPlayer {
             for (i in 0 until c.mediaItemCount) {
                 val item = c.getMediaItemAt(i)
                 val song = songs[item.mediaId] ?: continue
-                val new = moves[song.uri.toString()] ?: continue
-                val moved = song.copy(uri = Uri.parse(new))
+                val oldStr = song.uri.toString()
+                val newStr = moves[oldStr] ?: continue
+                val newUri = Uri.parse(newStr)
+                val updatedCover = when (val cov = song.cover) {
+                    is AudioCover -> AudioCover(newStr, cov.storedArt?.let { moves[it] ?: it })
+                    else -> if (cov?.toString() == oldStr) newUri else cov
+                }
+                val updatedArtworkUri = song.artworkUri?.let { art ->
+                    val artStr = art.toString()
+                    moves[artStr]?.let(Uri::parse) ?: if (artStr == oldStr) newUri else art
+                }
+                val moved = song.copy(uri = newUri, cover = updatedCover, artworkUri = updatedArtworkUri)
                 songs[moved.id] = moved
                 c.replaceMediaItem(i, moved.toMediaItem())
             }
