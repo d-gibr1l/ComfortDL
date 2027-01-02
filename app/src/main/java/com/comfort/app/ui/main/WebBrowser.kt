@@ -420,20 +420,26 @@ internal fun BrowserTabPage(
         // client for all pages, so it's the tab on screen that has it.
         val handle: (WebResourceRequest) -> android.webkit.WebResourceResponse? = handle@{ request ->
             adGate.block(request)?.let { return@handle it }
-            if (mediaSnifferOn) sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
+            if (mediaSnifferOn) {
+                val skipBgInstagram = !private && com.comfort.app.util.ServiceWorkerRequests.hasWatchers && run {
+                    val reqHost = request.url.host?.lowercase().orEmpty()
+                    val isIgReq = reqHost == "instagram.com" || reqHost.endsWith(".instagram.com") ||
+                        reqHost.endsWith(".cdninstagram.com") || reqHost.endsWith(".fbcdn.net")
+                    val pageHost = adGate.pageHost?.lowercase().orEmpty()
+                    val onIgPage = pageHost == "instagram.com" || pageHost.endsWith(".instagram.com") ||
+                        pageHost == "facebook.com" || pageHost.endsWith(".facebook.com")
+                    isIgReq && !onIgPage
+                }
+                if (!skipBgInstagram) sniffer.onRequest(request.url.toString(), request.requestHeaders.orEmpty())
+            }
             null
         }
         if (!activeInFront) {
             onDispose { }
         } else if (private) {
-            // Its own profile: its client is the tab's alone.
-            val serviceWorkers = PrivateBrowsing.serviceWorkers()
-            runCatching {
-                serviceWorkers?.setServiceWorkerClient(object : android.webkit.ServiceWorkerClient() {
-                    override fun shouldInterceptRequest(request: WebResourceRequest) = handle(request)
-                })
-            }
-            onDispose { runCatching { serviceWorkers?.setServiceWorkerClient(null) } }
+            // Identity-checked dispatcher so switching between private tabs never clears the new tab's handler.
+            com.comfort.app.util.PrivateServiceWorkerRequests.setHandler(PrivateBrowsing.serviceWorkers(), handle)
+            onDispose { com.comfort.app.util.PrivateServiceWorkerRequests.clearHandler(handle) }
         } else {
             // Shared with the Instagram extractor's (ServiceWorkerRequests).
             com.comfort.app.util.ServiceWorkerRequests.setHandler(handle)

@@ -547,7 +547,6 @@ object BackgroundBrowserExtractor {
             }
             return build(meta, base, finalUrl, pageUrl, currentUserAgent.get(), quality) to Stop.NONE
         } finally {
-            mainHandler.removeCallbacks(settleRunnable)
             withContext(Dispatchers.Main + kotlinx.coroutines.NonCancellable) {
                 ServiceWorkerRequests.unwatch(swWatcher)
                 runCatching {
@@ -558,6 +557,7 @@ object BackgroundBrowserExtractor {
                     }
                 }
                 webView = null
+                mainHandler.removeCallbacks(settleRunnable)
             }
         }
     }

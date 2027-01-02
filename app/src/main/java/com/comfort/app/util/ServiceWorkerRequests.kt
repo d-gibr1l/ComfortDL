@@ -48,6 +48,9 @@ object ServiceWorkerRequests {
      * from a background page's. */
     val browserOnScreen: Boolean get() = handler != null
 
+    /** True while at least one background extractor is watching service-worker requests. */
+    val hasWatchers: Boolean get() = watchers.isNotEmpty()
+
     fun watch(w: (WebResourceRequest) -> Unit) {
         install()
         watchers += w
@@ -55,5 +58,35 @@ object ServiceWorkerRequests {
 
     fun unwatch(w: (WebResourceRequest) -> Unit) {
         watchers -= w
+    }
+}
+
+/**
+ * Identity-checked dispatcher for the private WebView profile's [ServiceWorkerController],
+ * mirroring [ServiceWorkerRequests]. Switching between two private tabs previously let the
+ * outgoing tab's dispose clear the incoming tab's client.
+ */
+object PrivateServiceWorkerRequests {
+    @Volatile private var handler: ((WebResourceRequest) -> WebResourceResponse?)? = null
+    private var installedOn: java.lang.ref.WeakReference<ServiceWorkerController>? = null
+
+    private fun install(controller: ServiceWorkerController) {
+        if (installedOn?.get() === controller) return
+        val ok = runCatching {
+            controller.setServiceWorkerClient(object : ServiceWorkerClient() {
+                override fun shouldInterceptRequest(request: WebResourceRequest): WebResourceResponse? =
+                    handler?.let { h -> runCatching { h(request) }.getOrNull() }
+            })
+        }.isSuccess
+        if (ok) installedOn = java.lang.ref.WeakReference(controller)
+    }
+
+    fun setHandler(controller: ServiceWorkerController?, h: ((WebResourceRequest) -> WebResourceResponse?)?) {
+        if (controller != null) install(controller)
+        handler = h
+    }
+
+    fun clearHandler(h: (WebResourceRequest) -> WebResourceResponse?) {
+        if (handler === h) handler = null
     }
 }
