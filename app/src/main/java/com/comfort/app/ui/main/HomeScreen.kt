@@ -177,16 +177,22 @@ fun HomeScreen(
         if (pasteDownloadSignal == 0) return@LaunchedEffect
         snapshotFlow { windowInfo.isWindowFocused }.first { it }
         val clipText = readClipboardText()
-        val multi = clipText?.let { com.comfort.app.data.BatchLinkParser.extractUrls(it) }.orEmpty()
+        val multi = clipText?.let { com.comfort.app.data.BatchLinkParser.extractUrls(it) }
+            .orEmpty()
+            .filter { com.comfort.app.ShareActivity.isSafeExternalShareUrl(it) }
         if (multi.size > 1) {
             ClipboardSuggestionState.lastHandled = clipText
             clipboardSuggestion = null
             batchImportUrls = multi
         } else if (!clipText.isNullOrBlank() && android.util.Patterns.WEB_URL.matcher(clipText).matches()) {
             val target = normalizeInputUrl(clipText)
-            ClipboardSuggestionState.lastHandled = target
-            clipboardSuggestion = null
-            downloadNow(target)
+            if (com.comfort.app.ShareActivity.isSafeExternalShareUrl(target)) {
+                ClipboardSuggestionState.lastHandled = target
+                clipboardSuggestion = null
+                downloadNow(target)
+            } else {
+                android.widget.Toast.makeText(homeContext, homeContext.getString(R.string.no_link_copied), android.widget.Toast.LENGTH_SHORT).show()
+            }
         } else {
             android.widget.Toast.makeText(homeContext, homeContext.getString(R.string.no_link_copied), android.widget.Toast.LENGTH_SHORT).show()
         }
