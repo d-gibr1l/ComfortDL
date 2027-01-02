@@ -292,10 +292,9 @@ private val MIGRATION_34_35 = object : Migration(34, 35) {
 private val MIGRATION_35_36 = object : Migration(35, 36) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE downloads ADD COLUMN urlKey TEXT NOT NULL DEFAULT ''")
-        val cursor = db.query("SELECT id, url FROM downloads")
-        val stmt = db.compileStatement("UPDATE downloads SET urlKey = ? WHERE id = ?")
-        try {
-            cursor.use { c ->
+        db.query("SELECT id, url FROM downloads").use { c ->
+            val stmt = db.compileStatement("UPDATE downloads SET urlKey = ? WHERE id = ?")
+            try {
                 while (c.moveToNext()) {
                     val id = c.getString(0)
                     val url = c.getString(1) ?: ""
@@ -304,9 +303,9 @@ private val MIGRATION_35_36 = object : Migration(35, 36) {
                     stmt.bindString(2, id)
                     stmt.executeUpdateDelete()
                 }
+            } finally {
+                stmt.close()
             }
-        } finally {
-            stmt.close()
         }
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloads_urlKey_status` ON `downloads` (`urlKey`, `status`)")
         db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloaded_files_filename` ON `downloaded_files` (`filename`)")
@@ -320,12 +319,19 @@ private val MIGRATION_36_37 = object : Migration(36, 37) {
     }
 }
 
+// Indexes (isPrivate, status) so getPrivateIdsFlow and getPrivateCountFlow avoid full-table scans.
+private val MIGRATION_37_38 = object : Migration(37, 38) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_downloads_isPrivate_status` ON `downloads` (`isPrivate`, `status`)")
+    }
+}
+
 @Database(
     entities = [
         DownloadEntity::class, DownloadedFileRecord::class, DuplicateAttempt::class, SavedFile::class,
         Subscription::class, SubscriptionSeenEntry::class,
     ],
-    version = 37,
+    version = 38,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -338,7 +344,7 @@ abstract class AppDatabase : RoomDatabase() {
 
         fun getDatabase(context: Context): AppDatabase {
             return Instance ?: synchronized(this) {
-                Room.databaseBuilder(context, AppDatabase::class.java, "gallerydl_database")
+                Instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "gallerydl_database")
                     .addMigrations(
                         MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10,
                         MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14,
@@ -347,7 +353,7 @@ abstract class AppDatabase : RoomDatabase() {
                         MIGRATION_22_23, MIGRATION_23_24, MIGRATION_24_25, MIGRATION_25_26,
                         MIGRATION_26_27, MIGRATION_27_28, MIGRATION_28_29, MIGRATION_29_30,
                         MIGRATION_30_31, MIGRATION_31_32, MIGRATION_32_33, MIGRATION_33_34,
-                        MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37,
+                        MIGRATION_34_35, MIGRATION_35_36, MIGRATION_36_37, MIGRATION_37_38,
                     )
                     // Only a safety net for a schema bump nobody wrote an explicit migration
                     // for — every version change from here on should get a real Migration

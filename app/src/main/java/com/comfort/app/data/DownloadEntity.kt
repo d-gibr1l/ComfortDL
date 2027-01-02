@@ -35,6 +35,7 @@ enum class DownloadStatus {
         Index(value = ["status", "queueOrder", "dateAdded"]),
         Index(value = ["status", "erroredAt"]),
         Index(value = ["urlKey", "status"]),
+        Index(value = ["isPrivate", "status"]),
     ],
 )
 data class DownloadEntity(
