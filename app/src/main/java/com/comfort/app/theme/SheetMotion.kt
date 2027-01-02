@@ -602,9 +602,10 @@ fun Modifier.trackSheetDismissMetrics(sheetState: SheetState): Modifier = this
     .onSizeChanged { SheetVelocityTracker.recordHeight(sheetState, it.height.toFloat()) }
     .pointerInput(sheetState) {
         val tracker = VelocityTracker()
+        val slop = viewConfiguration.touchSlop
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            SheetVelocityTracker.recordPointerDown(sheetState, true)
+            var dragged = false
             tracker.resetTracking()
             SheetVelocityTracker.recordVelocity(sheetState, 0f)
             try {
@@ -614,11 +615,17 @@ fun Modifier.trackSheetDismissMetrics(sheetState: SheetState): Modifier = this
                 while (true) {
                     val initial = awaitPointerEvent(PointerEventPass.Initial)
                     val initChange = initial.changes.firstOrNull { it.id == down.id } ?: break
+                    if (!dragged && (initChange.position - down.position).getDistance() > slop) {
+                        dragged = true
+                        SheetVelocityTracker.recordPointerDown(sheetState, true)
+                    }
                     if (!initChange.pressed) {
-                        runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
-                            tracker.addPosition(initChange.uptimeMillis, Offset(0f, y))
+                        if (dragged) {
+                            runCatching { sheetState.requireOffset() }.getOrNull()?.let { y ->
+                                tracker.addPosition(initChange.uptimeMillis, Offset(0f, y))
+                            }
+                            SheetVelocityTracker.recordVelocity(sheetState, tracker.calculateVelocity().y)
                         }
-                        SheetVelocityTracker.recordVelocity(sheetState, tracker.calculateVelocity().y)
                         break
                     }
                     val finalEvent = awaitPointerEvent(PointerEventPass.Final)
@@ -628,7 +635,7 @@ fun Modifier.trackSheetDismissMetrics(sheetState: SheetState): Modifier = this
                     }
                 }
             } finally {
-                SheetVelocityTracker.recordPointerDown(sheetState, false)
+                if (dragged) SheetVelocityTracker.recordPointerDown(sheetState, false)
             }
         }
     }
