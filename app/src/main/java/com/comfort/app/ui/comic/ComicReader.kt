@@ -107,7 +107,9 @@ object ComicReaderRequest {
  * keeping the comic mounted until its closing animation completes. */
 @Composable
 fun ComicReaderHost() {
+    val context = LocalContext.current
     val active = ComicReaderRequest.request
+    val vaultUnlocked by com.comfort.app.data.PrivateVault.unlocked.collectAsState()
     var shown by remember { mutableStateOf<ComicRequest?>(null) }
     var closing by remember { mutableStateOf(false) }
     var settingsOpen by remember { mutableStateOf(false) }
@@ -116,7 +118,7 @@ fun ComicReaderHost() {
     var backFromRight by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    LaunchedEffect(active) {
+    LaunchedEffect(active, vaultUnlocked) {
         if (active != null) {
             shown = active
             closing = false
@@ -127,15 +129,26 @@ fun ComicReaderHost() {
                 targetValue = 1f,
                 animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing),
             )
-        } else if (shown != null && !closing) {
-            closing = true
-            enterProgress.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
-            )
-            backProgress.snapTo(0f)
-            shown = null
-            closing = false
+        } else if (shown != null) {
+            val lockedPrivate = !vaultUnlocked &&
+                com.comfort.app.data.PrivateVault.isPrivateUri(context, shown!!.uri)
+            if (lockedPrivate) {
+                // Vault auto-locked (often while stopped): drop immediately without an exit
+                // animation so the locked comic cannot flash on resume after FLAG_SECURE clears.
+                enterProgress.snapTo(0f)
+                backProgress.snapTo(0f)
+                shown = null
+                closing = false
+            } else if (!closing) {
+                closing = true
+                enterProgress.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
+                )
+                backProgress.snapTo(0f)
+                shown = null
+                closing = false
+            }
         }
     }
 
@@ -282,6 +295,23 @@ private object ComicZipPool {
         }
         if (toClose != null) runCatching { toClose.close() }
     }
+
+    fun evictPrefix(prefix: String) {
+        val toClose = synchronized(lock) {
+            val matching = cache.keys.filter { it.startsWith(prefix) }
+            matching.mapNotNull { key ->
+                val e = cache.remove(key) ?: return@mapNotNull null
+                e.evicted = true
+                if (e.refs == 0) e.zip else null
+            }
+        }
+        toClose.forEach { runCatching { it.close() } }
+    }
+}
+
+/** Closes any pooled open handles to Private Vault comic archives (e.g. on vault auto-lock). */
+internal fun evictPrivateComicArchives(context: Context) {
+    ComicZipPool.evictPrefix(com.comfort.app.data.PrivateVault.dir(context).absolutePath + File.separator)
 }
 
 /** One page of a comic, for Coil: [entry] inside the archive copied to [file]. */
