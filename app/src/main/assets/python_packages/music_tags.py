@@ -300,25 +300,44 @@ def _write(path, found, title, artist):
     audio.save()
 
 
+def _cover_mime(data):
+    return "image/png" if data[:8] == b"\x89PNG\r\n\x1a\n" else "image/jpeg"
+
+
+def _write_atomic_bytes(path, data):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "wb") as f:
+        f.write(data)
+    os.replace(tmp, path)
+
+
+def _write_atomic_json(path, payload):
+    tmp = f"{path}.{os.getpid()}.tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f)
+    os.replace(tmp, path)
+
+
 def _embed_cover(path, data):
     ext = os.path.splitext(path)[1].lower()
+    mime = _cover_mime(data)
     if ext in (".m4a", ".mp4"):
         from mutagen.mp4 import MP4, MP4Cover
         audio = MP4(path)
-        fmt = MP4Cover.FORMAT_PNG if data[:4] == b"\x89PNG" else MP4Cover.FORMAT_JPEG
+        fmt = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
         audio["covr"] = [MP4Cover(data, imageformat=fmt)]
         audio.save()
     elif ext == ".mp3":
         from mutagen.id3 import ID3, APIC
         audio = ID3(path)
         audio.delall("APIC")
-        audio.add(APIC(encoding=3, mime="image/jpeg", type=3, desc="Cover", data=data))
+        audio.add(APIC(encoding=3, mime=mime, type=3, desc="Cover", data=data))
         audio.save()
     elif ext in (".flac", ".opus", ".ogg"):
         import base64
         from mutagen.flac import FLAC, Picture
         picture = Picture()
-        picture.type, picture.mime, picture.desc, picture.data = 3, "image/jpeg", "Cover", data
+        picture.type, picture.mime, picture.desc, picture.data = 3, mime, "Cover", data
         if ext == ".flac":
             audio = FLAC(path)
             audio.clear_pictures()
@@ -380,13 +399,11 @@ def fetch(cache, title, artist):
         # The cover too, so nothing is left to fetch once the song is in.
         data = _first_cover((found or {}).get("covers") or [], started + _COVER_SECONDS)
         if data:
-            with open(cache + ".cover", "wb") as f:
-                f.write(data)
+            _write_atomic_bytes(cache + ".cover", data)
     except Exception:
         pass
     try:
-        with open(cache, "w", encoding="utf-8") as f:
-            json.dump({"found": found, "source": source, "title": title, "complete": complete}, f)
+        _write_atomic_json(cache, {"found": found, "source": source, "title": title, "complete": complete})
     except Exception:
         pass
 
@@ -496,10 +513,8 @@ def fetch_file(cache, path, lookup=True, fallback_title=None, fallback_artist=No
             complete = _LAST_COMPLETE
             data = _first_cover((found or {}).get("covers") or [], started + _COVER_SECONDS)
             if data:
-                with open(cache + ".cover", "wb") as f:
-                    f.write(data)
-            with open(cache, "w", encoding="utf-8") as f:
-                json.dump({"found": found, "source": source, "title": title, "complete": complete}, f)
+                _write_atomic_bytes(cache + ".cover", data)
+            _write_atomic_json(cache, {"found": found, "source": source, "title": title, "complete": complete})
             if found:
                 title = found.get("title") or title
                 artist = found.get("artist") or artist
