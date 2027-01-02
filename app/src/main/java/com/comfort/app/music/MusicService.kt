@@ -232,8 +232,11 @@ class MusicService : MediaSessionService() {
     private var cachedSavedIds: List<String> = emptyList()
     private var saveJob: kotlinx.coroutines.Job? = null
 
-    /** The queue (song ids), the song on, where in it, and shuffle/repeat, for [restore]. */
-    private fun save() {
+    /** The queue (song ids), the song on, where in it, and shuffle/repeat, for [restore].
+     * When [synchronous] is true (used in [onDestroy] right before cancelling [scope]), writes
+     * directly via `SharedPreferences.Editor.apply()` instead of launching an async coroutine that
+     * `scope.cancel()` would abort before it runs. */
+    private fun save(synchronous: Boolean = false) {
         val p = session?.player ?: return
         if (restoring) return
         val count = p.mediaItemCount
@@ -241,9 +244,10 @@ class MusicService : MediaSessionService() {
             cachedSavedIds = emptyList()
             queueIdsDirty = true
             saveJob?.cancel()
-            saveJob = scope.launch(Dispatchers.IO) {
+            val writeClear = {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).apply()
             }
+            if (synchronous) writeClear() else saveJob = scope.launch(Dispatchers.IO) { writeClear() }
             return
         }
         if (queueIdsDirty || cachedSavedIds.size != count) {
@@ -256,9 +260,10 @@ class MusicService : MediaSessionService() {
         }
         if (cachedSavedIds.isEmpty()) {
             saveJob?.cancel()
-            saveJob = scope.launch(Dispatchers.IO) {
+            val writeClear = {
                 getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_STATE).apply()
             }
+            if (synchronous) writeClear() else saveJob = scope.launch(Dispatchers.IO) { writeClear() }
             return
         }
         val idsSnapshot = cachedSavedIds
@@ -268,7 +273,7 @@ class MusicService : MediaSessionService() {
         val shuffle = p.shuffleModeEnabled
         val repeat = p.repeatMode
         saveJob?.cancel()
-        saveJob = scope.launch(Dispatchers.IO) {
+        val writeState = {
             val ids = JSONArray()
             for (id in idsSnapshot) ids.put(id)
             val state = JSONObject()
@@ -279,6 +284,7 @@ class MusicService : MediaSessionService() {
                 .put("repeat", repeat)
             getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_STATE, state.toString()).apply()
         }
+        if (synchronous) writeState() else saveJob = scope.launch(Dispatchers.IO) { writeState() }
     }
 
     private class Saved(val items: List<MediaItem>, val index: Int, val position: Long, val shuffle: Boolean, val repeat: Int)
@@ -744,7 +750,7 @@ class MusicService : MediaSessionService() {
 
     override fun onDestroy() {
         endCrossfade()
-        save()
+        save(synchronous = true)
         closeAudioEffectSession()
         scope.cancel()
         session?.release()
