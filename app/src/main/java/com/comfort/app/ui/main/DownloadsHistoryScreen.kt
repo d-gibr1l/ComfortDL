@@ -297,6 +297,7 @@ fun DownloadsHistoryScreen(
     val recyclerState = libraryState.recyclerState
     var activeMenuItem by remember { mutableStateOf<Pair<DownloadEntity, IntOffset>?>(null) }
     var renameItem by remember { mutableStateOf<DownloadEntity?>(null) }
+    var compressItem by remember { mutableStateOf<DownloadEntity?>(null) }
     // Only when the Queue actually closes, not each time this screen is built (it ran then too,
     // so coming back to the Library always landed at the top).
     // And only when something finished while it was open: otherwise there's nothing new up there,
@@ -923,6 +924,7 @@ fun DownloadsHistoryScreen(
 
             LibraryItemActionOverlays(
                 renameItem = renameItem,
+                compressItem = compressItem,
                 activeMenuItem = activeMenuItem,
                 deletedCounts = deletedCounts,
                 onDismissRename = { renameItem = null },
@@ -930,9 +932,11 @@ fun DownloadsHistoryScreen(
                     viewModel.renameDownload(item.id, newTitle)
                     renameItem = null
                 },
+                onDismissCompress = { compressItem = null },
                 onDismissMenu = { activeMenuItem = null },
                 onToggleFavorite = { item -> viewModel.setFavorite(item.id, !item.isFavorite) },
                 onRequestRename = { item -> renameItem = item },
+                onRequestCompress = { item -> compressItem = item },
                 onRedownload = { item -> viewModel.redownloadDeleted(item.id) },
                 onDownloadMissing = { item -> viewModel.downloadMissing(item.id) },
                 onDelete = { item -> requestDelete(setOf(item.id)) },

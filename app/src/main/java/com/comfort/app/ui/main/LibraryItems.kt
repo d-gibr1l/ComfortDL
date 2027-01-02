@@ -298,12 +298,21 @@ internal fun HistoryGridItem(
     val hasThumbnail = !item.thumbnailPath.isNullOrBlank() && item.status != DownloadStatus.DELETED
     var menuExpanded by remember { mutableStateOf(false) }
     var showRenameDialog by remember { mutableStateOf(false) }
+    var showCompressDialog by remember { mutableStateOf(false) }
     if (showRenameDialog) {
         RenameDialog(
             currentTitle = item.title.ifBlank { item.url },
             onDismiss = { showRenameDialog = false },
             onConfirm = { newTitle -> onRename(newTitle); showRenameDialog = false },
         )
+    }
+    if (showCompressDialog) {
+        val compressUri = (item.mediaUri ?: item.thumbnailPath)?.takeIf { it.isNotBlank() && item.status != DownloadStatus.DELETED }
+        if (compressUri != null) {
+            CompressDialog(item = item, fileUri = Uri.parse(compressUri), onDismiss = { showCompressDialog = false })
+        } else {
+            showCompressDialog = false
+        }
     }
 
     Box(
@@ -431,6 +440,7 @@ internal fun HistoryGridItem(
                         onDismiss = { menuExpanded = false },
                         onToggleFavorite = onToggleFavorite,
                         onRename = { showRenameDialog = true },
+                        onCompress = { showCompressDialog = true },
                         onRedownload = onRedownload,
                         onDownloadMissing = onDownloadMissing,
                         onDelete = onDelete,
@@ -872,6 +882,7 @@ internal fun DownloadActionsMenu(
     onTogglePrivate: (() -> Unit)? = null,
     onAddToCollection: (() -> Unit)? = null,
     onAddToPlaylist: (() -> Unit)? = null,
+    onCompress: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -891,10 +902,6 @@ internal fun DownloadActionsMenu(
         }
     }
     val showCompressVideo by com.comfort.app.data.LibrarySettings.showCompressVideo.collectAsState()
-    var compressOpen by remember { mutableStateOf(false) }
-    if (compressOpen && fileUri != null) {
-        CompressDialog(item = item, fileUri = Uri.parse(fileUri), onDismiss = { compressOpen = false })
-    }
     // Google Sans for its items (DropdownMenuItem reads labelLarge), as the Library's chips.
     MaterialTheme(typography = MaterialTheme.typography.let { it.copy(labelLarge = it.labelLarge.copy(fontFamily = com.comfort.app.theme.HeaderFontFamily)) }) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -959,11 +966,11 @@ internal fun DownloadActionsMenu(
                     onClick = { onDismiss(); onTogglePrivate() },
                 )
             }
-            if (showCompressVideo && isVideo.value) {
+            if (showCompressVideo && onCompress != null && isVideo.value) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.compress_video)) },
                     leadingIcon = { Icon(Icons.Outlined.Compress, contentDescription = null) },
-                    onClick = { onDismiss(); compressOpen = true },
+                    onClick = { onDismiss(); onCompress() },
                 )
             }
         }

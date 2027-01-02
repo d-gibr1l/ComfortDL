@@ -246,13 +246,16 @@ internal fun LibraryEmptyState(
 @Composable
 internal fun LibraryItemActionOverlays(
     renameItem: DownloadEntity?,
+    compressItem: DownloadEntity?,
     activeMenuItem: Pair<DownloadEntity, IntOffset>?,
     deletedCounts: Map<String, Int>,
     onDismissRename: () -> Unit,
     onConfirmRename: (DownloadEntity, String) -> Unit,
+    onDismissCompress: () -> Unit,
     onDismissMenu: () -> Unit,
     onToggleFavorite: (DownloadEntity) -> Unit,
     onRequestRename: (DownloadEntity) -> Unit,
+    onRequestCompress: (DownloadEntity) -> Unit,
     onRedownload: (DownloadEntity) -> Unit,
     onDownloadMissing: (DownloadEntity) -> Unit,
     onDelete: (DownloadEntity) -> Unit,
@@ -268,6 +271,18 @@ internal fun LibraryItemActionOverlays(
             onConfirm = { newTitle -> onConfirmRename(item, newTitle) },
         )
     }
+    compressItem?.let { item ->
+        val fileUri = (item.mediaUri ?: item.thumbnailPath)?.takeIf { it.isNotBlank() && item.status != DownloadStatus.DELETED }
+        if (fileUri != null) {
+            CompressDialog(
+                item = item,
+                fileUri = android.net.Uri.parse(fileUri),
+                onDismiss = onDismissCompress,
+            )
+        } else {
+            onDismissCompress()
+        }
+    }
     activeMenuItem?.let { (item, anchor) ->
         Box(modifier = Modifier.offset { anchor }) {
             DownloadActionsMenu(
@@ -277,6 +292,7 @@ internal fun LibraryItemActionOverlays(
                 onDismiss = onDismissMenu,
                 onToggleFavorite = { onToggleFavorite(item) },
                 onRename = { onRequestRename(item) },
+                onCompress = { onRequestCompress(item) },
                 onRedownload = { onRedownload(item) },
                 onDownloadMissing = { onDownloadMissing(item) },
                 onDelete = { onDelete(item) },
