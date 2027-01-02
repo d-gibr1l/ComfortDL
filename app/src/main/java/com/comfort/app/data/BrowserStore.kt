@@ -98,14 +98,12 @@ object BrowserStore {
 
     private fun saveBookmarks(context: Context) {
         val app = context.applicationContext
-        val value = _bookmarks.value
-        scope.launch { synchronized(lock) { write(bookmarksFile(app), ListSerializer(Bookmark.serializer()), value) } }
+        scope.launch { synchronized(lock) { write(bookmarksFile(app), ListSerializer(Bookmark.serializer()), _bookmarks.value) } }
     }
 
     private fun saveShortcuts(context: Context) {
         val app = context.applicationContext
-        val value = _shortcuts.value
-        scope.launch { synchronized(lock) { write(shortcutsFile(app), ListSerializer(Shortcut.serializer()), value) } }
+        scope.launch { synchronized(lock) { write(shortcutsFile(app), ListSerializer(Shortcut.serializer()), _shortcuts.value) } }
     }
 
     // History changes with every page: written at most once a second.
@@ -142,19 +140,24 @@ object BrowserStore {
     /** Adds [url] (or takes it out when it's there). True when it's now a bookmark. */
     fun toggleBookmark(context: Context, url: String, title: String): Boolean {
         load(context)
-        val k = key(url)
-        val now = _bookmarks.value
-        val added = now.none { key(it.url) == k }
-        _bookmarks.value = if (added) listOf(Bookmark(url, title.ifBlank { url }, System.currentTimeMillis())) + now
-        else now.filterNot { key(it.url) == k }
+        val added = synchronized(lock) {
+            val k = key(url)
+            val now = _bookmarks.value
+            val isAdding = now.none { key(it.url) == k }
+            _bookmarks.value = if (isAdding) listOf(Bookmark(url, title.ifBlank { url }, System.currentTimeMillis())) + now
+            else now.filterNot { key(it.url) == k }
+            isAdding
+        }
         saveBookmarks(context)
         return added
     }
 
     fun removeBookmark(context: Context, url: String) {
         load(context)
-        val k = key(url)
-        _bookmarks.value = _bookmarks.value.filterNot { key(it.url) == k }
+        synchronized(lock) {
+            val k = key(url)
+            _bookmarks.value = _bookmarks.value.filterNot { key(it.url) == k }
+        }
         saveBookmarks(context)
     }
 
@@ -262,21 +265,27 @@ object BrowserStore {
 
     fun removeVisit(context: Context, url: String) {
         load(context)
-        val k = key(url)
-        _history.value = _history.value.filterNot { key(it.url) == k }
-        saveHistory(context)
+        synchronized(lock) {
+            val k = key(url)
+            _history.value = _history.value.filterNot { key(it.url) == k }
+            saveHistory(context)
+        }
     }
 
     fun clearHistory(context: Context) {
         load(context)
-        _history.value = emptyList()
-        historySave?.cancel()
         val app = context.applicationContext
+        synchronized(lock) {
+            _history.value = emptyList()
+            historySave?.cancel()
+        }
         scope.launch {
             synchronized(lock) { historyFile(app).delete() }
             // The icons of sites that are only in history go too; bookmarked and start page ones stay.
-            val keep = (_bookmarks.value.map { it.url } + _shortcuts.value.map { it.url })
-                .mapNotNull { iconFile(app, it)?.name }.toSet()
+            val keep = synchronized(lock) {
+                (_bookmarks.value.map { it.url } + _shortcuts.value.map { it.url })
+                    .mapNotNull { iconFile(app, it)?.name }.toSet()
+            }
             iconsDir(app).listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
         }
     }
